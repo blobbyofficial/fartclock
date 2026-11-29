@@ -2,7 +2,7 @@
 
 FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and local-network control. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
 
- > **Development status:** public source project in active development. There is no published alpha yet. Do not install or distribute development builds as a validated release; complete the release checklist and physical Windows test plan first.
+> **Development status:** public source project in active development. There is no published alpha yet. Do not install or distribute development builds as a validated release; complete the release checklist and physical Windows test plan first.
 
 ## Current verification status
 
