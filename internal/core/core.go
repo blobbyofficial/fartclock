@@ -225,10 +225,7 @@ func (m *Manager) play(reason string, bypassMaster bool) error {
 	m.playing = true
 	m.playingSound = name
 	m.playbackWG.Add(1)
-	m.lastPlayed = now
-	m.played = append(m.played, now)
-	m.total++
-	m.addEventLocked("play", "Fart played: "+reason)
+	m.addEventLocked("play", "Fart playback started: "+reason)
 	settings := m.settings
 	m.mu.Unlock()
 
@@ -243,6 +240,14 @@ func (m *Manager) play(reason string, bypassMaster bool) error {
 		m.playingSound = ""
 		if err != nil {
 			m.addEventLocked("error", "Audio playback failed: "+err.Error())
+		} else {
+			// Count only completed playback. A failed or muted/unavailable output
+			// must not consume the hourly allowance or start the cooldown.
+			completedAt := time.Now()
+			m.lastPlayed = completedAt
+			m.played = append(m.played, completedAt)
+			m.total++
+			m.addEventLocked("play", "Fart played: "+reason)
 		}
 		m.mu.Unlock()
 	}()
