@@ -83,8 +83,10 @@ func run() error {
 			return err
 		}
 	}
+	var startupWarning string
 	if err := windows.EnsureStartup(); err != nil {
-		log.Printf("could not ensure startup entry: %v", err)
+		startupWarning = "Windows startup registration failed: " + err.Error()
+		log.Print(startupWarning)
 	}
 	instanceID, err := loadOrCreateID(filepath.Join(dataDir, "instance.id"))
 	if err != nil {
@@ -95,6 +97,9 @@ func run() error {
 		return err
 	}
 	defer manager.Close()
+	if startupWarning != "" {
+		manager.RecordEvent("warning", startupWarning)
+	}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -162,14 +167,13 @@ func run() error {
 	httpServer := &http.Server{Addr: fmt.Sprintf("0.0.0.0:%d", settings.HTTPPort), Handler: api.Handler(), ReadHeaderTimeout: 4 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20}
 	listener, err := net.Listen("tcp4", httpServer.Addr)
 	if err != nil {
-		log.Printf("dashboard could not bind %s: %v", httpServer.Addr, err)
-	} else {
-		go func() {
-			if e := httpServer.Serve(listener); e != nil && !errors.Is(e, http.ErrServerClosed) {
-				log.Printf("dashboard server stopped: %v", e)
-			}
-		}()
+		return fmt.Errorf("dashboard could not bind %s: %w", httpServer.Addr, err)
 	}
+	go func() {
+		if e := httpServer.Serve(listener); e != nil && !errors.Is(e, http.ErrServerClosed) {
+			log.Printf("dashboard server stopped: %v", e)
+		}
+	}()
 
 	iconPath := filepath.Join(filepath.Dir(mustExecutable()), "assets", "icon.ico")
 	tray, err := windows.StartTray(iconPath)
