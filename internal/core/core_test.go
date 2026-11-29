@@ -1,0 +1,294 @@
+package core
+
+import (
+	"os"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/config"
+)
+
+func TestMasterDisableBlocksPlaybackButManagerRemainsAlive(t *testing.T) {
+	dir := t.TempDir()
+	settingsPath := filepath.Join(dir, "settings.json")
+	sounds := filepath.Join(dir, "sounds")
+	_ = os.MkdirAll(sounds, 0o700)
+	_ = os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600)
+	s := config.Defaults()
+	s.Enabled = false
+	m, err := New(settingsPath, sounds, "test", s, func(string, bool) error { return nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.Play("test"); err == nil {
+		t.Fatal("expected disabled playback")
+	}
+	if m.State().Enabled {
+		t.Fatal("expected master switch to remain disabled")
+	}
+	if err := m.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCooldownPreventsBurst(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	_ = os.MkdirAll(sounds, 0o700)
+	_ = os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600)
+	s := config.Defaults()
+	s.CooldownSeconds = 300
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", s, func(string, bool) error { time.Sleep(5 * time.Millisecond); return nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.Play("one"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Play("two"); err == nil {
+		t.Fatal("expected cooldown")
+	}
+}
+
+func TestInputScopeRequiresAllowedForegroundApplication(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	_ = os.MkdirAll(sounds, 0o700)
+	_ = os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600)
+	s := config.Defaults()
+	s.KeyboardEnabled = true
+	s.KeyboardKey = "F8"
+	s.TriggerScope = "foreground"
+	s.AllowedApps = []string{"chrome.exe"}
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", s, func(string, bool) error { return nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if !m.InputMatches("keyboard", "F8") {
+		t.Fatal("expected configured key to match")
+	}
+	m.HandleInput("keyboard", "F8", "notepad.exe")
+	if m.State().TotalFarts != 0 {
+		t.Fatal("non-allowed foreground app triggered playback")
+	}
+	m.HandleInput("keyboard", "F8", "chrome.exe")
+	if m.State().TotalFarts != 1 {
+		t.Fatal("allowed foreground app did not trigger playback")
+	}
+}
+
+func TestPreviewDoesNotConsumeScheduleQuota(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	played := make(chan string, 1)
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(path string, _ bool) error { played <- path; return nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.PreviewSound("default.wav"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-played:
+	case <-time.After(time.Second):
+		t.Fatal("preview player was not called")
+	}
+	deadline := time.Now().Add(time.Second)
+	for m.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	state := m.State()
+	if state.TotalFarts != 0 || state.FartsThisHour != 0 {
+		t.Fatalf("preview consumed schedule quota: total=%d hour=%d", state.TotalFarts, state.FartsThisHour)
+	}
+	if err := m.PreviewSound("../outside.wav"); err == nil {
+		t.Fatal("expected unsafe filename to be rejected")
+	}
+}
+
+func TestPreviewRespectsDisabledState(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := config.Defaults()
+	s.Enabled = false
+	called := false
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", s, func(string, bool) error { called = true; return nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	if err := m.PreviewSound("default.wav"); err == nil {
+		t.Fatal("preview should respect the disabled state")
+	}
+	if called {
+		t.Fatal("player called while disabled")
+	}
+}
+
+func TestCloseWaitsForAudioRestorationWorker(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	started := make(chan struct{})
+	finish := make(chan struct{})
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		close(started)
+		<-finish
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Play("shutdown test"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("player did not start")
+	}
+	closed := make(chan struct{})
+	go func() { m.Close(); close(closed) }()
+	select {
+	case <-closed:
+		t.Fatal("Close returned before the audio worker completed")
+	case <-time.After(25 * time.Millisecond):
+	}
+	close(finish)
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("Close did not finish after audio worker completed")
+	}
+	if err := m.Play("after close"); err == nil {
+		t.Fatal("new playback was accepted after Close")
+	}
+}
+
+func TestSoundCannotBeDeletedWhileSelectedOrPreviewing(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"default.wav", "custom.wav"} {
+		if err := os.WriteFile(filepath.Join(sounds, name), []byte("test"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started := make(chan struct{})
+	finish := make(chan struct{})
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		select {
+		case <-started:
+		default:
+			close(started)
+		}
+		<-finish
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	if err := m.SetCurrentSound("custom.wav"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.DeleteSound("custom.wav"); err == nil {
+		t.Fatal("selected sound should not be deletable")
+	}
+	if err := m.SetCurrentSound("default.wav"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.PreviewSound("custom.wav"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("preview playback did not start")
+	}
+	if err := m.DeleteSound("custom.wav"); err == nil {
+		t.Fatal("playing preview sound should not be deletable")
+	}
+	close(finish)
+	deadline := time.Now().Add(time.Second)
+	for m.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if err := m.DeleteSound("custom.wav"); err != nil {
+		t.Fatalf("sound should be deletable after playback ends: %v", err)
+	}
+}
+
+func TestConcurrentSettingsWritesRemainValid(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settingsPath := filepath.Join(dir, "settings.json")
+	m, err := New(settingsPath, sounds, "test", config.Defaults(), func(string, bool) error { return nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 80)
+	for worker := 0; worker < 8; worker++ {
+		worker := worker
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 10; i++ {
+				if (worker+i)%2 == 0 {
+					if err := m.SetEnabled((worker+i)%4 == 0); err != nil {
+						errs <- err
+					}
+					continue
+				}
+				next := m.Settings()
+				next.CooldownSeconds = (worker*10 + i) % 301
+				if err := m.UpdateSettings(next); err != nil {
+					errs <- err
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Errorf("concurrent settings write failed: %v", err)
+	}
+	if _, err := config.Load(settingsPath); err != nil {
+		t.Fatalf("settings file is corrupt after concurrent updates: %v", err)
+	}
+}

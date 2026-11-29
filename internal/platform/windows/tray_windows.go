@@ -1,0 +1,293 @@
+//go:build windows
+
+package windows
+
+import (
+	"path/filepath"
+	"runtime"
+	"syscall"
+	"unsafe"
+)
+
+const (
+	wmDestroy       = 0x0002
+	wmClose         = 0x0010
+	wmCommand       = 0x0111
+	wmUser          = 0x0400
+	wmTray          = wmUser + 17
+	wmLButtonDblClk = 0x0203
+	wmRButtonUp     = 0x0205
+	wmContextMenu   = 0x007B
+	wmQuit          = 0x0012
+	wsPopup         = 0x80000000
+	csDblClicks     = 0x0008
+	wsExToolWindow  = 0x00000080
+	imageIcon       = 1
+	lrLoadFromFile  = 0x0010
+	lrDefaultSize   = 0x0040
+	nimAdd          = 0
+	nimDelete       = 2
+	nifMessage      = 1
+	nifIcon         = 2
+	nifTip          = 4
+	tpmRightButton  = 0x0002
+	tpmReturnCmd    = 0x0100
+	mfString        = 0x0000
+	cmdPlay         = 1001
+	cmdToggle       = 1002
+	cmdPause15      = 1003
+	cmdPause60      = 1004
+	cmdResume       = 1005
+	cmdOpen         = 1006
+	cmdCopy         = 1007
+	cmdExit         = 1008
+)
+
+type point struct {
+	X int32
+	Y int32
+}
+type message struct {
+	HWnd    uintptr
+	Message uint32
+	WParam  uintptr
+	LParam  uintptr
+	Time    uint32
+	Pt      point
+}
+type wndClassEx struct {
+	Size       uint32
+	Style      uint32
+	WndProc    uintptr
+	ClsExtra   int32
+	WndExtra   int32
+	Instance   uintptr
+	Icon       uintptr
+	Cursor     uintptr
+	Background uintptr
+	MenuName   *uint16
+	ClassName  *uint16
+	IconSm     uintptr
+}
+type notifyIconData struct {
+	Size             uint32
+	HWnd             uintptr
+	ID               uint32
+	Flags            uint32
+	Callback         uint32
+	Icon             uintptr
+	Tip              [128]uint16
+	State            uint32
+	StateMask        uint32
+	Info             [256]uint16
+	TimeoutOrVersion uint32
+	InfoTitle        [64]uint16
+	InfoFlags        uint32
+	Guid             [16]byte
+	BalloonIcon      uintptr
+}
+
+type Tray struct {
+	Events   chan string
+	threadID uint32
+	done     chan struct{}
+}
+
+var (
+	user32                  = syscall.NewLazyDLL("user32.dll")
+	shell32                 = syscall.NewLazyDLL("shell32.dll")
+	procRegisterClassEx     = user32.NewProc("RegisterClassExW")
+	procRegisterWindowMsg   = user32.NewProc("RegisterWindowMessageW")
+	procCreateWindowEx      = user32.NewProc("CreateWindowExW")
+	procDefWindowProc       = user32.NewProc("DefWindowProcW")
+	procGetMessage          = user32.NewProc("GetMessageW")
+	procTranslateMessage    = user32.NewProc("TranslateMessage")
+	procDispatchMessage     = user32.NewProc("DispatchMessageW")
+	procPostThreadMessage   = user32.NewProc("PostThreadMessageW")
+	procPostQuitMessage     = user32.NewProc("PostQuitMessage")
+	procGetModuleHandle     = syscall.NewLazyDLL("kernel32.dll").NewProc("GetModuleHandleW")
+	procGetCurrentThreadID  = syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId")
+	procLoadImage           = user32.NewProc("LoadImageW")
+	procCreatePopupMenu     = user32.NewProc("CreatePopupMenu")
+	procAppendMenu          = user32.NewProc("AppendMenuW")
+	procTrackPopupMenu      = user32.NewProc("TrackPopupMenu")
+	procGetCursorPos        = user32.NewProc("GetCursorPos")
+	procSetForegroundWindow = user32.NewProc("SetForegroundWindow")
+	procDestroyMenu         = user32.NewProc("DestroyMenu")
+	procDestroyIcon         = user32.NewProc("DestroyIcon")
+	procShellNotifyIcon     = shell32.NewProc("Shell_NotifyIconW")
+)
+
+var activeTrayEvents chan string
+var activeNotify notifyIconData
+var taskbarCreatedMessage uint32
+
+func StartTray(iconPath string) (*Tray, error) {
+	t := &Tray{Events: make(chan string, 16), done: make(chan struct{})}
+	ready := make(chan error, 1)
+	go t.run(iconPath, ready)
+	if err := <-ready; err != nil {
+		return nil, err
+	}
+	return t, nil
+}
+func (t *Tray) Stop() {
+	if t.threadID != 0 {
+		_, _, _ = procPostThreadMessage.Call(uintptr(t.threadID), wmQuit, 0, 0)
+	}
+	<-t.done
+}
+
+func (t *Tray) run(iconPath string, ready chan error) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	defer close(t.done)
+	id, _, _ := procGetCurrentThreadID.Call()
+	t.threadID = uint32(id)
+	className, _ := syscall.UTF16PtrFromString("FartClockTrayWindow")
+	module, _, _ := procGetModuleHandle.Call(0)
+	cb := syscall.NewCallback(trayWndProc)
+	wc := wndClassEx{Size: uint32(unsafe.Sizeof(wndClassEx{})), Style: csDblClicks, WndProc: cb, Instance: module, ClassName: className}
+	if atom, _, err := procRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc))); atom == 0 && err != syscall.Errno(1410) {
+		ready <- err
+		return
+	}
+	runtime.KeepAlive(&wc)
+	runtime.KeepAlive(className)
+	windowName, _ := syscall.UTF16PtrFromString("FartClock")
+	hwnd, _, err := procCreateWindowEx.Call(wsExToolWindow, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(windowName)), wsPopup, 0, 0, 0, 0, 0, 0, 0, module, 0)
+	if hwnd == 0 {
+		ready <- err
+		return
+	}
+	runtime.KeepAlive(className)
+	runtime.KeepAlive(windowName)
+	var icon uintptr
+	if iconPath != "" {
+		p, _ := syscall.UTF16PtrFromString(filepath.Clean(iconPath))
+		icon, _, _ = procLoadImage.Call(0, uintptr(unsafe.Pointer(p)), imageIcon, 0, 0, lrLoadFromFile|lrDefaultSize)
+		runtime.KeepAlive(p)
+	}
+	if icon == 0 { // Fall back to the stock application icon.
+		icon, _, _ = procLoadImage.Call(0, 32512, imageIcon, 0, 0, 0)
+	}
+	activeTrayEvents = t.Events
+	taskbarName, _ := syscall.UTF16PtrFromString("TaskbarCreated")
+	if registered, _, _ := procRegisterWindowMsg.Call(uintptr(unsafe.Pointer(taskbarName))); registered != 0 {
+		taskbarCreatedMessage = uint32(registered)
+	}
+	runtime.KeepAlive(taskbarName)
+	activeNotify = notifyIconData{Size: uint32(unsafe.Sizeof(notifyIconData{})), HWnd: hwnd, ID: 1, Flags: nifMessage | nifIcon | nifTip, Callback: wmTray, Icon: icon}
+	tip, _ := syscall.UTF16FromString("FartClock")
+	copy(activeNotify.Tip[:], tip)
+	if ok, _, err := procShellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(&activeNotify))); ok == 0 {
+		ready <- err
+		return
+	}
+	ready <- nil
+	var msg message
+	for {
+		ret, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
+		if int32(ret) <= 0 {
+			break
+		}
+		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
+		procDispatchMessage.Call(uintptr(unsafe.Pointer(&msg)))
+	}
+	procShellNotifyIcon.Call(nimDelete, uintptr(unsafe.Pointer(&activeNotify)))
+	if icon != 0 {
+		procDestroyIcon.Call(icon)
+	}
+}
+
+func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
+	if taskbarCreatedMessage != 0 && msg == taskbarCreatedMessage {
+		// Explorer recreates the notification area after a shell restart. Re-add
+		// the existing icon so the app remains reachable without restarting.
+		procShellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(&activeNotify)))
+		return 0
+	}
+	switch msg {
+	case wmTray:
+		if uint32(lparam) == wmLButtonDblClk {
+			sendTray("play")
+			return 0
+		}
+		if uint32(lparam) == wmRButtonUp || uint32(lparam) == wmContextMenu {
+			showTrayMenu(hwnd)
+			return 0
+		}
+	case wmCommand:
+		switch uint16(wparam) {
+		case cmdPlay:
+			sendTray("play")
+		case cmdToggle:
+			sendTray("toggle")
+		case cmdPause15:
+			sendTray("pause15")
+		case cmdPause60:
+			sendTray("pause60")
+		case cmdResume:
+			sendTray("resume")
+		case cmdOpen:
+			sendTray("open")
+		case cmdCopy:
+			sendTray("copy")
+		case cmdExit:
+			sendTray("exit")
+		}
+		return 0
+	case wmClose:
+		// Restart Manager and an orderly installer shutdown send WM_CLOSE.
+		// Route it through the normal app exit path so the HTTP server, hooks,
+		// tray icon and single-instance mutex are released in order.
+		sendTray("exit")
+		return 0
+	case wmDestroy:
+		procShellNotifyIcon.Call(nimDelete, uintptr(unsafe.Pointer(&activeNotify)))
+		procPostQuitMessage.Call(0)
+		return 0
+	}
+	r, _, _ := procDefWindowProc.Call(hwnd, uintptr(msg), wparam, lparam)
+	return r
+}
+func sendTray(v string) {
+	if activeTrayEvents == nil {
+		return
+	}
+	select {
+	case activeTrayEvents <- v:
+	default:
+	}
+}
+func showTrayMenu(hwnd uintptr) {
+	menu, _, _ := procCreatePopupMenu.Call()
+	if menu == 0 {
+		return
+	}
+	appendItem := func(id uintptr, label string) {
+		p, _ := syscall.UTF16PtrFromString(label)
+		procAppendMenu.Call(menu, mfString, id, uintptr(unsafe.Pointer(p)))
+		runtime.KeepAlive(p)
+	}
+	appendItem(cmdPlay, "Play fart now")
+	appendItem(cmdToggle, "Enable / disable farting")
+	procAppendMenu.Call(menu, 0x0800, 0, 0)
+	appendItem(cmdPause15, "Pause for 15 minutes")
+	appendItem(cmdPause60, "Pause for 1 hour")
+	appendItem(cmdResume, "Resume")
+	procAppendMenu.Call(menu, 0x0800, 0, 0)
+	appendItem(cmdOpen, "Open dashboard")
+	appendItem(cmdCopy, "Copy dashboard address")
+	procAppendMenu.Call(menu, 0x0800, 0, 0)
+	appendItem(cmdExit, "Exit FartClock")
+	var p point
+	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
+	procSetForegroundWindow.Call(hwnd)
+	id, _, _ := procTrackPopupMenu.Call(menu, tpmRightButton|tpmReturnCmd, uintptr(p.X), uintptr(p.Y), 0, hwnd, 0)
+	runtime.KeepAlive(&p)
+	if id != 0 { // Reuse the same command dispatch path.
+		trayWndProc(hwnd, wmCommand, id, 0)
+	}
+	procDestroyMenu.Call(menu)
+}

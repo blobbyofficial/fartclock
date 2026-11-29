@@ -1,0 +1,638 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"embed"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/config"
+	"github.com/blobbyofficial/fartclock/internal/core"
+	"github.com/blobbyofficial/fartclock/internal/update"
+)
+
+//go:embed web/* web/assets/*
+var webContent embed.FS
+
+const (
+	maxSoundBytes      = 10 << 20
+	maxTotalSoundBytes = 100 << 20
+	maxSoundCount      = 64
+)
+
+type UpdateCheck func(context.Context, string, string) (update.Result, error)
+type UpdateInstaller func(context.Context, update.Manifest) error
+
+type Server struct {
+	manager         *core.Manager
+	soundDir        string
+	version         string
+	hostname        string
+	checkUpdate     UpdateCheck
+	installUpdate   UpdateInstaller
+	mu              sync.Mutex
+	uploadMu        sync.Mutex
+	pending         *update.Manifest
+	updateStatus    UpdateStatus
+	checkID         uint64
+	settingsChanged func(config.Settings)
+}
+
+type UpdateStatus struct {
+	Checked    bool          `json:"checked"`
+	Checking   bool          `json:"checking"`
+	Installing bool          `json:"installing"`
+	Result     update.Result `json:"result,omitempty"`
+	Error      string        `json:"error,omitempty"`
+}
+
+func New(manager *core.Manager, soundDir, version string, install UpdateInstaller) *Server {
+	return &Server{manager: manager, soundDir: soundDir, version: version, hostname: config.MDNSHostname, checkUpdate: update.Check, installUpdate: install}
+}
+
+func (s *Server) SetHostname(hostname string) {
+	if strings.HasSuffix(strings.ToLower(hostname), ".local") && !strings.ContainsAny(hostname, "/\\:") {
+		s.mu.Lock()
+		s.hostname = strings.ToLower(hostname)
+		s.mu.Unlock()
+	}
+}
+
+func (s *Server) SetSettingsChanged(fn func(config.Settings)) { s.settingsChanged = fn }
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", s.dashboard)
+	mux.HandleFunc("/assets/", s.staticAsset)
+	mux.HandleFunc("/api/state", s.state)
+	mux.HandleFunc("/api/settings", s.settings)
+	mux.HandleFunc("/api/command", s.command)
+	mux.HandleFunc("/api/sounds", s.sounds)
+	mux.HandleFunc("/api/sounds/", s.soundItem)
+	mux.HandleFunc("/api/update/check", s.updateCheck)
+	mux.HandleFunc("/api/update/status", s.updateStatusHandler)
+	mux.HandleFunc("/api/update/install", s.updateInstall)
+	mux.HandleFunc("/api/connect", s.connect)
+	return s.localOnly(securityHeaders(mux))
+}
+
+func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	data, err := fs.ReadFile(webContent, "web/index.html")
+	if err != nil {
+		http.Error(w, "dashboard assets are missing", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(data)
+}
+
+func (s *Server) staticAsset(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/assets/")
+	clean := path.Clean(name)
+	if clean == "." || strings.HasPrefix(clean, "../") || strings.Contains(clean, "\\") {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := fs.ReadFile(webContent, path.Join("web", "assets", clean))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	contentType := "application/octet-stream"
+	if strings.HasSuffix(clean, ".css") {
+		contentType = "text/css; charset=utf-8"
+	}
+	if strings.HasSuffix(clean, ".js") {
+		contentType = "text/javascript; charset=utf-8"
+	}
+	if strings.HasSuffix(clean, ".svg") {
+		contentType = "image/svg+xml"
+	}
+	w.Header().Set("Content-Type", contentType)
+	_, _ = io.Copy(w, bytes.NewReader(data))
+}
+
+func (s *Server) state(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.manager.State())
+}
+
+type settingsRequest struct {
+	Settings config.Settings `json:"settings"`
+}
+
+func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req settingsRequest
+	if err := decodeJSON(w, r, &req, 32<<10); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	s.mu.Lock()
+	busy := s.updateStatus.Installing
+	s.mu.Unlock()
+	if busy {
+		writeError(w, http.StatusConflict, "settings cannot be changed while an update is installing")
+		return
+	}
+	current := s.manager.Settings()
+	// Fixed runtime ports and startup behaviour are not remotely configurable.
+	req.Settings.HTTPPort = current.HTTPPort
+	if err := s.manager.UpdateSettings(req.Settings); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	s.mu.Lock()
+	s.pending = nil
+	s.updateStatus = UpdateStatus{}
+	s.checkID++ // Ignore any older in-flight check started with prior settings.
+	s.mu.Unlock()
+	if s.settingsChanged != nil {
+		s.settingsChanged(s.manager.Settings())
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "settings": s.manager.Settings()})
+}
+
+type commandRequest struct {
+	Action  string `json:"action"`
+	Minutes int    `json:"minutes"`
+	Name    string `json:"name"`
+}
+
+func (s *Server) command(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req commandRequest
+	if err := decodeJSON(w, r, &req, 8<<10); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	var err error
+	switch req.Action {
+	case "play":
+		err = s.manager.Play("dashboard")
+	case "enable":
+		err = s.manager.SetEnabled(true)
+	case "disable":
+		err = s.manager.SetEnabled(false)
+	case "pause":
+		if req.Minutes < 1 || req.Minutes > 1440 {
+			err = errors.New("pause duration must be 1–1440 minutes")
+		} else {
+			s.manager.Pause(time.Duration(req.Minutes) * time.Minute)
+		}
+	case "resume":
+		s.manager.Pause(0)
+	case "selectSound":
+		err = s.manager.SetCurrentSound(req.Name)
+	case "previewSound":
+		err = s.manager.PreviewSound(req.Name)
+	default:
+		err = errors.New("unknown action")
+	}
+	if err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "state": s.manager.State()})
+}
+
+func (s *Server) sounds(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		writeJSON(w, 200, s.manager.State().Sounds)
+	case http.MethodPost:
+		s.uploadSound(w, r)
+	default:
+		methodNotAllowed(w)
+	}
+}
+
+var safeName = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
+
+func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
+	s.uploadMu.Lock()
+	defer s.uploadMu.Unlock()
+	r.Body = http.MaxBytesReader(w, r.Body, maxSoundBytes+(64<<10))
+	if err := r.ParseMultipartForm(maxSoundBytes); err != nil {
+		writeError(w, 413, "sound upload is too large or invalid")
+		return
+	}
+	if r.MultipartForm != nil {
+		defer r.MultipartForm.RemoveAll()
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		writeError(w, 400, "select a WAV file to upload")
+		return
+	}
+	defer file.Close()
+	if header.Size > maxSoundBytes {
+		writeError(w, 413, "each sound must be 10 MB or smaller")
+		return
+	}
+	name := safeName.ReplaceAllString(filepath.Base(header.Filename), "_")
+	name = strings.Trim(name, "._-")
+	if name == "" {
+		name = "custom-sound"
+	}
+	if !strings.HasSuffix(strings.ToLower(name), ".wav") {
+		name += ".wav"
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxSoundBytes+1))
+	if err != nil {
+		writeError(w, 400, "could not read upload")
+		return
+	}
+	if int64(len(data)) > maxSoundBytes {
+		writeError(w, 413, "each sound must be 10 MB or smaller")
+		return
+	}
+	if err := validatePCMWave(data); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	entries, _ := os.ReadDir(s.soundDir)
+	total := int64(0)
+	count := 0
+	for _, e := range entries {
+		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".wav") {
+			continue
+		}
+		info, er := e.Info()
+		if er == nil {
+			total += info.Size()
+			count++
+		}
+	}
+	if count >= maxSoundCount {
+		writeError(w, 400, "sound library is full (64 sounds maximum)")
+		return
+	}
+	if total+int64(len(data)) > maxTotalSoundBytes {
+		writeError(w, 400, "sound library would exceed 100 MB")
+		return
+	}
+	path := filepath.Join(s.soundDir, name)
+	if _, err := os.Stat(path); err == nil {
+		base := strings.TrimSuffix(name, filepath.Ext(name))
+		for i := 2; i < 1000; i++ {
+			candidate := fmt.Sprintf("%s-%d.wav", base, i)
+			if _, er := os.Stat(filepath.Join(s.soundDir, candidate)); os.IsNotExist(er) {
+				name = candidate
+				path = filepath.Join(s.soundDir, name)
+				break
+			}
+		}
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		writeError(w, 500, "could not save sound")
+		return
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		writeError(w, 500, "could not finalise sound")
+		return
+	}
+	writeJSON(w, 201, map[string]any{"ok": true, "name": name, "state": s.manager.State()})
+}
+
+func validatePCMWave(data []byte) error {
+	if len(data) < 44 || string(data[0:4]) != "RIFF" || string(data[8:12]) != "WAVE" {
+		return errors.New("file is not a valid WAV audio file")
+	}
+	declared := int64(binary.LittleEndian.Uint32(data[4:8])) + 8
+	if declared > int64(len(data)) || declared < 44 {
+		return errors.New("WAV file has an invalid RIFF size")
+	}
+	var format, channels, bits, blockAlign uint16
+	var rate, byteRate uint32
+	var dataBytes int64
+	hasFmt, hasData := false, false
+	for pos := int64(12); pos+8 <= declared; {
+		chunkSize := int64(binary.LittleEndian.Uint32(data[pos+4 : pos+8]))
+		chunkStart := pos + 8
+		chunkEnd := chunkStart + chunkSize
+		if chunkEnd > declared || chunkEnd > int64(len(data)) {
+			return errors.New("WAV file contains an invalid chunk")
+		}
+		switch string(data[pos : pos+4]) {
+		case "fmt ":
+			if hasFmt || chunkSize < 16 {
+				return errors.New("WAV format chunk is missing, duplicated or too short")
+			}
+			f := data[chunkStart:chunkEnd]
+			format = binary.LittleEndian.Uint16(f[0:2])
+			channels = binary.LittleEndian.Uint16(f[2:4])
+			rate = binary.LittleEndian.Uint32(f[4:8])
+			byteRate = binary.LittleEndian.Uint32(f[8:12])
+			blockAlign = binary.LittleEndian.Uint16(f[12:14])
+			bits = binary.LittleEndian.Uint16(f[14:16])
+			hasFmt = true
+		case "data":
+			if hasData {
+				return errors.New("WAV file contains multiple audio data chunks")
+			}
+			dataBytes = chunkSize
+			hasData = chunkSize > 0
+		}
+		pos = chunkEnd + (chunkSize & 1)
+		if pos > declared {
+			return errors.New("WAV chunk padding is incomplete")
+		}
+	}
+	if !hasFmt || !hasData {
+		return errors.New("WAV file must contain format and audio data chunks")
+	}
+	if format != 1 {
+		return errors.New("only uncompressed PCM WAV files are supported")
+	}
+	if channels < 1 || channels > 2 || rate < 8000 || rate > 96000 || (bits != 8 && bits != 16 && bits != 24 && bits != 32) {
+		return errors.New("WAV must be mono/stereo PCM at 8–96 kHz and 8/16/24/32-bit")
+	}
+	expectedAlign := channels * (bits / 8)
+	if bits%8 != 0 || blockAlign != expectedAlign || byteRate != rate*uint32(expectedAlign) || dataBytes%int64(blockAlign) != 0 {
+		return errors.New("WAV audio format has inconsistent sample alignment or byte rate")
+	}
+	return nil
+}
+
+func (s *Server) soundItem(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		methodNotAllowed(w)
+		return
+	}
+	s.uploadMu.Lock()
+	defer s.uploadMu.Unlock()
+	name := strings.TrimPrefix(r.URL.Path, "/api/sounds/")
+	if name == "" || filepath.Base(name) != name || strings.Contains(name, "..") {
+		writeError(w, 400, "invalid sound name")
+		return
+	}
+	if err := s.manager.DeleteSound(name); err != nil {
+		writeError(w, 400, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"ok": true, "state": s.manager.State()})
+}
+
+func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	s.mu.Lock()
+	hostname := s.hostname
+	s.mu.Unlock()
+	if hostname == "" {
+		hostname = config.MDNSHostname
+	}
+	writeJSON(w, 200, map[string]string{"url": fmt.Sprintf("http://%s:%d", hostname, s.manager.Settings().HTTPPort), "hostname": hostname})
+}
+
+func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	result, err := s.performUpdateCheck(ctx)
+	if err != nil {
+		writeError(w, 502, err.Error())
+		return
+	}
+	writeJSON(w, 200, result)
+}
+
+func (s *Server) performUpdateCheck(ctx context.Context) (update.Result, error) {
+	settings := s.manager.Settings()
+	s.mu.Lock()
+	if s.updateStatus.Checking {
+		s.mu.Unlock()
+		return update.Result{}, errors.New("an update check is already in progress")
+	}
+	if s.updateStatus.Installing {
+		s.mu.Unlock()
+		return update.Result{}, errors.New("an update is already installing")
+	}
+	s.checkID++
+	checkID := s.checkID
+	s.updateStatus = UpdateStatus{Checking: true}
+	s.mu.Unlock()
+	result, err := s.checkUpdate(ctx, s.version, settings.UpdateChannel)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if checkID != s.checkID {
+		return update.Result{}, errors.New("update settings changed during the check; please try again")
+	}
+	if err != nil {
+		s.pending = nil
+		s.updateStatus = UpdateStatus{Checked: true, Error: err.Error()}
+		return update.Result{}, err
+	}
+	if settings.UpdateChannel != s.manager.Settings().UpdateChannel {
+		s.pending = nil
+		s.updateStatus = UpdateStatus{}
+		return update.Result{}, errors.New("update channel changed during the check; please try again")
+	}
+	if result.Available {
+		m := result.Manifest
+		s.pending = &m
+	} else {
+		s.pending = nil
+	}
+	s.updateStatus = UpdateStatus{Checked: true, Result: result}
+	return result, nil
+}
+
+// CheckOnStartup performs the configured startup check without holding up the tray UI.
+func (s *Server) CheckOnStartup(ctx context.Context) {
+	go func() {
+		checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		result, err := s.performUpdateCheck(checkCtx)
+		cancel()
+		if err != nil || !result.Available || s.manager.Settings().UpdateMode != "auto" {
+			return
+		}
+		installCtx, installCancel := context.WithTimeout(ctx, 5*time.Minute)
+		defer installCancel()
+		// Automatic installation is explicitly opt-in in the dashboard. The
+		// same trusted-host and SHA-256 checks run before Setup.exe is launched.
+		_, _ = s.startPendingUpdate(installCtx)
+	}()
+}
+
+func (s *Server) updateStatusHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w)
+		return
+	}
+	s.mu.Lock()
+	status := s.updateStatus
+	s.mu.Unlock()
+	writeJSON(w, 200, status)
+}
+
+func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
+	defer cancel()
+	started, err := s.startPendingUpdate(ctx)
+	if !started {
+		writeError(w, http.StatusConflict, err.Error())
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Verified installer launched. FartClock will close for the upgrade."})
+}
+
+// startPendingUpdate serialises all update-install paths, including a dashboard
+// click and an explicitly enabled automatic startup update.
+func (s *Server) startPendingUpdate(ctx context.Context) (bool, error) {
+	s.mu.Lock()
+	manifest := s.pending
+	if s.updateStatus.Installing {
+		s.mu.Unlock()
+		return false, errors.New("an update is already installing")
+	}
+	if manifest == nil {
+		s.mu.Unlock()
+		return false, errors.New("check for an update first; no verified update is pending")
+	}
+	if s.installUpdate == nil {
+		s.mu.Unlock()
+		return false, errors.New("automatic installation is not available in this build")
+	}
+	s.updateStatus.Installing = true
+	s.mu.Unlock()
+	if err := s.installUpdate(ctx, *manifest); err != nil {
+		s.mu.Lock()
+		s.updateStatus.Installing = false
+		s.updateStatus.Error = err.Error()
+		s.mu.Unlock()
+		return true, err
+	}
+	return true, nil
+}
+
+func (s *Server) localOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		if err != nil {
+			http.Error(w, "invalid remote address", http.StatusBadRequest)
+			return
+		}
+		ip := net.ParseIP(host)
+		if ip == nil || (!ip.IsLoopback() && !isLocalSubnet(ip)) {
+			http.Error(w, "FartClock only accepts same-network connections", http.StatusForbidden)
+			return
+		}
+		if origin := r.Header.Get("Origin"); origin != "" {
+			u, err := neturl(origin)
+			if err != nil || !sameHost(u, r.Host) {
+				http.Error(w, "cross-origin request blocked", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func isLocalSubnet(remote net.IP) bool {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 {
+			continue
+		}
+		addrs, _ := iface.Addrs()
+		for _, addr := range addrs {
+			_, subnet, err := net.ParseCIDR(addr.String())
+			if err == nil && subnet.Contains(remote) {
+				return true
+			}
+		}
+	}
+	return remote.IsLinkLocalUnicast()
+}
+
+func neturl(raw string) (*url.URL, error)   { return url.Parse(raw) }
+func sameHost(u *url.URL, host string) bool { return strings.EqualFold(u.Host, host) }
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, dst any, max int64) error {
+	r.Body = http.MaxBytesReader(w, r.Body, max)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return err
+	}
+	if dec.Decode(&struct{}{}) != io.EOF {
+		return errors.New("request must contain one JSON object")
+	}
+	return nil
+}
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+func writeError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]any{"ok": false, "error": msg})
+}
+func methodNotAllowed(w http.ResponseWriter) {
+	writeError(w, http.StatusMethodNotAllowed, "method not allowed")
+}

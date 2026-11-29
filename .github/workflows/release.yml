@@ -1,0 +1,166 @@
+name: Publish FartClock release (manual approval only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Semantic version without the leading v (for example 0.1.0-alpha.1)
+        required: true
+        type: string
+      channel:
+        description: Update feed to publish
+        required: true
+        type: choice
+        options: [preview, stable]
+        default: preview
+      windows_validation:
+        description: Type WINDOWS-TESTED only after the clean Windows 11 and second-device test checklist is complete
+        required: true
+        type: string
+      confirmation:
+        description: Type PUBLISH only after all release checks and asset replacement are complete
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: inputs.confirmation == 'PUBLISH' && inputs.windows_validation == 'WINDOWS-TESTED'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.x'
+          cache: true
+      - name: Verify publication gate
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const repo = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
+            if (repo.data.visibility !== 'public') core.setFailed('The repository must be public before publishing a public alpha/release.');
+            if (context.payload.inputs.confirmation !== 'PUBLISH') core.setFailed('Explicit PUBLISH confirmation is required.');
+            if (context.payload.inputs.windows_validation !== 'WINDOWS-TESTED') core.setFailed('Explicit Windows validation confirmation is required.');
+            const version = context.payload.inputs.version;
+            const channel = context.payload.inputs.channel;
+            const match = version.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/);
+            if (!match) core.setFailed('Version must be valid SemVer without a leading v.');
+            else {
+              if (match[4] && match[4].split('.').some(id => /^0[0-9]+$/.test(id))) core.setFailed('Numeric prerelease identifiers must not contain leading zeroes.');
+              if (channel === 'preview' && !match[4]) core.setFailed('Preview releases must use a prerelease SemVer suffix, such as -alpha.1.');
+              if (channel === 'stable' && match[4]) core.setFailed('Stable releases cannot use a prerelease SemVer suffix.');
+            }
+            try {
+              await github.rest.git.getRef({owner: context.repo.owner, repo: context.repo.repo, ref: `tags/v${version}`});
+              core.setFailed(`Tag v${version} already exists. Select a new version rather than replacing a published tag.`);
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+      - name: Verify dashboard and bundled assets
+        shell: pwsh
+        run: |
+          ./scripts/check-assets.ps1
+      - name: Run tests
+        shell: pwsh
+        run: |
+          go test ./...
+          go vet -unsafeptr=false ./...
+      - name: Build application and Finder
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          New-Item -ItemType Directory -Force build | Out-Null
+          New-Item -ItemType Directory -Force build/installer | Out-Null
+          # Keep normal PE/debug metadata; do not pack or obfuscate the apps.
+          go build -trimpath -ldflags="-H=windowsgui -X main.version=$env:RELEASE_VERSION" -o build/FartClock.exe ./cmd/fartclock
+          go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Build Setup.exe
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found at $iscc" }
+          & $iscc "/DMyAppVersion=$env:RELEASE_VERSION" installer/FartClock.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed with exit code $LASTEXITCODE" }
+      - name: Verify installer inputs and generated Setup.exe
+        shell: pwsh
+        run: |
+          ./scripts/check-installer.ps1
+          if (!(Test-Path build/installer/FartClock-Setup.exe)) { throw 'Setup.exe was not produced in build/installer.' }
+      - name: Create release checksums
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/release | Out-Null
+          Copy-Item build/installer/FartClock-Setup.exe build/release/FartClock-Setup.exe
+          Copy-Item build/FartClock-Finder.exe build/release/FartClock-Finder.exe
+          New-Item -ItemType Directory -Force build/finder-package/assets | Out-Null
+          Copy-Item build/FartClock-Finder.exe build/finder-package/FartClock-Finder.exe
+          Copy-Item assets/icon.ico build/finder-package/assets/icon.ico
+          Compress-Archive -Path build/finder-package/* -DestinationPath build/release/FartClock-Finder.zip -Force
+          $files = @('build/release/FartClock-Setup.exe','build/release/FartClock-Finder.exe','build/release/FartClock-Finder.zip')
+          $lines = foreach ($file in $files) {
+            $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $(Split-Path $file -Leaf)"
+          }
+          $lines | Set-Content build/release/SHA256SUMS.txt -Encoding ascii
+      - name: Publish GitHub release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          name: FartClock v${{ inputs.version }}
+          prerelease: ${{ inputs.channel == 'preview' }}
+          generate_release_notes: true
+          files: |
+            build/release/FartClock-Setup.exe
+            build/release/FartClock-Finder.exe
+            build/release/FartClock-Finder.zip
+            build/release/SHA256SUMS.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Update verified updater manifest
+        uses: actions/github-script@v7
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+        with:
+          script: |
+            const fs = require('fs');
+            const crypto = require('crypto');
+            const version = process.env.RELEASE_VERSION;
+            const channel = process.env.RELEASE_CHANNEL;
+            const installerPath = 'build/release/FartClock-Setup.exe';
+            const sha256 = crypto.createHash('sha256').update(fs.readFileSync(installerPath)).digest('hex');
+            const tag = `v${version}`;
+            const manifest = {
+              version,
+              channel,
+              published: true,
+              installerUrl: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/FartClock-Setup.exe`,
+              sha256,
+              notes: `FartClock ${version}. See the GitHub release notes for details.`,
+              publishedAt: new Date().toISOString()
+            };
+            const path = `docs/updates/${channel}.json`;
+            let sha;
+            try {
+              const existing = await github.rest.repos.getContent({owner: context.repo.owner, repo: context.repo.repo, path, ref: context.payload.repository.default_branch});
+              sha = existing.data.sha;
+            } catch (error) {
+              if (error.status !== 404) throw error;
+            }
+            await github.rest.repos.createOrUpdateFileContents({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              path,
+              message: `chore: publish ${channel} update manifest for ${version}`,
+              content: Buffer.from(JSON.stringify(manifest, null, 2) + '\n').toString('base64'),
+              sha,
+              branch: context.payload.repository.default_branch
+            });

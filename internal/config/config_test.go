@@ -1,0 +1,112 @@
+package config
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestDefaultsValidateAndRoundTrip(t *testing.T) {
+	s := Defaults()
+	if err := s.Validate(); err != nil {
+		t.Fatalf("defaults invalid: %v", err)
+	}
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := Save(path, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.HTTPPort != DefaultHTTPPort || !got.Enabled || !got.HourlyEnabled {
+		t.Fatalf("unexpected settings: %+v", got)
+	}
+}
+
+func TestRejectsPathTraversalSound(t *testing.T) {
+	s := Defaults()
+	s.CurrentSound = "..\\startup.exe"
+	if err := s.Validate(); err == nil {
+		t.Fatal("expected unsafe sound name to be rejected")
+	}
+}
+
+func TestSaveReplacesExistingSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	s := Defaults()
+	if err := Save(path, s); err != nil {
+		t.Fatal(err)
+	}
+	s.CooldownSeconds = 45
+	if err := Save(path, s); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CooldownSeconds != 45 {
+		t.Fatalf("got cooldown %d, want 45", got.CooldownSeconds)
+	}
+}
+
+func TestLoadRecoversBackupAfterInterruptedReplacement(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	backup := path + ".bak"
+	settings := Defaults()
+	settings.CooldownSeconds = 77
+	if err := Save(backup, settings); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CooldownSeconds != 77 {
+		t.Fatalf("recovered cooldown=%d want 77", got.CooldownSeconds)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("backup was not restored to primary path: %v", err)
+	}
+}
+
+func TestLoadRecoversBackupWhenPrimaryIsCorrupt(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	settings := Defaults()
+	settings.CooldownSeconds = 91
+	if err := Save(path+".bak", settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.CooldownSeconds != 91 {
+		t.Fatalf("recovered cooldown=%d want 91", got.CooldownSeconds)
+	}
+	if _, err := os.Stat(path + ".corrupt"); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("corrupt copy should be removed after successful recovery: %v", err)
+	}
+}
+
+func TestUpdateModeValues(t *testing.T) {
+	for _, mode := range []string{"manual", "startup", "auto"} {
+		s := Defaults()
+		s.UpdateMode = mode
+		if err := s.Validate(); err != nil {
+			t.Errorf("update mode %q should be valid: %v", mode, err)
+		}
+	}
+	s := Defaults()
+	s.UpdateMode = "silent"
+	if err := s.Validate(); err == nil {
+		t.Fatal("unsupported update mode should be rejected")
+	}
+}

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#11110f">
+  <title>FartClock Dashboard</title>
+  <link rel="stylesheet" href="/assets/dashboard.css">
+  <script defer src="/assets/dashboard.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="/" aria-label="FartClock home">
+        <img src="/assets/icon.svg" alt="" width="42" height="42">
+        <span><b>FartClock</b><small>LOCAL CONTROL</small></span>
+      </a>
+      <div class="nav-label">CONTROL ROOM</div>
+      <nav class="nav" aria-label="Dashboard sections">
+        <button class="nav-item active" data-view="overview"><span class="nav-icon">◫</span>Overview</button>
+        <button class="nav-item" data-view="triggers"><span class="nav-icon">⌘</span>Triggers</button>
+        <button class="nav-item" data-view="schedule"><span class="nav-icon">◷</span>Schedule</button>
+        <button class="nav-item" data-view="sounds"><span class="nav-icon">♫</span>Sound library</button>
+        <button class="nav-item" data-view="effects"><span class="nav-icon">✳</span>Screen & audio</button>
+        <button class="nav-item" data-view="updates"><span class="nav-icon">↻</span>Updates</button>
+        <button class="nav-item" data-view="activity"><span class="nav-icon">≋</span>Activity</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="local-card"><span class="live-dot"></span><div><b>Local network</b><small>Not exposed to the internet</small></div></div>
+        <div class="version-line"><span>FartClock</span><b id="versionText">…</b></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">YOUR COMPUTER, YOUR RULES</div><h1 id="pageTitle">Overview</h1></div>
+        <div class="top-actions"><span id="statusPill" class="status-pill"><i></i> Connecting</span><button id="refreshBtn" class="icon-button" title="Refresh dashboard" aria-label="Refresh dashboard">↻</button></div>
+      </header>
+
+      <section class="view active" id="view-overview">
+        <div class="hero-panel">
+          <div class="hero-copy"><div class="eyebrow">THE IMPORTANT BUTTON</div><h2>Ready when<br>you are.</h2><p>One click. Immediate regret. Your system stays quietly in the tray until it is needed.</p>
+            <div class="hero-actions"><button class="button button-primary button-large" id="playButton"><span>▶</span> PLAY FART</button><button class="button button-quiet" id="toggleButton">Disable farting</button></div>
+          </div>
+          <div class="hero-art"><img src="/assets/icon.svg" alt="FartClock mascot"></div>
+          <div class="hero-status"><span id="heroStatus">Farting enabled</span><span id="nextFart">Next scheduled sound —</span></div>
+        </div>
+        <div class="stat-grid">
+          <article class="stat-card"><span class="stat-label">TOTAL FARTS</span><b id="statTotal">0</b><small>Since this process started</small></article>
+          <article class="stat-card"><span class="stat-label">THIS HOUR</span><b id="statHour">0</b><small>Rolling 60-minute window</small></article>
+          <article class="stat-card"><span class="stat-label">SOUND SELECTED</span><b id="statSound" class="stat-sound">default.wav</b><small>Current playback sound</small></article>
+          <article class="stat-card"><span class="stat-label">REMOTE ADDRESS</span><b id="statAddress" class="stat-address">Discovering…</b><small>Stable address for this computer</small><button class="text-button" id="copyAddress" type="button">Copy dashboard address</button></article>
+        </div>
+        <div class="content-grid">
+          <article class="panel"><div class="panel-heading"><div><span class="eyebrow">QUICK CONTROLS</span><h3>Make some noise</h3></div><span class="panel-mark">01</span></div>
+            <div class="quick-grid"><button class="quick-tile" data-action="pause15"><span>Ⅱ</span><b>Pause 15 min</b><small>Temporary silence</small></button><button class="quick-tile" data-action="pause60"><span>◷</span><b>Pause 1 hour</b><small>Take a breather</small></button><button class="quick-tile" data-action="resume"><span>↻</span><b>Resume</b><small>End the pause</small></button><button class="quick-tile" data-view-link="sounds"><span>♫</span><b>Change sound</b><small>Pick your weapon</small></button></div>
+          </article>
+          <article class="panel"><div class="panel-heading"><div><span class="eyebrow">UP NEXT</span><h3>Trigger summary</h3></div><span class="panel-mark">02</span></div><div class="summary-list"><div><span>Timed schedule</span><b id="summarySchedule">Every 60 minutes</b></div><div><span>Keyboard</span><b id="summaryKeyboard">Off</b></div><div><span>Mouse</span><b id="summaryMouse">Off</b></div><div><span>Quiet hours</span><b id="summaryQuiet">22:00–08:00</b></div></div></article>
+        </div>
+        <article class="panel activity-panel"><div class="panel-heading"><div><span class="eyebrow">LATEST EVENTS</span><h3>Recent activity</h3></div><button class="text-button" data-view-link="activity">View all ↗</button></div><div id="recentEvents" class="event-list"><div class="empty-state">Nothing has happened yet. Suspiciously peaceful.</div></div></article>
+      </section>
+
+      <section class="view" id="view-triggers">
+        <div class="section-intro"><div class="eyebrow">AUTOMATION</div><h2>What sets it off?</h2><p>Choose which events can trigger playback. Input detection does not record typed text or mouse coordinates.</p></div>
+        <div class="settings-grid">
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⌨</div><div><h3>Keyboard trigger</h3><p>Play when a selected key is pressed.</p></div><label class="switch"><input id="keyboardEnabled" type="checkbox"><span></span></label></div><div class="form-row"><label for="keyboardKey">Trigger key</label><input id="keyboardKey" class="text-input" maxlength="12" value="F8" placeholder="F8"></div><div class="hint">Windows reserves this global hotkey while enabled. Prefer an unused function key (such as F8); FartClock never records typed text.</div></article>
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⌁</div><div><h3>Mouse trigger</h3><p>Play when a mouse button is clicked.</p></div><label class="switch"><input id="mouseEnabled" type="checkbox"><span></span></label></div><div class="form-row"><label for="mouseButton">Mouse button</label><select id="mouseButton" class="select-input"><option value="left">Left click</option><option value="right">Right click</option><option value="middle">Middle click</option></select></div><div class="hint">Avoid enabling this with a very short cooldown. Your desktop may become unbearable.</div></article>
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">◎</div><div><h3>Trigger scope</h3><p>Choose whether input triggers work everywhere or only in selected foreground apps.</p></div></div><div class="form-row"><label for="triggerScope">Where input triggers are active</label><select id="triggerScope" class="select-input"><option value="global">Everywhere</option><option value="foreground">Only selected applications</option></select></div><div class="hint">Foreground process detection only runs after a selected key or mouse button is pressed.</div></article><article class="panel setting-card wide"><div class="setting-title"><div class="setting-icon">▣</div><div><h3>Allowed applications</h3><p>When using selected-application mode, only these applications can trigger sounds.</p></div></div><label class="field-label" for="allowedApps">Executable names, one per line</label><textarea id="allowedApps" class="textarea-input" rows="3" placeholder="chrome.exe&#10;notepad.exe"></textarea><div class="hint">Leave empty in selected-application mode to disable input triggers safely.</div></article><article class="panel setting-card wide"><div class="setting-title"><div class="setting-icon">⊘</div><div><h3>Application exclusions</h3><p>These applications are blocked even when listed as allowed.</p></div></div><label class="field-label" for="excludedApps">Executable names, one per line</label><textarea id="excludedApps" class="textarea-input" rows="4" placeholder="resolve.exe&#10;obs64.exe&#10;game.exe"></textarea><div class="hint">Only executable basenames are stored. Foreground-app checks run only after an eligible input event.</div></article>
+        </div>
+        <div class="form-footer"><span>Changes are saved to this computer.</span><button class="button button-primary" id="saveTriggers">Save trigger settings</button></div>
+      </section>
+
+      <section class="view" id="view-schedule">
+        <div class="section-intro"><div class="eyebrow">TIMING & LIMITS</div><h2>Schedule the chaos.</h2><p>Use a steady interval or let FartClock pick a random time within your range.</p></div>
+        <div class="settings-grid">
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">◷</div><div><h3>Timed playback</h3><p>Automatically play at a regular interval.</p></div><label class="switch"><input id="hourlyEnabled" type="checkbox"><span></span></label></div><div class="form-row"><label for="intervalMinutes">Repeat every</label><div class="unit-input"><input id="intervalMinutes" type="number" class="text-input" min="1" max="10080"><span>minutes</span></div></div><div class="hint">The timer starts after FartClock launches. The first sound is not immediate.</div></article>
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⤨</div><div><h3>Random intervals</h3><p>Vary the timing so it is less predictable.</p></div><label class="switch"><input id="randomInterval" type="checkbox"><span></span></label></div><div class="form-row two-fields"><div><label for="intervalMin">Minimum</label><input id="intervalMin" type="number" class="text-input" min="1" max="10080"></div><div><label for="intervalMax">Maximum</label><input id="intervalMax" type="number" class="text-input" min="1" max="10080"></div></div></article>
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⏱</div><div><h3>Playback limits</h3><p>Stop accidental sound storms.</p></div></div><div class="form-row"><label for="maxPerHour">Maximum per hour (0 = unlimited)</label><input id="maxPerHour" type="number" class="text-input" min="0" max="120"></div><div class="form-row"><label for="cooldownSeconds">Cooldown between sounds</label><div class="unit-input"><input id="cooldownSeconds" type="number" class="text-input" min="0" max="3600"><span>seconds</span></div></div></article>
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">☾</div><div><h3>Quiet hours</h3><p>Keep the computer civil overnight.</p></div><label class="switch"><input id="quietHoursEnabled" type="checkbox"><span></span></label></div><div class="form-row two-fields"><div><label for="quietStart">Starts</label><input id="quietStart" type="time" class="text-input"></div><div><label for="quietEnd">Ends</label><input id="quietEnd" type="time" class="text-input"></div></div></article>
+        </div>
+        <div class="form-footer"><span>Global disable and temporary pauses override every trigger.</span><button class="button button-primary" id="saveSchedule">Save schedule</button></div>
+      </section>
+
+      <section class="view" id="view-sounds">
+        <div class="section-intro"><div class="eyebrow">AUDIO COLLECTION</div><h2>Choose your noise.</h2><p>Store your own sound effects locally on the host computer. Uploads never leave your network.</p></div>
+        <div class="sound-layout">
+          <article class="panel upload-panel"><div class="upload-symbol">♫</div><h3>Add a sound</h3><p>Upload an uncompressed PCM WAV file. Maximum 10 MB per sound.</p><label class="button button-primary upload-button" for="soundUpload">Choose WAV file</label><input id="soundUpload" type="file" accept=".wav,audio/wav"><div id="uploadStatus" class="hint">MP3 and OGG conversion is not included in this lightweight build.</div></article>
+          <article class="panel library-panel"><div class="panel-heading"><div><span class="eyebrow">ON THIS COMPUTER</span><h3>Your sound library</h3></div><span class="count-pill" id="soundCount">0 sounds</span></div><div id="soundList" class="sound-list"><div class="empty-state">No sounds found.</div></div></article>
+        </div>
+      </section>
+
+      <section class="view" id="view-effects">
+        <div class="section-intro"><div class="eyebrow">AFTERMATH</div><h2>Visual & audio behaviour.</h2><p>Tweak the subtle brown tint and decide how FartClock handles a muted output device.</p></div>
+        <div class="settings-grid">
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">▧</div><div><h3>Brown screen tint</h3><p>A brief, click-through overlay after each fart.</p></div><label class="switch"><input id="tintEnabled" type="checkbox"><span></span></label></div><div class="form-row"><label for="tintColour">Tint colour</label><input id="tintColour" type="color" class="colour-input" value="#5b321d"></div><div class="form-row"><label for="tintOpacity">Opacity <b id="opacityValue">9%</b></label><input id="tintOpacity" type="range" min="0" max="20" value="9"></div><div class="form-row two-fields"><div><label for="tintFadeIn">Fade in (ms)</label><input id="tintFadeIn" type="number" class="text-input" min="0" max="5000"></div><div><label for="tintFadeOut">Fade out (ms)</label><input id="tintFadeOut" type="number" class="text-input" min="0" max="10000"></div></div><div class="form-row"><label for="tintMonitor">Displays</label><select id="tintMonitor" class="select-input"><option value="all">All displays</option><option value="primary">Primary display</option><option value="random">Random display</option></select></div></article>
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">◖</div><div><h3>Volume protection</h3><p>Temporarily unmute at 50% only if Windows is muted, then restore the original state.</p></div><label class="switch"><input id="volumeProtection" type="checkbox"><span></span></label></div><div class="info-note"><b>Important:</b> If Windows is not muted, FartClock leaves the master volume unchanged. If Windows is muted, it restores both the original volume and mute state after playback.</div><div class="hint">This behaviour uses Windows Core Audio. It still needs real-machine testing.</div></article>
+        </div>
+        <div class="form-footer"><span>Effects are local to the computer playing the sound.</span><button class="button button-primary" id="saveEffects">Save effects</button></div>
+      </section>
+
+      <section class="view" id="view-updates">
+        <div class="section-intro"><div class="eyebrow">MAINTENANCE</div><h2>Keep FartClock fresh.</h2><p>Updates are downloaded from the project release feed and verified with SHA-256 before installation.</p></div>
+        <article class="panel update-card"><div class="update-icon">↻</div><div class="update-copy"><span class="eyebrow">INSTALLED VERSION</span><h3 id="installedVersion">Checking…</h3><p id="updateStatus">Check the release feed for a newer version.</p><div class="update-actions"><button class="button button-primary" id="checkUpdates">Check for updates</button><button class="button button-outline" id="installUpdate" disabled>Download & install</button></div></div></article>
+        <div class="settings-grid update-settings"><article class="panel setting-card"><h3>Update checks</h3><p>Choose manual checks, startup checks with confirmation, or automatic verified installation at startup. Automatic installation is optional and should only be enabled if you are comfortable with silent app restarts.</p><div class="form-row"><label for="updateMode">Update behaviour</label><select id="updateMode" class="select-input"><option value="manual">Manual only</option><option value="startup">Check at startup · ask before installing</option><option value="auto">Check and automatically install at startup</option></select></div></article><article class="panel setting-card"><h3>Release channel</h3><p>Preview builds can be less stable than normal releases.</p><div class="form-row"><label for="updateChannel">Channel</label><select id="updateChannel" class="select-input"><option value="stable">Stable</option><option value="preview">Preview</option></select></div></article></div>
+        <div class="form-footer"><span>Every installer is checked against its published SHA-256 digest before launch. Automatic installation only runs when you explicitly select it above.</span><button class="button button-primary" id="saveUpdates">Save update preferences</button></div>
+      </section>
+
+      <section class="view" id="view-activity">
+        <div class="section-intro"><div class="eyebrow">LOCAL EVENT LOG</div><h2>What happened?</h2><p>A short rolling history stored in memory. It is cleared when FartClock exits.</p></div>
+        <article class="panel"><div class="panel-heading"><div><span class="eyebrow">RECENT EVENTS</span><h3>Last 60 events</h3></div><button class="button button-outline" id="refreshActivity">Refresh</button></div><div id="allEvents" class="event-list full-events"><div class="empty-state">Nothing to report.</div></div></article>
+      </section>
+      <footer class="footer"><span>FartClock runs locally. No account. No cloud. No unnecessary nonsense.</span><span>Local dashboard · <span>Network discovery enabled</span></span></footer>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

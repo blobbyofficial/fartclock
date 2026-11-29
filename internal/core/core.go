@@ -1,0 +1,569 @@
+package core
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/config"
+)
+
+type Event struct {
+	At      time.Time `json:"at"`
+	Kind    string    `json:"kind"`
+	Message string    `json:"message"`
+}
+
+type Sound struct {
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+type State struct {
+	Version       string          `json:"version"`
+	Enabled       bool            `json:"enabled"`
+	Playing       bool            `json:"playing"`
+	NextFart      string          `json:"nextFart,omitempty"`
+	LastFart      string          `json:"lastFart,omitempty"`
+	TotalFarts    uint64          `json:"totalFarts"`
+	FartsThisHour int             `json:"fartsThisHour"`
+	CurrentSound  string          `json:"currentSound"`
+	Sounds        []Sound         `json:"sounds"`
+	Events        []Event         `json:"events"`
+	Settings      config.Settings `json:"settings"`
+	PauseUntil    string          `json:"pauseUntil,omitempty"`
+}
+
+type Player func(path string, volumeProtection bool) error
+type VisualEffect func(config.Settings)
+
+// Manager owns all application state. A single timer drives scheduled playback;
+// input hooks only enqueue qualifying events and never poll in a loop.
+type Manager struct {
+	mu              sync.RWMutex
+	settingsWriteMu sync.Mutex
+	settings        config.Settings
+	settingsPath    string
+	soundDir        string
+	version         string
+	player          Player
+	effect          VisualEffect
+	playing         bool
+	playingSound    string
+	closed          bool
+	playbackWG      sync.WaitGroup
+	lastPlayed      time.Time
+	lastPreview     time.Time
+	nextFart        time.Time
+	pauseUntil      time.Time
+	total           uint64
+	played          []time.Time
+	events          []Event
+	lastInput       time.Time
+	wake            chan struct{}
+	stop            chan struct{}
+	stopped         chan struct{}
+}
+
+func New(settingsPath, soundDir, version string, initial config.Settings, player Player, effect VisualEffect) (*Manager, error) {
+	if err := initial.Validate(); err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(soundDir, 0o700); err != nil {
+		return nil, err
+	}
+	if player == nil {
+		player = func(string, bool) error { return errors.New("audio playback is unavailable on this platform") }
+	}
+	m := &Manager{settings: initial, settingsPath: settingsPath, soundDir: soundDir, version: version,
+		player: player, effect: effect, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{})}
+	m.addEventLocked("system", "FartClock started")
+	go m.scheduler()
+	return m, nil
+}
+
+func (m *Manager) Close() {
+	m.mu.Lock()
+	if !m.closed {
+		m.closed = true
+		close(m.stop)
+	}
+	m.mu.Unlock()
+	<-m.stopped
+	// Audio playback is synchronous on its worker. Waiting here gives the
+	// Windows audio layer time to restore the original mute/volume state before
+	// an update or normal shutdown releases the process mutex.
+	m.playbackWG.Wait()
+}
+
+func (m *Manager) Settings() config.Settings { m.mu.RLock(); defer m.mu.RUnlock(); return m.settings }
+
+func (m *Manager) UpdateSettings(next config.Settings) error {
+	return m.writeSettings(next, "Dashboard settings updated")
+}
+
+func (m *Manager) writeSettings(next config.Settings, event string) error {
+	if err := next.Validate(); err != nil {
+		return err
+	}
+	m.settingsWriteMu.Lock()
+	defer m.settingsWriteMu.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return errors.New("FartClock is shutting down")
+	}
+	if err := config.Save(m.settingsPath, next); err != nil {
+		return fmt.Errorf("save settings: %w", err)
+	}
+	m.settings = next
+	m.addEventLocked("settings", event)
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func (m *Manager) SetEnabled(enabled bool) error {
+	m.settingsWriteMu.Lock()
+	defer m.settingsWriteMu.Unlock()
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return errors.New("FartClock is shutting down")
+	}
+	next := m.settings
+	next.Enabled = enabled
+	if err := config.Save(m.settingsPath, next); err != nil {
+		m.mu.Unlock()
+		return fmt.Errorf("save settings: %w", err)
+	}
+	m.settings = next
+	if enabled {
+		m.addEventLocked("status", "Farting enabled")
+	} else {
+		m.addEventLocked("status", "Farting disabled; background app remains active")
+	}
+	m.mu.Unlock()
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func (m *Manager) Pause(d time.Duration) {
+	if d < 0 {
+		d = 0
+	}
+	m.mu.Lock()
+	m.pauseUntil = time.Now().Add(d)
+	if d == 0 {
+		m.pauseUntil = time.Time{}
+	}
+	m.addEventLocked("status", pauseMessage(d))
+	m.mu.Unlock()
+}
+
+func pauseMessage(d time.Duration) string {
+	if d == 0 {
+		return "Pause cleared"
+	}
+	return "Farts paused for " + d.Round(time.Minute).String()
+}
+
+func (m *Manager) Play(reason string) error { return m.play(reason, false) }
+
+func (m *Manager) play(reason string, bypassMaster bool) error {
+	now := time.Now()
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return errors.New("FartClock is shutting down")
+	}
+	if !m.settings.Enabled && !bypassMaster {
+		m.addEventLocked("blocked", "Playback blocked: farting is disabled")
+		m.mu.Unlock()
+		return errors.New("farting is disabled")
+	}
+	if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
+		m.mu.Unlock()
+		return errors.New("farting is temporarily paused")
+	}
+	if m.isQuietLocked(now) {
+		m.addEventLocked("blocked", "Playback blocked by quiet hours")
+		m.mu.Unlock()
+		return errors.New("quiet hours are active")
+	}
+	if m.playing {
+		m.mu.Unlock()
+		return errors.New("a sound is already playing")
+	}
+	if !m.lastPlayed.IsZero() && now.Sub(m.lastPlayed) < time.Duration(m.settings.CooldownSeconds)*time.Second {
+		m.mu.Unlock()
+		return errors.New("playback cooldown is active")
+	}
+	m.trimPlayedLocked(now)
+	if m.settings.MaxPerHour > 0 && len(m.played) >= m.settings.MaxPerHour {
+		m.addEventLocked("blocked", "Hourly fart limit reached")
+		m.mu.Unlock()
+		return errors.New("hourly limit reached")
+	}
+	name := m.settings.CurrentSound
+	path := filepath.Join(m.soundDir, name)
+	if _, err := os.Stat(path); err != nil {
+		m.mu.Unlock()
+		return fmt.Errorf("sound %q is unavailable; upload a WAV sound in the dashboard", name)
+	}
+	m.playing = true
+	m.playingSound = name
+	m.playbackWG.Add(1)
+	m.lastPlayed = now
+	m.played = append(m.played, now)
+	m.total++
+	m.addEventLocked("play", "Fart played: "+reason)
+	settings := m.settings
+	m.mu.Unlock()
+
+	if m.effect != nil {
+		m.effect(settings)
+	}
+	go func() {
+		defer m.playbackWG.Done()
+		err := m.player(path, settings.VolumeProtection)
+		m.mu.Lock()
+		m.playing = false
+		m.playingSound = ""
+		if err != nil {
+			m.addEventLocked("error", "Audio playback failed: "+err.Error())
+		}
+		m.mu.Unlock()
+	}()
+	return nil
+}
+
+// PreviewSound plays a selected library entry without changing the schedule,
+// total-fart count or rolling hourly quota. It still respects global disable,
+// quiet hours, pause state and overlap protection.
+func (m *Manager) PreviewSound(name string) error {
+	if name == "" || filepath.Base(name) != name || strings.Contains(name, "..") {
+		return errors.New("invalid sound filename")
+	}
+	path := filepath.Join(m.soundDir, name)
+	now := time.Now()
+	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return errors.New("FartClock is shutting down")
+	}
+	if _, err := os.Stat(path); err != nil {
+		m.mu.Unlock()
+		return errors.New("sound does not exist")
+	}
+	if !m.settings.Enabled {
+		m.mu.Unlock()
+		return errors.New("farting is disabled")
+	}
+	if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
+		m.mu.Unlock()
+		return errors.New("farting is temporarily paused")
+	}
+	if m.isQuietLocked(now) {
+		m.mu.Unlock()
+		return errors.New("quiet hours are active")
+	}
+	if m.playing {
+		m.mu.Unlock()
+		return errors.New("a sound is already playing")
+	}
+	if !m.lastPreview.IsZero() && now.Sub(m.lastPreview) < 2*time.Second {
+		m.mu.Unlock()
+		return errors.New("preview cooldown is active")
+	}
+	m.lastPreview = now
+	m.playing = true
+	m.playingSound = name
+	m.playbackWG.Add(1)
+	settings := m.settings
+	m.addEventLocked("preview", "Sound preview: "+name)
+	m.mu.Unlock()
+	if m.effect != nil {
+		m.effect(settings)
+	}
+	go func() {
+		defer m.playbackWG.Done()
+		err := m.player(path, settings.VolumeProtection)
+		m.mu.Lock()
+		m.playing = false
+		m.playingSound = ""
+		if err != nil {
+			m.addEventLocked("error", "Audio preview failed: "+err.Error())
+		}
+		m.mu.Unlock()
+	}()
+	return nil
+}
+
+func (m *Manager) InputMatches(kind, key string) bool {
+	s := m.Settings()
+	if !s.Enabled {
+		return false
+	}
+	if kind == "keyboard" {
+		return s.KeyboardEnabled && (s.KeyboardKey == "" || strings.EqualFold(s.KeyboardKey, key))
+	}
+	if kind == "mouse" {
+		return s.MouseEnabled && (s.MouseButton == "" || strings.EqualFold(s.MouseButton, key))
+	}
+	return false
+}
+
+func (m *Manager) HandleInput(kind, key, foregroundApp string) {
+	m.mu.RLock()
+	s := m.settings
+	m.mu.RUnlock()
+	if !s.Enabled {
+		return
+	}
+	if kind == "keyboard" && !s.KeyboardEnabled {
+		return
+	}
+	if kind == "mouse" && !s.MouseEnabled {
+		return
+	}
+	if kind == "keyboard" && s.KeyboardKey != "" && !strings.EqualFold(s.KeyboardKey, key) {
+		return
+	}
+	if kind == "mouse" && s.MouseButton != "" && !strings.EqualFold(s.MouseButton, key) {
+		return
+	}
+	if s.TriggerScope == "foreground" {
+		base := strings.ToLower(filepath.Base(strings.TrimSpace(foregroundApp)))
+		if base == "" {
+			return
+		}
+		allowed := false
+		for _, app := range s.AllowedApps {
+			if strings.EqualFold(base, strings.TrimSpace(app)) {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			return
+		}
+		for _, excluded := range s.ExcludedApps {
+			if strings.EqualFold(base, strings.TrimSpace(excluded)) {
+				return
+			}
+		}
+	}
+	m.mu.Lock()
+	now := time.Now()
+	if !m.lastInput.IsZero() && now.Sub(m.lastInput) < 700*time.Millisecond {
+		m.mu.Unlock()
+		return
+	}
+	m.lastInput = now
+	m.mu.Unlock()
+	_ = m.Play("input: " + kind)
+}
+
+func (m *Manager) State() State {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	m.trimPlayedLocked(now)
+	sounds := make([]Sound, 0, 8)
+	entries, _ := os.ReadDir(m.soundDir)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".wav") {
+			continue
+		}
+		info, err := entry.Info()
+		if err == nil {
+			sounds = append(sounds, Sound{Name: entry.Name(), Size: info.Size()})
+		}
+	}
+	sort.Slice(sounds, func(i, j int) bool { return strings.ToLower(sounds[i].Name) < strings.ToLower(sounds[j].Name) })
+	state := State{Version: m.version, Enabled: m.settings.Enabled, Playing: m.playing, TotalFarts: m.total,
+		FartsThisHour: len(m.played), CurrentSound: m.settings.CurrentSound, Sounds: sounds,
+		Events: append([]Event(nil), m.events...), Settings: m.settings}
+	if !m.nextFart.IsZero() {
+		state.NextFart = m.nextFart.Format(time.RFC3339)
+	}
+	if !m.lastPlayed.IsZero() {
+		state.LastFart = m.lastPlayed.Format(time.RFC3339)
+	}
+	if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
+		state.PauseUntil = m.pauseUntil.Format(time.RFC3339)
+	}
+	return state
+}
+
+func (m *Manager) SetCurrentSound(name string) error {
+	if name == "" || filepath.Base(name) != name || strings.Contains(name, "..") || !strings.EqualFold(filepath.Ext(name), ".wav") {
+		return errors.New("invalid sound filename")
+	}
+	m.settingsWriteMu.Lock()
+	defer m.settingsWriteMu.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return errors.New("FartClock is shutting down")
+	}
+	if _, err := os.Stat(filepath.Join(m.soundDir, name)); err != nil {
+		return errors.New("sound does not exist")
+	}
+	next := m.settings
+	next.CurrentSound = name
+	if err := config.Save(m.settingsPath, next); err != nil {
+		return fmt.Errorf("save settings: %w", err)
+	}
+	m.settings = next
+	m.addEventLocked("settings", "Current sound changed to "+name)
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+	return nil
+}
+
+func (m *Manager) DeleteSound(name string) error {
+	if name == "" || filepath.Base(name) != name || strings.Contains(name, "..") || !strings.EqualFold(filepath.Ext(name), ".wav") {
+		return errors.New("invalid sound filename")
+	}
+	if strings.EqualFold(name, "default.wav") {
+		return errors.New("the built-in fallback sound cannot be deleted")
+	}
+	// Serialize deletion with selection and playback reservation so a selected
+	// or currently-playing preview cannot lose its file mid-operation.
+	m.settingsWriteMu.Lock()
+	defer m.settingsWriteMu.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.closed {
+		return errors.New("FartClock is shutting down")
+	}
+	if strings.EqualFold(m.settings.CurrentSound, name) {
+		return errors.New("select another sound before deleting this one")
+	}
+	if strings.EqualFold(m.playingSound, name) {
+		return errors.New("wait for this sound to finish before deleting it")
+	}
+	if err := os.Remove(filepath.Join(m.soundDir, name)); err != nil {
+		return err
+	}
+	m.addEventLocked("sound", "Deleted sound: "+name)
+	return nil
+}
+
+// RecordEvent adds a bounded activity entry from platform integrations.
+func (m *Manager) RecordEvent(kind, msg string) {
+	m.mu.Lock()
+	if !m.closed {
+		m.addEventLocked(kind, msg)
+	}
+	m.mu.Unlock()
+}
+
+func (m *Manager) addEvent(kind, msg string) { m.mu.Lock(); m.addEventLocked(kind, msg); m.mu.Unlock() }
+func (m *Manager) addEventLocked(kind, msg string) {
+	m.events = append(m.events, Event{At: time.Now(), Kind: kind, Message: msg})
+	if len(m.events) > 60 {
+		m.events = append([]Event(nil), m.events[len(m.events)-60:]...)
+	}
+}
+func (m *Manager) trimPlayedLocked(now time.Time) {
+	cutoff := now.Add(-time.Hour)
+	i := 0
+	for i < len(m.played) && m.played[i].Before(cutoff) {
+		i++
+	}
+	if i > 0 {
+		m.played = append([]time.Time(nil), m.played[i:]...)
+	}
+}
+func (m *Manager) isQuietLocked(now time.Time) bool {
+	if !m.settings.QuietHoursEnabled {
+		return false
+	}
+	start, e1 := time.Parse("15:04", m.settings.QuietStart)
+	end, e2 := time.Parse("15:04", m.settings.QuietEnd)
+	if e1 != nil || e2 != nil {
+		return false
+	}
+	cur := now.Hour()*60 + now.Minute()
+	a := start.Hour()*60 + start.Minute()
+	b := end.Hour()*60 + end.Minute()
+	if a == b {
+		return false
+	}
+	if a < b {
+		return cur >= a && cur < b
+	}
+	return cur >= a || cur < b
+}
+
+func (m *Manager) scheduler() {
+	defer close(m.stopped)
+	var timer *time.Timer
+	for {
+		m.mu.Lock()
+		delay := m.nextIntervalLocked()
+		m.nextFart = time.Now().Add(delay)
+		m.mu.Unlock()
+		if timer == nil {
+			timer = time.NewTimer(delay)
+		} else {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(delay)
+		}
+		select {
+		case <-timer.C:
+			m.mu.RLock()
+			enabled := m.settings.HourlyEnabled
+			m.mu.RUnlock()
+			if enabled {
+				_ = m.Play("scheduled")
+			}
+		case <-m.wake:
+			continue
+		case <-m.stop:
+			if timer != nil {
+				timer.Stop()
+			}
+			return
+		}
+	}
+}
+
+func (m *Manager) nextIntervalLocked() time.Duration {
+	mins := m.settings.IntervalMinutes
+	if m.settings.RandomInterval {
+		lo, hi := m.settings.IntervalMinMinutes, m.settings.IntervalMaxMinutes
+		if hi < lo {
+			hi = lo
+		}
+		mins = lo
+		if hi > lo {
+			mins += rand.IntN(hi - lo + 1)
+		}
+	}
+	if mins < 1 {
+		mins = 60
+	}
+	return time.Duration(mins) * time.Minute
+}

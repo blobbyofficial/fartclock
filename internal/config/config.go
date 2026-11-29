@@ -1,0 +1,252 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const (
+	DefaultHTTPPort = 47821
+	DiscoveryPort   = 47822
+	MDNSHostname    = "fartclock.local"
+)
+
+type Settings struct {
+	Enabled            bool     `json:"enabled"`
+	HourlyEnabled      bool     `json:"hourlyEnabled"`
+	IntervalMinutes    int      `json:"intervalMinutes"`
+	RandomInterval     bool     `json:"randomInterval"`
+	IntervalMinMinutes int      `json:"intervalMinMinutes"`
+	IntervalMaxMinutes int      `json:"intervalMaxMinutes"`
+	KeyboardEnabled    bool     `json:"keyboardEnabled"`
+	KeyboardKey        string   `json:"keyboardKey"`
+	MouseEnabled       bool     `json:"mouseEnabled"`
+	MouseButton        string   `json:"mouseButton"`
+	TriggerScope       string   `json:"triggerScope"` // global or foreground
+	AllowedApps        []string `json:"allowedApps"`
+	MaxPerHour         int      `json:"maxPerHour"`
+	CooldownSeconds    int      `json:"cooldownSeconds"`
+	QuietHoursEnabled  bool     `json:"quietHoursEnabled"`
+	QuietStart         string   `json:"quietStart"`
+	QuietEnd           string   `json:"quietEnd"`
+	ExcludedApps       []string `json:"excludedApps"`
+	CurrentSound       string   `json:"currentSound"`
+	VolumeProtection   bool     `json:"volumeProtection"`
+	TintEnabled        bool     `json:"tintEnabled"`
+	TintColour         string   `json:"tintColour"`
+	TintOpacity        int      `json:"tintOpacity"`
+	TintFadeInMS       int      `json:"tintFadeInMs"`
+	TintFadeOutMS      int      `json:"tintFadeOutMs"`
+	TintMonitor        string   `json:"tintMonitor"`
+	UpdateMode         string   `json:"updateMode"` // manual, startup (ask), auto (install verified updates at startup)
+	UpdateChannel      string   `json:"updateChannel"`
+	HTTPPort           int      `json:"httpPort"`
+	// Startup and LAN dashboard are intentionally not user-disableable.
+}
+
+func Defaults() Settings {
+	return Settings{
+		Enabled: true, HourlyEnabled: true, IntervalMinutes: 60,
+		IntervalMinMinutes: 20, IntervalMaxMinutes: 60,
+		KeyboardEnabled: false, KeyboardKey: "F8",
+		MouseEnabled: false, MouseButton: "left", TriggerScope: "global", AllowedApps: []string{},
+		MaxPerHour: 8, CooldownSeconds: 30,
+		QuietStart: "22:00", QuietEnd: "08:00",
+		ExcludedApps: []string{}, CurrentSound: "default.wav",
+		VolumeProtection: true,
+		TintEnabled:      true, TintColour: "#5b321d", TintOpacity: 9,
+		TintFadeInMS: 100, TintFadeOutMS: 1200, TintMonitor: "all",
+		UpdateMode: "manual", UpdateChannel: "stable", HTTPPort: DefaultHTTPPort,
+	}
+}
+
+func (s Settings) Validate() error {
+	if s.IntervalMinutes < 1 || s.IntervalMinutes > 10080 {
+		return errors.New("intervalMinutes must be between 1 and 10080")
+	}
+	if s.IntervalMinMinutes < 1 || s.IntervalMinMinutes > 10080 || s.IntervalMaxMinutes < s.IntervalMinMinutes || s.IntervalMaxMinutes > 10080 {
+		return errors.New("invalid random interval range")
+	}
+	if !validKeyboardKey(s.KeyboardKey) {
+		return errors.New("keyboardKey must be a supported key such as F8, A, SPACE or ENTER")
+	}
+	if s.MouseButton != "left" && s.MouseButton != "right" && s.MouseButton != "middle" {
+		return errors.New("mouseButton must be left, right or middle")
+	}
+	if s.TriggerScope != "global" && s.TriggerScope != "foreground" {
+		return errors.New("triggerScope must be global or foreground")
+	}
+	if s.TintMonitor != "all" && s.TintMonitor != "primary" && s.TintMonitor != "random" {
+		return errors.New("tintMonitor must be all, primary or random")
+	}
+	if s.MaxPerHour < 0 || s.MaxPerHour > 120 {
+		return errors.New("maxPerHour must be between 0 and 120 (0 means unlimited)")
+	}
+	if s.CooldownSeconds < 0 || s.CooldownSeconds > 3600 {
+		return errors.New("cooldownSeconds must be between 0 and 3600")
+	}
+	if s.TintOpacity < 0 || s.TintOpacity > 20 {
+		return errors.New("tintOpacity must be between 0 and 20")
+	}
+	if s.TintFadeInMS < 0 || s.TintFadeInMS > 5000 || s.TintFadeOutMS < 0 || s.TintFadeOutMS > 10000 {
+		return errors.New("invalid tint fade duration")
+	}
+	if s.HTTPPort < 1024 || s.HTTPPort > 65535 {
+		return errors.New("httpPort must be between 1024 and 65535")
+	}
+	if s.UpdateMode != "manual" && s.UpdateMode != "startup" && s.UpdateMode != "auto" {
+		return errors.New("updateMode must be manual, startup or auto")
+	}
+	if s.UpdateChannel != "stable" && s.UpdateChannel != "preview" {
+		return errors.New("updateChannel must be stable or preview")
+	}
+	if _, err := time.Parse("15:04", s.QuietStart); err != nil {
+		return fmt.Errorf("invalid quietStart: %w", err)
+	}
+	if _, err := time.Parse("15:04", s.QuietEnd); err != nil {
+		return fmt.Errorf("invalid quietEnd: %w", err)
+	}
+	if s.CurrentSound == "" || s.CurrentSound == "." || s.CurrentSound == ".." ||
+		strings.ContainsAny(s.CurrentSound, `/\\:`) || strings.Contains(s.CurrentSound, "..") ||
+		!strings.EqualFold(filepath.Ext(s.CurrentSound), ".wav") {
+		return errors.New("currentSound must be a simple WAV filename")
+	}
+	for _, app := range append(append([]string{}, s.ExcludedApps...), s.AllowedApps...) {
+		if strings.TrimSpace(app) == "" || strings.ContainsAny(app, `/\\`) || strings.Contains(app, "..") {
+			return errors.New("application lists must contain executable basenames only")
+		}
+	}
+	return nil
+}
+
+func validKeyboardKey(key string) bool {
+	k := strings.ToUpper(strings.TrimSpace(key))
+	if len(k) == 1 && k[0] >= 'A' && k[0] <= 'Z' {
+		return true
+	}
+	if len(k) >= 2 && len(k) <= 3 && k[0] == 'F' {
+		n := 0
+		for _, c := range k[1:] {
+			if c < '0' || c > '9' {
+				return false
+			}
+			n = n*10 + int(c-'0')
+		}
+		return n >= 1 && n <= 24
+	}
+	switch k {
+	case "SPACE", "ENTER", "TAB", "ESC", "BACKSPACE", "DELETE", "LEFT", "RIGHT", "UP", "DOWN":
+		return true
+	}
+	return false
+}
+
+func Load(path string) (Settings, error) {
+	settings, err := loadFile(path)
+	if err == nil {
+		return settings, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		// Windows replacement uses a .bak file while swapping settings.json.
+		// If the process or machine stops between renames, recover the last
+		// complete settings document instead of silently resetting preferences.
+		backup := path + ".bak"
+		backupSettings, backupErr := loadFile(backup)
+		if backupErr == nil {
+			corrupt := path + ".corrupt"
+			_ = os.Remove(corrupt)
+			if _, statErr := os.Stat(path); statErr == nil {
+				_ = os.Rename(path, corrupt)
+			}
+			if renameErr := os.Rename(backup, path); renameErr == nil {
+				_ = os.Remove(corrupt)
+			}
+			return backupSettings, nil
+		}
+		return Settings{}, err
+	}
+	backupSettings, backupErr := loadFile(path + ".bak")
+	if backupErr == nil {
+		_ = os.Rename(path+".bak", path)
+		return backupSettings, nil
+	}
+	if errors.Is(backupErr, os.ErrNotExist) {
+		return Defaults(), nil
+	}
+	return Settings{}, backupErr
+}
+
+func loadFile(path string) (Settings, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return Settings{}, err
+	}
+	s := Defaults()
+	if err := json.Unmarshal(data, &s); err != nil {
+		return Settings{}, fmt.Errorf("read settings: %w", err)
+	}
+	if err := s.Validate(); err != nil {
+		return Settings{}, err
+	}
+	return s, nil
+}
+
+func Save(path string, s Settings) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	data, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	if err := replaceFile(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
+}
+
+// replaceFile handles Windows' refusal to rename over an existing file while
+// retaining a recoverable backup if the second rename fails.
+func replaceFile(tmp, target string) error {
+	if err := os.Rename(tmp, target); err == nil {
+		return nil
+	}
+	if _, err := os.Stat(target); err != nil {
+		return err
+	}
+	backup := target + ".bak"
+	_ = os.Remove(backup)
+	if err := os.Rename(target, backup); err != nil {
+		return fmt.Errorf("prepare settings replacement: %w", err)
+	}
+	if err := os.Rename(tmp, target); err != nil {
+		rollbackErr := os.Rename(backup, target)
+		if rollbackErr != nil {
+			return fmt.Errorf("replace settings failed: %v; restore backup failed: %w", err, rollbackErr)
+		}
+		return err
+	}
+	_ = os.Remove(backup)
+	return nil
+}
+
+func DataDir() (string, error) {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(base, "FartClock"), nil
+}

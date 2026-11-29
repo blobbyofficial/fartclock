@@ -1,0 +1,9 @@
+/build/
+/dist/
+*.exe
+*.test
+*.out
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

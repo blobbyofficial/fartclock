@@ -1,0 +1,249 @@
+//go:build windows
+
+package main
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/builtins"
+	"github.com/blobbyofficial/fartclock/internal/config"
+	"github.com/blobbyofficial/fartclock/internal/core"
+	"github.com/blobbyofficial/fartclock/internal/discovery"
+	"github.com/blobbyofficial/fartclock/internal/platform/windows"
+	"github.com/blobbyofficial/fartclock/internal/server"
+	"github.com/blobbyofficial/fartclock/internal/update"
+)
+
+var version = "0.0.0-dev"
+
+func main() {
+	release, instanceErr := windows.AcquireSingleInstance()
+	if errors.Is(instanceErr, windows.ErrAlreadyRunning) {
+		return
+	}
+	if instanceErr != nil {
+		persistStartupError(instanceErr)
+		return
+	}
+	defer release()
+	if err := run(); err != nil {
+		persistStartupError(err)
+	}
+}
+
+func persistStartupError(err error) {
+	if dir, e := config.DataDir(); e == nil {
+		_ = os.MkdirAll(dir, 0o700)
+		_ = os.WriteFile(filepath.Join(dir, "startup-error.txt"), []byte(err.Error()+"\n"), 0o600)
+	}
+}
+
+func run() error {
+	dataDir, err := config.DataDir()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return err
+	}
+	logFile, err := os.OpenFile(filepath.Join(dataDir, "fartclock.log"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err == nil {
+		defer logFile.Close()
+		log.SetOutput(logFile)
+	}
+	settingsPath := filepath.Join(dataDir, "settings.json")
+	settings, err := config.Load(settingsPath)
+	if err != nil {
+		log.Printf("settings ignored: %v", err)
+		settings = config.Defaults()
+	}
+	settings.HTTPPort = config.DefaultHTTPPort
+	if err := config.Save(settingsPath, settings); err != nil {
+		return err
+	}
+	soundDir := filepath.Join(dataDir, "sounds")
+	if err := os.MkdirAll(soundDir, 0o700); err != nil {
+		return err
+	}
+	defaultSound := filepath.Join(soundDir, "default.wav")
+	if _, err := os.Stat(defaultSound); errors.Is(err, os.ErrNotExist) {
+		if err := os.WriteFile(defaultSound, builtins.DefaultSound, 0o600); err != nil {
+			return err
+		}
+	}
+	if err := windows.EnsureStartup(); err != nil {
+		log.Printf("could not ensure startup entry: %v", err)
+	}
+	instanceID, err := loadOrCreateID(filepath.Join(dataDir, "instance.id"))
+	if err != nil {
+		return err
+	}
+	manager, err := core.New(settingsPath, soundDir, version, settings, windows.PlayWAV, windows.ShowTint)
+	if err != nil {
+		return err
+	}
+	defer manager.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	inputEvents := windows.RunInputHooks(ctx, settings)
+	go func() {
+		for event := range inputEvents {
+			if event.Kind == "status" {
+				manager.RecordEvent("input", event.Key)
+				continue
+			}
+			if !manager.InputMatches(event.Kind, event.Key) {
+				continue
+			}
+			cfg := manager.Settings()
+			foreground := ""
+			if cfg.TriggerScope == "foreground" {
+				foreground = windows.ForegroundExecutable()
+			}
+			manager.HandleInput(event.Kind, event.Key, foreground)
+		}
+	}()
+
+	host, _ := os.Hostname()
+	if host == "" {
+		host = "FartClock"
+	}
+	dashboardHost := discovery.HostnameForID(instanceID)
+	advertisement := discovery.Advertisement{ID: instanceID, Name: host, Host: dashboardHost, HTTPPort: settings.HTTPPort, Version: version}
+	if err := discovery.StartUDPResponder(ctx, advertisement); err != nil {
+		log.Printf("UDP discovery unavailable: %v", err)
+	}
+	if err := discovery.StartMDNS(ctx, dashboardHost); err != nil {
+		log.Printf("mDNS hostname unavailable: %v", err)
+	}
+
+	shutdown := make(chan struct{}, 1)
+	installUpdate := func(ctx context.Context, m update.Manifest) error {
+		path, err := update.DownloadVerified(ctx, m, filepath.Join(dataDir, "updates"))
+		if err != nil {
+			return err
+		}
+		cmd := exec.Command(path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/UPDATE")
+		cmd.Dir = dataDir
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		// Give net/http a moment to return the accepted response. The installer
+		// uses Windows Restart Manager (not AppMutex) to close the old process
+		// before replacing files; this shutdown also releases our instance mutex.
+		go func() {
+			time.Sleep(500 * time.Millisecond)
+			select {
+			case shutdown <- struct{}{}:
+			default:
+			}
+		}()
+		return nil
+	}
+	api := server.New(manager, soundDir, version, installUpdate)
+	api.SetHostname(dashboardHost)
+	api.SetSettingsChanged(windows.UpdateInputSettings)
+	if settings.UpdateMode == "startup" || settings.UpdateMode == "auto" {
+		api.CheckOnStartup(ctx)
+	}
+	httpServer := &http.Server{Addr: fmt.Sprintf("0.0.0.0:%d", settings.HTTPPort), Handler: api.Handler(), ReadHeaderTimeout: 4 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 1 << 20}
+	listener, err := net.Listen("tcp4", httpServer.Addr)
+	if err != nil {
+		log.Printf("dashboard could not bind %s: %v", httpServer.Addr, err)
+	} else {
+		go func() {
+			if e := httpServer.Serve(listener); e != nil && !errors.Is(e, http.ErrServerClosed) {
+				log.Printf("dashboard server stopped: %v", e)
+			}
+		}()
+	}
+
+	iconPath := filepath.Join(filepath.Dir(mustExecutable()), "assets", "icon.ico")
+	tray, err := windows.StartTray(iconPath)
+	if err != nil {
+		log.Printf("tray unavailable: %v", err)
+		return err
+	}
+	defer tray.Stop()
+	log.Printf("FartClock %s started. Dashboard: http://%s:%d", version, dashboardHost, settings.HTTPPort)
+
+	for {
+		select {
+		case action := <-tray.Events:
+			switch action {
+			case "play":
+				if err := manager.Play("tray double-click"); err != nil {
+					log.Printf("tray playback: %v", err)
+				}
+			case "toggle":
+				if err := manager.SetEnabled(!manager.Settings().Enabled); err != nil {
+					log.Printf("toggle: %v", err)
+				}
+			case "pause15":
+				manager.Pause(15 * time.Minute)
+			case "pause60":
+				manager.Pause(time.Hour)
+			case "resume":
+				manager.Pause(0)
+			case "open":
+				_ = windows.OpenURL(fmt.Sprintf("http://%s:%d", dashboardHost, settings.HTTPPort))
+			case "copy":
+				_ = windows.CopyText(fmt.Sprintf("http://%s:%d", dashboardHost, settings.HTTPPort))
+			case "exit":
+				cancel()
+				shutdownHTTP(httpServer)
+				return nil
+			}
+		case <-shutdown:
+			cancel()
+			shutdownHTTP(httpServer)
+			return nil
+		case <-ctx.Done():
+			shutdownHTTP(httpServer)
+			return nil
+		}
+	}
+}
+
+func shutdownHTTP(s *http.Server) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = s.Shutdown(ctx)
+}
+func mustExecutable() string {
+	p, e := os.Executable()
+	if e != nil {
+		return "."
+	}
+	return p
+}
+func loadOrCreateID(path string) (string, error) {
+	if b, err := os.ReadFile(path); err == nil {
+		v := strings.TrimSpace(string(b))
+		if len(v) >= 12 {
+			return v, nil
+		}
+	}
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	id := hex.EncodeToString(b)
+	if err := os.WriteFile(path, []byte(id), 0o600); err != nil {
+		return "", err
+	}
+	return id, nil
+}
