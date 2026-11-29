@@ -1,43 +1,48 @@
 # FartClock development status
 
-This file records what is present in the source tree and what still requires a Windows machine or an account-level GitHub action. It is intentionally more conservative than a release announcement.
+This document separates implementation present in the repository from behaviour that has actually been verified on Windows hardware. A successful compile is not evidence that Windows audio, tray, installer or networking behaviour works correctly at runtime.
 
 ## Implemented in source
 
 - Single-process Windows tray application; no Windows service, Electron runtime or separate server process.
 - Per-user startup registration and tray-only launch.
-- Timer-based schedules, fixed/random intervals, quiet hours, cooldown, per-hour limits, pause/disable and an in-memory activity history.
+- Timer-based schedules, fixed/random intervals, quiet hours, cooldown, per-hour limits, pause/disable and bounded in-memory activity history.
 - Windows WAV playback and Core Audio mute/volume restoration integration.
-- Configurable global hotkey using `RegisterHotKey`; optional mouse click trigger; foreground application allow-list and exclusions.
+- Configurable function-key hotkey using `RegisterHotKey`; optional mouse click trigger; foreground application allow-list and exclusions.
 - Click-through monitor tint overlay with colour, opacity, fade timing and monitor targeting.
 - Embedded LAN-only dashboard, local PCM WAV upload/management and settings persistence.
 - UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback.
 - Update channels, semantic-version checks, trusted release-URL validation, bounded download and SHA-256 verification, manual/startup/automatic modes.
-- Inno Setup source, Windows CI/package workflow, private repository bootstrap script, product website source and a manually gated release workflow.
+- Inno Setup installer source, Windows CI/package workflow, product website and manually gated release workflow.
 
-## Verified in the current build environment
+## Automated verification
 
-- `go test -race ./...`
-- `go vet ./...`
-- `GOOS=windows GOARCH=amd64 go vet -unsafeptr=false ./...`
-- Windows x64 GUI cross-builds for FartClock and FartClock Finder.
-- Dashboard JavaScript syntax checks and exact comparison of canonical/embedded dashboard files.
-- Static validation of unpublished update manifests and expected GitHub workflow paths.
+The GitHub Actions workflows are the source of truth for current build status:
 
-These checks are not a substitute for launching the binaries on Windows.
+- **CI** runs Go tests, static analysis and Windows x64 compile checks.
+- **Build Windows packages** runs the Windows-specific test/static-analysis path, builds both GUI applications, compiles the Inno Setup installer, verifies packaging inputs and uploads the installer/Finder/checksum artifacts.
+- **Deploy FartClock website** publishes the static site from `/docs` through GitHub Pages after Pages is configured to use GitHub Actions.
+- **Publish FartClock release** is manual-only and gated by repository visibility, Pages configuration, physical Windows validation acknowledgement and explicit publication confirmation.
 
-## Not yet verified / release blockers
+## Still requiring Windows hardware or repository-owner action
 
-- Inno Setup is not installed in the current Linux build environment. The GitHub Windows workflow compiles the genuine `FartClock-Setup.exe`; that workflow has not yet run in the user's GitHub repository.
-- Actual Windows runtime behaviour still needs clean-machine testing: Core Audio COM, mute restoration, registered hotkeys, low-level mouse hook, tray shell recovery, Restart Manager upgrade, uninstaller and display overlay.
-- UDP discovery and mDNS must be tested on at least two physical devices and more than one LAN type. Some routers isolate clients or block multicast.
-- Mobile devices need a discovered/saved `http://fartclock-<installation-id>.local:47821` URL. A mobile browser cannot perform raw UDP broadcast discovery itself. If mDNS is blocked, use the IP surfaced by the Windows Finder or tray copy-address action.
-- The dashboard intentionally has no login because it is LAN-only. Every person/device able to reach the host on the local subnet can control it. Do not forward its ports or expose it to the public internet.
-- Binaries are not signed. No code, packing or obfuscation technique can guarantee a clean antivirus reputation. Sign with a legitimate certificate and submit false positives to vendors if necessary; never disable security tools to make the app run.
-- The user's original sound and icon were not available in this session; the current assets are provisional and must be replaced before alpha.
-- The private remote GitHub repository has not been created. The connected GitHub integration has no repository-creation action; `scripts/create-private-repo.ps1` is provided for an authenticated GitHub CLI session.
-- GitHub Pages is prepared in `/docs`, but it is not deployed while the repository is private. No alpha release has been created.
+- Test fresh install, upgrade, silent update, rollback/interrupted install and uninstall on clean Windows 11 x64 machines.
+- Exercise Core Audio mute detection and restoration with muted and unmuted playback devices, including device changes and COM failures.
+- Verify tray double-click, right-click menu, Explorer restart recovery and user startup behaviour.
+- Verify registered hotkeys, mouse triggers and foreground application filtering. FartClock now restricts global hotkeys to F1–F11 and F13–F24; legacy unsafe hotkeys are disabled on load without discarding other settings.
+- Verify tint overlay click-through behaviour, fade timing, DPI scaling, multi-monitor layout and display wake/sleep.
+- Test UDP Finder discovery and the installation-specific `fartclock-<id>.local` hostname across Wi-Fi, Ethernet, iOS and Android. Some routers block client isolation or multicast.
+- Review Windows Defender and SmartScreen reputation on a clean machine. Binaries are unsigned; a clean verdict cannot be guaranteed. Legitimate code signing is recommended when a suitable certificate is available.
+- Replace the provisional bundled sound and icon in `assets/` with the final supplied versions before alpha.
+- Enable GitHub Pages once in **Settings → Pages → Source → GitHub Actions**. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
+- Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) and obtain explicit owner approval before publishing alpha.
+
+## Security model
+
+The dashboard intentionally has no user account or cloud login. It is restricted to the host's local network, validates its expected Host value, and requires same-origin browser requests for state changes. Anyone on the same local subnet who can reach the dashboard can still control the application. Do not forward its port or expose it to the public internet.
+
+The updater accepts only this project's HTTPS GitHub release installer, validates the version and URL, limits download size and checks SHA-256 before launching Setup.exe. Update signature authenticity currently relies on the HTTPS GitHub release path plus the repository-managed manifest and checksum; Authenticode signing should be added when a legitimate certificate is available.
 
 ## Release policy
 
-Do not publish alpha until `RELEASE-CHECKLIST.md` is fully completed on physical Windows 11 devices, original assets have been restored, and the repository owner explicitly chooses to make the repository public and approve publication.
+Do not publish alpha until the Windows runtime/installer tests, second-device network tests, original asset replacement, Pages deployment and release checklist are complete. The public repository and prepared website do not imply that FartClock is already a validated public release.

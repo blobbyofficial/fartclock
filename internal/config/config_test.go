@@ -96,6 +96,38 @@ func TestLoadRecoversBackupWhenPrimaryIsCorrupt(t *testing.T) {
 	}
 }
 
+
+func TestKeyboardTriggerOnlyAllowsSafeFunctionKeys(t *testing.T) {
+	for _, key := range []string{"F1", "F8", "F11", "F13", "F24"} {
+		if !validKeyboardKey(key) {
+			t.Errorf("expected %s to be allowed", key)
+		}
+	}
+	for _, key := range []string{"A", "SPACE", "ENTER", "F12", "F25", "F0"} {
+		if validKeyboardKey(key) {
+			t.Errorf("expected %s to be rejected", key)
+		}
+	}
+}
+
+func TestLegacyKeyboardSettingMigratesWithoutLosingOtherSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	data := []byte(`{"enabled":true,"keyboardEnabled":true,"keyboardKey":"A","cooldownSeconds":77}`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.KeyboardEnabled || got.KeyboardKey != "F8" {
+		t.Fatalf("unsafe legacy hotkey was not safely disabled: enabled=%v key=%q", got.KeyboardEnabled, got.KeyboardKey)
+	}
+	if got.CooldownSeconds != 77 || !got.Enabled {
+		t.Fatalf("migration discarded unrelated settings: %+v", got)
+	}
+}
+
 func TestUpdateModeValues(t *testing.T) {
 	for _, mode := range []string{"manual", "startup", "auto"} {
 		s := Defaults()

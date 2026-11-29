@@ -7,6 +7,9 @@ $required = @(
     'SetupLogging=yes',
     'ValueName: "FartClock"',
     'CheckForMutexes(''FartClock.SingleInstance'')',
+    'function IsUpdateInstall(): Boolean;',
+    'for I := 1 to ParamCount do',
+    "CompareText(ParamStr(I), '/UPDATE') = 0",
     'Parameters: "--background"'
 )
 foreach ($item in $required) {

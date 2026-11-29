@@ -1,27 +1,57 @@
-name: Prepare project website
+name: Deploy FartClock website
+
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['docs/**', '.github/workflows/pages.yml']
+    paths:
+      - 'docs/**'
+      - '.github/workflows/pages.yml'
+
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
 jobs:
   deploy:
-    # The website source is kept ready in /docs while the repository is private.
-    # GitHub Pages deployment is intentionally skipped until the repo is public.
     if: github.event.repository.visibility == 'public'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - name: Check that Pages is configured for GitHub Actions
+        uses: actions/github-script@v9
+        with:
+          script: |
+            try {
+              const pages = await github.rest.repos.getPages({
+                owner: context.repo.owner,
+                repo: context.repo.repo
+              });
+              if (pages.data.build_type !== 'workflow') {
+                core.setFailed('Set Settings → Pages → Build and deployment → Source to GitHub Actions, then rerun this workflow.');
+              }
+            } catch (error) {
+              if (error.status === 404) {
+                core.setFailed('GitHub Pages has not been enabled for this repository. Open Settings → Pages and set Source to GitHub Actions, then rerun this workflow.');
+              } else {
+                throw error;
+              }
+            }
+      - uses: actions/checkout@v7
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v5
         with:
           path: docs
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v5

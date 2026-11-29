@@ -35,7 +35,7 @@ No alpha release should be published until each required item is checked and the
 - [ ] Finder remains responsive during a scan and opens the selected host.
 - [ ] Dashboard settings save and persist across restarts.
 - [ ] Upload and delete operations are safe under concurrent requests.
-- [ ] Remote endpoints reject non-local and cross-origin browser requests.
+- [ ] Dashboard rejects unexpected Host headers (including DNS-rebinding hostnames), non-local peers and cross-origin or Origin-less state-changing requests.
 - [ ] Dashboard is not reachable from a different routed subnet or the public internet.
 
 ## Updates and public website
@@ -44,7 +44,7 @@ No alpha release should be published until each required item is checked and the
 - [ ] Updater correctly distinguishes prerelease versions and stable versions.
 - [ ] Wrong hash, wrong host, malformed manifest and oversized downloads are rejected.
 - [ ] Update installer rollback/recovery is tested after interruption.
-- [ ] Website download cards resolve to the exact release assets after the repository becomes public.
+- [ ] Website download cards resolve to the exact installer and Finder assets attached to the public release.
 - [ ] GitHub Pages is enabled for GitHub Actions after the repository is public.
 - [ ] Privacy, security, support and release notes are reviewed.
 - [ ] Final user-supplied sound and icon replace the provisional bundled assets.

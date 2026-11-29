@@ -47,21 +47,34 @@ func PlayWAV(path string, volumeProtection bool) error {
 	if err != nil {
 		return err
 	}
-	runtime.LockOSThread()
-	defer runtime.UnlockOSThread()
-	muted, volume, endpoint, release, comReady := getEndpointState()
-	if comReady {
+
+	muted := false
+	var volume float32
+	var endpoint uintptr
+	if volumeProtection {
+		// Skip COM entirely when volume protection is disabled. When enabled,
+		// fail closed if mute state cannot be inspected: playing blindly could
+		// violate the user's mute setting or make the sound unexpectedly silent.
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		var release func()
+		var comReady bool
+		muted, volume, endpoint, release, comReady = getEndpointState()
+		if !comReady {
+			return errors.New("could not inspect the default Windows playback device; audio was not played because mute protection could not be verified")
+		}
 		defer release()
-	}
-	if comReady && muted && volumeProtection {
-		if err := setEndpointVolume(endpoint, 0.5); err != nil {
-			return err
+		if muted {
+			if err := setEndpointVolume(endpoint, 0.5); err != nil {
+				return err
+			}
+			if err := setEndpointMute(endpoint, false); err != nil {
+				_ = setEndpointVolume(endpoint, volume)
+				return err
+			}
 		}
-		if err := setEndpointMute(endpoint, false); err != nil {
-			_ = setEndpointVolume(endpoint, volume)
-			return err
-		}
 	}
+
 	ok, _, callErr := procPlaySound.Call(uintptr(unsafe.Pointer(p)), 0, sndFilename|sndNoDefault|sndSync)
 	runtime.KeepAlive(p)
 	var playErr error
@@ -71,7 +84,8 @@ func PlayWAV(path string, volumeProtection bool) error {
 			playErr = callErr
 		}
 	}
-	if comReady && muted && volumeProtection {
+	if volumeProtection && muted {
+		// Restore both values even when Windows reports a playback error.
 		volErr := setEndpointVolume(endpoint, volume)
 		muteErr := setEndpointMute(endpoint, true)
 		if playErr == nil && volErr != nil {

@@ -127,6 +127,7 @@ func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	}
 	checkReq := httptest.NewRequest("POST", "http://127.0.0.1:47821/api/update/check", nil)
 	checkReq.RemoteAddr = "127.0.0.1:12345"
+	checkReq.Header.Set("Origin", "http://127.0.0.1:47821")
 	checkRes := httptest.NewRecorder()
 	api.Handler().ServeHTTP(checkRes, checkReq)
 	if checkRes.Code != 200 {
@@ -136,6 +137,7 @@ func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	go func() {
 		req := httptest.NewRequest("POST", "http://127.0.0.1:47821/api/update/install", nil)
 		req.RemoteAddr = "127.0.0.1:12345"
+		req.Header.Set("Origin", "http://127.0.0.1:47821")
 		res := httptest.NewRecorder()
 		api.Handler().ServeHTTP(res, req)
 		firstDone <- res.Code
@@ -147,6 +149,7 @@ func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	}
 	secondReq := httptest.NewRequest("POST", "http://127.0.0.1:47821/api/update/install", nil)
 	secondReq.RemoteAddr = "127.0.0.1:12345"
+	secondReq.Header.Set("Origin", "http://127.0.0.1:47821")
 	secondRes := httptest.NewRecorder()
 	api.Handler().ServeHTTP(secondRes, secondReq)
 	if secondRes.Code != 409 {
@@ -249,6 +252,85 @@ func TestCheckOnStartupInstallsOnlyInAutoMode(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+
+func TestLocalOnlyRejectsUntrustedHostOnLoopback(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	api := New(manager, sounds, "test", nil)
+	req := httptest.NewRequest("GET", "http://attacker.example:47821/", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != 403 {
+		t.Fatalf("untrusted Host returned %d, wanted 403", res.Code)
+	}
+}
+
+func TestLocalOnlyRejectsCrossOriginAndOriginlessMutations(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	api := New(manager, sounds, "test", nil)
+	for name, origin := range map[string]string{
+		"cross-origin": "http://attacker.example:47821",
+		"missing-origin": "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			req := httptest.NewRequest("POST", "http://127.0.0.1:47821/api/command", strings.NewReader(`{"action":"disable"}`))
+			req.RemoteAddr = "127.0.0.1:12345"
+			if origin != "" {
+				req.Header.Set("Origin", origin)
+			}
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, req)
+			if res.Code != 403 {
+				t.Fatalf("unsafe request returned %d, wanted 403: %s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestLocalOnlyAllowsSameOriginMutation(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	api := New(manager, sounds, "test", nil)
+	req := httptest.NewRequest("POST", "http://127.0.0.1:47821/api/command", strings.NewReader(`{"action":"disable"}`))
+	req.Header.Set("Origin", "http://127.0.0.1:47821")
+	req.Header.Set("Content-Type", "application/json")
+	req.RemoteAddr = "127.0.0.1:12345"
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != 200 {
+		t.Fatalf("same-origin request returned %d: %s", res.Code, res.Body.String())
 	}
 }
 

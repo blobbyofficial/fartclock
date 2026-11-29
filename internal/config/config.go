@@ -73,7 +73,7 @@ func (s Settings) Validate() error {
 		return errors.New("invalid random interval range")
 	}
 	if !validKeyboardKey(s.KeyboardKey) {
-		return errors.New("keyboardKey must be a supported key such as F8, A, SPACE or ENTER")
+		return errors.New("keyboardKey must be a function key from F1–F11 or F13–F24 (F12 is reserved by Windows)")
 	}
 	if s.MouseButton != "left" && s.MouseButton != "right" && s.MouseButton != "middle" {
 		return errors.New("mouseButton must be left, right or middle")
@@ -125,25 +125,21 @@ func (s Settings) Validate() error {
 }
 
 func validKeyboardKey(key string) bool {
+	// F12 is reserved by Windows for debugging. Other ordinary keys can
+	// disrupt typing when registered globally without modifiers, so only
+	// function keys are accepted as safe, predictable triggers.
 	k := strings.ToUpper(strings.TrimSpace(key))
-	if len(k) == 1 && k[0] >= 'A' && k[0] <= 'Z' {
-		return true
+	if len(k) < 2 || len(k) > 3 || k[0] != 'F' {
+		return false
 	}
-	if len(k) >= 2 && len(k) <= 3 && k[0] == 'F' {
-		n := 0
-		for _, c := range k[1:] {
-			if c < '0' || c > '9' {
-				return false
-			}
-			n = n*10 + int(c-'0')
+	n := 0
+	for _, c := range k[1:] {
+		if c < '0' || c > '9' {
+			return false
 		}
-		return n >= 1 && n <= 24
+		n = n*10 + int(c-'0')
 	}
-	switch k {
-	case "SPACE", "ENTER", "TAB", "ESC", "BACKSPACE", "DELETE", "LEFT", "RIGHT", "UP", "DOWN":
-		return true
-	}
-	return false
+	return n >= 1 && n <= 24 && n != 12
 }
 
 func Load(path string) (Settings, error) {
@@ -189,6 +185,12 @@ func loadFile(path string) (Settings, error) {
 	s := Defaults()
 	if err := json.Unmarshal(data, &s); err != nil {
 		return Settings{}, fmt.Errorf("read settings: %w", err)
+	}
+	// Migrate older configurations that used ordinary keys such as A or
+	// Space. Do not discard the user's other settings because of this change.
+	if !validKeyboardKey(s.KeyboardKey) {
+		s.KeyboardEnabled = false
+		s.KeyboardKey = Defaults().KeyboardKey
 	}
 	if err := s.Validate(); err != nil {
 		return Settings{}, err

@@ -10,11 +10,12 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.27.x'
           cache: true
+          cache-dependency-path: go.mod
       - name: Unit tests
         run: go test ./...
       - name: Static analysis
@@ -24,8 +25,8 @@ jobs:
           GOOS: windows
           GOARCH: amd64
         run: |
-          go build -o /tmp/FartClock.exe -ldflags="-H=windowsgui -s -w" ./cmd/fartclock
-          go build -o /tmp/FartClock-Finder.exe -ldflags="-H=windowsgui -s -w" ./cmd/fartclock-finder
+          go build -o /tmp/FartClock.exe -ldflags="-H=windowsgui" ./cmd/fartclock
+          go build -o /tmp/FartClock-Finder.exe -ldflags="-H=windowsgui" ./cmd/fartclock-finder
 
       - name: Windows target static analysis
         env:

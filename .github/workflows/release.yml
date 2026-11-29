@@ -24,23 +24,33 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 jobs:
   release:
     if: inputs.confirmation == 'PUBLISH' && inputs.windows_validation == 'WINDOWS-TESTED'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.27.x'
           cache: true
+          cache-dependency-path: go.mod
       - name: Verify publication gate
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const repo = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
             if (repo.data.visibility !== 'public') core.setFailed('The repository must be public before publishing a public alpha/release.');
+            try {
+              const pages = await github.rest.repos.getPages({owner: context.repo.owner, repo: context.repo.repo});
+              if (pages.data.build_type !== 'workflow') core.setFailed('Configure GitHub Pages first: Settings → Pages → Source → GitHub Actions.');
+            } catch (error) {
+              if (error.status === 404) core.setFailed('Configure GitHub Pages first: Settings → Pages → Source → GitHub Actions.');
+              else throw error;
+            }
             if (context.payload.inputs.confirmation !== 'PUBLISH') core.setFailed('Explicit PUBLISH confirmation is required.');
             if (context.payload.inputs.windows_validation !== 'WINDOWS-TESTED') core.setFailed('Explicit Windows validation confirmation is required.');
             const version = context.payload.inputs.version;
@@ -111,7 +121,7 @@ jobs:
           }
           $lines | Set-Content build/release/SHA256SUMS.txt -Encoding ascii
       - name: Publish GitHub release assets
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ inputs.version }}
           name: FartClock v${{ inputs.version }}
@@ -125,7 +135,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Update verified updater manifest
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_CHANNEL: ${{ inputs.channel }}
@@ -164,3 +174,31 @@ jobs:
               sha,
               branch: context.payload.repository.default_branch
             });
+
+  deploy-site:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # The release job updates the preview/stable manifest using GITHUB_TOKEN.
+      # Those commits do not start a second workflow, so deploy the latest main
+      # tree here as an explicit dependent job.
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Configure Pages
+        uses: actions/configure-pages@v6
+      - name: Upload website with the new updater manifest
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v5

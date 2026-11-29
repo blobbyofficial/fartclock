@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"os"
 	"path"
 	"path/filepath"
@@ -560,25 +561,90 @@ func (s *Server) startPendingUpdate(ctx context.Context) (bool, error) {
 
 func (s *Server) localOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		host, _, err := net.SplitHostPort(r.RemoteAddr)
+		// Validate Host independently of the source IP. A loopback/LAN client
+		// must not be able to reach this handler through an attacker-controlled
+		// DNS-rebinding hostname.
+		if !s.allowedRequestHost(r.Host) {
+			http.Error(w, "unrecognised FartClock host", http.StatusForbidden)
+			return
+		}
+
+		remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
 		if err != nil {
 			http.Error(w, "invalid remote address", http.StatusBadRequest)
 			return
 		}
-		ip := net.ParseIP(host)
-		if ip == nil || (!ip.IsLoopback() && !isLocalSubnet(ip)) {
+		remoteIP := net.ParseIP(remoteHost)
+		if remoteIP == nil || (!remoteIP.IsLoopback() && !isLocalSubnet(remoteIP)) {
 			http.Error(w, "FartClock only accepts same-network connections", http.StatusForbidden)
 			return
 		}
-		if origin := r.Header.Get("Origin"); origin != "" {
-			u, err := neturl(origin)
-			if err != nil || !sameHost(u, r.Host) {
+
+		origin := r.Header.Get("Origin")
+		if origin == "" {
+			// Browser fetches for state-changing methods carry Origin. Requiring
+			// it prevents cross-site form submissions from controlling the app.
+			if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
+				http.Error(w, "same-origin request required", http.StatusForbidden)
+				return
+			}
+		} else {
+			u, parseErr := neturl(origin)
+			if parseErr != nil || u.Scheme != "http" || u.User != nil || u.Path != "" ||
+				u.RawQuery != "" || u.Fragment != "" || !sameHost(u, r.Host) {
 				http.Error(w, "cross-origin request blocked", http.StatusForbidden)
 				return
 			}
 		}
+
 		next.ServeHTTP(w, r)
 	})
+}
+
+// allowedRequestHost accepts only the installation's advertised mDNS name or
+// an address assigned directly to this computer, always on the configured
+// dashboard port. It deliberately does not accept arbitrary private hostnames
+// or every address in the local subnet.
+func (s *Server) allowedRequestHost(raw string) bool {
+	host, port, err := net.SplitHostPort(raw)
+	if err != nil || port != strconv.Itoa(s.manager.Settings().HTTPPort) {
+		return false
+	}
+	host = strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")
+	s.mu.Lock()
+	expectedHostname := strings.TrimSuffix(strings.ToLower(s.hostname), ".")
+	s.mu.Unlock()
+	if host == expectedHostname || host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	return isLocalInterfaceAddress(ip)
+}
+
+func isLocalInterfaceAddress(target net.IP) bool {
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return false
+	}
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := iface.Addrs()
+		for _, addr := range addrs {
+			localIP, _, parseErr := net.ParseCIDR(addr.String())
+			if parseErr == nil && localIP.Equal(target) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isLocalSubnet(remote net.IP) bool {
@@ -587,7 +653,7 @@ func isLocalSubnet(remote net.IP) bool {
 		return false
 	}
 	for _, iface := range interfaces {
-		if iface.Flags&net.FlagUp == 0 {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
 		}
 		addrs, _ := iface.Addrs()
