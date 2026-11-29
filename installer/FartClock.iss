@@ -65,8 +65,18 @@ Type: files; Name: "{app}\*.old"
 
 [Code]
 function IsUpdateInstall(): Boolean;
+var
+  I: Integer;
 begin
-  Result := ParamExists('UPDATE');
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), '/UPDATE') = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
 end;
 
 function InitializeUninstall(): Boolean;
