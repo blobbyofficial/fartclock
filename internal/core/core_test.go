@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -77,8 +78,53 @@ func TestInputScopeRequiresAllowedForegroundApplication(t *testing.T) {
 		t.Fatal("non-allowed foreground app triggered playback")
 	}
 	m.HandleInput("keyboard", "F8", "chrome.exe")
+	deadline := time.Now().Add(time.Second)
+	for m.State().TotalFarts != 1 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
 	if m.State().TotalFarts != 1 {
-		t.Fatal("allowed foreground app did not trigger playback")
+		t.Fatal("allowed foreground app did not trigger successful playback")
+	}
+}
+
+
+func TestFailedPlaybackDoesNotConsumeCountersOrCooldown(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		calls.Add(1)
+		return errors.New("simulated audio failure")
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := m.Play("failure test"); err != nil {
+			t.Fatalf("attempt %d was blocked before the player ran: %v", attempt+1, err)
+		}
+		deadline := time.Now().Add(time.Second)
+		for m.State().Playing && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if m.State().Playing {
+			t.Fatal("failed playback did not finish")
+		}
+	}
+	state := m.State()
+	if state.TotalFarts != 0 || state.FartsThisHour != 0 {
+		t.Fatalf("failed playback consumed counters: total=%d hourly=%d", state.TotalFarts, state.FartsThisHour)
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("player called %d times, wanted 2 attempts", calls.Load())
 	}
 }
 
