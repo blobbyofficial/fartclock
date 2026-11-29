@@ -39,7 +39,7 @@ jobs:
           cache: true
           cache-dependency-path: go.mod
       - name: Verify publication gate
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const repo = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
@@ -135,7 +135,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Update verified updater manifest
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_CHANNEL: ${{ inputs.channel }}
