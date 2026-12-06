@@ -91,3 +91,15 @@ The bundled sound and icon are provisional project assets. Replace them with the
 ## Release gate
 
 Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the installer and uninstaller on clean Windows 11 x64 devices, verify tray restart behaviour, check muted-volume restoration, validate mDNS and Finder across multiple networks, test monitor overlays and input triggers, and review Defender/SmartScreen results on a clean machine.
+
+
+## Multi-chat development
+
+Development is split into three independent workstreams so runtime, security/dashboard and release work can progress without overlapping edits:
+
+- [Three-chat developer plan](docs/MULTI-CHAT-DEVELOPMENT-PLAN.md)
+- [Developer 1 — Runtime & Windows checklist](docs/CHAT-1-RUNTIME-CHECKLIST.md)
+- [Developer 2 — Security, networking & dashboard checklist](docs/CHAT-2-NETWORK-DASHBOARD-CHECKLIST.md)
+- [Developer 3 — Website, installer & release checklist](docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md)
+
+Each chat has a dedicated branch, explicit path ownership, a copy-ready starter prompt and a pull-request handoff. These checklists do not replace the project-wide release gates.
