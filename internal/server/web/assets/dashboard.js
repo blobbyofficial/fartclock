@@ -31,6 +31,56 @@
     $('pageTitle').textContent = pageNames[name];
     if (name === 'activity') renderEvents('allEvents', state?.events || []);
   }
+  const durationUnitMilliseconds = {
+    ms: 1,
+    seconds: 1000,
+    minutes: 60_000,
+    hours: 3_600_000,
+    days: 86_400_000,
+    weeks: 604_800_000,
+    years: 31_536_000_000
+  };
+  const maxDurationMilliseconds = 9_223_372_036_854;
+
+  function readDuration(valueId, unitId) {
+    const value = Number($(valueId).value);
+    const unit = $(unitId).value;
+    const factor = durationUnitMilliseconds[unit];
+    if (!Number.isFinite(value) || value < 1 || !factor) {
+      throw new Error('Enter a valid interval of at least 1 millisecond.');
+    }
+    const milliseconds = Math.round(value * factor);
+    if (!Number.isSafeInteger(milliseconds) || milliseconds < 1 || milliseconds > maxDurationMilliseconds) {
+      throw new Error('That interval is outside the duration supported by the system timer.');
+    }
+    return milliseconds;
+  }
+
+  function setDurationInputs(milliseconds, valueId, unitId) {
+    const units = Object.entries(durationUnitMilliseconds).sort((a, b) => b[1] - a[1]);
+    const selected = units.find(([, factor]) => milliseconds >= factor && milliseconds % factor === 0) || ['ms', 1];
+    $(valueId).value = milliseconds / selected[1];
+    $(unitId).value = selected[0];
+  }
+
+  function formatDuration(milliseconds) {
+    const units = [
+      ['year', 31_536_000_000],
+      ['week', 604_800_000],
+      ['day', 86_400_000],
+      ['hour', 3_600_000],
+      ['minute', 60_000],
+      ['second', 1000]
+    ];
+    for (const [label, factor] of units) {
+      if (milliseconds >= factor && milliseconds % factor === 0) {
+        const amount = milliseconds / factor;
+        return `${amount.toLocaleString()} ${label}${amount === 1 ? '' : 's'}`;
+      }
+    }
+    return `${milliseconds.toLocaleString()} ms`;
+  }
+
   function fmtTime(value) {
     if (!value) return '—';
     const date = new Date(value);
@@ -57,8 +107,11 @@
     $('keyboardEnabled').checked=s.keyboardEnabled; $('keyboardKey').value=s.keyboardKey;
     $('mouseEnabled').checked=s.mouseEnabled; $('mouseButton').value=s.mouseButton; $('triggerScope').value=s.triggerScope || 'global';
     $('allowedApps').value=(s.allowedApps||[]).join('\n'); $('excludedApps').value=(s.excludedApps||[]).join('\n');
-    $('hourlyEnabled').checked=s.hourlyEnabled; $('intervalMinutes').value=s.intervalMinutes;
-    $('randomInterval').checked=s.randomInterval; $('intervalMin').value=s.intervalMinMinutes; $('intervalMax').value=s.intervalMaxMinutes;
+    $('hourlyEnabled').checked=s.hourlyEnabled;
+    setDurationInputs(s.intervalMilliseconds, 'intervalValue', 'intervalUnit');
+    $('randomInterval').checked=s.randomInterval;
+    setDurationInputs(s.intervalMinMilliseconds, 'intervalMinValue', 'intervalMinUnit');
+    setDurationInputs(s.intervalMaxMilliseconds, 'intervalMaxValue', 'intervalMaxUnit');
     $('maxPerHour').value=s.maxPerHour; $('cooldownSeconds').value=s.cooldownSeconds;
     $('quietHoursEnabled').checked=s.quietHoursEnabled; $('quietStart').value=s.quietStart; $('quietEnd').value=s.quietEnd;
     $('tintEnabled').checked=s.tintEnabled; $('tintColour').value=s.tintColour; $('tintOpacity').value=s.tintOpacity;
@@ -75,7 +128,7 @@
     $('statTotal').textContent=state.totalFarts.toLocaleString(); $('statHour').textContent=state.fartsThisHour;
     $('statSound').textContent=state.currentSound; $('statAddress').textContent=dashboardAddress;
     $('nextFart').textContent=state.settings.hourlyEnabled&&state.nextFart?`Next scheduled sound ${fmtTime(state.nextFart)}`:'Timed playback is off';
-    $('summarySchedule').textContent=state.settings.hourlyEnabled?(state.settings.randomInterval?`${state.settings.intervalMinMinutes}–${state.settings.intervalMaxMinutes} min, random`:`Every ${state.settings.intervalMinutes} minutes`):'Off';
+    $('summarySchedule').textContent=state.settings.hourlyEnabled?(state.settings.randomInterval?`${formatDuration(state.settings.intervalMinMilliseconds)}–${formatDuration(state.settings.intervalMaxMilliseconds)}, random`:`Every ${formatDuration(state.settings.intervalMilliseconds)}`):'Off';
     $('summaryKeyboard').textContent=state.settings.keyboardEnabled?`Key ${state.settings.keyboardKey}`:'Off';
     $('summaryMouse').textContent=state.settings.mouseEnabled?`${state.settings.mouseButton} click`:'Off';
     $('summaryQuiet').textContent=state.settings.quietHoursEnabled?`${state.settings.quietStart}–${state.settings.quietEnd}`:'Off';
@@ -130,7 +183,7 @@
   function collectSettings(section) {
     const s={...state.settings};
     if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
-    if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMinutes=Number($('intervalMinutes').value); s.randomInterval=$('randomInterval').checked; s.intervalMinMinutes=Number($('intervalMin').value); s.intervalMaxMinutes=Number($('intervalMax').value); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
+    if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
     if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
     if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }
     return s;
