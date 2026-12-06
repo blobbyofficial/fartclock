@@ -67,7 +67,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [ ] Verify clean-machine launch and discovery.
 - [x] Validate the Finder ZIP contains only `FartClock-Finder.exe` and `assets/icon.ico`; it does not include the host executable.
 - [x] Generate a SHA-256 checksum for the Finder ZIP alongside Setup.exe.
-- [ ] Ensure the website's Villain link points at the Finder package only.
+- [x] Ensure the website's Villain link points at the separate Finder ZIP only; there is no raw executable fallback.
 
 ## 4. Build and CI quality
 
@@ -98,9 +98,9 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 
 ## 6. Assets and brand consistency
 
-- [ ] Review **assets/** and the website icon assets.
-- [ ] Keep the current bundled sound and icon labelled as provisional until the creator-supplied finals are available.
-- [ ] Do not invent replacement “original” sound or brand assets.
+- [x] Review the asset inventory and website favicon reference; the current sound and icon remain provisional and were not replaced.
+- [x] Keep the current bundled sound and icon labelled as provisional until the creator-supplied finals are available.
+- [x] Do not invent replacement “original” sound or brand assets.
 - [ ] Request/record the missing source asset requirement clearly.
 - [ ] When final assets are supplied, verify the WAV format and playback, icon rendering, high-DPI quality and installer/website consistency.
 - [ ] Ensure each asset's provenance and distribution rights are clear.
@@ -112,14 +112,14 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [x] Update the root README with the separate package roles, no-public-alpha state and current security limitation.
 - [x] Update **docs/DEVELOPMENT-STATUS.md** to distinguish package implementation/automated checks from physical Windows validation and repository-owner actions.
 - [ ] Keep **docs/RELEASE-CHECKLIST.md** aligned with the longer project readiness checklist.
-- [ ] Preserve **docs/PROJECT-READINESS-CHECKLIST.md** as the end-to-end release gate; update status only with evidence.
-- [ ] Keep setup/build instructions beginner-readable and reproducible on Windows.
-- [ ] Document Victim and Villain package contents and their different purposes.
-- [ ] Document ports and local-network requirements accurately.
+- [x] Preserve **docs/PROJECT-READINESS-CHECKLIST.md** as the end-to-end release gate; it remains the controlling release blocker checklist and was not marked complete.
+- [x] Update README build instructions with the Node site validation command and retain the existing reproducible Windows build steps.
+- [x] Document Victim and Villain package contents and their different purposes in the website and root README.
+- [x] Document TCP 47821, UDP 47822 and mDNS UDP 5353, and clearly warn that the current dashboard is not authenticated.
 - [ ] Document pairing and remote-control limits only after Developer 2 confirms the implemented design.
 - [ ] Document Windows trigger and playback limitations only after Developer 1 confirms actual behaviour.
 - [x] Update SECURITY.md to state explicitly that controller authentication and host-approved pairing are not yet implemented.
-- [ ] Keep version, update-channel, installer and website terminology consistent.
+- [x] Align Setup.exe, Finder.zip, stable/preview channel and checksum naming across the site, workflows and README.
 - [x] Ensure development artifacts and CI-only builds are not presented as public releases.
 
 ## 8. Final verification and alpha preparation
@@ -134,7 +134,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [ ] Verify the updater's stable and preview manifests are valid and do not point to stale assets.
 - [ ] Check Windows Defender and SmartScreen results without instructing users to disable protection.
 - [ ] Record code-signing status accurately. Do not claim the binaries are signed unless the actual release binaries have valid signatures.
-- [ ] Keep the release workflow manual and gated.
+- [x] Keep the release workflow manual and gated; no release was published from this workstream.
 - [ ] Update this checklist honestly and open a PR against main (in progress; PR will be opened after final branch validation).
 - [ ] Do not edit Developer 1's runtime or Developer 2's server/dashboard/Finder source paths.
 - [ ] Do not publish a release, create fake release assets or merge another chat's PR.
