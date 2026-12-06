@@ -16,7 +16,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $FinderPackagePath).Path)
 try {
     $entries = @($archive.Entries | ForEach-Object { $_.FullName } | Sort-Object)
-    $expected = @('FartClock-Finder.exe', 'assets/icon.ico' | Sort-Object)
+    $expected = @('FartClock-Finder.exe', 'assets/icon.ico') | Sort-Object
     if ($entries.Count -ne $expected.Count) {
         throw "Finder ZIP must contain exactly the Finder executable and its icon. Found: $($entries -join ', ')"
     }
