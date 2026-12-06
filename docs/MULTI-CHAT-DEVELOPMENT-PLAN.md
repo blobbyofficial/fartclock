@@ -10,9 +10,9 @@ This is an execution plan, not a claim that the tasks are complete. Each chat ha
 
 | Chat | Responsibility | Main owned paths | Branch |
 |---|---|---|---|
-| **Developer 1 — Runtime & Windows** | Playback, scheduling, trigger engine, Windows integration and runtime reliability | \`cmd/fartclock/\`, \`internal/core/\`, \`internal/config/\`, \`internal/platform/windows/\` and tests in those packages | \`work/chat-1-runtime\` |
-| **Developer 2 — Security, networking & dashboard** | Pairing/authentication, LAN security, discovery, Finder and the control dashboard | \`internal/server/\`, \`internal/discovery/\`, \`cmd/fartclock-finder/\`, \`web/\`, generated \`internal/server/web/\` and tests in those packages | \`work/chat-2-network-dashboard\` |
-| **Developer 3 — Website, installer & release engineering** | Public website, packages, installer, CI/release workflows, assets and project documentation | \`.github/workflows/\`, \`docs/\`, \`installer/\`, \`scripts/\`, \`assets/\`, root \`README.md\` and \`SECURITY.md\` | \`work/chat-3-release-website\` |
+| **Developer 1 — Runtime & Windows** | Playback, scheduling, trigger engine, Windows integration and runtime reliability | `cmd/fartclock/`, `internal/core/`, `internal/config/`, `internal/platform/windows/` and tests in those packages | `work/chat-1-runtime` |
+| **Developer 2 — Security, networking & dashboard** | Pairing/authentication, LAN security, discovery, Finder and the control dashboard | `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, `web/`, generated `internal/server/web/` and tests in those packages | `work/chat-2-network-dashboard` |
+| **Developer 3 — Website, installer & release engineering** | Public website, packages, installer, CI/release workflows, assets and project documentation | `.github/workflows/`, `docs/`, `installer/`, `scripts/`, `assets/`, root `README.md` and `SECURITY.md` | `work/chat-3-release-website` |
 
 **Do not casually edit another developer's owned paths.** If a task genuinely crosses the boundary, describe the exact interface or code change needed in your pull request and coordinate it before editing the other developer's files. Do not create competing implementations in two chats.
 

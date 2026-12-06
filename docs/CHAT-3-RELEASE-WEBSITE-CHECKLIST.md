@@ -1,9 +1,9 @@
 # Developer 3 — Website, installer & release engineering checklist
 
 **Owner:** Chat 3  
-**Branch:** \`work/chat-3-release-website\`  
+**Branch:** `work/chat-3-release-website`  
 **Checklist status:** Not started as a dedicated workstream  
-**Primary scope:** \`.github/workflows/\`, \`docs/\`, \`installer/\`, \`scripts/\`, \`assets/\`, root \`README.md\` and \`SECURITY.md\`.
+**Primary scope:** `.github/workflows/`, `docs/`, `installer/`, `scripts/`, `assets/`, root `README.md` and `SECURITY.md`.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **docs/RELEASE-CHECKLIST.md** before starting.
 

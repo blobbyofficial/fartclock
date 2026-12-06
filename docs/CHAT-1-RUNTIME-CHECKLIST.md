@@ -1,9 +1,9 @@
 # Developer 1 — Runtime & Windows checklist
 
 **Owner:** Chat 1  
-**Branch:** \`work/chat-1-runtime\`  
+**Branch:** `work/chat-1-runtime`  
 **Checklist status:** Not started as a dedicated workstream  
-**Primary scope:** \`cmd/fartclock/\`, \`internal/core/\`, \`internal/config/\`, \`internal/platform/windows/\` and tests in those packages.
+**Primary scope:** `cmd/fartclock/`, `internal/core/`, `internal/config/`, `internal/platform/windows/` and tests in those packages.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md** and **docs/PROJECT-READINESS-CHECKLIST.md** before starting. This checklist is intentionally focused on the Windows process, sound engine, scheduler, triggers and runtime behaviour.
 
@@ -106,7 +106,7 @@ Implement the eight proposals recorded in the project readiness checklist. Treat
 
 ## 8. Test, document evidence and hand off
 
-- [ ] Run \`go test ./...\`.
+- [ ] Run `go test ./...`.
 - [ ] Run the Windows-aware static analysis command documented in the README.
 - [ ] Build both Windows x64 GUI executables.
 - [ ] Add regression tests for every bug fixed.

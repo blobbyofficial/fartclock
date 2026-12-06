@@ -1,9 +1,9 @@
 # Developer 2 — Security, networking, Finder & dashboard checklist
 
 **Owner:** Chat 2  
-**Branch:** \`work/chat-2-network-dashboard\`  
+**Branch:** `work/chat-2-network-dashboard`  
 **Checklist status:** Not started as a dedicated workstream  
-**Primary scope:** \`internal/server/\`, \`internal/discovery/\`, \`cmd/fartclock-finder/\`, canonical dashboard \`web/\`, generated dashboard \`internal/server/web/\` and tests in those packages.
+**Primary scope:** `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, canonical dashboard `web/`, generated dashboard `internal/server/web/` and tests in those packages.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **SECURITY.md** before starting.
 
@@ -54,7 +54,7 @@ Developer 1 owns the runtime and settings model; Developer 2 owns the server and
 
 - [ ] Agree the data/API contract for new Windows triggers with Developer 1 before finalising dashboard controls.
 - [ ] Agree how playback busy/queued/rejected/completed states are represented, especially for BUG-001.
-- [ ] Do not independently edit \`internal/config/\` or \`internal/core/\`. Send the exact field names, validation rules and expected API response to Developer 1.
+- [ ] Do not independently edit `internal/config/` or `internal/core/`. Send the exact field names, validation rules and expected API response to Developer 1.
 - [ ] Ensure the server validates submitted settings through the existing configuration validation path.
 - [ ] Ensure malformed, unknown or out-of-range input returns a clear error without partially applying settings.
 - [ ] Ensure long-running update or file operations cannot be abused to bypass pairing or hold server resources indefinitely.
@@ -120,10 +120,10 @@ The canonical dashboard is **web/**. The copy at **internal/server/web/** is emb
 - [ ] Add tests for pairing creation, approval, denial, expiry, single-use, revocation and every protected endpoint.
 - [ ] Add discovery tests for malformed and out-of-network advertisements.
 - [ ] Add API regression tests for settings, commands, sound upload/deletion and update routes.
-- [ ] Run \`go test ./...\`.
+- [ ] Run `go test ./...`.
 - [ ] Run the Windows-aware static analysis and Windows x64 build checks.
-- [ ] After changing \`web/\`, run **scripts/sync-dashboard.ps1**.
-- [ ] Verify \`web/\` and \`internal/server/web/\` are byte-identical after synchronising.
+- [ ] After changing `web/`, run **scripts/sync-dashboard.ps1**.
+- [ ] Verify `web/` and `internal/server/web/` are byte-identical after synchronising.
 - [ ] Test on physical Windows hardware and at least one second device on a separate network interface.
 - [ ] Test a paired and an unpaired phone/browser separately.
 - [ ] Update this checklist honestly and open a PR against main.
