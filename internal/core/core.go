@@ -179,9 +179,9 @@ func pauseMessage(d time.Duration) string {
 	return "Farts paused for " + d.Round(time.Minute).String()
 }
 
-func (m *Manager) Play(reason string) error { return m.play(reason, false) }
+func (m *Manager) Play(reason string) error { return m.play(reason, false, false) }
 
-func (m *Manager) play(reason string, bypassMaster bool) error {
+func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error {
 	now := time.Now()
 	m.mu.Lock()
 	if m.closed {
@@ -206,15 +206,20 @@ func (m *Manager) play(reason string, bypassMaster bool) error {
 		m.mu.Unlock()
 		return errors.New("a sound is already playing")
 	}
-	if !m.lastPlayed.IsZero() && now.Sub(m.lastPlayed) < time.Duration(m.settings.CooldownSeconds)*time.Second {
-		m.mu.Unlock()
-		return errors.New("playback cooldown is active")
-	}
 	m.trimPlayedLocked(now)
-	if m.settings.MaxPerHour > 0 && len(m.played) >= m.settings.MaxPerHour {
-		m.addEventLocked("blocked", "Hourly fart limit reached")
-		m.mu.Unlock()
-		return errors.New("hourly limit reached")
+	// These two controls intentionally govern manual and input-triggered
+	// playback only. The schedule interval is the user's chosen timing and
+	// must not be silently overridden by a separate cooldown or hourly cap.
+	if !bypassRateLimits {
+		if !m.lastPlayed.IsZero() && now.Sub(m.lastPlayed) < time.Duration(m.settings.CooldownSeconds)*time.Second {
+			m.mu.Unlock()
+			return errors.New("playback cooldown is active")
+		}
+		if m.settings.MaxPerHour > 0 && len(m.played) >= m.settings.MaxPerHour {
+			m.addEventLocked("blocked", "Hourly fart limit reached")
+			m.mu.Unlock()
+			return errors.New("hourly limit reached")
+		}
 	}
 	name := m.settings.CurrentSound
 	path := filepath.Join(m.soundDir, name)
@@ -542,7 +547,10 @@ func (m *Manager) scheduler() {
 			enabled := m.settings.HourlyEnabled
 			m.mu.RUnlock()
 			if enabled {
-				_ = m.Play("scheduled")
+				// Scheduled ticks ignore manual/input cooldown and hourly caps.
+				// Playback remains single-instance: a tick that occurs while a
+				// WAV is already playing is skipped rather than cutting it off.
+				_ = m.play("scheduled", false, true)
 			}
 		case <-m.wake:
 			continue
@@ -556,19 +564,21 @@ func (m *Manager) scheduler() {
 }
 
 func (m *Manager) nextIntervalLocked() time.Duration {
-	mins := m.settings.IntervalMinutes
+	milliseconds := m.settings.IntervalMilliseconds
 	if m.settings.RandomInterval {
-		lo, hi := m.settings.IntervalMinMinutes, m.settings.IntervalMaxMinutes
+		lo, hi := m.settings.IntervalMinMilliseconds, m.settings.IntervalMaxMilliseconds
 		if hi < lo {
 			hi = lo
 		}
-		mins = lo
+		milliseconds = lo
 		if hi > lo {
-			mins += rand.IntN(hi - lo + 1)
+			milliseconds += rand.Int64N(hi - lo + 1)
 		}
 	}
-	if mins < 1 {
-		mins = 60
+	// Valid settings are checked before they reach the manager. Keep a
+	// defensive one-minute fallback for malformed in-memory state.
+	if milliseconds < 1 || milliseconds > config.MaxIntervalMilliseconds {
+		milliseconds = 60_000
 	}
-	return time.Duration(mins) * time.Minute
+	return time.Duration(milliseconds) * time.Millisecond
 }
