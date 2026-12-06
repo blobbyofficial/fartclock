@@ -47,7 +47,9 @@ jobs:
             }
       - uses: actions/checkout@v7
       - name: Validate website links and update manifests
-        run: node scripts/check-website.mjs
+        run: |
+          node scripts/check-website.mjs
+          node --test scripts/test-site-release-loader.mjs
       - uses: actions/configure-pages@v6
       - name: Upload website
         uses: actions/upload-pages-artifact@v5
