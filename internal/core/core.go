@@ -41,6 +41,10 @@ type State struct {
 }
 
 type Player func(path string, volumeProtection bool) error
+
+// ErrPlaybackBusy means a playback request was rejected because another sound
+// is already active. Requests are deliberately not queued or allowed to replace it.
+var ErrPlaybackBusy = errors.New("a sound is already playing; this request was not started")
 type VisualEffect func(config.Settings)
 
 // Manager owns all application state. A single timer drives scheduled playback;
@@ -203,8 +207,9 @@ func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error
 		return errors.New("quiet hours are active")
 	}
 	if m.playing {
+		m.addEventLocked("blocked", "Playback request rejected: a sound is already playing")
 		m.mu.Unlock()
-		return errors.New("a sound is already playing")
+		return ErrPlaybackBusy
 	}
 	m.trimPlayedLocked(now)
 	// These two controls intentionally govern manual and input-triggered
@@ -290,8 +295,9 @@ func (m *Manager) PreviewSound(name string) error {
 		return errors.New("quiet hours are active")
 	}
 	if m.playing {
+		m.addEventLocked("blocked", "Sound preview rejected: a sound is already playing")
 		m.mu.Unlock()
-		return errors.New("a sound is already playing")
+		return ErrPlaybackBusy
 	}
 	if !m.lastPreview.IsZero() && now.Sub(m.lastPreview) < 2*time.Second {
 		m.mu.Unlock()
