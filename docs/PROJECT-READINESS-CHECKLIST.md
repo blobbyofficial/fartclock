@@ -98,7 +98,7 @@ Record the reproduction steps, expected behaviour, actual behaviour, affected Wi
 
 ## 3. Scheduler and timing
 
-**Priority: High — flexible interval support is being implemented on the release-readiness branch**
+**Priority: High — interval expansion is implemented in source; physical Windows timing validation remains open**
 
 The scheduler should not have arbitrary product limits such as a one-minute minimum or a seven-day maximum. The current representation is being changed from whole minutes to whole milliseconds.
 
