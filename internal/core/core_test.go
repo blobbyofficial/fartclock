@@ -470,6 +470,9 @@ func TestRapidPlayRequestsDoNotRestartActivePlayback(t *testing.T) {
 			t.Errorf("rapid request error = %v, want ErrPlaybackBusy", err)
 		}
 	}
+	if err := m.PreviewSound("default.wav"); !errors.Is(err, ErrPlaybackBusy) {
+		t.Errorf("preview during playback error = %v, want ErrPlaybackBusy", err)
+	}
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("player was called %d times while the first sound was active, want exactly 1", got)
 	}
