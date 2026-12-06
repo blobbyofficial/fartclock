@@ -32,13 +32,13 @@
     return value.toFixed(unit === 0 ? 0 : 1) + ' ' + units[unit];
   }
 
-  function isOfficialAsset(asset, expectedName) {
-    if (!asset || asset.name !== expectedName || typeof asset.browser_download_url !== 'string') return false;
+  function isOfficialAsset(asset, expectedName, releaseTag) {
+    if (!asset || asset.name !== expectedName || typeof asset.browser_download_url !== 'string' ||
+        typeof releaseTag !== 'string' || !releaseTag.startsWith('v')) return false;
     try {
       const url = new URL(asset.browser_download_url);
-      return url.protocol === 'https:' &&
-        url.hostname === 'github.com' &&
-        url.pathname.startsWith('/' + repository + '/releases/download/');
+      const expectedPath = '/' + repository + '/releases/download/' + encodeURIComponent(releaseTag) + '/' + expectedName;
+      return url.protocol === 'https:' && url.hostname === 'github.com' && url.pathname === expectedPath;
     } catch {
       return false;
     }
@@ -74,9 +74,10 @@
       }
 
       const assets = Array.isArray(release.assets) ? release.assets : [];
-      const installer = assets.find((asset) => isOfficialAsset(asset, expectedAssets.installer));
-      const finder = assets.find((asset) => isOfficialAsset(asset, expectedAssets.finder));
-      const checksums = assets.find((asset) => isOfficialAsset(asset, expectedAssets.checksums));
+      const releaseTag = release.tag_name;
+      const installer = assets.find((asset) => isOfficialAsset(asset, expectedAssets.installer, releaseTag));
+      const finder = assets.find((asset) => isOfficialAsset(asset, expectedAssets.finder, releaseTag));
+      const checksums = assets.find((asset) => isOfficialAsset(asset, expectedAssets.checksums, releaseTag));
 
       // Fail closed: do not offer half of a release or a package without its checksum list.
       if (!installer || !finder || !checksums) {
