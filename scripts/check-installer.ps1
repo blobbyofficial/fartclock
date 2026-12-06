@@ -23,7 +23,10 @@ foreach ($item in $required) {
 if ($script -match '(?m)^\s*AppMutex\s*=') {
     throw 'AppMutex must not block silent upgrades; Windows Restart Manager handles upgrade shutdown.'
 }
-if ($script -match '(?im)^\s*Source:\s*"[^"]*FartClock-Finder|^\s*Name:\s*"\{group\}\\FartClock Finder(?:\.lnk)?"') {
+$iconsSection = [regex]::Match($script, '(?ms)^\[Icons\]\s*(.*?)(?=^\[|\z)')
+$finderFileBundled = $script -match '(?im)^\s*Source:\s*"[^"]*FartClock-Finder'
+$finderShortcutPresent = $iconsSection.Success -and ($iconsSection.Groups[1].Value -match '(?i)FartClock Finder')
+if ($finderFileBundled -or $finderShortcutPresent) {
     throw 'The Victim Setup installer must not bundle or create a Start Menu shortcut for FartClock Finder.'
 }
 foreach ($file in @('build/FartClock.exe', 'assets/icon.ico')) {
