@@ -96,12 +96,28 @@ test('fails closed when one required release asset is missing', async () => {
   assert.equal(elements.releaseState.textContent, 'Release packages are incomplete');
 });
 
-test('rejects assets served from another repository or release tag', async () => {
+test('rejects assets served from another repository', async () => {
   const release = makeRelease();
   release.assets[1].browser_download_url = 'https://github.com/other/repo/releases/download/v0.1.0-alpha.1/FartClock-Finder.zip';
   const elements = await runSite([release]);
   assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
+});
+
+test('rejects assets served from another release tag', async () => {
+  const release = makeRelease();
+  release.assets[1].browser_download_url = 'https://github.com/blobbyofficial/fartclock/releases/download/v0.2.0-alpha.1/FartClock-Finder.zip';
+  const elements = await runSite([release]);
+  assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
+  assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
+});
+
+test('ignores draft releases', async () => {
+  const draft = makeRelease({ draft: true });
+  const elements = await runSite([draft]);
+  assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
+  assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
+  assert.equal(elements.releaseState.textContent, 'No public alpha available yet');
 });
 
 test('keeps downloads disabled when the release feed cannot be checked', async () => {
