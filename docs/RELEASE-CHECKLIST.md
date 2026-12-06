@@ -4,6 +4,9 @@ No alpha release should be published until each required item is checked and the
 
 ## Build and installer
 
+- [ ] Victim Setup contains only the FartClock host executable and required host icon/assets; it does not bundle Finder.
+- [ ] Villain Finder ZIP contains only the standalone Finder executable and its required icon/assets; it does not contain the host executable or require Setup.
+- [ ] `SHA256SUMS.txt` contains matching SHA-256 values for Setup.exe and Finder.zip, verified against the exact release files.
 - [ ] Windows x64 CI passes tests, Windows-aware `go vet` and native build.
 - [ ] Inno Setup produces `FartClock-Setup.exe` with the correct version and icon.
 - [ ] Fresh install works as a standard user without elevation.
@@ -29,6 +32,8 @@ No alpha release should be published until each required item is checked and the
 
 ## Local network and dashboard
 
+- [ ] Host-approved pairing is implemented; discovery alone never grants control.
+- [ ] Every state-changing endpoint requires an authorised controller credential, and revocation takes effect immediately.
 - [ ] UDP Finder discovery works on Wi-Fi and Ethernet private networks.
 - [ ] The installation-specific `fartclock-<id>.local` hostname resolves on supported Windows, iOS and Android clients, including after restarts and DHCP address changes.
 - [ ] Dashboard opens by stable `.local` URL after reboot and DHCP address changes.
@@ -40,6 +45,8 @@ No alpha release should be published until each required item is checked and the
 
 ## Updates and public website
 
+- [ ] Before any release, website downloads remain disabled; after approval, both links point only to the matching release's Setup.exe and Finder.zip and the published checksum file.
+- [ ] Website release-loader tests cover no release, incomplete releases, wrong-repository/wrong-tag assets and API errors.
 - [ ] Stable and preview manifests return the correct channel, version, HTTPS URL and checksum.
 - [ ] Updater correctly distinguishes prerelease versions and stable versions.
 - [ ] Wrong hash, wrong host, malformed manifest and oversized downloads are rejected.
