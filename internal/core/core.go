@@ -45,6 +45,7 @@ type Player func(path string, volumeProtection bool) error
 // ErrPlaybackBusy means a playback request was rejected because another sound
 // is already active. Requests are deliberately not queued or allowed to replace it.
 var ErrPlaybackBusy = errors.New("a sound is already playing; this request was not started")
+
 type VisualEffect func(config.Settings)
 
 // Manager owns all application state. A single timer drives scheduled playback;
