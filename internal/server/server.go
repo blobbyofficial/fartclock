@@ -162,6 +162,7 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, err.Error())
 		return
 	}
+	req.Settings.MigrateLegacyIntervals()
 	s.mu.Lock()
 	busy := s.updateStatus.Installing
 	s.mu.Unlock()
