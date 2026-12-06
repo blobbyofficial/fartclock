@@ -10,7 +10,9 @@ $required = @(
     'function IsUpdateInstall(): Boolean;',
     'for I := 1 to ParamCount do',
     "CompareText(ParamStr(I), '/UPDATE') = 0",
-    'Parameters: "--background"'
+    'Parameters: "--background"',
+    'PrivilegesRequired=lowest',
+    'ArchitecturesAllowed=x64compatible'
 )
 foreach ($item in $required) {
     if (-not $script.Contains($item)) { throw "Installer script is missing required setting: $item" }
@@ -18,7 +20,10 @@ foreach ($item in $required) {
 if ($script -match '(?m)^\s*AppMutex\s*=') {
     throw 'AppMutex must not block silent upgrades; Windows Restart Manager handles upgrade shutdown.'
 }
-foreach ($file in @('build/FartClock.exe', 'build/FartClock-Finder.exe', 'assets/icon.ico')) {
+if ($script -match '(?i)FartClock-Finder') {
+    throw 'The Victim Setup installer must not bundle or create shortcuts for FartClock Finder.'
+}
+foreach ($file in @('build/FartClock.exe', 'assets/icon.ico')) {
     if (-not (Test-Path $file)) { throw "Installer input is missing: $file" }
 }
-Write-Host 'Installer source checks passed.' -ForegroundColor Green
+Write-Host 'Victim installer source and inputs verified.' -ForegroundColor Green
