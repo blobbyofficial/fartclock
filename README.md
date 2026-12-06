@@ -8,6 +8,10 @@ FartClock is a small Windows tray utility for scheduled WAV playback, user-defin
 
 See [`docs/DEVELOPMENT-STATUS.md`](docs/DEVELOPMENT-STATUS.md) for the exact checks completed in the current build environment and the remaining Windows/GitHub release blockers.
 
+## Release readiness
+
+The end-to-end public-alpha checklist is maintained in [docs/PROJECT-READINESS-CHECKLIST.md](docs/PROJECT-READINESS-CHECKLIST.md). It separates implemented source features from Windows hardware/network verification and release blockers.
+
 ## Project layout
 
 - `cmd/fartclock` — Windows tray application entry point.

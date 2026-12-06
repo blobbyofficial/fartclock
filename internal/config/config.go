@@ -14,15 +14,25 @@ const (
 	DefaultHTTPPort = 47821
 	DiscoveryPort   = 47822
 	MDNSHostname    = "fartclock.local"
+
+	// MaxIntervalMilliseconds is the largest interval representable by a
+	// time.Duration in whole milliseconds (approximately 292 years).
+	MaxIntervalMilliseconds int64 = 9_223_372_036_854
 )
 
 type Settings struct {
 	Enabled            bool     `json:"enabled"`
 	HourlyEnabled      bool     `json:"hourlyEnabled"`
-	IntervalMinutes    int      `json:"intervalMinutes"`
-	RandomInterval     bool     `json:"randomInterval"`
-	IntervalMinMinutes int      `json:"intervalMinMinutes"`
-	IntervalMaxMinutes int      `json:"intervalMaxMinutes"`
+	IntervalMilliseconds    int64 `json:"intervalMilliseconds"`
+	RandomInterval          bool  `json:"randomInterval"`
+	IntervalMinMilliseconds int64 `json:"intervalMinMilliseconds"`
+	IntervalMaxMilliseconds int64 `json:"intervalMaxMilliseconds"`
+
+	// Deprecated minute-based fields are retained solely to migrate settings
+	// written by older FartClock versions and to accept an older dashboard.
+	IntervalMinutes    int `json:"intervalMinutes,omitempty"`
+	IntervalMinMinutes int `json:"intervalMinMinutes,omitempty"`
+	IntervalMaxMinutes int `json:"intervalMaxMinutes,omitempty"`
 	KeyboardEnabled    bool     `json:"keyboardEnabled"`
 	KeyboardKey        string   `json:"keyboardKey"`
 	MouseEnabled       bool     `json:"mouseEnabled"`
@@ -51,8 +61,8 @@ type Settings struct {
 
 func Defaults() Settings {
 	return Settings{
-		Enabled: true, HourlyEnabled: true, IntervalMinutes: 60,
-		IntervalMinMinutes: 20, IntervalMaxMinutes: 60,
+		Enabled: true, HourlyEnabled: true, IntervalMilliseconds: 3_600_000,
+		IntervalMinMilliseconds: 1_200_000, IntervalMaxMilliseconds: 3_600_000,
 		KeyboardEnabled: false, KeyboardKey: "F8",
 		MouseEnabled: false, MouseButton: "left", TriggerScope: "global", AllowedApps: []string{},
 		MaxPerHour: 8, CooldownSeconds: 30,
@@ -66,11 +76,12 @@ func Defaults() Settings {
 }
 
 func (s Settings) Validate() error {
-	if s.IntervalMinutes < 1 || s.IntervalMinutes > 10080 {
-		return errors.New("intervalMinutes must be between 1 and 10080")
+	if s.IntervalMilliseconds < 1 || s.IntervalMilliseconds > MaxIntervalMilliseconds {
+		return errors.New("intervalMilliseconds must be between 1 millisecond and the maximum supported timer duration")
 	}
-	if s.IntervalMinMinutes < 1 || s.IntervalMinMinutes > 10080 || s.IntervalMaxMinutes < s.IntervalMinMinutes || s.IntervalMaxMinutes > 10080 {
-		return errors.New("invalid random interval range")
+	if s.IntervalMinMilliseconds < 1 || s.IntervalMaxMilliseconds < s.IntervalMinMilliseconds ||
+		s.IntervalMaxMilliseconds > MaxIntervalMilliseconds {
+		return errors.New("random interval must be between 1 millisecond and the maximum supported timer duration, with maximum greater than or equal to minimum")
 	}
 	if !validKeyboardKey(s.KeyboardKey) {
 		return errors.New("keyboardKey must be a function key from F1–F11 or F13–F24 (F12 is reserved by Windows)")
@@ -122,6 +133,25 @@ func (s Settings) Validate() error {
 		}
 	}
 	return nil
+}
+
+// MigrateLegacyIntervals converts minute-based fields from older settings
+// documents or older dashboard clients into the current millisecond fields.
+// It is safe to call for current settings; already-populated millisecond
+// values always take precedence.
+func (s *Settings) MigrateLegacyIntervals() {
+	if s.IntervalMilliseconds == 0 && s.IntervalMinutes > 0 {
+		s.IntervalMilliseconds = int64(s.IntervalMinutes) * 60_000
+	}
+	if s.IntervalMinMilliseconds == 0 && s.IntervalMinMinutes > 0 {
+		s.IntervalMinMilliseconds = int64(s.IntervalMinMinutes) * 60_000
+	}
+	if s.IntervalMaxMilliseconds == 0 && s.IntervalMaxMinutes > 0 {
+		s.IntervalMaxMilliseconds = int64(s.IntervalMaxMinutes) * 60_000
+	}
+	s.IntervalMinutes = 0
+	s.IntervalMinMinutes = 0
+	s.IntervalMaxMinutes = 0
 }
 
 func validKeyboardKey(key string) bool {
@@ -186,6 +216,22 @@ func loadFile(path string) (Settings, error) {
 	if err := json.Unmarshal(data, &s); err != nil {
 		return Settings{}, fmt.Errorf("read settings: %w", err)
 	}
+	// Detect whether each newer duration field was present. Loading into
+	// Defaults alone would otherwise make the new default mask an old value.
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return Settings{}, fmt.Errorf("read settings fields: %w", err)
+	}
+	if _, ok := fields["intervalMilliseconds"]; !ok && s.IntervalMinutes > 0 {
+		s.IntervalMilliseconds = int64(s.IntervalMinutes) * 60_000
+	}
+	if _, ok := fields["intervalMinMilliseconds"]; !ok && s.IntervalMinMinutes > 0 {
+		s.IntervalMinMilliseconds = int64(s.IntervalMinMinutes) * 60_000
+	}
+	if _, ok := fields["intervalMaxMilliseconds"]; !ok && s.IntervalMaxMinutes > 0 {
+		s.IntervalMaxMilliseconds = int64(s.IntervalMaxMinutes) * 60_000
+	}
+	s.MigrateLegacyIntervals()
 	// Migrate older configurations that used ordinary keys such as A or
 	// Space. Do not discard the user's other settings because of this change.
 	if !validKeyboardKey(s.KeyboardKey) {

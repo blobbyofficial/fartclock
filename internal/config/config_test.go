@@ -142,3 +142,49 @@ func TestUpdateModeValues(t *testing.T) {
 		t.Fatal("unsupported update mode should be rejected")
 	}
 }
+
+func TestIntervalRangeSupportsMillisecondsAndMaximumTimerDuration(t *testing.T) {
+	s := Defaults()
+	s.IntervalMilliseconds = 1
+	s.IntervalMinMilliseconds = 1
+	s.IntervalMaxMilliseconds = 1
+	if err := s.Validate(); err != nil {
+		t.Fatalf("one-millisecond interval should be valid: %v", err)
+	}
+
+	s.IntervalMilliseconds = MaxIntervalMilliseconds
+	s.IntervalMinMilliseconds = MaxIntervalMilliseconds
+	s.IntervalMaxMilliseconds = MaxIntervalMilliseconds
+	if err := s.Validate(); err != nil {
+		t.Fatalf("maximum supported timer interval should be valid: %v", err)
+	}
+
+	s.IntervalMilliseconds = 0
+	if err := s.Validate(); err == nil {
+		t.Fatal("zero-millisecond interval should be rejected")
+	}
+	s.IntervalMilliseconds = MaxIntervalMilliseconds + 1
+	if err := s.Validate(); err == nil {
+		t.Fatal("interval beyond time.Duration capacity should be rejected")
+	}
+}
+
+func TestLegacyMinuteIntervalsMigrateToMilliseconds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	data := []byte(`{"intervalMinutes":60,"intervalMinMinutes":2,"intervalMaxMinutes":90}`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.IntervalMilliseconds != 3_600_000 ||
+		got.IntervalMinMilliseconds != 120_000 ||
+		got.IntervalMaxMilliseconds != 5_400_000 {
+		t.Fatalf("legacy durations were not migrated correctly: %+v", got)
+	}
+	if got.IntervalMinutes != 0 || got.IntervalMinMinutes != 0 || got.IntervalMaxMinutes != 0 {
+		t.Fatalf("legacy fields should be cleared after migration: %+v", got)
+	}
+}
