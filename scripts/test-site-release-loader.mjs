@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import test from 'node:test';
+import vm from 'node:vm';
+
+const source = await readFile('docs/site.js', 'utf8');
+
+function createElement() {
+  const attributes = new Map();
+  const classes = new Set();
+  return {
+    textContent: '',
+    href: '',
+    attributes,
+    classList: {
+      add(value) { classes.add(value); },
+      remove(value) { classes.delete(value); },
+      contains(value) { return classes.has(value); }
+    },
+    setAttribute(name, value) { attributes.set(name, String(value)); },
+    getAttribute(name) { return attributes.get(name) ?? null; },
+    removeAttribute(name) {
+      attributes.delete(name);
+      if (name === 'href') this.href = '';
+    }
+  };
+}
+
+async function runSite(releases, fetchError = null) {
+  const elements = Object.fromEntries([
+    'installerDownload', 'finderDownload', 'checksumsDownload',
+    'installerMeta', 'finderMeta', 'releaseState', 'releaseVersion'
+  ].map((id) => [id, createElement()]));
+
+  const context = {
+    document: { getElementById(id) { return elements[id] ?? null; } },
+    URL,
+    Number,
+    console: { warn() {} },
+    fetch: async () => {
+      if (fetchError) throw fetchError;
+      return { ok: true, async json() { return releases; } };
+    }
+  };
+
+  vm.runInNewContext(source, context, { filename: 'docs/site.js' });
+  await new Promise((resolve) => setImmediate(resolve));
+  return elements;
+}
+
+function makeRelease(overrides = {}) {
+  const tag = 'v0.1.0-alpha.1';
+  const base = 'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/';
+  return {
+    draft: false,
+    prerelease: true,
+    tag_name: tag,
+    assets: [
+      { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: 1024 * 2 },
+      { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: 1024 },
+      { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: 160 }
+    ],
+    ...overrides
+  };
+}
+
+test('keeps all downloads disabled when there is no public release', async () => {
+  const elements = await runSite([]);
+  for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
+    assert.equal(elements[id].getAttribute('aria-disabled'), 'true');
+    assert.equal(elements[id].href, '');
+    assert.equal(elements[id].classList.contains('disabled'), true);
+  }
+  assert.equal(elements.releaseState.textContent, 'No public alpha available yet');
+});
+
+test('enables only the two separate packages and checksum file from the selected release', async () => {
+  const elements = await runSite([makeRelease()]);
+  assert.equal(elements.installerDownload.href, 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/FartClock-Setup.exe');
+  assert.equal(elements.finderDownload.href, 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/FartClock-Finder.zip');
+  assert.equal(elements.checksumsDownload.href, 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt');
+  assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'false');
+  assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'false');
+  assert.match(elements.installerMeta.textContent, /2\.0 KB/);
+  assert.match(elements.finderMeta.textContent, /1\.0 KB/);
+  assert.equal(elements.releaseState.textContent, 'Preview release available');
+});
+
+test('fails closed when one required release asset is missing', async () => {
+  const release = makeRelease({ assets: makeRelease().assets.slice(0, 2) });
+  const elements = await runSite([release]);
+  for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
+    assert.equal(elements[id].getAttribute('aria-disabled'), 'true');
+    assert.equal(elements[id].href, '');
+  }
+  assert.equal(elements.releaseState.textContent, 'Release packages are incomplete');
+});
+
+test('rejects assets served from another repository or release tag', async () => {
+  const release = makeRelease();
+  release.assets[1].browser_download_url = 'https://github.com/other/repo/releases/download/v0.1.0-alpha.1/FartClock-Finder.zip';
+  const elements = await runSite([release]);
+  assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
+  assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
+});
+
+test('keeps downloads disabled when the release feed cannot be checked', async () => {
+  const elements = await runSite([], new Error('network unavailable'));
+  for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
+    assert.equal(elements[id].getAttribute('aria-disabled'), 'true');
+    assert.equal(elements[id].href, '');
+  }
+  assert.equal(elements.releaseState.textContent, 'Release feed unavailable');
+});
