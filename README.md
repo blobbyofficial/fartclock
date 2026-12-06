@@ -12,6 +12,18 @@ See [`docs/DEVELOPMENT-STATUS.md`](docs/DEVELOPMENT-STATUS.md) for the exact che
 
 The end-to-end public-alpha checklist is maintained in [docs/PROJECT-READINESS-CHECKLIST.md](docs/PROJECT-READINESS-CHECKLIST.md). It separates implemented source features from Windows hardware/network verification and release blockers.
 
+## Intended download roles
+
+The two Windows downloads have separate purposes:
+
+- **Victim — `FartClock-Setup.exe`:** installs the host tray application, local dashboard and required host assets. It does not install Finder.
+- **Villain — `FartClock-Finder.zip`:** contains the standalone Finder executable and its icon. It does not install or start the host application.
+
+The Windows build workflow produces these files as CI artifacts for validation. CI artifacts are not public releases. The website keeps both downloads disabled until an approved GitHub release contains the two expected packages and `SHA256SUMS.txt`. There is currently no public alpha.
+
+Finder discovery only locates a host and opens its dashboard; discovery is not authentication or host approval. The current development dashboard does not yet authenticate individual controllers, so only use it on a trusted private network and never forward its ports. Host-approved pairing remains a release blocker.
+
+
 ## Project layout
 
 - `cmd/fartclock` — Windows tray application entry point.
@@ -39,6 +51,12 @@ $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock.exe ./cmd/fartclock
 go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
+```
+
+Validate the public website and update manifests before building or changing release metadata:
+
+```powershell
+node scripts/check-website.mjs
 ```
 
 Before building after editing the dashboard, synchronize and verify its embedded copy:
