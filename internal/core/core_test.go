@@ -339,3 +339,75 @@ func TestConcurrentSettingsWritesRemainValid(t *testing.T) {
 		t.Fatalf("settings file is corrupt after concurrent updates: %v", err)
 	}
 }
+
+func TestSchedulerIntervalsSupportMillisecondsAndLongDurations(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.HourlyEnabled = false
+	settings.IntervalMilliseconds = 1
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	m.mu.RLock()
+	got := m.nextIntervalLocked()
+	m.mu.RUnlock()
+	if got != time.Millisecond {
+		t.Fatalf("one-millisecond interval = %s, want 1ms", got)
+	}
+	m.mu.Lock()
+	m.settings.IntervalMilliseconds = 365 * 24 * 60 * 60 * 1000
+	m.mu.Unlock()
+	m.mu.RLock()
+	got = m.nextIntervalLocked()
+	m.mu.RUnlock()
+	if got != 365*24*time.Hour {
+		t.Fatalf("one-year interval = %s, want 365 days", got)
+	}
+}
+
+func TestScheduledPlaybackIgnoresManualCooldownAndHourlyCap(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.HourlyEnabled = false
+	settings.CooldownSeconds = 3600
+	settings.MaxPerHour = 1
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	for i := 0; i < 3; i++ {
+		if err := m.play("scheduled", false, true); err != nil {
+			t.Fatalf("scheduled playback %d was blocked by manual rate limits: %v", i+1, err)
+		}
+		deadline := time.Now().Add(time.Second)
+		for m.State().Playing && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if m.State().Playing {
+			t.Fatal("scheduled playback did not finish")
+		}
+	}
+	if got := calls.Load(); got != 3 {
+		t.Fatalf("player was called %d times, want 3", got)
+	}
+}
