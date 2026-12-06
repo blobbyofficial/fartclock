@@ -42,6 +42,9 @@ for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
 }
 
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
+assert.match(html, /<meta property="og:title"/i, 'Open Graph title metadata is required');
+assert.match(html, /<meta property="og:description"/i, 'Open Graph description metadata is required');
+assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile layout styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
@@ -74,7 +77,7 @@ for (const channel of ['stable', 'preview']) {
   assert.equal(url.protocol, 'https:', channel + ' installer URL must use HTTPS');
   assert.equal(url.hostname, 'github.com', channel + ' installer URL must use GitHub release infrastructure');
   assert.ok(url.pathname.endsWith('/FartClock-Setup.exe'), channel + ' manifest must target the Setup installer');
-  assert.ok(url.pathname.includes('/releases/download/v' + manifest.version + '/'), channel + ' manifest URL version must match the manifest version');
+  assert.ok(url.pathname.startsWith('/blobbyofficial/fartclock/releases/download/v' + manifest.version + '/'), channel + ' manifest URL must point to this exact repository and version');
   assert.ok(Number.isFinite(Date.parse(manifest.publishedAt)), channel + ' manifest must have a valid publication timestamp');
   if (channel === 'stable') assert.ok(!manifest.version.includes('-'), 'Stable manifest cannot use a prerelease version');
   if (channel === 'preview') assert.ok(manifest.version.includes('-'), 'Preview manifest must use a prerelease version');
