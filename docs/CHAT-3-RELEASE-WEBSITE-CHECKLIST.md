@@ -11,7 +11,7 @@ Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST
 
 ## Progress on this branch — 6 December 2026
 
-The first implementation pass is on `work/chat-3-release-website`. The public site now presents separate Victim (host) and Villain (Finder) roles, shows the current authentication limitation clearly, and keeps all downloads disabled unless an official non-draft release contains the expected Setup, Finder ZIP and checksum assets. The Inno Setup package is host-only. CI builds the Finder ZIP separately and validates its contents and SHA-256 checksums. The manual release gate has been retained; no release has been created.
+The first implementation pass is on `work/chat-3-release-website`. The public site now presents separate Victim (host) and Villain (Finder) roles, shows the current authentication limitation clearly, and keeps all downloads disabled unless an official non-draft release contains the expected Setup, Finder ZIP and checksum assets. The Inno Setup package is host-only. CI builds the Finder ZIP separately and validates its contents and SHA-256 checksums. Linux CI and the Windows-native package workflow both passed on PR #4 (commit `925aa6c736ee20bc260353609e6b9d36d087175f`). The manual release gate has been retained; no release has been created.
 
 Automated website checks and release-loader regression tests have been added and wired into CI, Windows package validation, Pages validation and the manual release workflow. These checks do not replace browser-based visual testing or clean-machine Windows installation tests. The final supplied sound and icon are still required, and the pairing/authentication blocker remains owned by Developer 2.
 
@@ -124,7 +124,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 
 ## 8. Final verification and alpha preparation
 
-- [ ] Run all repository CI checks and the Windows package workflow.
+- [x] Run all repository CI checks and the Windows package workflow on PR #4; Linux CI and the Windows package job completed successfully.
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
 - [ ] Verify upgrade, uninstall and settings/audio preservation.
@@ -135,7 +135,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [ ] Check Windows Defender and SmartScreen results without instructing users to disable protection.
 - [ ] Record code-signing status accurately. Do not claim the binaries are signed unless the actual release binaries have valid signatures.
 - [x] Keep the release workflow manual and gated; no release was published from this workstream.
-- [ ] Update this checklist honestly and open a PR against main (in progress; PR will be opened after final branch validation).
+- [x] Update this checklist honestly and open [PR #4](https://github.com/blobbyofficial/fartclock/pull/4) against main.
 - [ ] Do not edit Developer 1's runtime or Developer 2's server/dashboard/Finder source paths.
 - [ ] Do not publish a release, create fake release assets or merge another chat's PR.
 
