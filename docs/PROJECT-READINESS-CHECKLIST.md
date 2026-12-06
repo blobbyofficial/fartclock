@@ -1,0 +1,539 @@
+# FartClock — project readiness and public alpha checklist
+
+**Last reviewed:** 6 December 2026  
+**Repository:** [blobbyofficial/fartclock](https://github.com/blobbyofficial/fartclock)  
+**Purpose:** one durable, end-to-end checklist for turning the current development project into a safe, reliable and understandable public Windows alpha.
+
+This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
+
+## Release gates
+
+Do not publish a public alpha until all Critical items below are complete, the clean-machine and second-device tests have passed, the website points at the exact release assets, and the repository owner has explicitly approved publication.
+
+- [ ] **Gate A — security:** no unpaired device can control a FartClock host; host approval and revocation work.
+- [ ] **Gate B — application:** playback, schedule, input triggers, audio protection, tray lifecycle and settings recovery pass their tests.
+- [ ] **Gate C — connectivity:** discovery and authenticated dashboard access work across supported Windows, iOS and Android devices on ordinary home networks.
+- [ ] **Gate D — distribution:** separate, correctly labelled Victim and Villain downloads install/run/uninstall as documented.
+- [ ] **Gate E — validation:** clean Windows 11 x64 and second-device test plans are completed and recorded.
+- [ ] **Gate F — publication:** release assets, checksums, update manifests, privacy/security copy and website links all agree with the published version.
+
+---
+
+## 1. Security, pairing and user consent
+
+**Priority: Critical — release blocker**
+
+The current design is local-network-only and has request-host, same-origin and peer-network checks, but the dashboard currently has no individual controller authentication. Anyone who can reach the host dashboard from the permitted local network can potentially control it. This is not an adequate public-distribution permission model.
+
+### Pairing and authentication
+- [ ] Add an explicit host-side pairing approval flow.
+- [ ] Require a one-time pairing code or equivalent short-lived approval step before a controller is trusted.
+- [ ] Generate pairing secrets with a cryptographically secure random source.
+- [ ] Make pairing codes expire and prevent reuse.
+- [ ] Show a clear approval prompt on the host, including the controller/device name.
+- [ ] Store only what is needed to validate trusted devices; protect local secrets using an appropriate Windows-protected storage mechanism.
+- [ ] Authenticate every state-changing API request, including commands, settings, sound uploads/deletions and update installation.
+- [ ] Do not put bearer tokens or pairing secrets in URLs, browser history, ordinary logs or error messages.
+- [ ] Make revocation take effect immediately.
+- [ ] Support revoking one controller and revoking all controllers.
+- [ ] Rotate/reissue credentials safely after a reset or suspected compromise.
+- [ ] Add sensible limits to repeated failed pairing attempts.
+- [ ] Make the current pairing and trust state visible in the host dashboard.
+- [ ] Make the host's remote-control permission switch obvious and easy to use.
+- [ ] Ensure remote control remains limited to the intended local network; do not create a public internet control endpoint.
+- [ ] Keep Host validation, Origin validation, DNS-rebinding protection and non-local peer rejection when adding authentication.
+- [ ] Verify unauthorised requests fail closed, including requests with missing, malformed, expired or revoked credentials.
+
+### Consent, privacy and safety
+- [ ] Make every trigger explicitly opt-in.
+- [ ] Make the master enable/disable switch available from the tray and dashboard.
+- [ ] Preserve pause and quiet-hours controls as higher-priority overrides.
+- [ ] Never hide the application, its tray presence, its startup entry or its network listener.
+- [ ] Do not add keylogging, typed-text capture, microphone access, webcam access or screen recording.
+- [ ] Do not collect more device information than required to identify and pair a controller.
+- [ ] Make it clear which device requested a remote action.
+- [ ] Explain that shutdown/logoff playback is best-effort and may be cut short by Windows.
+- [ ] Add plain-language privacy and security explanations to the website and README.
+- [ ] Document how to disable remote control, remove paired devices and uninstall the application.
+- [ ] Test that uninstalling removes the startup entry and program files without deleting the user's sounds/settings unless they explicitly choose to remove them.
+
+---
+
+## 2. Bug fixing and reliability
+
+**Priority: Critical / High**
+
+Record the reproduction steps, expected behaviour, actual behaviour, affected Windows version and the commit that fixes each issue. Do not close a bug merely because the code compiles.
+
+### Known user-reported bug
+- [ ] **BUG-001 — repeated Play clicks restart the same audio.** When the Play Fart button is clicked repeatedly in quick succession, playback appears to restart the same sound instead of treating each accepted click as a new playback. Reproduce this from the dashboard and tray, inspect the Windows audio backend and concurrency state, then choose and document the intended playback policy. The expected result is that a new accepted request does not unexpectedly restart/cut off the currently playing sound. Test rapid clicks, slower clicks, different sound files and clicks during scheduled playback. Avoid an unbounded request queue.
+- [ ] **BUG-002 — scheduler tick while a WAV is already playing.** Decide whether such a tick should be skipped, queued with a deliberate queue limit, or handled through a genuine multi-voice audio engine. Display/document the actual policy; do not imply that a 1 ms schedule guarantees a new audible clip every millisecond.
+- [ ] **BUG-003 — rapid command feedback.** Verify rapid dashboard clicks cannot make the UI claim that a sound played when the server rejected or skipped the request.
+- [ ] **BUG-004 — playback state recovery.** Verify the UI and core state recover correctly after audio-device failure, invalid WAV playback, device removal or a failed audio API call.
+- [ ] **BUG-005 — mute/volume restoration.** Verify the exact original mute state and scalar volume are restored after successful playback, failed playback, device changes and shutdown.
+- [ ] **BUG-006 — scheduler settings changes.** Verify saving a new interval resets the pending timer without leaving an old timer running.
+- [ ] **BUG-007 — settings migration.** Verify old minute-based settings migrate without losing unrelated preferences.
+- [ ] **BUG-008 — corrupt settings recovery.** Verify the backup is restored, the corrupt file is handled safely and the app explains recovery where appropriate.
+- [ ] **BUG-009 — sound deletion races.** Verify a selected or currently playing file cannot be deleted while in use.
+- [ ] **BUG-010 — duplicate instances.** Verify a second launch cannot create a second scheduler, tray icon or dashboard listener.
+- [ ] **BUG-011 — tray/Explorer recovery.** Verify the tray icon reappears after Windows Explorer restarts.
+- [ ] **BUG-012 — stale remote state.** Verify a controller notices a host disconnect/restart and does not keep displaying stale values as live.
+- [ ] **BUG-013 — upload collisions.** Verify two simultaneous uploads with the same filename cannot overwrite one another or leave temporary files behind.
+- [ ] **BUG-014 — update state races.** Verify settings changes, repeated update checks and installer startup cannot leave contradictory status in the dashboard.
+- [ ] **BUG-015 — long-duration display.** Verify a scheduled date far in the future is formatted correctly and does not overflow or display an invalid date.
+- [ ] **BUG-016 — accessibility and narrow layouts.** Verify long sound names, long controller names and error messages wrap correctly on narrow screens.
+
+### General reliability
+- [ ] Review every ignored error in startup, audio, network discovery, tray and shutdown code.
+- [ ] Ensure errors are visible to the user without exposing secrets or filesystem internals.
+- [ ] Add regression tests for every fixed bug.
+- [ ] Run the Go race detector where supported and address race reports.
+- [ ] Test repeated start/stop, repeated enable/disable, rapid setting changes and simultaneous dashboard requests.
+- [ ] Verify app shutdown waits for any required audio-state restoration and file cleanup.
+- [ ] Verify the app remains responsive when network discovery or an update server is unavailable.
+- [ ] Verify that failure of the optional visual tint effect does not prevent sound playback.
+- [ ] Verify temporary files and stale installer downloads are cleaned up safely.
+
+---
+
+## 3. Scheduler and timing
+
+**Priority: High — flexible interval support is being implemented on the release-readiness branch**
+
+The scheduler should not have arbitrary product limits such as a one-minute minimum or a seven-day maximum. The current representation is being changed from whole minutes to whole milliseconds.
+
+- [ ] Replace minute-only interval storage with integer millisecond storage.
+- [ ] Support a 1 millisecond interval.
+- [ ] Support long intervals, including 365 days (one year).
+- [ ] Remove the old seven-day validation ceiling.
+- [ ] Use the full safe interval range representable by Go's `time.Duration` (approximately 292 years), rather than inventing a smaller product cap.
+- [ ] Support random minimum/maximum intervals in milliseconds.
+- [ ] Preserve existing settings by migrating legacy minute-based fields.
+- [ ] Add readable unit selectors for milliseconds, seconds, minutes, hours, days, weeks and years.
+- [ ] Make one year mean 365 days and state this in the interface.
+- [ ] Keep scheduler cooldown/hourly caps separate from optional manual/input-trigger limits.
+- [ ] Run CI tests for 1 ms, 1 second, 1 minute, 1 day, 365 days and the maximum supported timer duration.
+- [ ] Test timer changes while a timer is waiting, while the app is paused and while a sound is playing.
+- [ ] Verify quiet hours, global disable and temporary pause continue to override scheduled playback.
+- [ ] Verify random intervals are inclusive of both configured endpoints and never fall outside the selected range.
+- [ ] Verify invalid, fractional and out-of-range inputs are rejected with useful messages.
+- [ ] Explain that Windows timer accuracy and actual audio-device response are not real-time guarantees.
+- [ ] Explicitly test what happens when a timer fires during an existing sound; current behaviour is single-instance playback and a tick during playback is skipped, not overlapped or queued.
+- [ ] Ensure the dashboard's next-scheduled-time display remains accurate after changing the interval or time zone.
+- [ ] Verify a year-long timer survives normal app restarts by recalculating from saved settings rather than relying on an in-memory timer surviving.
+- [ ] Confirm the scheduler does not create a high-CPU busy loop at millisecond intervals; use a timer/event wait, not a polling loop.
+
+**Important distinction:** allowing a 1 ms interval setting does not mean Windows can guarantee an audible, separate, complete WAV every millisecond. The current app deliberately avoids overlapping the same playback stream. Its behaviour during an already-playing sound must remain clear and tested.
+
+---
+
+## 4. Additional fart-trigger ideas
+
+**Priority: Medium — proposed feature work; not yet implemented**
+
+The existing keyboard and mouse triggers are a starting point. The following eight ideas would make the trigger system much more interesting. They must all be optional, visible and controlled by the host.
+
+1. [ ] **The Grand Entrance — FartClock/Windows startup.** Trigger once when FartClock starts with Windows. Include a separate setting for whether this should happen on every app restart.
+2. [ ] **The Main Character Arrives — user sign-in.** Trigger when the Windows user signs in. Avoid duplicating the startup trigger unless the user enables both.
+3. [ ] **The Return From Exile — session unlock.** Trigger when the user unlocks the computer after it has been locked.
+4. [ ] **Do Not Disturb — session lock.** Trigger when the user locks Windows. Default off, because a sound from a locked device may be unwelcome.
+5. [ ] **The Final Fartwell — logoff/shutdown/restart.** Attempt a sound when Windows begins ending the session. Clearly mark this best-effort: Windows may terminate the process or audio session before the sound finishes.
+6. [ ] **The Abandoned Throne — idle detection.** Trigger after the computer has had no user input for a configurable duration. Do not record the actual keys, text or mouse coordinates.
+7. [ ] **The Great Return — activity resumes.** Trigger once when user activity resumes after the configured idle period. Debounce this so one return does not create a burst.
+8. [ ] **Entering/Leaving the Chat — selected application start/exit.** Trigger when an explicitly selected application starts or exits. Use process names only, allow an exclusion list and avoid collecting window titles or document contents.
+
+### Trigger engine requirements
+- [ ] Give each trigger an independent enable/disable switch.
+- [ ] Let each trigger select a sound, or inherit the global sound.
+- [ ] Let each trigger have its own optional cooldown/debounce.
+- [ ] Keep the global disable, quiet hours and pause as universal overrides.
+- [ ] Show which trigger caused each playback in activity history.
+- [ ] Ensure one OS event cannot accidentally trigger twice.
+- [ ] Make startup/login/lock/unlock behaviour understandable in the first-run guide.
+- [ ] Test session transitions, Fast User Switching, sleep/resume and multiple user sessions.
+- [ ] Do not promise shutdown playback will finish before Windows exits.
+- [ ] Add tests for each new trigger and its disabled/default state before enabling it in a release.
+
+---
+
+## 5. Windows application and first-run experience
+
+**Priority: High**
+
+### First launch
+- [ ] Add a concise first-run introduction explaining what FartClock does.
+- [ ] Explain the system-tray model and how to reopen the dashboard.
+- [ ] Explain which automatic triggers are enabled by default.
+- [ ] Make the first-run configuration explicit rather than surprising.
+- [ ] Explain that the dashboard is hosted by the Windows computer.
+- [ ] Explain how to pair another controller.
+- [ ] Include a prominent way to disable all playback.
+- [ ] Include a way to test the sound at a user-chosen time.
+- [ ] Make the app's startup behaviour clear and configurable.
+
+### Tray and application lifecycle
+- [ ] Verify tray left-click/double-click behaviour.
+- [ ] Verify every right-click menu item and its enabled/disabled state.
+- [ ] Verify the tray tooltip and icon reflect the current state.
+- [ ] Verify startup registration is per-user and removable.
+- [ ] Verify startup failures are shown in the activity view or a helpful diagnostic.
+- [ ] Verify process termination and normal shutdown both release the single-instance mutex.
+- [ ] Verify the app does not open a visible console window.
+- [ ] Verify the app does not install a Windows service.
+- [ ] Test sleep/resume, display changes and user-session changes.
+- [ ] Add a simple diagnostics/export option that excludes secrets and private sound contents.
+
+---
+
+## 6. Control dashboard
+
+**Priority: High**
+
+The current dashboard already has Overview, Triggers, Schedule, Sound Library, Screen & Audio, Updates and Activity. Improve the existing structure instead of rebuilding it without a reason.
+
+### Overview
+- [ ] Display the host computer's friendly device name.
+- [ ] Display whether this is a local host session or a paired remote controller session.
+- [ ] Display remote-control enabled/disabled state.
+- [ ] Display the number of paired/trusted devices.
+- [ ] Display current sound and current playback state.
+- [ ] Display the next scheduled time and selected interval clearly.
+- [ ] Distinguish scheduled, manual, keyboard, mouse and future trigger events.
+- [ ] Make errors and disconnected state visually unambiguous.
+
+### Device management
+- [ ] Add a Devices page or equivalent clearly labelled section.
+- [ ] List paired controllers with friendly name and last-seen time.
+- [ ] Show the device currently connected.
+- [ ] Allow revoking one device.
+- [ ] Allow revoking all devices.
+- [ ] Allow renaming a paired device.
+- [ ] Show a confirmation before revoking all access.
+- [ ] Show a visible connection/reconnection state.
+
+### Triggers and scheduling
+- [ ] Group triggers by category: input, Windows session, application and system state.
+- [ ] Make disabled triggers visibly disabled.
+- [ ] Add per-trigger sound selection where appropriate.
+- [ ] Add per-trigger cooldown/debounce where appropriate.
+- [ ] Make the interval unit and value visible in the overview.
+- [ ] Explain the distinction between schedule interval and manual/input rate limits.
+- [ ] Make random interval minimum and maximum easy to compare.
+
+### Sound library
+- [ ] Improve long filename handling.
+- [ ] Show supported format, duration and file size where available.
+- [ ] Show upload progress and useful validation errors.
+- [ ] Confirm before deleting a sound.
+- [ ] Prevent deletion of the active or currently playing sound.
+- [ ] Make sound preview behaviour clear and separate from scheduled playback.
+- [ ] Verify storage quotas and concurrent upload handling.
+- [ ] Add a default-sound restore action if the user deletes or replaces their custom sound.
+
+### Activity
+- [ ] Show timestamp, source trigger, sound name and result.
+- [ ] Identify the authorised controller that requested remote playback.
+- [ ] Distinguish started, completed, blocked, skipped and failed playback.
+- [ ] Explain why a playback was blocked or skipped.
+- [ ] Keep activity history bounded and avoid sensitive user activity collection.
+- [ ] Add a clear-history action if appropriate.
+
+### Mobile and accessibility
+- [ ] Test the dashboard at 320 px, 360 px, 390 px and tablet widths.
+- [ ] Test portrait and landscape orientation.
+- [ ] Ensure buttons are comfortably tappable.
+- [ ] Ensure uploads work from supported mobile browsers.
+- [ ] Ensure select controls and numeric inputs remain usable on touch screens.
+- [ ] Ensure keyboard focus, labels and accessible names are present.
+- [ ] Ensure colour is not the only indication of state.
+- [ ] Test long device names, sound names and errors.
+
+---
+
+## 7. Networking and discovery
+
+**Priority: Critical — release blocker**
+
+- [ ] Test host and controller on the same Wi-Fi network.
+- [ ] Test host on Ethernet and controller on Wi-Fi.
+- [ ] Test host on Wi-Fi and controller on Ethernet.
+- [ ] Test more than one FartClock host on the same network.
+- [ ] Test unique mDNS names after multiple installations.
+- [ ] Test discovery after reboot.
+- [ ] Test discovery after DHCP address changes.
+- [ ] Test discovery when mDNS multicast is blocked.
+- [ ] Test Finder's fallback to the discovered LAN address.
+- [ ] Test Windows Firewall prompts and private/public network profiles.
+- [ ] Ensure the app does not silently open a broad firewall rule.
+- [ ] Test client isolation and guest Wi-Fi behaviour.
+- [ ] Test IPv4 address changes and inactive network interfaces.
+- [ ] Test a host that stops responding halfway through a dashboard action.
+- [ ] Test stale or duplicate discovery responses.
+- [ ] Test slow networks and timeouts.
+- [ ] Test that a controller cannot use an old revoked pairing credential.
+- [ ] Test Android Chrome and Samsung Internet.
+- [ ] Test iOS Safari.
+- [ ] Ensure users receive a helpful explanation when the devices are on different networks.
+- [ ] Verify no router port forwarding is required or recommended.
+- [ ] Verify the dashboard is not reachable from the public internet.
+
+---
+
+## 8. Victim/Villain installer packages
+
+**Priority: High**
+
+The website should offer two genuinely distinct downloads, not two labels for the same package.
+
+### Victim — FartClock Setup
+- [ ] Package the main Windows tray application and the embedded local dashboard.
+- [ ] Keep the installer per-user and avoid unnecessary administrator elevation.
+- [ ] Make startup behaviour explicit during installation/first launch.
+- [ ] Verify shortcuts and icons.
+- [ ] Verify fresh installation.
+- [ ] Verify upgrade over an existing version.
+- [ ] Verify silent update installation.
+- [ ] Verify interrupted installation recovery.
+- [ ] Verify uninstallation while the application is stopped.
+- [ ] Preserve settings and uploaded sounds on normal uninstall, with a documented cleanup option.
+- [ ] Verify no duplicate startup entries or shortcuts are created.
+
+### Villain — FartClock Finder
+- [ ] Make Finder a clearly separate download.
+- [ ] Prefer a lightweight ZIP containing the standalone Finder executable and its required icon/assets.
+- [ ] Keep a standalone EXE download if it remains useful.
+- [ ] Verify Finder works without requiring the full installer.
+- [ ] Verify scan, rescan, selection and open-dashboard behaviour.
+- [ ] Show a useful empty state when no host is found.
+- [ ] Show a useful error when the network blocks discovery.
+- [ ] Open only the selected host's dashboard.
+- [ ] Explain that finding a host does not grant control; the host must approve pairing.
+
+### Package quality
+- [ ] Verify filenames and versions are consistent.
+- [ ] Generate SHA-256 checksums for each distributed asset.
+- [ ] Verify the published checksums against downloaded assets.
+- [ ] Ensure website links point to the exact assets for that release.
+- [ ] Keep development builds clearly separate from public alpha builds.
+
+---
+
+## 9. Website and public presentation
+
+**Priority: High**
+
+### Victim/Villain landing page concept
+- [ ] Replace the current generic download introduction with a clear role-selection headline, such as **“Are you the victim or the villain?”**
+- [ ] Provide two equally clear choices: **Victim — Download FartClock Setup** and **Villain — Download FartClock Finder**.
+- [ ] Give each choice one short, funny explanation.
+- [ ] Make clear that the victim installs the host application and the villain uses Finder to locate a host.
+- [ ] Explain that the victim must approve pairing before the villain can control anything.
+- [ ] Keep the page simple and fast; avoid unnecessary animation, clutter and fake download buttons.
+- [ ] Show current version, release channel, Windows compatibility and file size.
+- [ ] Show an honest “no public release yet” state until an actual release exists.
+- [ ] Do not expose development artifacts as public stable downloads.
+
+### Supporting site content
+- [ ] Add a short “How it works” explanation.
+- [ ] Add a FAQ covering phone support, local-network requirements, custom sounds, pairing and uninstall.
+- [ ] Explain that it does not require a cloud account or public internet connection for local control.
+- [ ] Explain why a controller must be paired.
+- [ ] Add privacy and security links.
+- [ ] Add a support/contact route.
+- [ ] Add release notes and version history.
+- [ ] Verify mobile layout and keyboard accessibility.
+- [ ] Verify favicon, social preview and page metadata.
+- [ ] Check all links and download states before every release.
+
+---
+
+## 10. Visual and audio assets
+
+**Priority: High**
+
+- [ ] Replace the provisional application icon with the final FartClock icon.
+- [ ] Replace the provisional Finder icon if it should be visually distinct.
+- [ ] Replace the provisional default WAV with the final creator-supplied sound.
+- [ ] Verify the default WAV is PCM and passes the application's own validator.
+- [ ] Verify the sound is not clipped, corrupted or unexpectedly loud.
+- [ ] Ensure the sound is licensed/owned and suitable for distribution.
+- [ ] Update the Windows ICO, dashboard SVG and website favicon consistently.
+- [ ] Verify high-DPI icon rendering and Windows taskbar/tray appearance.
+- [ ] Verify the installer uses the correct icon.
+- [ ] Verify asset checksums and embedded copies after changes.
+
+---
+
+## 11. Audio, playback and system effects
+
+**Priority: High**
+
+- [ ] Test WAV files at every supported bit depth, sample rate and mono/stereo configuration.
+- [ ] Test malformed RIFF headers and malformed WAV chunks.
+- [ ] Test zero-length or truncated audio data.
+- [ ] Test unusually long audio files within the upload size limit.
+- [ ] Test playback through multiple output devices.
+- [ ] Test default output device changes while the app is running.
+- [ ] Test muted and unmuted states.
+- [ ] Test volume protection disabled and enabled.
+- [ ] Verify volume restoration if a playback fails.
+- [ ] Verify no playback is started if mute-state protection cannot safely inspect the device.
+- [ ] Test concurrent preview and normal playback requests.
+- [ ] Decide and document whether repeated accepted button presses queue, overlap or are rejected.
+- [ ] Ensure the UI never says “played” when the backend only accepted a request.
+- [ ] Test tint overlay click-through behaviour.
+- [ ] Test overlay fade-in/fade-out.
+- [ ] Test all/primary/random monitor targeting.
+- [ ] Test monitor unplug/replug, DPI changes, display sleep and wake.
+- [ ] Verify disabling the tint effect stops any overlay promptly.
+
+---
+
+## 12. Updates, signing and supply-chain trust
+
+**Priority: High**
+
+- [ ] Keep stable and preview channels separate.
+- [ ] Verify semantic version handling and prerelease ordering.
+- [ ] Verify manifests contain the correct channel, version, HTTPS installer URL, checksum and publication date.
+- [ ] Reject unexpected installer hosts and unsafe redirects.
+- [ ] Reject incorrect SHA-256 digests.
+- [ ] Reject malformed, oversized and incomplete downloads.
+- [ ] Test update cancellation and interrupted downloads.
+- [ ] Test an installer that fails to launch.
+- [ ] Test recovery after an interrupted upgrade.
+- [ ] Test startup update mode and manual update mode separately.
+- [ ] Ensure automatic installation remains explicitly opt-in.
+- [ ] Ensure an update cannot be silently downgraded.
+- [ ] Ensure the update manifest is changed only by the release workflow.
+- [ ] Publish checksums alongside all public binaries.
+- [ ] Review Windows Defender and SmartScreen on a clean machine.
+- [ ] Investigate false positives with the relevant vendor; never tell users to disable antivirus.
+- [ ] Assess a legitimate Authenticode code-signing certificate when practical.
+- [ ] If signing is unavailable for alpha, clearly state the publisher/signature status.
+- [ ] Avoid executable packing or obfuscation.
+
+---
+
+## 13. Automated tests and physical QA
+
+**Priority: Critical — release blocker**
+
+### Automated
+- [ ] Run `go test ./...`.
+- [ ] Run the Windows-aware `go vet -unsafeptr=false ./...` path.
+- [ ] Run Linux CI tests and Windows x64 compile checks.
+- [ ] Run the Windows package workflow and inspect generated artifacts.
+- [ ] Verify `scripts/sync-dashboard.ps1` has been run after dashboard changes.
+- [ ] Verify `scripts/check-assets.ps1` passes.
+- [ ] Verify installer input checks pass.
+- [ ] Verify dashboard source and embedded copies are byte-identical.
+- [ ] Add tests for every newly implemented trigger.
+- [ ] Add regression tests for BUG-001 and every other fixed issue.
+- [ ] Verify no CI workflow publishes a release on an ordinary push.
+
+### Clean Windows 11 x64 machine
+- [ ] Fresh install as a standard user.
+- [ ] First launch and first-run setup.
+- [ ] Tray launch and tray menu.
+- [ ] Windows sign-in startup.
+- [ ] Enable/disable and pause/resume.
+- [ ] Manual playback and rapid repeat clicks.
+- [ ] Fixed and random schedule.
+- [ ] 1 ms interval validation and timer behaviour.
+- [ ] Long interval validation (including one year).
+- [ ] Quiet hours and manual/input limits.
+- [ ] Keyboard and mouse triggers.
+- [ ] All supported sound upload/preview/select/delete paths.
+- [ ] Mute/volume protection.
+- [ ] Tint overlay and multiple monitors.
+- [ ] Settings persistence and recovery.
+- [ ] Dashboard pairing and revocation.
+- [ ] Update check and update installation.
+- [ ] Upgrade and uninstall.
+- [ ] Windows Defender/SmartScreen review.
+
+### Second Windows machine and mobile controller
+- [ ] Install FartClock on a second Windows 11 x64 machine.
+- [ ] Discover both hosts independently.
+- [ ] Connect to the intended host from Finder.
+- [ ] Approve pairing on the host.
+- [ ] Trigger a test sound from the paired controller.
+- [ ] Verify an unpaired controller is denied.
+- [ ] Revoke a controller and verify it immediately loses access.
+- [ ] Test Android browser control.
+- [ ] Test iOS browser control.
+- [ ] Test reconnection after host restart and IP change.
+- [ ] Test with mDNS unavailable and Finder fallback.
+- [ ] Record the tested network layout, Windows build and result.
+
+---
+
+## 14. Documentation, repository and project hygiene
+
+**Priority: Medium / High**
+
+- [ ] Keep README feature claims aligned with actual implementation.
+- [ ] Keep this readiness checklist updated as tasks are completed.
+- [ ] Update development status after each major verification milestone.
+- [ ] Keep setup instructions beginner-readable.
+- [ ] Document build requirements and exact commands.
+- [ ] Document the installer/Finder package contents.
+- [ ] Document the ports used and why.
+- [ ] Document firewall and network troubleshooting.
+- [ ] Document pairing, revocation and local security boundaries.
+- [ ] Document default sound and schedule behaviour.
+- [ ] Document every trigger's event source and limitations.
+- [ ] Document shutdown/logoff best-effort behaviour.
+- [ ] Document update channels and how to roll back/recover.
+- [ ] Keep development artifacts out of public release downloads.
+- [ ] Keep secrets, local settings, test sounds and build output out of Git.
+- [ ] Review workflow permissions and third-party action versions.
+- [ ] Ensure normal pushes cannot publish a release.
+- [ ] Keep release approvals explicit and auditable.
+- [ ] Review open issues and close only those genuinely fixed.
+- [ ] Review repository description, topics, licence and support links.
+
+---
+
+## 15. Public alpha publication
+
+**Priority: Critical — final gate**
+
+- [ ] Every Critical release gate above is complete.
+- [ ] Every known Critical bug is fixed and regression-tested.
+- [ ] The user-reported repeated-click playback bug has a documented resolution.
+- [ ] Windows clean-machine testing is complete.
+- [ ] Second-device and mobile-browser testing is complete.
+- [ ] Pairing and revocation have passed negative tests.
+- [ ] Final sound and icon assets have replaced provisional assets.
+- [ ] Victim and Villain packages are separate and correctly named.
+- [ ] Setup and Finder packages have checksums.
+- [ ] Website download links point to the exact release assets.
+- [ ] Stable/preview manifests are correct.
+- [ ] Privacy, security, FAQ and support copy are live.
+- [ ] Release notes clearly explain what is alpha and what is not yet supported.
+- [ ] The repository owner has reviewed the final package and explicitly approved publication.
+- [ ] Publish the preview/alpha release only after the manual release gates pass.
+- [ ] Verify a fresh user can download, install, pair, trigger a test sound, update and uninstall using only the public instructions.
+
+### After publication
+- [ ] Monitor issue reports and false-positive antivirus reports.
+- [ ] Prioritise security and data-loss reports immediately.
+- [ ] Reproduce bugs before assigning them a fix.
+- [ ] Test every update against the previous public version.
+- [ ] Keep release notes and the website current.
+- [ ] Do not call an alpha “stable” until the stability and support requirements have genuinely been met.
+
+---
+
+## Decisions to preserve
+
+- FartClock remains a lightweight Windows tray utility.
+- The dashboard remains hosted locally by the FartClock machine.
+- There is no requirement for a cloud account or public remote-control server.
+- The Victim download installs the host app; the Villain download finds a host and opens its dashboard.
+- The host must approve controllers before they can act.
+- Every trigger remains opt-in and visible.
+- The scheduler supports millisecond precision and long intervals; operating-system timer accuracy and the single-playback audio path remain real-world constraints.
+- No public alpha is published just because CI compiles. Physical Windows, network, security and installer tests are required.
