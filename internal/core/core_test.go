@@ -411,3 +411,82 @@ func TestScheduledPlaybackIgnoresManualCooldownAndHourlyCap(t *testing.T) {
 		t.Fatalf("player was called %d times, want 3", got)
 	}
 }
+
+
+func TestRapidPlayRequestsDoNotRestartActivePlayback(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finishPlayer := func() { releaseOnce.Do(func() { close(release) }) }
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		if calls.Add(1) == 1 {
+			close(started)
+		}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		finishPlayer()
+		m.Close()
+	})
+
+	if err := m.Play("first click"); err != nil {
+		t.Fatalf("first playback was rejected: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("first playback did not reach the player")
+	}
+
+	const rapidClicks = 32
+	var wg sync.WaitGroup
+	errs := make(chan error, rapidClicks)
+	for i := 0; i < rapidClicks; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- m.Play("rapid dashboard click")
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		if !errors.Is(err, ErrPlaybackBusy) {
+			t.Errorf("rapid request error = %v, want ErrPlaybackBusy", err)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player was called %d times while the first sound was active, want exactly 1", got)
+	}
+	if !m.State().Playing {
+		t.Fatal("active playback was unexpectedly cleared by rejected requests")
+	}
+
+	finishPlayer()
+	deadline := time.Now().Add(time.Second)
+	for m.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().Playing {
+		t.Fatal("playback did not finish after the player was released")
+	}
+	state := m.State()
+	if state.TotalFarts != 1 {
+		t.Fatalf("completed playback count = %d, want 1", state.TotalFarts)
+	}
+}
