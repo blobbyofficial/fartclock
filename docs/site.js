@@ -1,61 +1,104 @@
 (() => {
   'use strict';
-  const repo = 'blobbyofficial/fartclock';
-  const $ = (id) => document.getElementById(id);
-  const installer = $('installerDownload');
-  const finder = $('finderDownload');
-  const setAvailable = (link, asset, label) => {
-    if (!asset?.browser_download_url) return false;
-    link.href = asset.browser_download_url;
-    link.textContent = label;
-    link.classList.remove('disabled');
-    link.removeAttribute('aria-disabled');
-    link.setAttribute('download', '');
-    return true;
+
+  const repository = 'blobbyofficial/fartclock';
+  const expectedAssets = {
+    installer: 'FartClock-Setup.exe',
+    finder: 'FartClock-Finder.zip',
+    checksums: 'SHA256SUMS.txt'
   };
-  function setUnavailable(link, label) {
-    link.removeAttribute('download');
-    link.href = '#downloads';
-    link.classList.add('disabled');
+
+  const byId = (id) => document.getElementById(id);
+  const installerLink = byId('installerDownload');
+  const finderLink = byId('finderDownload');
+
+  function setUnavailable(link, message) {
+    link.removeAttribute('href');
     link.setAttribute('aria-disabled', 'true');
+    link.classList.add('disabled');
+    link.textContent = message;
+  }
+
+  function formatBytes(bytes) {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '';
+    const units = ['B', 'KB', 'MB', 'GB'];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) {
+      value /= 1024;
+      unit += 1;
+    }
+    return value.toFixed(unit === 0 ? 0 : 1) + ' ' + units[unit];
+  }
+
+  function isOfficialAsset(asset, expectedName) {
+    if (!asset || asset.name !== expectedName || typeof asset.browser_download_url !== 'string') return false;
+    try {
+      const url = new URL(asset.browser_download_url);
+      return url.protocol === 'https:' &&
+        url.hostname === 'github.com' &&
+        url.pathname.startsWith('/' + repository + '/releases/download/');
+    } catch {
+      return false;
+    }
+  }
+
+  function setAvailable(link, asset, label, metadataId) {
+    link.href = asset.browser_download_url;
+    link.setAttribute('aria-disabled', 'false');
+    link.classList.remove('disabled');
     link.textContent = label;
+    const size = formatBytes(asset.size);
+    if (size) byId(metadataId).textContent += ' · ' + size;
   }
 
   async function loadRelease() {
     try {
-      const response = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=10`, {
+      const response = await fetch('https://api.github.com/repos/' + repository + '/releases?per_page=10', {
         headers: { Accept: 'application/vnd.github+json' },
         cache: 'no-store'
       });
-      if (!response.ok) throw new Error(`GitHub release API returned HTTP ${response.status}`);
+      if (!response.ok) throw new Error('GitHub release feed returned HTTP ' + response.status);
+
       const releases = await response.json();
-      const release = Array.isArray(releases) ? releases.find(item => !item.draft) : null;
+      const release = Array.isArray(releases) ? releases.find((item) => item && !item.draft) : null;
+
       if (!release) {
-        $('releaseState').textContent = 'Public development';
-        $('releaseVersion').textContent = 'First alpha not released yet';
-        setUnavailable(installer, 'Alpha installer not released yet');
-        setUnavailable(finder, 'Finder not released yet');
+        byId('releaseState').textContent = 'No public alpha available yet';
+        byId('releaseVersion').textContent = 'The app and its packages are still being validated.';
+        setUnavailable(installerLink, 'No public alpha available yet');
+        setUnavailable(finderLink, 'No public alpha available yet');
         return;
       }
 
-      const assets = release.assets || [];
-      const app = assets.find(asset => asset.name === 'FartClock-Setup.exe');
-      const finderAsset = assets.find(asset => asset.name === 'FartClock-Finder.zip') ||
-        assets.find(asset => asset.name === 'FartClock-Finder.exe');
-      const hasInstaller = setAvailable(installer, app, 'Download Setup.exe');
-      const finderLabel = finderAsset?.name === 'FartClock-Finder.zip' ? 'Download Finder package' : 'Download Finder.exe';
-      const hasFinder = setAvailable(finder, finderAsset, finderLabel);
-      $('releaseState').textContent = release.prerelease ? 'Public alpha available' : 'Public release available';
-      $('releaseVersion').textContent = release.tag_name || release.name || 'Latest release';
-      if (!hasInstaller) setUnavailable(installer, 'Installer not attached to release');
-      if (!hasFinder) setUnavailable(finder, 'Finder not attached to release');
+      const assets = Array.isArray(release.assets) ? release.assets : [];
+      const installer = assets.find((asset) => isOfficialAsset(asset, expectedAssets.installer));
+      const finder = assets.find((asset) => isOfficialAsset(asset, expectedAssets.finder));
+      const checksums = assets.find((asset) => isOfficialAsset(asset, expectedAssets.checksums));
+
+      // Fail closed: do not offer half of a release or a package without its checksum list.
+      if (!installer || !finder || !checksums) {
+        byId('releaseState').textContent = 'Release packages are incomplete';
+        byId('releaseVersion').textContent = (release.tag_name || 'A release') + ' is missing a required package or checksum.';
+        setUnavailable(installerLink, 'Packages not ready');
+        setUnavailable(finderLink, 'Packages not ready');
+        return;
+      }
+
+      const tag = release.tag_name || release.name || 'Published release';
+      const channel = release.prerelease ? 'Preview' : 'Stable';
+      byId('releaseState').textContent = channel + ' release available';
+      byId('releaseVersion').textContent = tag + ' · checksums included';
+      setAvailable(installerLink, installer, 'Download FartClock Setup.exe', 'installerMeta');
+      setAvailable(finderLink, finder, 'Download FartClock Finder.zip', 'finderMeta');
     } catch (error) {
-      $('releaseState').textContent = 'Release feed unavailable';
-      $('releaseVersion').textContent = 'Check GitHub Releases or try again later';
-      setUnavailable(installer, 'Downloads temporarily unavailable');
-      setUnavailable(finder, 'Downloads temporarily unavailable');
+      byId('releaseState').textContent = 'Release feed unavailable';
+      byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
+      setUnavailable(installerLink, 'Release check unavailable');
+      setUnavailable(finderLink, 'Release check unavailable');
       console.warn('FartClock release feed could not be loaded:', error);
     }
   }
+
   loadRelease();
 })();
