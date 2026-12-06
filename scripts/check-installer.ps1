@@ -12,7 +12,10 @@ $required = @(
     "CompareText(ParamStr(I), '/UPDATE') = 0",
     'Parameters: "--background"',
     'PrivilegesRequired=lowest',
-    'ArchitecturesAllowed=x64compatible'
+    'ArchitecturesAllowed=x64compatible',
+    '[InstallDelete]',
+    'FartClock-Finder.exe',
+    'FartClock Finder.lnk'
 )
 foreach ($item in $required) {
     if (-not $script.Contains($item)) { throw "Installer script is missing required setting: $item" }
@@ -20,8 +23,8 @@ foreach ($item in $required) {
 if ($script -match '(?m)^\s*AppMutex\s*=') {
     throw 'AppMutex must not block silent upgrades; Windows Restart Manager handles upgrade shutdown.'
 }
-if ($script -match '(?i)FartClock-Finder') {
-    throw 'The Victim Setup installer must not bundle or create shortcuts for FartClock Finder.'
+if ($script -match '(?im)^\s*Source:\s*"[^"]*FartClock-Finder|^\s*Name:\s*"\{group\}\\FartClock Finder"') {
+    throw 'The Victim Setup installer must not bundle or create a Start Menu shortcut for FartClock Finder.'
 }
 foreach ($file in @('build/FartClock.exe', 'assets/icon.ico')) {
     if (-not (Test-Path $file)) { throw "Installer input is missing: $file" }
