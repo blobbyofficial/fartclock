@@ -102,16 +102,16 @@ Record the reproduction steps, expected behaviour, actual behaviour, affected Wi
 
 The scheduler should not have arbitrary product limits such as a one-minute minimum or a seven-day maximum. The current representation is being changed from whole minutes to whole milliseconds.
 
-- [ ] Replace minute-only interval storage with integer millisecond storage.
-- [ ] Support a 1 millisecond interval.
-- [ ] Support long intervals, including 365 days (one year).
-- [ ] Remove the old seven-day validation ceiling.
-- [ ] Use the full safe interval range representable by Go's `time.Duration` (approximately 292 years), rather than inventing a smaller product cap.
-- [ ] Support random minimum/maximum intervals in milliseconds.
-- [ ] Preserve existing settings by migrating legacy minute-based fields.
-- [ ] Add readable unit selectors for milliseconds, seconds, minutes, hours, days, weeks and years.
-- [ ] Make one year mean 365 days and state this in the interface.
-- [ ] Keep scheduler cooldown/hourly caps separate from optional manual/input-trigger limits.
+- [x] Replace minute-only interval storage with integer millisecond storage (implemented on this branch; CI still pending).
+- [x] Support a 1 millisecond interval in the settings and timer representation.
+- [x] Support long intervals, including 365 days (one year).
+- [x] Remove the old seven-day validation ceiling.
+- [x] Use the full safe interval range representable by Go's `time.Duration` (approximately 292 years), rather than inventing a smaller product cap.
+- [x] Support random minimum/maximum intervals in milliseconds.
+- [x] Preserve existing settings by migrating legacy minute-based fields.
+- [x] Add readable unit selectors for milliseconds, seconds, minutes, hours, days, weeks and years.
+- [x] Make one year mean 365 days and state this in the interface.
+- [x] Keep scheduler cooldown/hourly caps separate from optional manual/input-trigger limits.
 - [ ] Run CI tests for 1 ms, 1 second, 1 minute, 1 day, 365 days and the maximum supported timer duration.
 - [ ] Test timer changes while a timer is waiting, while the app is paused and while a sound is playing.
 - [ ] Verify quiet hours, global disable and temporary pause continue to override scheduled playback.
