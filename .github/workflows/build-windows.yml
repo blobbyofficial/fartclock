@@ -34,10 +34,12 @@ jobs:
           go-version: '1.27.x'
           cache: true
           cache-dependency-path: go.mod
+      - name: Validate website and update manifests
+        shell: pwsh
+        run: node scripts/check-website.mjs
       - name: Verify dashboard and bundled assets
         shell: pwsh
-        run: |
-          ./scripts/check-assets.ps1
+        run: ./scripts/check-assets.ps1
       - name: Run tests and Windows-aware static analysis
         shell: pwsh
         run: |
@@ -56,7 +58,7 @@ jobs:
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress -y
-      - name: Build Setup.exe
+      - name: Build Victim Setup.exe
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -68,28 +70,26 @@ jobs:
         run: |
           ./scripts/check-installer.ps1
           if (!(Test-Path build/installer/FartClock-Setup.exe)) { throw 'Setup.exe was not produced in build/installer.' }
-      - name: Package outputs
+      - name: Create separate release packages and checksums
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force build/release,build/finder-package/assets | Out-Null
+          New-Item -ItemType Directory -Force build/finder-package/assets | Out-Null
           Copy-Item build/installer/FartClock-Setup.exe build/FartClock-Setup.exe
           Copy-Item assets/icon.ico build/finder-package/assets/icon.ico
           Copy-Item build/FartClock-Finder.exe build/finder-package/FartClock-Finder.exe
           Compress-Archive -Path build/finder-package/* -DestinationPath build/FartClock-Finder.zip -Force
-          $files = @('build/FartClock-Setup.exe','build/FartClock-Finder.exe','build/FartClock-Finder.zip')
+          $files = @('build/FartClock-Setup.exe','build/FartClock-Finder.zip')
           $lines = foreach ($file in $files) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $file -Leaf)"
           }
           $lines | Set-Content build/SHA256SUMS.txt -Encoding ascii
-          Compress-Archive -Path build/FartClock-Setup.exe,build/FartClock-Finder.exe,build/FartClock-Finder.zip,build/SHA256SUMS.txt -DestinationPath build/FartClock-Windows.zip -Force
+          ./scripts/check-release-packages.ps1
       - uses: actions/upload-artifact@v7
         with:
           name: FartClock-Windows-x64
           path: |
             build/FartClock-Setup.exe
-            build/FartClock-Finder.exe
             build/FartClock-Finder.zip
-            build/FartClock-Windows.zip
             build/SHA256SUMS.txt
           if-no-files-found: error
