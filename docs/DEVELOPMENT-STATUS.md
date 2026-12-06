@@ -13,20 +13,21 @@ This document separates implementation present in the repository from behaviour 
 - Embedded LAN-only dashboard, local PCM WAV upload/management and settings persistence.
 - UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback.
 - Update channels, semantic-version checks, trusted release-URL validation, bounded download and SHA-256 verification, manual/startup/automatic modes.
-- Inno Setup installer source, Windows CI/package workflow, product website and manually gated release workflow.
+- Inno Setup installer source, separate Victim Setup and Villain Finder ZIP package definitions, Windows CI/package workflow, product website and manually gated release workflow.
+- Public site download roles, disabled pre-release states, explicit local-network authentication warnings and package checksum links.
 
 ## Automated verification
 
 The GitHub Actions workflows are the source of truth for current build status:
 
-- **CI** runs Go tests, static analysis and Windows x64 compile checks.
-- **Build Windows packages** runs the Windows-specific test/static-analysis path, builds both GUI applications, compiles the Inno Setup installer, verifies packaging inputs and uploads the installer/Finder/checksum artifacts.
-- **Deploy FartClock website** publishes the static site from `/docs` through GitHub Pages after Pages is configured to use GitHub Actions.
+- **CI** runs the website/update-manifest validation script, Go tests, static analysis and Windows x64 compile checks.
+- **Build Windows packages** runs the Windows-specific test/static-analysis path, validates the website and manifests, builds both GUI applications, compiles a host-only Inno Setup installer, validates the separate Finder ZIP contents and SHA-256 hashes, then uploads Setup.exe, Finder.zip and SHA256SUMS.txt as CI-only artifacts.
+- **Deploy FartClock website** validates site links and update manifests before publishing the static site from `/docs` through GitHub Pages after Pages is configured to use GitHub Actions.
 - **Publish FartClock release** is manual-only and gated by repository visibility, Pages configuration, physical Windows validation acknowledgement and explicit publication confirmation.
 
 ## Still requiring Windows hardware or repository-owner action
 
-- Test fresh install, upgrade, silent update, rollback/interrupted install and uninstall on clean Windows 11 x64 machines.
+- Test fresh install, upgrade, silent update, rollback/interrupted install and uninstall on clean Windows 11 x64 machines. Confirm Setup contains only the host app and Finder runs independently from its ZIP.
 - Exercise Core Audio mute detection and restoration with muted and unmuted playback devices, including device changes and COM failures.
 - Verify tray double-click, right-click menu, Explorer restart recovery and user startup behaviour.
 - Verify registered hotkeys, mouse triggers and foreground application filtering. FartClock now restricts global hotkeys to F1–F11 and F13–F24; legacy unsafe hotkeys are disabled on load without discarding other settings.
@@ -34,6 +35,7 @@ The GitHub Actions workflows are the source of truth for current build status:
 - Test UDP Finder discovery and the installation-specific `fartclock-<id>.local` hostname across Wi-Fi, Ethernet, iOS and Android. Some routers block client isolation or multicast.
 - Review Windows Defender and SmartScreen reputation on a clean machine. Binaries are unsigned; a clean verdict cannot be guaranteed. Legitimate code signing is recommended when a suitable certificate is available.
 - Replace the provisional bundled sound and icon in `assets/` with the final supplied versions before alpha.
+- Manually inspect the public site at desktop and mobile widths after GitHub Pages is configured; the automated check validates local links, disabled download states and manifest structure but is not a browser/device visual test.
 - Enable GitHub Pages once in **Settings → Pages → Source → GitHub Actions**. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) and obtain explicit owner approval before publishing alpha.
 
