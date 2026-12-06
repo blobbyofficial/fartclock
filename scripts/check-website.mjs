@@ -16,7 +16,7 @@ for (const text of [
   assert.ok(html.toLowerCase().includes(text.toLowerCase()), 'Website is missing required copy: ' + text);
 }
 
-for (const id of ['main', 'roles', 'how-it-works', 'safety', 'faq', 'installerDownload', 'finderDownload', 'releaseState', 'releaseVersion']) {
+for (const id of ['main', 'roles', 'how-it-works', 'safety', 'faq', 'installerDownload', 'finderDownload', 'checksumsDownload', 'releaseState', 'releaseVersion']) {
   assert.match(html, new RegExp('id="' + id + '"'), 'Website is missing element id: ' + id);
 }
 
@@ -34,7 +34,7 @@ for (const match of html.matchAll(/<a\b([^>]*)>/gi)) {
   }
 }
 
-for (const id of ['installerDownload', 'finderDownload']) {
+for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
   const element = html.match(new RegExp('<a\\b(?=[^>]*\\bid="' + id + '")[^>]*>', 'i'));
   assert.ok(element, 'Missing download anchor: ' + id);
   assert.match(element[0], /aria-disabled="true"/i, id + ' must start disabled');
@@ -56,7 +56,7 @@ for (const channel of ['stable', 'preview']) {
   const manifest = JSON.parse(await readFile('docs/updates/' + channel + '.json', 'utf8'));
   assert.equal(manifest.channel, channel, channel + ' manifest has the wrong channel');
   assert.equal(typeof manifest.published, 'boolean', channel + ' manifest must declare publication state');
-  assert.match(manifest.version, /^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$/, channel + ' manifest version must be SemVer');
+  assert.match(manifest.version, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/, channel + ' manifest version must be SemVer');
   assert.equal(typeof manifest.installerUrl, 'string');
   assert.equal(typeof manifest.sha256, 'string');
   assert.equal(typeof manifest.notes, 'string');
