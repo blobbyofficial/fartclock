@@ -11,6 +11,7 @@
   const byId = (id) => document.getElementById(id);
   const installerLink = byId('installerDownload');
   const finderLink = byId('finderDownload');
+  const checksumsLink = byId('checksumsDownload');
 
   function setUnavailable(link, message) {
     link.removeAttribute('href');
@@ -49,7 +50,7 @@
     link.classList.remove('disabled');
     link.textContent = label;
     const size = formatBytes(asset.size);
-    if (size) byId(metadataId).textContent += ' · ' + size;
+    if (size && metadataId) byId(metadataId).textContent += ' · ' + size;
   }
 
   async function loadRelease() {
@@ -68,6 +69,7 @@
         byId('releaseVersion').textContent = 'The app and its packages are still being validated.';
         setUnavailable(installerLink, 'No public alpha available yet');
         setUnavailable(finderLink, 'No public alpha available yet');
+        setUnavailable(checksumsLink, 'SHA-256 checksums are not published yet');
         return;
       }
 
@@ -82,6 +84,7 @@
         byId('releaseVersion').textContent = (release.tag_name || 'A release') + ' is missing a required package or checksum.';
         setUnavailable(installerLink, 'Packages not ready');
         setUnavailable(finderLink, 'Packages not ready');
+        setUnavailable(checksumsLink, 'Checksums not ready');
         return;
       }
 
@@ -91,11 +94,13 @@
       byId('releaseVersion').textContent = tag + ' · checksums included';
       setAvailable(installerLink, installer, 'Download FartClock Setup.exe', 'installerMeta');
       setAvailable(finderLink, finder, 'Download FartClock Finder.zip', 'finderMeta');
+      setAvailable(checksumsLink, checksums, 'Download SHA256SUMS.txt', null);
     } catch (error) {
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
       setUnavailable(installerLink, 'Release check unavailable');
       setUnavailable(finderLink, 'Release check unavailable');
+      setUnavailable(checksumsLink, 'Release check unavailable');
       console.warn('FartClock release feed could not be loaded:', error);
     }
   }
