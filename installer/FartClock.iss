@@ -43,6 +43,11 @@ DisableReadyPage=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[InstallDelete]
+; Remove the legacy Finder files and shortcut left by an upgrade from older combined installers.
+Type: files; Name: "{app}\FartClock-Finder.exe"
+Type: files; Name: "{group}\FartClock Finder.lnk"
+
 [Files]
 ; Victim package: host executable and its installer icon only.
 ; Finder is distributed separately as FartClock-Finder.zip.
