@@ -36,7 +36,9 @@ jobs:
           cache-dependency-path: go.mod
       - name: Validate website and update manifests
         shell: pwsh
-        run: node scripts/check-website.mjs
+        run: |
+          node scripts/check-website.mjs
+          node --test scripts/test-site-release-loader.mjs
       - name: Verify dashboard and bundled assets
         shell: pwsh
         run: ./scripts/check-assets.ps1
