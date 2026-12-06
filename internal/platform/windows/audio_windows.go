@@ -38,7 +38,19 @@ const (
 	sndSync      = 0
 	sndFilename  = 0x00020000
 	sndNoDefault = 0x00000002
+	sndNoStop    = 0x00000010
 )
+
+var playSoundFile = func(path *uint16, flags uintptr) error {
+	ok, _, callErr := procPlaySound.Call(uintptr(unsafe.Pointer(path)), 0, flags)
+	if ok != 0 {
+		return nil
+	}
+	if callErr != syscall.Errno(0) {
+		return callErr
+	}
+	return errors.New("Windows could not play this WAV file")
+}
 
 // PlayWAV only changes the Windows master endpoint when it was muted. The
 // original scalar volume and mute state are restored after synchronous playback.
@@ -75,15 +87,8 @@ func PlayWAV(path string, volumeProtection bool) error {
 		}
 	}
 
-	ok, _, callErr := procPlaySound.Call(uintptr(unsafe.Pointer(p)), 0, sndFilename|sndNoDefault|sndSync)
+	playErr := playSoundFile(p, sndFilename|sndNoDefault|sndNoStop|sndSync)
 	runtime.KeepAlive(p)
-	var playErr error
-	if ok == 0 {
-		playErr = errors.New("Windows could not play this WAV file")
-		if callErr != syscall.Errno(0) {
-			playErr = callErr
-		}
-	}
 	if volumeProtection && muted {
 		// Restore both values even when Windows reports a playback error.
 		volErr := setEndpointVolume(endpoint, volume)
