@@ -9,14 +9,14 @@ for (const text of [
   'Are you the <span>victim</span>',
   'Victim — FartClock Setup',
   'Villain — FartClock Finder',
-  'No public alpha available yet',
+  'Checking official releases',
   'does not yet have individual controller authentication',
   'Finder discovery is not an authentication or approval step'
 ]) {
   assert.ok(html.toLowerCase().includes(text.toLowerCase()), 'Website is missing required copy: ' + text);
 }
 
-for (const id of ['main', 'roles', 'how-it-works', 'safety', 'faq', 'installerDownload', 'finderDownload', 'checksumsDownload', 'releaseState', 'releaseVersion']) {
+for (const id of ['main', 'roles', 'how-it-works', 'safety', 'faq', 'installerDownload', 'finderDownload', 'checksumsDownload', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState']) {
   assert.match(html, new RegExp('id="' + id + '"'), 'Website is missing element id: ' + id);
 }
 
@@ -44,6 +44,10 @@ for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
 assert.match(html, /<meta property="og:title"/i, 'Open Graph title metadata is required');
 assert.match(html, /<meta property="og:description"/i, 'Open Graph description metadata is required');
+assert.doesNotMatch(html.match(/<meta id="pageDescription"[^>]+>/i)?.[0] || '', /no public alpha|no public download release/i, 'Static meta description must not become stale after a release');
+assert.doesNotMatch(html.match(/<meta id="socialDescription"[^>]+>/i)?.[0] || '', /no public alpha|no public download release/i, 'Static social description must not become stale after a release');
+assert.doesNotMatch(html.match(/<p id="releaseFaqAnswer"[^>]*>[\\s\\S]*?<\\/p>/i)?.[0] || '', /no public alpha|no public download release yet/i, 'FAQ release copy must not hard-code the no-release state');
+assert.doesNotMatch(html.match(/<p id="footerReleaseState"[^>]*>[\\s\\S]*?<\\/p>/i)?.[0] || '', /no public alpha|no public download release/i, 'Footer release copy must not hard-code the no-release state');
 assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile layout styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
