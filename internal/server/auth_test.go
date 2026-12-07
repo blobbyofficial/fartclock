@@ -1046,3 +1046,34 @@ func TestLogoutPersistenceFailureKeepsControllerAndCookie(t *testing.T) {
 		t.Fatalf("failed logout invalidated the still-persisted controller session: %d %s", auth.Code, auth.Body.String())
 	}
 }
+
+
+func TestLastSeenSaveFailureDoesNotChangeInMemoryTimestamp(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	_, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Last seen rollback")
+	oldLastSeen := time.Now().Add(-2 * time.Minute).UTC().Truncate(time.Second)
+
+	api.auth.mu.Lock()
+	api.auth.store.Controllers[0].LastSeenAt = oldLastSeen
+	if err := api.auth.saveLocked(); err != nil {
+		api.auth.mu.Unlock()
+		t.Fatal(err)
+	}
+	api.auth.mu.Unlock()
+
+	if err := os.Remove(api.auth.path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(api.auth.path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if res := runRemoteAuthGate(api, cookie); res.Code != http.StatusNoContent {
+		t.Fatalf("metadata persistence failure should not deny a valid controller: %d %s", res.Code, res.Body.String())
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if got := api.auth.store.Controllers[0].LastSeenAt; !got.Equal(oldLastSeen) {
+		t.Fatalf("in-memory LastSeenAt=%s after failed write, wanted unchanged %s", got, oldLastSeen)
+	}
+}
