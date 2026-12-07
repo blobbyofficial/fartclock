@@ -672,3 +672,128 @@ func TestScheduledPlaybackSilentlySkipsWhenSchedulingIsOverridden(t *testing.T) 
 		})
 	}
 }
+
+
+func TestSchedulerWaitsWhileMasterDisabledAndResumesWithUpdatedInterval(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := config.Defaults()
+	settings.IntervalMilliseconds = time.Hour.Milliseconds()
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releasePlayback := func() { releaseOnce.Do(func() { close(release) }) }
+	started := make(chan struct{}, 1)
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		started <- struct{}{}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		releasePlayback()
+		m.Close()
+	})
+
+	// Wait until the initial timer is visible before disabling the master
+	// switch, so the test verifies an existing timer is actually stopped.
+	deadline := time.Now().Add(time.Second)
+	for m.State().NextFart == "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().NextFart == "" {
+		t.Fatal("scheduler did not publish its initial next-playback time")
+	}
+	if err := m.SetEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(time.Second)
+	for m.State().NextFart != "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().NextFart != "" {
+		t.Fatal("next playback time remained set after the master switch was disabled")
+	}
+
+	next := m.Settings()
+	next.IntervalMilliseconds = 5
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatalf("update interval while disabled: %v", err)
+	}
+	time.Sleep(30 * time.Millisecond)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("player called %d times while master switch was disabled, want 0", got)
+	}
+
+	if err := m.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not resume using the updated interval after re-enabling")
+	}
+
+	next = m.Settings()
+	next.HourlyEnabled = false
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatal(err)
+	}
+	releasePlayback()
+	m.Close()
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player called %d times after re-enabling, want 1", got)
+	}
+	if got := m.State().TotalFarts; got != 1 {
+		t.Fatalf("completed playback count = %d, want 1", got)
+	}
+}
+
+func TestQuietHoursEndHandlesOvernightLocalTimes(t *testing.T) {
+	location := time.FixedZone("test", 2*60*60)
+	tests := []struct {
+		name string
+		now  time.Time
+		end  string
+		want time.Time
+	}{
+		{
+			name: "before same-day end",
+			now:  time.Date(2026, time.January, 2, 7, 30, 0, 0, location),
+			end:  "08:00",
+			want: time.Date(2026, time.January, 2, 8, 0, 0, 0, location),
+		},
+		{
+			name: "after midnight before end",
+			now:  time.Date(2026, time.January, 2, 2, 30, 0, 0, location),
+			end:  "08:00",
+			want: time.Date(2026, time.January, 2, 8, 0, 0, 0, location),
+		},
+		{
+			name: "after evening start before midnight",
+			now:  time.Date(2026, time.January, 2, 23, 30, 0, 0, location),
+			end:  "08:00",
+			want: time.Date(2026, time.January, 3, 8, 0, 0, 0, location),
+		},
+	}
+
+	m := &Manager{settings: config.Defaults()}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m.settings.QuietEnd = tt.end
+			if got := m.quietHoursEndLocked(tt.now); !got.Equal(tt.want) {
+				t.Fatalf("quiet-hours end = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
