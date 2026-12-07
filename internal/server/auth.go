@@ -481,7 +481,10 @@ func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
 	}
 	s.auth.pending[id] = pending
 	s.auth.mu.Unlock()
-	writeJSON(w, http.StatusAccepted, map[string]any{"ok": true, "requestId": id, "expiresAt": pending.ExpiresAt})
+	writeJSON(w, http.StatusAccepted, map[string]any{
+		"ok": true, "requestId": id, "expiresAt": pending.ExpiresAt,
+		"expiresInMs": time.Until(pending.ExpiresAt).Milliseconds(),
+	})
 }
 
 func (s *Server) pairComplete(w http.ResponseWriter, r *http.Request) {
