@@ -70,8 +70,7 @@
   async function loadRelease() {
     try {
       const response = await fetch('https://api.github.com/repos/' + repository + '/releases?per_page=10', {
-        headers: { Accept: 'application/vnd.github+json' },
-        cache: 'no-store'
+        headers: { Accept: 'application/vnd.github+json' }
       });
       if (!response.ok) throw new Error('GitHub release feed returned HTTP ' + response.status);
 
