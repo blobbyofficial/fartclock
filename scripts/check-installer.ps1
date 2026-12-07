@@ -61,9 +61,13 @@ if ($registry -notmatch 'Software\\Microsoft\\Windows\\CurrentVersion\\Run' -or
     $registry -notmatch 'uninsdeletevalue') {
     throw 'Installer must register the per-user Run entry and remove it on uninstall.'
 }
-if ($run -notmatch 'Parameters:\s*"--background"' -or
-    $run -notmatch 'CompareText\(ParamStr\(I\),\s*''/UPDATE''\)\s*=\s*0') {
-    throw 'Installer must launch the host in the tray and preserve the silent-update restart path.'
+if ($run -notmatch 'Parameters:\s*"--background"') {
+    throw 'Installer must launch the host in the tray.'
+}
+if ($code -notmatch 'function IsUpdateInstall\(\): Boolean;' -or
+    $code -notmatch 'for I := 1 to ParamCount do' -or
+    $code -notmatch 'CompareText\(ParamStr\(I\),\s*''/UPDATE''\)\s*=\s*0') {
+    throw 'Installer must preserve the silent-update restart path.'
 }
 if ($installDelete -notmatch 'FartClock-Finder\.exe' -or
     $installDelete -notmatch 'FartClock Finder\.lnk') {
