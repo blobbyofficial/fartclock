@@ -267,3 +267,28 @@ func TestPlayWAVFailsClosedWhenEndpointStateCannotBeRead(t *testing.T) {
 		t.Fatalf("play calls=%d, endpoint released=%t; want no playback and release", playCalls, released)
 	}
 }
+
+
+func TestPlayWAVFailsClosedWhenEndpointHandleIsZero(t *testing.T) {
+	playCalls := 0
+	released := false
+	err := playWAVWithEndpoint(
+		filepath.Join(t.TempDir(), "test.wav"),
+		true,
+		func(_ *uint16, _ uintptr) error {
+			playCalls++
+			return nil
+		},
+		func() (bool, float32, uintptr, func(), bool) {
+			return false, 1, 0, func() { released = true }, true
+		},
+		func(_ uintptr, _ float32) error { return nil },
+		func(_ uintptr, _ bool) error { return nil },
+	)
+	if err == nil {
+		t.Fatal("playback should fail when the endpoint handle is zero")
+	}
+	if playCalls != 0 || !released {
+		t.Fatalf("play calls=%d, endpoint released=%t; want no playback and release", playCalls, released)
+	}
+}
