@@ -74,6 +74,7 @@ type Manager struct {
 	wake            chan struct{}
 	stop            chan struct{}
 	stopped         chan struct{}
+	playbackDone    chan struct{}
 }
 
 func New(settingsPath, soundDir, version string, initial config.Settings, player Player, effect VisualEffect) (*Manager, error) {
@@ -87,7 +88,7 @@ func New(settingsPath, soundDir, version string, initial config.Settings, player
 		player = func(string, bool) error { return errors.New("audio playback is unavailable on this platform") }
 	}
 	m := &Manager{settings: initial, settingsPath: settingsPath, soundDir: soundDir, version: version,
-		player: player, effect: effect, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{})}
+		player: player, effect: effect, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{}), playbackDone: make(chan struct{}, 1)}
 	m.addEventLocked("system", "FartClock started")
 	go m.scheduler()
 	return m, nil
@@ -187,30 +188,48 @@ func pauseMessage(d time.Duration) string {
 func (m *Manager) Play(reason string) error { return m.play(reason, false, false) }
 
 func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error {
+	return m.playWithPolicy(reason, bypassMaster, bypassRateLimits, false)
+}
+
+func (m *Manager) playScheduled() error {
+	return m.playWithPolicy("scheduled", false, true, true)
+}
+
+func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, scheduled bool) error {
 	now := time.Now()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return errors.New("FartClock is shutting down")
 	}
-	if !m.settings.Enabled && !bypassMaster {
-		m.addEventLocked("blocked", "Playback blocked: farting is disabled")
-		m.mu.Unlock()
-		return errors.New("farting is disabled")
-	}
-	if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
-		m.mu.Unlock()
-		return errors.New("farting is temporarily paused")
-	}
-	if m.isQuietLocked(now) {
-		m.addEventLocked("blocked", "Playback blocked by quiet hours")
-		m.mu.Unlock()
-		return errors.New("quiet hours are active")
-	}
-	if m.playing {
-		m.addEventLocked("blocked", "Playback request rejected: a sound is already playing")
-		m.mu.Unlock()
-		return ErrPlaybackBusy
+	if scheduled {
+		// A scheduled tick is a one-shot opportunity. Silently skip it while
+		// playback, pause, quiet hours or the master switch blocks scheduling.
+		if !m.settings.HourlyEnabled || !m.settings.Enabled || m.playing ||
+			(!m.pauseUntil.IsZero() && now.Before(m.pauseUntil)) || m.isQuietLocked(now) {
+			m.mu.Unlock()
+			return nil
+		}
+	} else {
+		if !m.settings.Enabled && !bypassMaster {
+			m.addEventLocked("blocked", "Playback blocked: farting is disabled")
+			m.mu.Unlock()
+			return errors.New("farting is disabled")
+		}
+		if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
+			m.mu.Unlock()
+			return errors.New("farting is temporarily paused")
+		}
+		if m.isQuietLocked(now) {
+			m.addEventLocked("blocked", "Playback blocked by quiet hours")
+			m.mu.Unlock()
+			return errors.New("quiet hours are active")
+		}
+		if m.playing {
+			m.addEventLocked("blocked", "Playback request rejected: a sound is already playing")
+			m.mu.Unlock()
+			return ErrPlaybackBusy
+		}
 	}
 	m.trimPlayedLocked(now)
 	// These two controls intentionally govern manual and input-triggered
@@ -261,6 +280,7 @@ func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error
 			m.addEventLocked("play", "Fart played: "+reason)
 		}
 		m.mu.Unlock()
+		m.notifyPlaybackDone()
 	}()
 	return nil
 }
@@ -324,6 +344,7 @@ func (m *Manager) PreviewSound(name string) error {
 			m.addEventLocked("error", "Audio preview failed: "+err.Error())
 		}
 		m.mu.Unlock()
+		m.notifyPlaybackDone()
 	}()
 	return nil
 }
@@ -536,7 +557,32 @@ func (m *Manager) scheduler() {
 		m.mu.Lock()
 		delay := m.nextIntervalLocked()
 		m.nextFart = time.Now().Add(delay)
+		playing := m.playing
 		m.mu.Unlock()
+
+		if playing {
+			// A due tick during playback is skipped. Wait for the active audio
+			// worker instead of waking at every configured interval (which may
+			// be as short as 1 ms).
+			if timer != nil {
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				timer = nil
+			}
+			select {
+			case <-m.playbackDone:
+				continue
+			case <-m.wake:
+				continue
+			case <-m.stop:
+				return
+			}
+		}
+
 		if timer == nil {
 			timer = time.NewTimer(delay)
 		} else {
@@ -550,15 +596,10 @@ func (m *Manager) scheduler() {
 		}
 		select {
 		case <-timer.C:
-			m.mu.RLock()
-			enabled := m.settings.HourlyEnabled
-			m.mu.RUnlock()
-			if enabled {
-				// Scheduled ticks ignore manual/input cooldown and hourly caps.
-				// Playback remains single-instance: a tick that occurs while a
-				// WAV is already playing is skipped rather than cutting it off.
-				_ = m.play("scheduled", false, true)
-			}
+			timer = nil
+			// This checks schedule eligibility and reserves playback under the
+			// same mutex, so a manual request cannot race into an overlap.
+			_ = m.playScheduled()
 		case <-m.wake:
 			continue
 		case <-m.stop:
@@ -567,6 +608,13 @@ func (m *Manager) scheduler() {
 			}
 			return
 		}
+	}
+}
+
+func (m *Manager) notifyPlaybackDone() {
+	select {
+	case m.playbackDone <- struct{}{}:
+	default:
 	}
 }
 
