@@ -129,7 +129,8 @@ test('ignores draft releases', async () => {
   const elements = await runSite([draft]);
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
   assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
-  assert.equal(elements.releaseState.textContent, 'No public alpha available yet');
+  assert.equal(elements.releaseState.textContent, 'No public downloads available');
+  assert.match(elements.releaseFaqAnswer.textContent, /There is no public download release yet/);
 });
 
 test('keeps downloads disabled when the release feed cannot be checked', async () => {
