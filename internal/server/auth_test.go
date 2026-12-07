@@ -1124,3 +1124,73 @@ func TestApprovedPairingsReserveRemainingControllerSlots(t *testing.T) {
 		t.Fatal("rejected approval should not reserve a slot or issue a credential")
 	}
 }
+
+
+func TestConcurrentDifferentPairingApprovalsCannotOverbookFinalSlot(t *testing.T) {
+	api := newPairingTestServer(t)
+	now := time.Now().UTC()
+	api.auth.mu.Lock()
+	api.auth.store.RemoteControlEnabled = true
+	for i := 0; i < maxTrustedControllers-1; i++ {
+		api.auth.store.Controllers = append(api.auth.store.Controllers, storedController{
+			ID: fmt.Sprintf("%032x", i+1),
+			Name: fmt.Sprintf("Existing device %d", i+1),
+			TokenHash: fmt.Sprintf("%064x", i+1),
+			CreatedAt: now.Add(-time.Hour),
+			LastSeenAt: now.Add(-time.Minute),
+			ExpiresAt: now.Add(24 * time.Hour),
+		})
+	}
+	if err := api.auth.saveLocked(); err != nil {
+		api.auth.mu.Unlock()
+		t.Fatal(err)
+	}
+	api.auth.mu.Unlock()
+
+	requestIDs := []string{
+		requestPairingForTest(t, api, "192.0.2.20", "Concurrent final slot A"),
+		requestPairingForTest(t, api, "192.0.2.20", "Concurrent final slot B"),
+	}
+	type result struct {
+		code int
+		body string
+	}
+	results := make(chan result, len(requestIDs))
+	var wg sync.WaitGroup
+	for _, requestID := range requestIDs {
+		body, _ := json.Marshal(pairingDecisionBody{RequestID: requestID})
+		wg.Add(1)
+		go func(body string) {
+			defer wg.Done()
+			res := hostRequest(t, api, http.MethodPost, "/api/host/pairings/approve", body)
+			results <- result{code: res.Code, body: res.Body.String()}
+		}(string(body))
+	}
+	wg.Wait()
+	close(results)
+
+	approved, full := 0, 0
+	for result := range results {
+		switch result.code {
+		case http.StatusOK:
+			approved++
+		case http.StatusConflict:
+			full++
+		default:
+			t.Fatalf("concurrent approval returned %d: %s", result.code, result.body)
+		}
+	}
+	if approved != 1 || full != 1 {
+		t.Fatalf("concurrent final-slot approvals: approved=%d full=%d, wanted exactly one each", approved, full)
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	reservations := api.approvedPairingReservationsLocked("", time.Now())
+	if reservations != 1 {
+		t.Fatalf("pending approved reservations=%d, wanted exactly 1", reservations)
+	}
+	if len(api.auth.store.Controllers)+reservations != maxTrustedControllers {
+		t.Fatalf("controller slots are over/under-booked: controllers=%d reservations=%d limit=%d",
+			len(api.auth.store.Controllers), reservations, maxTrustedControllers)
+	}
+}
