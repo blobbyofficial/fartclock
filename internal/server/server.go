@@ -560,6 +560,10 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) performUpdateCheck(ctx context.Context) (update.Result, error) {
+	return s.performUpdateCheckWithCooldown(ctx, true)
+}
+
+func (s *Server) performUpdateCheckWithCooldown(ctx context.Context, enforceCooldown bool) (update.Result, error) {
 	settings := s.manager.Settings()
 	s.mu.Lock()
 	if s.updateStatus.Checking {
@@ -571,14 +575,16 @@ func (s *Server) performUpdateCheck(ctx context.Context) (update.Result, error) 
 		return update.Result{}, errUpdateInstalling
 	}
 	now := time.Now()
-	if !s.lastUpdateCheckAt.IsZero() && now.Sub(s.lastUpdateCheckAt) < updateCheckCooldown {
+	if enforceCooldown && !s.lastUpdateCheckAt.IsZero() && now.Sub(s.lastUpdateCheckAt) < updateCheckCooldown {
 		wait := updateCheckCooldown - now.Sub(s.lastUpdateCheckAt)
 		s.mu.Unlock()
 		return update.Result{}, &updateCheckRateLimitError{retryAfter: wait}
 	}
 	s.checkID++
 	checkID := s.checkID
-	s.lastUpdateCheckAt = now
+	if enforceCooldown {
+		s.lastUpdateCheckAt = now
+	}
 	s.updateStatus = UpdateStatus{Checking: true}
 	s.mu.Unlock()
 	result, err := s.checkUpdate(ctx, s.version, settings.UpdateChannel)
@@ -611,7 +617,7 @@ func (s *Server) performUpdateCheck(ctx context.Context) (update.Result, error) 
 func (s *Server) CheckOnStartup(ctx context.Context) {
 	go func() {
 		checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		result, err := s.performUpdateCheck(checkCtx)
+		result, err := s.performUpdateCheckWithCooldown(checkCtx, false)
 		cancel()
 		if err != nil || !result.Available || s.manager.Settings().UpdateMode != "auto" {
 			return
