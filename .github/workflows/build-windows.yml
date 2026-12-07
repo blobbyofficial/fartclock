@@ -106,7 +106,7 @@ jobs:
           ./scripts/check-release-packages.ps1 -Version '0.0.0-dev'
           node scripts/release-manifest.cjs create --version 0.0.0-dev --channel preview --repository $env:GITHUB_REPOSITORY --installer build/FartClock-Setup.exe --output build/preview-manifest-candidate.json
           if ($LASTEXITCODE -ne 0) { throw 'Preview manifest candidate generation failed.' }
-          node scripts/release-manifest.cjs validate --manifest build/preview-manifest-candidate.json --repository $env:GITHUB_REPOSITORY --channel preview
+          node scripts/release-manifest.cjs validate-candidate --manifest build/preview-manifest-candidate.json --repository $env:GITHUB_REPOSITORY --channel preview
           if ($LASTEXITCODE -ne 0) { throw 'Preview manifest candidate validation failed.' }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
