@@ -25,3 +25,4 @@
 #resetTrustStore{margin-top:10px}
 @media(max-width:480px){.pairing-gate{padding:14px}.pairing-card{padding:22px}.device-row{grid-template-columns:1fr;gap:10px}.device-actions{justify-content:flex-start}}
 .device-approved{font-size:10px;color:var(--green);font-weight:750;white-space:nowrap}
+.copy-fallback-input{position:fixed;opacity:0;pointer-events:none;left:0;top:0}
