@@ -165,8 +165,8 @@ func TestPairingRequestCannotBeClaimedFromAnotherDevice(t *testing.T) {
 	req.RemoteAddr = "192.0.2.99:45678"
 	res := httptest.NewRecorder()
 	api.pairComplete(res, req)
-	if res.Code != http.StatusForbidden {
-		t.Fatalf("pairing request claimed from a different IP returned %d, wanted 403", res.Code)
+	if res.Code != http.StatusGone {
+		t.Fatalf("pairing request claimed from a different IP returned %d, wanted the same 410 response as an unknown ID", res.Code)
 	}
 	if original := completePairingForTest(t, api, requestID); original.Code != http.StatusAccepted {
 		t.Fatalf("original device pairing request was damaged by rejected claim: %d", original.Code)
@@ -912,5 +912,30 @@ func TestRevocationPersistenceFailuresRestoreTrustedController(t *testing.T) {
 				t.Fatalf("failed persistence invalidated the original credential: %d %s", auth.Code, auth.Body.String())
 			}
 		})
+	}
+}
+
+
+func TestUnknownAndWrongSourcePairingIDsHaveIndistinguishableResponses(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	validID := requestPairingForTest(t, api, "192.0.2.20", "Bound device")
+
+	request := func(id, remoteIP string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(pairingCompletionBody{RequestID: id})
+		req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/complete", strings.NewReader(string(body)))
+		req.RemoteAddr = remoteIP + ":45678"
+		res := httptest.NewRecorder()
+		api.pairComplete(res, req)
+		return res
+	}
+	wrongSource := request(validID, "192.0.2.99")
+	unknownID := request(strings.Repeat("f", 64), "192.0.2.99")
+	if wrongSource.Code != unknownID.Code || wrongSource.Body.String() != unknownID.Body.String() {
+		t.Fatalf("pairing ID existence leaked: wrong-source=%d %q, unknown=%d %q",
+			wrongSource.Code, wrongSource.Body.String(), unknownID.Code, unknownID.Body.String())
+	}
+	if wrongSource.Code != http.StatusGone {
+		t.Fatalf("uniform invalid pairing response returned %d, wanted 410", wrongSource.Code)
 	}
 }
