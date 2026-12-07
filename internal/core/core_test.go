@@ -493,3 +493,175 @@ func TestRapidPlayRequestsDoNotRestartActivePlayback(t *testing.T) {
 		t.Fatalf("completed playback count = %d, want 1", state.TotalFarts)
 	}
 }
+
+
+func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := config.Defaults()
+	settings.IntervalMilliseconds = 5
+	settings.MaxPerHour = 0
+	settings.CooldownSeconds = 0
+
+	firstRelease := make(chan struct{})
+	secondRelease := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseBoth := func() {
+		releaseOnce.Do(func() {
+			close(firstRelease)
+			close(secondRelease)
+		})
+	}
+	started := make(chan int, 4)
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		call := int(calls.Add(1))
+		started <- call
+		switch call {
+		case 1:
+			<-firstRelease
+		case 2:
+			<-secondRelease
+		}
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		releaseBoth()
+		m.Close()
+	})
+
+	select {
+	case call := <-started:
+		if call != 1 {
+			t.Fatalf("first scheduled playback call = %d, want 1", call)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not start the first playback")
+	}
+
+	// Several intervals elapse while the first WAV is active. They must be
+	// skipped without repeatedly invoking the player or filling activity with
+	// one busy event per timer tick.
+	time.Sleep(30 * time.Millisecond)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player called %d times while the first sound was active, want 1", got)
+	}
+	for _, event := range m.State().Events {
+		if event.Kind == "blocked" {
+			t.Fatalf("scheduler recorded a busy event for a skipped tick: %+v", event)
+		}
+	}
+
+	close(firstRelease)
+	select {
+	case call := <-started:
+		if call != 2 {
+			t.Fatalf("next scheduled playback call = %d, want 2", call)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not resume after the active sound completed")
+	}
+
+	// Stop future timer attempts while the second playback remains in flight.
+	next := m.Settings()
+	next.HourlyEnabled = false
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatalf("disable schedule after second playback started: %v", err)
+	}
+	close(secondRelease)
+	m.Close()
+
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("player called %d times, want exactly 2 scheduled playbacks", got)
+	}
+	if got := m.State().TotalFarts; got != 2 {
+		t.Fatalf("completed playback count = %d, want 2", got)
+	}
+}
+
+func TestScheduledPlaybackSilentlySkipsWhenSchedulingIsOverridden(t *testing.T) {
+	tests := []struct {
+		name   string
+		adjust func(*testing.T, *Manager, *config.Settings)
+	}{
+		{
+			name: "schedule disabled",
+			adjust: func(_ *testing.T, _ *Manager, settings *config.Settings) {
+				settings.HourlyEnabled = false
+			},
+		},
+		{
+			name: "master disabled",
+			adjust: func(_ *testing.T, _ *Manager, settings *config.Settings) {
+				settings.Enabled = false
+			},
+		},
+		{
+			name: "pause active",
+			adjust: func(_ *testing.T, m *Manager, _ *config.Settings) {
+				m.Pause(time.Minute)
+			},
+		},
+		{
+			name: "quiet hours active",
+			adjust: func(_ *testing.T, _ *Manager, settings *config.Settings) {
+				now := time.Now()
+				settings.QuietHoursEnabled = true
+				settings.QuietStart = now.Add(-time.Minute).Format("15:04")
+				settings.QuietEnd = now.Add(time.Minute).Format("15:04")
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			sounds := filepath.Join(dir, "sounds")
+			if err := os.MkdirAll(sounds, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			settings := config.Defaults()
+			settings.IntervalMilliseconds = time.Hour.Milliseconds()
+			calls := atomic.Int32{}
+			m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+				calls.Add(1)
+				return nil
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+
+			tt.adjust(t, m, &settings)
+			if tt.name != "pause active" {
+				if err := m.UpdateSettings(settings); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := m.playScheduled(); err != nil {
+				t.Fatalf("blocked scheduled request returned an error: %v", err)
+			}
+			if got := calls.Load(); got != 0 {
+				t.Fatalf("player called %d times while scheduling was overridden, want 0", got)
+			}
+			for _, event := range m.State().Events {
+				if event.Kind == "blocked" {
+					t.Fatalf("scheduled skip should not create a blocked activity event: %+v", event)
+				}
+			}
+		})
+	}
+}
