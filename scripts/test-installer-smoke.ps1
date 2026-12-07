@@ -26,6 +26,7 @@ $soundsDir = Join-Path $appDataPath 'sounds'
 $settingsSentinel = Join-Path $appDataPath $sentinelName
 $soundSentinel = Join-Path $soundsDir $sentinelName
 $uninstallStarted = $false
+$mutexProcess = $null
 $groupDirectoryOwned = $false
 
 try {
@@ -132,6 +133,54 @@ try {
         throw 'Fresh install or upgrade modified user-data sentinels outside the application install directory.'
     }
 
+    # Hold the exact named mutex used by the real host process, then prove the
+    # Inno Setup uninstaller refuses to remove the installation while it exists.
+    # This is an automated guard test; it does not replace a physical test with
+    # the actual tray process running.
+    $mutexReady = Join-Path $testRoot 'mutex-ready.txt'
+    $mutexScript = Join-Path $testRoot 'hold-single-instance-mutex.ps1'
+    @'
+param([Parameter(Mandatory = $true)][string]$ReadyPath)
+$mutex = [System.Threading.Mutex]::new($false, 'FartClock.SingleInstance')
+try {
+    [IO.File]::WriteAllText($ReadyPath, 'ready')
+    Start-Sleep -Seconds 45
+}
+finally {
+    $mutex.Dispose()
+}
+'@ | Set-Content -LiteralPath $mutexScript -Encoding utf8
+
+    $powershellPath = (Get-Process -Id $PID).Path
+    $mutexArguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+        $mutexScript + '" -ReadyPath "' + $mutexReady + '"'
+    $mutexProcess = Start-Process -FilePath $powershellPath -ArgumentList $mutexArguments -PassThru -WindowStyle Hidden
+
+    $mutexDeadline = (Get-Date).AddSeconds(10)
+    while (-not (Test-Path -LiteralPath $mutexReady -PathType Leaf) -and
+        -not $mutexProcess.HasExited -and (Get-Date) -lt $mutexDeadline) {
+        Start-Sleep -Milliseconds 100
+        $mutexProcess.Refresh()
+    }
+    if (-not (Test-Path -LiteralPath $mutexReady -PathType Leaf)) {
+        throw 'Could not start the test process that holds FartClock.SingleInstance.'
+    }
+
+    $guardAttempt = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
+    if (-not (Test-Path -LiteralPath $hostExe -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $hostShortcut -PathType Leaf)) {
+        throw 'Uninstall removed program files while FartClock.SingleInstance was held.'
+    }
+    $guardRunEntry = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
+    if ($null -eq $guardRunEntry) {
+        throw 'Uninstall removed the per-user startup entry while FartClock.SingleInstance was held.'
+    }
+    Write-Host 'Uninstall guard passed: installation and startup registration survived while FartClock.SingleInstance was held.' -ForegroundColor Green
+
+    Stop-Process -Id $mutexProcess.Id -Force -ErrorAction Stop
+    Wait-Process -Id $mutexProcess.Id -Timeout 10 -ErrorAction SilentlyContinue
+    $mutexProcess = $null
+
     $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
     if ($uninstallProcess.ExitCode -ne 0) {
         throw "Silent uninstaller returned exit code $($uninstallProcess.ExitCode)."
@@ -158,6 +207,10 @@ try {
 }
 finally {
     # Best-effort cleanup is confined to this uniquely named CI smoke-test installation.
+    if ($null -ne $mutexProcess) {
+        Stop-Process -Id $mutexProcess.Id -Force -ErrorAction SilentlyContinue
+    }
+
     if ((Test-Path -LiteralPath $uninstaller -PathType Leaf) -and -not $uninstallStarted) {
         try {
             $cleanupProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
