@@ -2,6 +2,16 @@
 
 No alpha release should be published until each required item is checked and the build is tested on physical Windows 11 hardware.
 
+## Existing CI evidence — PR #4
+
+The following items are already demonstrated by the latest successful PR checks, but they do not waive the physical Windows 11 or owner release gates below:
+
+- Windows CI builds a host-only Setup.exe and a separate Finder ZIP with a matching VERSION.txt.
+- The Windows-hosted installer smoke test performs a fresh install, same-AppId reinstall/upgrade, legacy Finder cleanup, startup/shortcut checks and uninstall; settings/sounds sentinel files survive ordinary uninstall.
+- The latest workflow artifact was downloaded and inspected. Setup.exe and Finder.zip hashes match SHA256SUMS.txt; Finder.zip contains only the Finder executable, icon and VERSION.txt.
+
+The actual public release must still be revalidated after its final version/assets are chosen. Clean-machine and standard-user testing remains mandatory.
+
 ## Build and installer
 
 - [ ] Victim Setup contains only the FartClock host executable and required host icon/assets; it does not bundle Finder.
