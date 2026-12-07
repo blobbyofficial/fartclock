@@ -79,6 +79,7 @@ jobs:
           Copy-Item build/installer/FartClock-Setup.exe build/FartClock-Setup.exe
           Copy-Item assets/icon.ico build/finder-package/assets/icon.ico
           Copy-Item build/FartClock-Finder.exe build/finder-package/FartClock-Finder.exe
+          '0.0.0-dev' | Set-Content build/finder-package/VERSION.txt -NoNewline -Encoding ascii
           Compress-Archive -Path build/finder-package/* -DestinationPath build/FartClock-Finder.zip -Force
           $files = @('build/FartClock-Setup.exe','build/FartClock-Finder.zip')
           $lines = foreach ($file in $files) {
@@ -86,7 +87,7 @@ jobs:
             "$hash  $(Split-Path $file -Leaf)"
           }
           $lines | Set-Content build/SHA256SUMS.txt -Encoding ascii
-          ./scripts/check-release-packages.ps1
+          ./scripts/check-release-packages.ps1 -Version '0.0.0-dev'
       - uses: actions/upload-artifact@v7
         with:
           name: FartClock-Windows-x64
