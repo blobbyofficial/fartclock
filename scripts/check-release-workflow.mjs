@@ -54,6 +54,8 @@ assert.match(releaseWorkflow, /getReleaseByTag/, 'Updater manifest must be tied 
 assert.match(releaseWorkflow, /uploadedAssets\.length !== expectedAssets\.size/, 'Release publishing must reject missing or unexpected uploaded assets');
 assert.match(releaseWorkflow, /browser_download_url/, 'Release publishing must verify the exact GitHub download URLs');
 assert.match(releaseWorkflow, /release\.data\.published_at/, 'Manifest publication time must come from the published GitHub release');
+assert.match(releaseWorkflow, /const publishedAt = Date\.parse\(release\.data\.published_at/, 'GitHub publication date must be parsed before writing the manifest');
+assert.match(releaseWorkflow, /manifest\.publishedAt = new Date\(publishedAt\)\.toISOString\(\)/, 'GitHub publication date must be normalized to canonical ISO format');
 assert.match(releaseWorkflow, /release\.data\.prerelease !== \(channel === 'preview'\)/, 'GitHub prerelease state must match the update channel');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
 assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
