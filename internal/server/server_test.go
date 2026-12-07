@@ -1028,6 +1028,22 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		!strings.Contains(string(html), `<label class="button button-primary upload-button" for="soundUpload">Choose WAV file</label>`) {
 		t.Fatal("WAV upload input is not associated with its visible label")
 	}
+	for _, id := range []string{"pairStatus", "statusPill", "uploadStatus", "updateStatus", "trustStoreWarning"} {
+		if !strings.Contains(string(html), `id="`+id+`"`) {
+			t.Errorf("expected live status element %q to exist", id)
+		}
+	}
+	for _, id := range []string{"statusPill", "uploadStatus", "updateStatus", "trustStoreWarning"} {
+		fragmentStart := strings.Index(string(html), `id="`+id+`"`)
+		if fragmentStart < 0 {
+			continue
+		}
+		fragment := string(html)[fragmentStart:]
+		if !strings.Contains(fragment[:min(len(fragment), 180)], `role="status"`) ||
+			!strings.Contains(fragment[:min(len(fragment), 180)], `aria-live="polite"`) {
+			t.Errorf("dynamic status element %q is not announced politely", id)
+		}
+	}
 	if strings.Contains(string(css), ".upload-panel input[type=file]{display:none}") {
 		t.Fatal("WAV upload input must remain keyboard focusable")
 	}
