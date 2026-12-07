@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -975,5 +976,84 @@ func TestSchedulerInvalidRandomIntervalUsesDefensiveFallback(t *testing.T) {
 		if got := m.nextIntervalLocked(); got != time.Minute {
 			t.Errorf("invalid random interval [%d,%d] produced %s, want defensive 1m fallback", bounds[0], bounds[1], got)
 		}
+	}
+}
+
+
+// A desktop tint/display panic is an optional-effect failure, not an audio
+// failure. Both regular playback and preview must still reach the player and
+// release the manager's busy reservation.
+func TestVisualEffectPanicDoesNotPreventPlaybackOrPreview(t *testing.T) {
+	for _, preview := range []bool{false, true} {
+		name := "playback"
+		if preview {
+			name = "preview"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			sounds := filepath.Join(dir, "sounds")
+			if err := os.MkdirAll(sounds, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			playerStarted := make(chan struct{}, 1)
+			var calls atomic.Int32
+			m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+				calls.Add(1)
+				playerStarted <- struct{}{}
+				return nil
+			}, func(config.Settings) {
+				panic("simulated tint failure")
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+
+			if preview {
+				err = m.PreviewSound("default.wav")
+			} else {
+				err = m.Play("visual-effect recovery test")
+			}
+			if err != nil {
+				t.Fatalf("play request returned an error after optional effect panic: %v", err)
+			}
+			select {
+			case <-playerStarted:
+			case <-time.After(time.Second):
+				t.Fatal("audio player was not started after visual effect panic")
+			}
+
+			deadline := time.Now().Add(time.Second)
+			for m.State().Playing && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			state := m.State()
+			if state.Playing {
+				t.Fatal("manager remained busy after audio playback completed")
+			}
+			if calls.Load() != 1 {
+				t.Fatalf("audio player called %d times, want one", calls.Load())
+			}
+			if preview && state.TotalFarts != 0 {
+				t.Fatalf("preview incremented completed playback count to %d", state.TotalFarts)
+			}
+			if !preview && state.TotalFarts != 1 {
+				t.Fatalf("successful playback count = %d, want one", state.TotalFarts)
+			}
+			foundWarning := false
+			for _, event := range state.Events {
+				if event.Kind == "warning" && strings.Contains(event.Message, "Visual effect failed; continuing audio playback") {
+					foundWarning = true
+					break
+				}
+			}
+			if !foundWarning {
+				t.Fatal("visual effect panic was not recorded as a warning")
+			}
+		})
 	}
 }
