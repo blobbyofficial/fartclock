@@ -1137,3 +1137,40 @@ func TestStartupUpdateCheckDoesNotConsumeManualCooldown(t *testing.T) {
 		t.Fatalf("update checker was called %d times, wanted startup and manual calls", got)
 	}
 }
+
+
+func TestChangingUpdateChannelClearsManualCheckCooldown(t *testing.T) {
+	api := newPairingTestServer(t)
+	var calls atomic.Int32
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		calls.Add(1)
+		return update.Result{}, nil
+	}
+	api.mu.Lock()
+	api.lastUpdateCheckAt = time.Now()
+	api.mu.Unlock()
+
+	settings := api.manager.Settings()
+	settings.UpdateChannel = "preview"
+	body, err := json.Marshal(settingsRequest{Settings: settings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	updated := hostRequest(t, api, http.MethodPost, "/api/settings", string(body))
+	if updated.Code != http.StatusOK {
+		t.Fatalf("changing update channel returned %d: %s", updated.Code, updated.Body.String())
+	}
+	api.mu.Lock()
+	cooldownCleared := api.lastUpdateCheckAt.IsZero()
+	api.mu.Unlock()
+	if !cooldownCleared {
+		t.Fatal("changing release channel should clear the previous channel's manual-check cooldown")
+	}
+	checked := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if checked.Code != http.StatusOK {
+		t.Fatalf("update check on newly selected channel returned %d: %s", checked.Code, checked.Body.String())
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("new channel checker ran %d times, wanted once", calls.Load())
+	}
+}
