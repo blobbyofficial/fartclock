@@ -27,9 +27,9 @@ The existing P2 review finding about stale FAQ/metadata/footer release copy was 
 
 ### Latest verified CI and artifact — 7 December 2026
 
-On current branch head `a411fd86ec59683bc3ea7b3869eaced715a47a55`, Linux CI run `47770647621` and Windows-native package run `47770647639` both completed successfully. The Windows run included the two-pass installer lifecycle smoke test: fresh install, default Start Menu shortcut and HKCU Run registration, second installation over the same AppId/directory, removal of seeded legacy Finder executable/shortcut, silent uninstall, removal of the startup value, and preservation of settings/sounds sentinel files.
+On latest PR head `9ca2cac7e99a893f918a73669b7f665f48c08d9f`, Linux CI run `47771009096` and Windows-native package run `47771009068` both completed successfully. The Windows run included the two-pass installer lifecycle smoke test: fresh install, default Start Menu shortcut and HKCU Run registration, second installation over the same AppId/directory, removal of seeded legacy Finder executable/shortcut, silent uninstall, removal of the startup value, and preservation of settings/sounds sentinel files.
 
-The artifact from that exact successful Windows run (`FartClock-Windows-x64`, artifact ID `16038251540`) was downloaded and inspected. Its SHA-256 `1bfb117ce76aa02b4c01539075aaf1fd503da13a0fd2951578ac25687a0aeaae` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Both package SHA-256 values matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (version `0.0.0-dev`). No public release was created.
+The artifact from that exact successful Windows run (`FartClock-Windows-x64`, artifact ID `16038856072`) was downloaded and inspected. Its SHA-256 `f8ecd2e24727946ecf1ad9295ea912f2cacd4e3796774808ac280a8f1927c790` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Package SHA-256 values `fff271fdecf8ac834c1b97743cf3396dadcec1e4660a37d9e231137d854cf4c4` (Setup.exe) and `392f038d9c887c8cfea7411b459e8b3ea76ec488fe7891c7a9d9207ff9b438bb` (Finder.zip) both matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (version `0.0.0-dev`). No public release was created.
 
 ## 1. Audit the current public-facing experience
 
@@ -141,7 +141,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 
 ## 8. Final verification and alpha preparation
 
-- [x] Run all repository CI checks and the Windows package workflow on PR #4; latest head `a411fd8` has successful Linux CI and Windows-native package runs, including the installer lifecycle smoke test.
+- [x] Run all repository CI checks and the Windows package workflow on PR #4; latest PR head `9ca2cac` has successful Linux CI and Windows-native package runs, including the installer lifecycle smoke test.
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
 - [x] Verify same-AppId reinstall, legacy Finder cleanup, startup/shortcut uniqueness, uninstall cleanup and settings/sounds sentinel preservation in the Windows-hosted CI smoke test.
@@ -154,7 +154,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [x] Record code-signing status accurately: current development binaries are unsigned, as stated in README/SECURITY. SmartScreen/Defender reputation review remains open.
 - [x] Keep the release workflow manual and gated; no release was published from this workstream.
 - [x] Update this checklist honestly and open [PR #4](https://github.com/blobbyofficial/fartclock/pull/4) against main.
-- [ ] Do not edit Developer 1's runtime or Developer 2's server/dashboard/Finder source paths.
+- [x] Confirm the PR diff does not edit Developer 1's runtime or Developer 2's server/dashboard/Finder source paths.
 - [ ] Do not publish a release, create fake release assets or merge another chat's PR.
 
 ## Completion report required in the PR
