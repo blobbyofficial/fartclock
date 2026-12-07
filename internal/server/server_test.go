@@ -1016,6 +1016,14 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	js, err := webContent.ReadFile("web/assets/dashboard.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(html), `id="hostIdentity"`) ||
+		!strings.Contains(string(js), `$('hostIdentity').textContent`) {
+		t.Fatal("host Devices page does not display the installation identity from /api/connect")
+	}
 	for _, id := range []string{
 		"keyboardEnabled", "mouseEnabled", "hourlyEnabled", "randomInterval",
 		"quietHoursEnabled", "tintEnabled", "volumeProtection", "remoteControlEnabled",
