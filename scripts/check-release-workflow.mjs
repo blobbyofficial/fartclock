@@ -37,4 +37,12 @@ assert.match(ci, /node scripts\/check-release-workflow\.mjs/, 'CI must run relea
 assert.match(build, /node scripts\/check-release-workflow\.mjs/, 'Windows package validation must run release gate checks');
 assert.match(pages, /node scripts\/check-release-workflow\.mjs/, 'Pages validation must run release gate checks');
 
-console.log('Release workflow manual gate, branch guard, token scopes and package contracts verified.');
+for (const [name, workflow] of [['CI', ci], ['Windows build', build], ['Pages', pages], ['Release', release]]) {
+  const usesLines = workflow.split('\\n').filter((line) => /^\\s+uses:/.test(line));
+  assert.ok(usesLines.length > 0, name + ' workflow should use external actions');
+  for (const line of usesLines) {
+    assert.match(line, /@[a-f0-9]{40}\\s+#\\s+v[0-9]+/i, name + ' action must be pinned to a reviewed commit SHA: ' + line.trim());
+  }
+}
+
+console.log('Release workflow manual gate, branch guard, token scopes, immutable action pins and package contracts verified.');
