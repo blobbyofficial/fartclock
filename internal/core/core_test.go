@@ -540,26 +540,35 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 		m.Close()
 	})
 
+	if err := m.Play("manual playback"); err != nil {
+		t.Fatalf("manual playback was rejected: %v", err)
+	}
 	select {
 	case call := <-started:
 		if call != 1 {
-			t.Fatalf("first scheduled playback call = %d, want 1", call)
+			t.Fatalf("manual playback call = %d, want 1", call)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("scheduler did not start the first playback")
+		t.Fatal("manual playback did not start")
 	}
 
-	// Several intervals elapse while the first WAV is active. They must be
-	// skipped without repeatedly invoking the player or filling activity with
-	// one busy event per timer tick.
+	// The scheduler's 5 ms timer expires during the manual WAV. That tick must
+	// be skipped once; the scheduler then waits instead of retrying every tick.
 	time.Sleep(30 * time.Millisecond)
 	if got := calls.Load(); got != 1 {
-		t.Fatalf("player called %d times while the first sound was active, want 1", got)
+		t.Fatalf("player called %d times while the manual sound was active, want 1", got)
 	}
+	blockedEvents := 0
 	for _, event := range m.State().Events {
 		if event.Kind == "blocked" {
-			t.Fatalf("scheduler recorded a busy event for a skipped tick: %+v", event)
+			blockedEvents++
+			if event.Message != "Scheduled playback skipped because a sound is already playing" {
+				t.Fatalf("unexpected blocked event while scheduler skipped a tick: %+v", event)
+			}
 		}
+	}
+	if blockedEvents != 1 {
+		t.Fatalf("scheduler recorded %d blocked events while one sound was active, want exactly 1", blockedEvents)
 	}
 
 	releaseFirst()
@@ -591,30 +600,25 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 
 func TestScheduledPlaybackSilentlySkipsWhenSchedulingIsOverridden(t *testing.T) {
 	tests := []struct {
-		name   string
-		adjust func(*testing.T, *Manager, *config.Settings)
+		name       string
+		pause      time.Duration
+		adjust     func(*config.Settings)
 	}{
 		{
 			name: "schedule disabled",
-			adjust: func(_ *testing.T, _ *Manager, settings *config.Settings) {
-				settings.HourlyEnabled = false
-			},
+			adjust: func(settings *config.Settings) { settings.HourlyEnabled = false },
 		},
 		{
 			name: "master disabled",
-			adjust: func(_ *testing.T, _ *Manager, settings *config.Settings) {
-				settings.Enabled = false
-			},
+			adjust: func(settings *config.Settings) { settings.Enabled = false },
 		},
 		{
-			name: "pause active",
-			adjust: func(_ *testing.T, m *Manager, _ *config.Settings) {
-				m.Pause(time.Minute)
-			},
+			name:  "pause active",
+			pause: time.Minute,
 		},
 		{
 			name: "quiet hours active",
-			adjust: func(_ *testing.T, _ *Manager, settings *config.Settings) {
+			adjust: func(settings *config.Settings) {
 				now := time.Now()
 				settings.QuietHoursEnabled = true
 				settings.QuietStart = now.Add(-time.Minute).Format("15:04")
@@ -645,11 +649,14 @@ func TestScheduledPlaybackSilentlySkipsWhenSchedulingIsOverridden(t *testing.T) 
 			}
 			defer m.Close()
 
-			tt.adjust(t, m, &settings)
-			if tt.name != "pause active" {
+			if tt.adjust != nil {
+				tt.adjust(&settings)
 				if err := m.UpdateSettings(settings); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if tt.pause > 0 {
+				m.Pause(tt.pause)
 			}
 			if err := m.playScheduled(); err != nil {
 				t.Fatalf("blocked scheduled request returned an error: %v", err)
