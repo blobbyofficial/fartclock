@@ -153,6 +153,9 @@ func Discover(timeout time.Duration) ([]Advertisement, error) {
 			}
 			return nil, err
 		}
+		if !isDiscoveryResponder(from) {
+			continue
+		}
 		ad, ok := decodeAdvertisement(buf[:n], from.IP)
 		if !ok {
 			continue
@@ -178,6 +181,10 @@ func sortAdvertisements(advertisements []Advertisement) {
 		}
 		return advertisements[i].Host < advertisements[j].Host
 	})
+}
+
+func isDiscoveryResponder(source *net.UDPAddr) bool {
+	return source != nil && source.Port == config.DiscoveryPort && isLocalSource(source.IP)
 }
 
 func decodeAdvertisement(payload []byte, source net.IP) (Advertisement, bool) {
