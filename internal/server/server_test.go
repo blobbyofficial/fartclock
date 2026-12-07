@@ -973,3 +973,19 @@ func TestSoundUploadRejectsMultipleFilesAndExtraFields(t *testing.T) {
 		})
 	}
 }
+
+
+func TestConnectPreservesValidatedAddressUsedByRemoteBrowser(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+	req := httptest.NewRequest(http.MethodGet, "http://192.0.2.44:47821/api/connect", nil)
+	req.RemoteAddr = "192.0.2.21:45678"
+	res := httptest.NewRecorder()
+	api.connect(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("connect returned %d: %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"url":"http://192.0.2.44:47821"`) {
+		t.Fatalf("remote connection URL did not preserve the address used by Finder: %s", res.Body.String())
+	}
+}
