@@ -3,7 +3,7 @@
 **Assessment date:** 7 December 2026  
 **Role:** Security, networking, Finder and dashboard  
 **Branch:** `work/chat-2-network-dashboard`  
-**Latest branch commit:** [`f15b0f61d2bb771c8f9f58a3eace333b9908e83c`](https://github.com/blobbyofficial/fartclock/commit/f15b0f61d2bb771c8f9f58a3eace333b9908e83c)  
+**Implementation head assessed (before this report commit):** [`f15b0f61d2bb771c8f9f58a3eace333b9908e83c`](https://github.com/blobbyofficial/fartclock/commit/f15b0f61d2bb771c8f9f58a3eace333b9908e83c)  
 **Pull request:** [#5 — Secure LAN controllers and harden discovery](https://github.com/blobbyofficial/fartclock/pull/5) (open, draft)
 
 ## A. Overview
