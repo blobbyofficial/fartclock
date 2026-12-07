@@ -1077,3 +1077,50 @@ func TestLastSeenSaveFailureDoesNotChangeInMemoryTimestamp(t *testing.T) {
 		t.Fatalf("in-memory LastSeenAt=%s after failed write, wanted unchanged %s", got, oldLastSeen)
 	}
 }
+
+
+func TestApprovedPairingsReserveRemainingControllerSlots(t *testing.T) {
+	api := newPairingTestServer(t)
+	now := time.Now().UTC()
+	api.auth.mu.Lock()
+	api.auth.store.RemoteControlEnabled = true
+	for i := 0; i < maxTrustedControllers-1; i++ {
+		api.auth.store.Controllers = append(api.auth.store.Controllers, storedController{
+			ID: fmt.Sprintf("%032x", i+1),
+			Name: fmt.Sprintf("Existing device %d", i+1),
+			TokenHash: fmt.Sprintf("%064x", i+1),
+			CreatedAt: now.Add(-time.Hour),
+			LastSeenAt: now.Add(-time.Minute),
+			ExpiresAt: now.Add(24 * time.Hour),
+		})
+	}
+	if err := api.auth.saveLocked(); err != nil {
+		api.auth.mu.Unlock()
+		t.Fatal(err)
+	}
+	api.auth.mu.Unlock()
+
+	firstID := requestPairingForTest(t, api, "192.0.2.20", "Final slot device")
+	secondID := requestPairingForTest(t, api, "192.0.2.20", "Extra device")
+	if approved := decidePairingForTest(t, api, "/api/host/pairings/approve", firstID); approved.Code != http.StatusOK {
+		t.Fatalf("first approval for the last available slot returned %d: %s", approved.Code, approved.Body.String())
+	}
+	if approved := decidePairingForTest(t, api, "/api/host/pairings/approve", secondID); approved.Code != http.StatusConflict {
+		t.Fatalf("second approval should respect the outstanding reservation; got %d: %s", approved.Code, approved.Body.String())
+	}
+	if waiting := completePairingForTest(t, api, secondID); waiting.Code != http.StatusAccepted {
+		t.Fatalf("unapproved second request should remain pending, got %d: %s", waiting.Code, waiting.Body.String())
+	}
+	if completed := completePairingForTest(t, api, firstID); completed.Code != http.StatusOK {
+		t.Fatalf("approved final-slot pairing failed to complete: %d: %s", completed.Code, completed.Body.String())
+	}
+
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.store.Controllers) != maxTrustedControllers {
+		t.Fatalf("trusted controller count=%d, wanted max %d", len(api.auth.store.Controllers), maxTrustedControllers)
+	}
+	if pending := api.auth.pending[secondID]; pending == nil || pending.Status != "pending" || pending.Token != "" {
+		t.Fatal("rejected approval should not reserve a slot or issue a credential")
+	}
+}
