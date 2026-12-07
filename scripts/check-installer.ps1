@@ -69,6 +69,11 @@ if ($registry -notmatch 'Software\\Microsoft\\Windows\\CurrentVersion\\Run' -or
 if ($run -notmatch 'Parameters:\s*"--background"') {
     throw 'Installer must launch the host in the tray.'
 }
+if ($run -notmatch '(?s)Parameters:\s*"--background"[\s\S]*?Check:\s*IsUpdateInstall' -or
+    $setup -notmatch 'CloseApplications=yes' -or
+    $setup -notmatch 'RestartApplications=no') {
+    throw 'Updates must close the previous host and relaunch it only through the /UPDATE run entry.'
+}
 if ($code -notmatch 'function IsUpdateInstall\(\): Boolean;' -or
     $code -notmatch 'for I := 1 to ParamCount do' -or
     $code -notmatch 'CompareText\(ParamStr\(I\),\s*''/UPDATE''\)\s*=\s*0') {
@@ -87,6 +92,17 @@ if ($code -notmatch 'function InitializeUninstall\(\): Boolean;' -or
     $code -notmatch 'CheckForMutexes\(''FartClock\.SingleInstance''\)' -or
     $code -notmatch 'SuppressibleMsgBox\(') {
     throw 'Uninstall must refuse to remove files while the host process is running and suppress the warning safely in silent mode.'
+}
+
+$hostInstance = Get-Content 'internal/platform/windows/instance_windows.go' -Raw
+$smokeTest = Get-Content 'scripts/test-installer-smoke.ps1' -Raw
+$installerMutex = [regex]::Match($code, "CheckForMutexes\('([^']+)'\)")
+$hostMutex = [regex]::Match($hostInstance, 'UTF16PtrFromString\("([^"]+)"\)')
+$smokeMutex = [regex]::Match($smokeTest, "Mutex\]::new\(\$false,\s*'([^']+)'\)")
+if (-not $installerMutex.Success -or -not $hostMutex.Success -or -not $smokeMutex.Success -or
+    $installerMutex.Groups[1].Value -ne $hostMutex.Groups[1].Value -or
+    $installerMutex.Groups[1].Value -ne $smokeMutex.Groups[1].Value) {
+    throw 'Host, installer and smoke test must use the exact same single-instance mutex name.'
 }
 if ($installerScript -match '(?m)^\s*AppMutex\s*=') {
     throw 'AppMutex must not block silent upgrades; Windows Restart Manager handles upgrade shutdown.'
