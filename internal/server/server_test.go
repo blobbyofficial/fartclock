@@ -1005,3 +1005,40 @@ func TestConnectUsesInstallationHostnameForLoopbackHostDashboard(t *testing.T) {
 		t.Fatalf("host dashboard did not receive the stable installation hostname: %s", res.Body.String())
 	}
 }
+
+
+func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
+	html, err := webContent.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css, err := webContent.ReadFile("web/assets/dashboard.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{
+		"keyboardEnabled", "mouseEnabled", "hourlyEnabled", "randomInterval",
+		"quietHoursEnabled", "tintEnabled", "volumeProtection", "remoteControlEnabled",
+	} {
+		if !strings.Contains(string(html), `id="`+id+`" aria-label="`) {
+			t.Errorf("checkbox %q has no explicit accessible name", id)
+		}
+	}
+	if !strings.Contains(string(html), `<input id="soundUpload" type="file"`) ||
+		!strings.Contains(string(html), `<label class="button button-primary upload-button" for="soundUpload">Choose WAV file</label>`) {
+		t.Fatal("WAV upload input is not associated with its visible label")
+	}
+	if strings.Contains(string(css), ".upload-panel input[type=file]{display:none}") {
+		t.Fatal("WAV upload input must remain keyboard focusable")
+	}
+	for _, rule := range []string{
+		":focus-visible",
+		"#soundUpload:focus-visible+.upload-button",
+		"@media(prefers-reduced-motion:reduce)",
+		".button,.mini-button,.icon-button,.nav-item,.text-button{min-height:44px}",
+	} {
+		if !strings.Contains(string(css), rule) {
+			t.Errorf("dashboard stylesheet is missing accessibility rule %q", rule)
+		}
+	}
+}
