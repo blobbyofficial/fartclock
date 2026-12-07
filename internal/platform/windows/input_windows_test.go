@@ -2,7 +2,11 @@
 
 package windows
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/blobbyofficial/fartclock/internal/config"
+)
 
 func TestVirtualKeyCodeOnlyAcceptsConfiguredFunctionKeys(t *testing.T) {
 	valid := map[string]uint32{
@@ -21,5 +25,68 @@ func TestVirtualKeyCodeOnlyAcceptsConfiguredFunctionKeys(t *testing.T) {
 		if got := virtualKeyCode(key); got != 0 {
 			t.Errorf("virtualKeyCode(%q) = %#x, want unsupported key 0", key, got)
 		}
+	}
+}
+
+
+func TestKeyboardInputDeliveryHonoursLatestSettings(t *testing.T) {
+	settings := config.Defaults()
+	settings.Enabled = true
+	settings.KeyboardEnabled = true
+	settings.KeyboardKey = "F8"
+
+	tests := []struct {
+		name string
+		edit func(*config.Settings)
+		key  string
+		want bool
+	}{
+		{name: "enabled matching key", key: "F8", want: true},
+		{name: "case-insensitive matching key", key: "f8", want: true},
+		{name: "master switch disabled", key: "F8", edit: func(s *config.Settings) { s.Enabled = false }, want: false},
+		{name: "keyboard trigger disabled", key: "F8", edit: func(s *config.Settings) { s.KeyboardEnabled = false }, want: false},
+		{name: "key changed while message queued", key: "F8", edit: func(s *config.Settings) { s.KeyboardKey = "F9" }, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			current := settings
+			if tt.edit != nil {
+				tt.edit(&current)
+			}
+			if got := keyboardInputEnabled(current, tt.key); got != tt.want {
+				t.Fatalf("keyboardInputEnabled() = %t, want %t", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestMouseInputDeliveryHonoursLatestSettings(t *testing.T) {
+	settings := config.Defaults()
+	settings.Enabled = true
+	settings.MouseEnabled = true
+	settings.MouseButton = "left"
+
+	tests := []struct {
+		name   string
+		edit   func(*config.Settings)
+		button string
+		want   bool
+	}{
+		{name: "enabled matching button", button: "left", want: true},
+		{name: "case-insensitive matching button", button: "LEFT", want: true},
+		{name: "master switch disabled", button: "left", edit: func(s *config.Settings) { s.Enabled = false }, want: false},
+		{name: "mouse trigger disabled", button: "left", edit: func(s *config.Settings) { s.MouseEnabled = false }, want: false},
+		{name: "button changed while hook event queued", button: "left", edit: func(s *config.Settings) { s.MouseButton = "right" }, want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			current := settings
+			if tt.edit != nil {
+				tt.edit(&current)
+			}
+			if got := mouseInputEnabled(current, tt.button); got != tt.want {
+				t.Fatalf("mouseInputEnabled() = %t, want %t", got, tt.want)
+			}
+		})
 	}
 }
