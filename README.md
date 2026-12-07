@@ -17,7 +17,7 @@ The end-to-end public-alpha checklist is maintained in [docs/PROJECT-READINESS-C
 The two Windows downloads have separate purposes:
 
 - **Victim — `FartClock-Setup.exe`:** installs the host tray application, local dashboard and required host assets. It does not install Finder.
-- **Villain — `FartClock-Finder.zip`:** contains the standalone Finder executable and its icon. It does not install or start the host application.
+- **Villain — `FartClock-Finder.zip`:** contains the standalone Finder executable, its icon and a `VERSION.txt` matching the release version. It does not install or start the host application.
 
 The Windows build workflow produces these files as CI artifacts for validation. CI artifacts are not public releases. The website keeps both downloads disabled until an approved GitHub release contains the two expected packages and `SHA256SUMS.txt`. There is currently no public alpha.
 
@@ -57,6 +57,8 @@ Validate the public website and update manifests before building or changing rel
 
 ```powershell
 node scripts/check-website.mjs
+node scripts/check-release-workflow.mjs
+node --test scripts/test-site-release-loader.mjs
 ```
 
 Before building after editing the dashboard, synchronize and verify its embedded copy:
