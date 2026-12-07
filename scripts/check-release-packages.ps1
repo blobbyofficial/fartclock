@@ -1,7 +1,8 @@
 param(
     [string]$SetupPath = 'build/FartClock-Setup.exe',
     [string]$FinderPackagePath = 'build/FartClock-Finder.zip',
-    [string]$ChecksumsPath = 'build/SHA256SUMS.txt'
+    [string]$ChecksumsPath = 'build/SHA256SUMS.txt',
+    [string]$Version = '0.0.0-dev'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -16,7 +17,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $FinderPackagePath).Path)
 try {
     $entries = @($archive.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | ForEach-Object { $_.FullName } | Sort-Object)
-    $expected = @('FartClock-Finder.exe', 'assets/icon.ico') | Sort-Object
+    $expected = @('FartClock-Finder.exe', 'assets/icon.ico', 'VERSION.txt') | Sort-Object
     if ($entries.Count -ne $expected.Count) {
         throw "Finder ZIP must contain exactly the Finder executable and its icon. Found: $($entries -join ', ')"
     }
@@ -27,6 +28,21 @@ try {
     }
     if ($entries -contains 'FartClock.exe') {
         throw 'Finder ZIP must not contain the Victim host executable.'
+    }
+
+    $versionEntry = $archive.GetEntry('VERSION.txt')
+    if ($null -eq $versionEntry) {
+        throw 'Finder ZIP is missing VERSION.txt.'
+    }
+    $reader = [System.IO.StreamReader]::new($versionEntry.Open())
+    try {
+        $packageVersion = $reader.ReadToEnd().Trim()
+    }
+    finally {
+        $reader.Dispose()
+    }
+    if ([string]::IsNullOrWhiteSpace($Version) -or $packageVersion -ne $Version) {
+        throw "Finder package version mismatch. Expected '$Version'; found '$packageVersion'."
     }
 }
 finally {
