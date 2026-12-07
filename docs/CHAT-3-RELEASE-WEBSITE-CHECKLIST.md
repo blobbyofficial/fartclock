@@ -2,7 +2,7 @@
 
 **Owner:** Chat 3  
 **Branch:** `work/chat-3-release-website`  
-**Checklist status:** In progress — implementation and automated validation added; physical Windows and browser verification remain  
+**Checklist status:** In progress — implementation, Linux CI, Windows package CI and artifact inspection passed; physical Windows and browser verification remain  
 **Primary scope:** `.github/workflows/`, `docs/`, `installer/`, `scripts/`, `assets/`, root `README.md` and `SECURITY.md`.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **docs/RELEASE-CHECKLIST.md** before starting.
@@ -14,6 +14,16 @@ Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST
 The first implementation pass is on `work/chat-3-release-website`. The public site now presents separate Victim (host) and Villain (Finder) roles, shows the current authentication limitation clearly, and keeps all downloads disabled unless an official non-draft release contains the expected Setup, Finder ZIP and checksum assets. The Inno Setup package is host-only. CI builds the Finder ZIP separately and validates its contents and SHA-256 checksums. Linux CI and the Windows-native package workflow both passed on PR #4 (commit `925aa6c736ee20bc260353609e6b9d36d087175f`). The manual release gate has been retained; no release has been created.
 
 Automated website checks and release-loader regression tests have been added and wired into CI, Windows package validation, Pages validation and the manual release workflow. These checks do not replace browser-based visual testing or clean-machine Windows installation tests. The final supplied sound and icon are still required, and the pairing/authentication blocker remains owned by Developer 2.
+
+## Continuation — 7 December 2026
+
+PR #4 has been extended beyond the initial website/package pass. The release loader now updates the hero status, FAQ, footer and SEO/social descriptions together, so live download links cannot coexist with stale “no release” copy. Its tests cover no release, complete preview and stable releases, incomplete latest releases (without falling back to older assets), drafts, wrong repository/tag URLs, decorated URLs and API failures.
+
+Release engineering has been hardened: third-party GitHub Actions are pinned to immutable commit SHAs; the publishing workflow grants write access only to its release job, Pages permissions only to its deployment job, and rejects dispatches from non-default branches. Windows PowerShell steps now check native command exit codes instead of allowing a subsequent command to hide failures. The Finder ZIP contains a release-matched `VERSION.txt`.
+
+On commit `4c5a0180766e55a84f50c1c12c7699e0730619f7`, Linux CI and the Windows-native packaging workflow both passed. The Windows artifact (`FartClock-Windows-x64`, run `47768972582`) was downloaded and inspected: it contains only Setup.exe, Finder.zip and SHA256SUMS.txt; the artifact SHA-256 matched GitHub's reported digest, both package hashes matched the checksum file, and Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt`. This is CI artifact validation, not a clean-machine install test. No public release was created.
+
+The existing P2 review finding about stale FAQ/metadata/footer release copy was fixed and its review thread resolved. The final supplied sound and icon remain an owner-supplied blocker, and Developer 2's pairing/authentication work remains a project-wide alpha blocker.
 
 ## 1. Audit the current public-facing experience
 
@@ -53,7 +63,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [x] Make the Victim installer install the main host app and required host assets only.
 - [x] Separate Finder from the Victim installer; no Finder executable or shortcut remains in the Inno Setup script.
 - [x] Keep the install per-user and avoid unnecessary administrator elevation (`PrivilegesRequired=lowest`).
-- [ ] Verify startup registration, shortcuts, icon, version metadata and install location.
+- [x] Static installer validation verifies the per-user install location/privileges, AppVersion, host icon and shortcut, HKCU startup registration, upgrade arguments, legacy Finder cleanup and uninstall safeguards. Physical verification of these effects remains below.
 - [ ] Verify fresh install as a standard user.
 - [ ] Verify upgrade from the previous version without duplicate Run entries or shortcuts.
 - [ ] Verify the installer closes/restarts the app safely during updates.
@@ -74,15 +84,15 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 
 - [x] Review and update **.github/workflows/ci.yml** and **build-windows.yml** with website, package and test validation steps.
 - [x] Keep Go tests, static analysis, Windows x64 executable builds and native Inno Setup packaging covered by CI.
-- [ ] Verify the embedded dashboard sync and asset validation scripts are run when appropriate.
+- [x] Verify the embedded dashboard sync and asset validation script is run in the Windows package workflow; it checks canonical/embedded copies and bundled audio/icon pairs.
 - [x] Make the Finder ZIP version explicit with a `VERSION.txt`; Setup uses Inno `AppVersion` from the same release version input. The Finder PE file's own Windows version-resource metadata is not changed because its source is owned by Developer 2.
 - [x] Use predictable Setup, Finder ZIP and checksum filenames.
 - [x] Generate SHA-256 checksums for the two actual download packages.
-- [ ] Test the produced package by downloading it from a workflow artifact and validating its contents.
-- [ ] Avoid unnecessary workflow runs or duplicated deployment jobs.
+- [x] Download the actual Windows workflow artifact and inspect its top-level files, Finder ZIP contents/version file and SHA-256 values against the included checksum file.
+- [x] Keep routine CI, Windows package building, Pages deployment and release publication separated; docs pushes deploy Pages once, while release-manifest updates deploy only through the dependent manual release workflow.
 - [x] Keep CI/build workflow permissions read-only; release write access remains confined to the manually gated release workflow.
 - [x] Resolve the used GitHub Actions tags to their immutable commit SHAs and pin checkout, setup-go, upload-artifact, github-script, configure-pages, upload-pages-artifact, deploy-pages and action-gh-release.
-- [ ] Avoid logging secrets or environment variables.
+- [x] Review workflow commands for secret/environment dumps; the release token is passed only to the publishing action and no workflow step prints it or dumps the environment.
 - [x] Ensure ordinary pushes and pull requests cannot publish a GitHub release or update the stable manifest; publication remains workflow_dispatch-only with explicit confirmation.
 
 ## 5. Release workflow and manifests
@@ -129,12 +139,12 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
 - [ ] Verify upgrade, uninstall and settings/audio preservation.
-- [ ] Verify package checksums against the downloaded files.
+- [x] Recompute Setup.exe and Finder.zip SHA-256 from the downloaded CI artifact; both values exactly match SHA256SUMS.txt. The enclosing artifact digest also matched GitHub's reported digest.
 - [ ] Verify the website's Victim and Villain choices resolve to the correct, distinct assets when a release is eventually approved.
 - [x] Verify the pre-release website status remains explicit and the release loader keeps all downloads disabled until a complete public release exists; covered by regression tests.
 - [x] Validate both stable and preview manifest JSON schemas, channel names, unpublished empty URL/hash/date states and published URL/hash/version formats in CI.
 - [ ] Check Windows Defender and SmartScreen results without instructing users to disable protection.
-- [ ] Record code-signing status accurately. Do not claim the binaries are signed unless the actual release binaries have valid signatures.
+- [x] Record code-signing status accurately: current development binaries are unsigned, as stated in README/SECURITY. SmartScreen/Defender reputation review remains open.
 - [x] Keep the release workflow manual and gated; no release was published from this workstream.
 - [x] Update this checklist honestly and open [PR #4](https://github.com/blobbyofficial/fartclock/pull/4) against main.
 - [ ] Do not edit Developer 1's runtime or Developer 2's server/dashboard/Finder source paths.
