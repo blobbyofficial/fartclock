@@ -10,6 +10,7 @@
   let pairingRequestID = '';
   let deviceRefreshTimer = null;
   let savedRemoteControlEnabled = false;
+  let hostDeviceRefreshSequence = 0;
   const isHostBrowser = ['localhost','127.0.0.1','::1','[::1]'].includes(location.hostname.toLowerCase());
   const views = ['overview','triggers','schedule','sounds','effects','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
@@ -218,8 +219,10 @@
   }
   async function refreshHostDevices(silent=false) {
     if (!isHostBrowser) return;
+    const refreshSequence = ++hostDeviceRefreshSequence;
     try {
       const data = await api('/api/host/devices');
+      if (refreshSequence !== hostDeviceRefreshSequence) return;
       const confirmedRemoteControl = !!data.remoteControlEnabled;
       const hasUnsavedRemoteControlChange = $('remoteControlEnabled').checked !== savedRemoteControlEnabled;
       savedRemoteControlEnabled = confirmedRemoteControl;
