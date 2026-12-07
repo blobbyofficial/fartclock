@@ -939,3 +939,30 @@ func TestUnknownAndWrongSourcePairingIDsHaveIndistinguishableResponses(t *testin
 		t.Fatalf("uniform invalid pairing response returned %d, wanted 410", wrongSource.Code)
 	}
 }
+
+
+func TestDisablingRemoteControlCancelsApprovedButUnclaimedPairing(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Approved but not claimed")
+	if approved := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); approved.Code != http.StatusOK {
+		t.Fatalf("host approval returned %d: %s", approved.Code, approved.Body.String())
+	}
+	disabled := hostRequest(t, api, http.MethodPost, "/api/host/remote-control", "{\"enabled\":false}")
+	if disabled.Code != http.StatusOK {
+		t.Fatalf("remote-control disable returned %d: %s", disabled.Code, disabled.Body.String())
+	}
+	enableRemoteControlForTest(t, api)
+	completion := completePairingForTest(t, api, requestID)
+	if completion.Code != http.StatusForbidden || len(completion.Result().Cookies()) != 0 {
+		t.Fatalf("previously approved request was claimable after disable/re-enable: %d %s", completion.Code, completion.Body.String())
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.store.Controllers) != 0 {
+		t.Fatalf("cancelled approval created %d trusted devices", len(api.auth.store.Controllers))
+	}
+	if pending := api.auth.pending[requestID]; pending != nil && pending.Token != "" {
+		t.Fatal("remote-control disable did not clear the unclaimed pairing credential")
+	}
+}
