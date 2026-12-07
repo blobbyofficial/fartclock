@@ -154,7 +154,7 @@ jobs:
         run: |
           node scripts/release-manifest.cjs create --version "$env:RELEASE_VERSION" --channel "$env:RELEASE_CHANNEL" --repository "$env:GITHUB_REPOSITORY" --installer 'build/release/FartClock-Setup.exe' --output 'build/release/updater-manifest.json'
           if ($LASTEXITCODE -ne 0) { throw 'Updater manifest candidate generation failed.' }
-          node scripts/release-manifest.cjs validate --manifest 'build/release/updater-manifest.json' --repository "$env:GITHUB_REPOSITORY" --channel "$env:RELEASE_CHANNEL"
+          node scripts/release-manifest.cjs validate-candidate --manifest 'build/release/updater-manifest.json' --repository "$env:GITHUB_REPOSITORY" --channel "$env:RELEASE_CHANNEL"
           if ($LASTEXITCODE -ne 0) { throw 'Updater manifest candidate validation failed.' }
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
@@ -212,7 +212,7 @@ jobs:
               }
             }
             const expectedUrl = expectedAssets.get('FartClock-Setup.exe').url;
-            if (manifest.version !== version || manifest.channel !== channel || manifest.published !== true) {
+            if (manifest.version !== version || manifest.channel !== channel || manifest.published !== false) {
               throw new Error('Generated updater manifest does not match the requested release.');
             }
             if (manifest.installerUrl !== expectedUrl || manifest.sha256 !== sha256) {
@@ -223,7 +223,13 @@ jobs:
               throw new Error('GitHub release does not have a valid publication timestamp.');
             }
             // GitHub timestamps may omit milliseconds; normalize to the manifest's canonical ISO form.
+            manifest.published = true;
             manifest.publishedAt = new Date(publishedAt).toISOString();
+            const { validatePublishedManifest } = require('./scripts/release-manifest.cjs');
+            validatePublishedManifest(manifest, {
+              repository: context.repo.owner + '/' + context.repo.repo,
+              channel
+            });
             const path = `docs/updates/${channel}.json`;
             let sha;
             try {
