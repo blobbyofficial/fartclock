@@ -195,6 +195,9 @@ func run() error {
 			case "toggle":
 				if err := manager.SetEnabled(!manager.Settings().Enabled); err != nil {
 					log.Printf("toggle: %v", err)
+				} else {
+					// Release/re-register OS input hooks with the master state.
+					windows.UpdateInputSettings(manager.Settings())
 				}
 			case "pause15":
 				manager.Pause(15 * time.Minute)
