@@ -1024,6 +1024,10 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		!strings.Contains(string(js), `$('hostIdentity').textContent`) {
 		t.Fatal("host Devices page does not display the installation identity from /api/connect")
 	}
+	if !strings.Contains(string(html), `id="sessionRole"`) ||
+		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller'`) {
+		t.Fatal("dashboard does not distinguish host-computer and remote-controller sessions")
+	}
 	for _, id := range []string{
 		"keyboardEnabled", "mouseEnabled", "hourlyEnabled", "randomInterval",
 		"quietHoursEnabled", "tintEnabled", "volumeProtection", "remoteControlEnabled",
