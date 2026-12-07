@@ -84,6 +84,7 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 		inputThreadID.Store(uint32(thread))
 		var mouseHook uintptr
 		var hotkeyRegistered bool
+		mouseCallback := syscall.NewCallback(mouseHookProc)
 		registeredHotkey := ""
 		applySettings := func(s config.Settings) {
 			desiredHotkey := ""
@@ -110,8 +111,7 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 				}
 			}
 			if s.MouseEnabled && mouseHook == 0 {
-				callback := syscall.NewCallback(mouseHookProc)
-				if hook, _, callErr := procSetWindowsHookEx.Call(whMouseLL, callback, 0, 0); hook != 0 {
+				if hook, _, callErr := procSetWindowsHookEx.Call(whMouseLL, mouseCallback, 0, 0); hook != 0 {
 					mouseHook = hook
 				} else {
 					sendInputStatus(fmt.Sprintf("Mouse trigger could not install its Windows input hook (%v).", callErr))
