@@ -6,36 +6,40 @@ const ci = await readFile('.github/workflows/ci.yml', 'utf8');
 const build = await readFile('.github/workflows/build-windows.yml', 'utf8');
 const pages = await readFile('.github/workflows/pages.yml', 'utf8');
 
-assert.match(release, /^on:\n  workflow_dispatch:/m, 'Release workflow must be manually dispatched');
-assert.doesNotMatch(release, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
-assert.match(release, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
-assert.match(release, /windows_validation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit Windows validation input is required');
-assert.match(release, /if: inputs\.confirmation == 'PUBLISH' && inputs\.windows_validation == 'WINDOWS-TESTED'/, 'Release job must be guarded by both confirmations');
-assert.match(release, /const expectedRef = 'refs\/heads\/' \+ context\.payload\.repository\.default_branch/, 'Release must identify the default branch');
-assert.match(release, /context\.ref !== expectedRef/, 'Release must reject dispatches from unmerged branches');
+const normalize = (text) => text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+const [releaseWorkflow, ciWorkflow, buildWorkflow, pagesWorkflow] =
+  [release, ci, build, pages].map(normalize);
 
-assert.match(release, /^permissions:\n  contents: read$/m, 'Workflow-level token permissions should be read-only');
-assert.match(release, /^  release:\n    permissions:\n      contents: write$/m, 'Only the release job should receive content write permission');
-assert.match(release, /^  deploy-site:[\s\S]*?permissions:\n      actions: read\n      contents: read\n      pages: write\n      id-token: write/m, 'Pages deployment must receive only deployment permissions');
+assert.match(releaseWorkflow, /^on:\n  workflow_dispatch:/m, 'Release workflow must be manually dispatched');
+assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
+assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
+assert.match(releaseWorkflow, /windows_validation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit Windows validation input is required');
+assert.match(releaseWorkflow, /if: inputs\.confirmation == 'PUBLISH' && inputs\.windows_validation == 'WINDOWS-TESTED'/, 'Release job must be guarded by both confirmations');
+assert.match(releaseWorkflow, /const expectedRef = 'refs\/heads\/' \+ context\.payload\.repository\.default_branch/, 'Release must identify the default branch');
+assert.match(releaseWorkflow, /context\.ref !== expectedRef/, 'Release must reject dispatches from unmerged branches');
+
+assert.match(releaseWorkflow, /^permissions:\n  contents: read$/m, 'Workflow-level token permissions should be read-only');
+assert.match(releaseWorkflow, /^  release:\n    permissions:\n      contents: write$/m, 'Only the release job should receive content write permission');
+assert.match(releaseWorkflow, /^  deploy-site:[\s\S]*?permissions:\n      actions: read\n      contents: read\n      pages: write\n      id-token: write/m, 'Pages deployment must receive only deployment permissions');
 
 for (const asset of ['FartClock-Setup.exe', 'FartClock-Finder.zip', 'SHA256SUMS.txt', 'VERSION.txt']) {
   assert.ok(release.includes(asset), 'Release workflow is missing package asset: ' + asset);
 }
-assert.match(release, /Get-FileHash[^\n]*SHA256/, 'Release workflow must generate package checksums');
-assert.match(release, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Finder version');
-assert.match(release, /crypto\.createHash\('sha256'\)/, 'Updater manifest hash must be calculated from the built installer');
-assert.match(release, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
+assert.match(releaseWorkflow, /Get-FileHash[^\n]*SHA256/, 'Release workflow must generate package checksums');
+assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Finder version');
+assert.match(releaseWorkflow, /crypto\.createHash\('sha256'\)/, 'Updater manifest hash must be calculated from the built installer');
+assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
-assert.match(release, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
+assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
 
 for (const [name, workflow] of [['CI', ci], ['Windows build', build], ['Pages', pages]]) {
   assert.doesNotMatch(workflow, /softprops\/action-gh-release|createOrUpdateFileContents/, name + ' must not publish a release or updater manifest');
   assert.match(workflow, /contents: read/, name + ' workflow should retain read-only content permissions');
 }
 
-assert.match(ci, /node scripts\/check-release-workflow\.mjs/, 'CI must run release gate validation');
-assert.match(build, /node scripts\/check-release-workflow\.mjs/, 'Windows package validation must run release gate checks');
-assert.match(pages, /node scripts\/check-release-workflow\.mjs/, 'Pages validation must run release gate checks');
+assert.match(ciWorkflow, /node scripts\/check-release-workflow\.mjs/, 'CI must run release gate validation');
+assert.match(buildWorkflow, /node scripts\/check-release-workflow\.mjs/, 'Windows package validation must run release gate checks');
+assert.match(pagesWorkflow, /node scripts\/check-release-workflow\.mjs/, 'Pages validation must run release gate checks');
 
 const requiredPins = [
   [ci, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'],
@@ -55,10 +59,12 @@ const requiredPins = [
   [release, 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'],
   [release, 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346']
 ];
-for (const [workflow, pin] of requiredPins) {
+for (const [rawWorkflow, pin] of requiredPins) {
+  const workflow = normalize(rawWorkflow);
   assert.ok(workflow.includes(pin), 'Workflow is missing immutable action pin: ' + pin);
 }
-for (const [name, workflow] of [['CI', ci], ['Windows build', build], ['Pages', pages], ['Release', release]]) {
+for (const [name, rawWorkflow] of [['CI', ci], ['Windows build', build], ['Pages', pages], ['Release', release]]) {
+  const workflow = normalize(rawWorkflow);
   assert.doesNotMatch(workflow, /^\s*uses:\s+[^\n]+@(?![a-f0-9]{40}\s+#\s+v[0-9]+)/m, name + ' workflow contains an action that is not pinned to a versioned commit SHA');
 }
 
