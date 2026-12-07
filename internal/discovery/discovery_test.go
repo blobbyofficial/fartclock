@@ -288,3 +288,11 @@ func TestDiscoveryResponderMustUseExpectedPortAndLocalAddress(t *testing.T) {
 		t.Fatal("nil discovery source was accepted")
 	}
 }
+
+
+func TestReadDNSNameRejectsForwardCompressionPointer(t *testing.T) {
+	msg := []byte{0xc0, 0x02, 0x00, 0x00, 0x00}
+	if _, _, ok := readDNSName(msg, 0); ok {
+		t.Fatal("forward DNS compression pointer should be rejected")
+	}
+}
