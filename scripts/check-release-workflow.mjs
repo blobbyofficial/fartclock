@@ -37,12 +37,29 @@ assert.match(ci, /node scripts\/check-release-workflow\.mjs/, 'CI must run relea
 assert.match(build, /node scripts\/check-release-workflow\.mjs/, 'Windows package validation must run release gate checks');
 assert.match(pages, /node scripts\/check-release-workflow\.mjs/, 'Pages validation must run release gate checks');
 
+const requiredPins = [
+  [ci, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'],
+  [ci, 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'],
+  [build, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'],
+  [build, 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'],
+  [build, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'],
+  [pages, 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'],
+  [pages, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'],
+  [pages, 'actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d'],
+  [pages, 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'],
+  [pages, 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'],
+  [release, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'],
+  [release, 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'],
+  [release, 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'],
+  [release, 'softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60'],
+  [release, 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'],
+  [release, 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346']
+];
+for (const [workflow, pin] of requiredPins) {
+  assert.ok(workflow.includes(pin), 'Workflow is missing immutable action pin: ' + pin);
+}
 for (const [name, workflow] of [['CI', ci], ['Windows build', build], ['Pages', pages], ['Release', release]]) {
-  const usesLines = workflow.split('\n').filter((line) => /^\s+uses:/.test(line));
-  assert.ok(usesLines.length > 0, name + ' workflow should use external actions');
-  for (const line of usesLines) {
-    assert.match(line, /@[a-f0-9]{40}\s+#\s+v[0-9]+/i, name + ' action must be pinned to a reviewed commit SHA: ' + line.trim());
-  }
+  assert.doesNotMatch(workflow, /^\s*uses:\s+[^\n]+@(?![a-f0-9]{40}\s+#\s+v[0-9]+)/m, name + ' workflow contains an action that is not pinned to a versioned commit SHA');
 }
 
 console.log('Release workflow manual gate, branch guard, token scopes, immutable action pins and package contracts verified.');
