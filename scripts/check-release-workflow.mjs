@@ -5,6 +5,7 @@ const release = await readFile('.github/workflows/release.yml', 'utf8');
 const ci = await readFile('.github/workflows/ci.yml', 'utf8');
 const build = await readFile('.github/workflows/build-windows.yml', 'utf8');
 const pages = await readFile('.github/workflows/pages.yml', 'utf8');
+const installerSmoke = await readFile('scripts/test-installer-smoke.ps1', 'utf8');
 
 const normalize = (text) => text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 const [releaseWorkflow, ciWorkflow, buildWorkflow, pagesWorkflow] =
@@ -29,6 +30,17 @@ assert.match(releaseWorkflow, /Get-FileHash[^\n]*SHA256/, 'Release workflow must
 assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Finder version');
 assert.match(releaseWorkflow, /test-installer-smoke\.ps1/, 'Release workflow must smoke-test fresh install and uninstall before publication');
 assert.match(buildWorkflow, /test-installer-smoke\.ps1/, 'Windows package workflow must smoke-test fresh install and uninstall');
+assert.match(installerSmoke, /\[guid\]::NewGuid\(\)/, 'Installer smoke test must use a unique temporary installation');
+assert.match(installerSmoke, /existing startup entry/i, 'Installer smoke test must refuse to overwrite an existing startup entry');
+assert.match(installerSmoke, /existing Start Menu group/i, 'Installer smoke test must refuse to overwrite an existing Start Menu group');
+assert.match(installerSmoke, /Start-Process -FilePath \$resolvedSetup[\s\S]*?Start-Process -FilePath \$resolvedSetup/, 'Installer smoke test must run both a fresh install and a second install/upgrade');
+assert.match(installerSmoke, /legacy Finder executable placeholder[\s\S]*?legacy Finder shortcut placeholder/, 'Installer smoke test must seed both legacy Finder leftovers before upgrade');
+assert.match(installerSmoke, /Upgrade did not remove the legacy bundled Finder executable/, 'Installer smoke test must assert legacy Finder executable cleanup');
+assert.match(installerSmoke, /Upgrade did not remove the legacy Finder Start Menu shortcut/, 'Installer smoke test must assert legacy Finder shortcut cleanup');
+assert.match(installerSmoke, /FartClock Start Menu shortcut[\s\S]*?not create exactly one/i, 'Installer smoke test must verify there is exactly one host shortcut');
+assert.match(installerSmoke, /ordinary uninstall must preserve user data/i, 'Installer smoke test must verify settings and uploaded sounds survive uninstall');
+assert.match(installerSmoke, /Remove-Item -LiteralPath \$testRoot -Recurse -Force/, 'Installer smoke test cleanup must be confined to its unique temporary root');
+
 assert.match(releaseWorkflow, /crypto\.createHash\('sha256'\)/, 'Updater manifest hash must be calculated from the built installer');
 assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
