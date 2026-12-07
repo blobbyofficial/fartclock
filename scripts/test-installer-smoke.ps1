@@ -27,6 +27,7 @@ $settingsSentinel = Join-Path $appDataPath $sentinelName
 $soundSentinel = Join-Path $soundsDir $sentinelName
 $uninstallStarted = $false
 $groupDirectoryOwned = $false
+$mutexHandle = $null
 
 try {
     if (Test-Path -LiteralPath $runKeyPath) {
@@ -132,6 +133,38 @@ try {
         throw 'Fresh install or upgrade modified user-data sentinels outside the application install directory.'
     }
 
+    # The running host owns this exact kernel mutex. Keep it open while the
+    # uninstaller runs; InitializeUninstall must abort without deleting files.
+    $mutexCreatedNew = $false
+    $mutexHandle = [System.Threading.Mutex]::new($false, 'FartClock.SingleInstance', [ref]$mutexCreatedNew)
+    if (-not $mutexCreatedNew) {
+        $mutexHandle.Dispose()
+        $mutexHandle = $null
+        throw 'The FartClock single-instance mutex already exists before the smoke test; refusing to interfere with another process.'
+    }
+
+    try {
+        $blockedUninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
+        foreach ($path in @($hostExe, $iconPath, $hostShortcut)) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw "Uninstaller proceeded while the FartClock single-instance mutex existed; installed file was removed: $path"
+            }
+        }
+
+        $blockedRunEntry = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
+        if ($null -eq $blockedRunEntry -or
+            ([string]$blockedRunEntry.$runValueName) -notlike "*$hostExe*") {
+            throw 'Uninstaller proceeded while the FartClock single-instance mutex existed; the per-user startup entry was removed.'
+        }
+    }
+    finally {
+        if ($null -ne $mutexHandle) {
+            $mutexHandle.Dispose()
+            $mutexHandle = $null
+        }
+    }
+
+    # With the host's named mutex released, ordinary uninstall must now succeed.
     $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
     if ($uninstallProcess.ExitCode -ne 0) {
         throw "Silent uninstaller returned exit code $($uninstallProcess.ExitCode)."
@@ -154,9 +187,14 @@ try {
         throw 'Uninstall removed user settings or uploaded sounds; ordinary uninstall must preserve user data.'
     }
 
-    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, default-group shortcut, startup registration, upgrade/legacy Finder cleanup, uninstall and user-data preservation.' -ForegroundColor Green
+    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, shortcut/startup registration, same-AppId upgrade, legacy Finder cleanup, mutex-protected uninstall refusal, normal uninstall and user-data preservation.' -ForegroundColor Green
 }
 finally {
+    if ($null -ne $mutexHandle) {
+        $mutexHandle.Dispose()
+        $mutexHandle = $null
+    }
+
     # Best-effort cleanup is confined to this uniquely named CI smoke-test installation.
     if ((Test-Path -LiteralPath $uninstaller -PathType Leaf) -and -not $uninstallStarted) {
         try {

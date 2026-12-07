@@ -38,6 +38,9 @@ assert.match(installerSmoke, /legacy Finder executable placeholder[\s\S]*?legacy
 assert.match(installerSmoke, /Upgrade did not remove the legacy bundled Finder executable/, 'Installer smoke test must assert legacy Finder executable cleanup');
 assert.match(installerSmoke, /Upgrade did not remove the legacy Finder Start Menu shortcut/, 'Installer smoke test must assert legacy Finder shortcut cleanup');
 assert.match(installerSmoke, /\$shortcutFiles\.Count -ne 1/, 'Installer smoke test must verify there is exactly one host shortcut');
+assert.match(installerSmoke, /\[System\.Threading\.Mutex\]::new\(\$false, 'FartClock\.SingleInstance'/, 'Installer smoke test must hold the same named mutex as the running host');
+assert.match(installerSmoke, /Uninstaller proceeded while the FartClock single-instance mutex existed/, 'Installer smoke test must assert uninstall is blocked while the host mutex exists');
+assert.match(installerSmoke, /With the host's named mutex released, ordinary uninstall must now succeed/, 'Installer smoke test must release the mutex before the normal uninstall');
 assert.match(installerSmoke, /ordinary uninstall must preserve user data/i, 'Installer smoke test must verify settings and uploaded sounds survive uninstall');
 assert.match(installerSmoke, /Remove-Item -LiteralPath \$testRoot -Recurse -Force/, 'Installer smoke test cleanup must be confined to its unique temporary root');
 

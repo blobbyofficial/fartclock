@@ -73,7 +73,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [ ] Verify fresh install as a standard user on a clean physical Windows 11 x64 machine; the GitHub-hosted runner smoke test does not establish standard-user hardware validation.
 - [ ] Verify upgrade from an actual previous release build on physical Windows 11 x64 hardware; CI currently tests a same-AppId reinstall/upgrade and seeded legacy Finder cleanup.
 - [ ] Verify the installer closes/restarts the app safely during updates.
-- [ ] Verify uninstall refuses to delete files while the app is running.
+- [x] Windows CI smoke test holds the exact `FartClock.SingleInstance` mutex used by the host and confirms the uninstaller leaves the host executable, icon, shortcut and startup entry intact; the test then releases the mutex and completes normal uninstall. Physical testing with the actual tray process remains open below.
 - [x] Windows CI smoke test verifies ordinary uninstall preserves settings and sound-folder sentinel files; physical clean-machine verification remains open.
 - [ ] Verify interrupted installation and recovery behaviour.
 
@@ -145,7 +145,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
 - [x] Verify same-AppId reinstall, legacy Finder cleanup, startup/shortcut uniqueness, uninstall cleanup and settings/sounds sentinel preservation in the Windows-hosted CI smoke test.
-- [ ] Verify update shutdown/restart, uninstall refusal while the host is running, and all install/upgrade/uninstall behaviour on physical Windows 11 hardware.
+- [ ] Verify update shutdown/restart and run the same uninstall-refusal test with the actual tray process on physical Windows 11 hardware.
 - [x] Recompute Setup.exe and Finder.zip SHA-256 from the downloaded CI artifact; both values exactly match SHA256SUMS.txt. The enclosing artifact digest also matched GitHub's reported digest.
 - [ ] Verify the website's Victim and Villain choices resolve to the correct, distinct assets when a release is eventually approved.
 - [x] Verify the pre-release website status remains explicit and the release loader keeps all downloads disabled until a complete public release exists; covered by regression tests.
