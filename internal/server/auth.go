@@ -425,8 +425,13 @@ func (s *Server) validControllerCredential(token string) bool {
 			return false
 		}
 		if now.Sub(controller.LastSeenAt) >= time.Minute || controller.LastSeenAt.IsZero() {
+			previousLastSeen := controller.LastSeenAt
 			controller.LastSeenAt = now
-			_ = s.auth.saveLocked()
+			if err := s.auth.saveLocked(); err != nil {
+				// Authentication must not depend on metadata persistence, but
+				// the visible in-memory value must not claim an unsaved update.
+				controller.LastSeenAt = previousLastSeen
+			}
 		}
 		return true
 	}
