@@ -978,3 +978,71 @@ func TestNewlyPairedControllerStartsWithLastSeenTimestamp(t *testing.T) {
 		t.Fatal("newly paired controller should have an initial last-seen timestamp")
 	}
 }
+
+
+func sendLogoutForTest(t *testing.T, api *Server, cookie *http.Cookie) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:47821/api/logout", nil)
+	req.RemoteAddr = "127.0.0.1:45678"
+	req.Header.Set("Origin", "http://127.0.0.1:47821")
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	return res
+}
+
+func TestLogoutRevokesCurrentControllerCredential(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	_, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Browser to forget")
+
+	if before := runRemoteAuthGate(api, cookie); before.Code != http.StatusNoContent {
+		t.Fatalf("controller did not authenticate before logout: %d %s", before.Code, before.Body.String())
+	}
+	res := sendLogoutForTest(t, api, cookie)
+	if res.Code != http.StatusOK {
+		t.Fatalf("logout returned %d: %s", res.Code, res.Body.String())
+	}
+	cookies := res.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != controllerCookieName || cookies[0].MaxAge >= 0 {
+		t.Fatalf("logout did not expire the controller cookie: %#v", cookies)
+	}
+	if after := runRemoteAuthGate(api, cookie); after.Code != http.StatusUnauthorized {
+		t.Fatalf("logged-out controller credential remained valid: %d %s", after.Code, after.Body.String())
+	}
+	reloaded := newControllerAuth(api.auth.path)
+	if reloaded.loadErr != nil || len(reloaded.store.Controllers) != 0 {
+		t.Fatalf("logout was not persisted: load error=%v, controllers=%d", reloaded.loadErr, len(reloaded.store.Controllers))
+	}
+}
+
+func TestLogoutPersistenceFailureKeepsControllerAndCookie(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	_, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Do not forget yet")
+
+	if err := os.Remove(api.auth.path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(api.auth.path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res := sendLogoutForTest(t, api, cookie)
+	if res.Code != http.StatusInternalServerError {
+		t.Fatalf("logout with an unwritable trust store returned %d, wanted 500: %s", res.Code, res.Body.String())
+	}
+	if cookies := res.Result().Cookies(); len(cookies) != 0 {
+		t.Fatalf("failed logout unexpectedly cleared the controller cookie: %#v", cookies)
+	}
+	api.auth.mu.Lock()
+	remaining := len(api.auth.store.Controllers)
+	api.auth.mu.Unlock()
+	if remaining != 1 {
+		t.Fatalf("failed logout changed in-memory controller count to %d, wanted 1", remaining)
+	}
+	if auth := runRemoteAuthGate(api, cookie); auth.Code != http.StatusNoContent {
+		t.Fatalf("failed logout invalidated the still-persisted controller session: %d %s", auth.Code, auth.Body.String())
+	}
+}
