@@ -233,9 +233,10 @@
       if (!hasUnsavedRemoteControlChange) {
         $('remoteControlEnabled').checked = confirmedRemoteControl;
       }
-      $('trustStoreWarning').hidden = !data.storageError;
+      const storageWarning = data.storageError || data.storageWarning;
+      $('trustStoreWarning').hidden = !storageWarning;
       $('resetTrustStore').hidden = !data.storageError;
-      if (data.storageError) $('trustStoreWarning').textContent = data.storageError;
+      if (storageWarning) $('trustStoreWarning').textContent = storageWarning;
       const pending = data.pending || [];
       $('pendingPairings').innerHTML = pending.length ? pending.map(item => {
         const status = item.status === 'approved'
