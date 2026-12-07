@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
@@ -62,6 +63,7 @@ const (
 )
 
 var (
+	inputEventsMu sync.RWMutex
 	inputEvents   chan InputEvent
 	inputSettings atomic.Value // config.Settings
 	inputThreadID atomic.Uint32
@@ -71,12 +73,14 @@ var (
 // arbitrary keystrokes) and installs a mouse hook only while mouse triggers are enabled.
 func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEvent {
 	ch := make(chan InputEvent, 32)
+	inputEventsMu.Lock()
 	inputEvents = ch
+	inputEventsMu.Unlock()
 	inputSettings.Store(initial)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		defer close(ch)
+		defer closeInputEvents(ch)
 		thread, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId").Call()
 		var msg message
 		// Force creation of this thread's message queue before publishing its ID.
@@ -178,7 +182,7 @@ func UpdateInputSettings(s config.Settings) {
 }
 
 func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
-	if code >= 0 && inputEvents != nil {
+	if code >= 0 {
 		s := inputSettings.Load().(config.Settings)
 		button := ""
 		switch wparam {
@@ -190,10 +194,7 @@ func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
 			button = "middle"
 		}
 		if button != "" && mouseInputEnabled(s, button) {
-			select {
-			case inputEvents <- InputEvent{Kind: "mouse", Key: button}:
-			default:
-			}
+			emitInputEvent(InputEvent{Kind: "mouse", Key: button})
 		}
 	}
 	r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wparam, lparam)
@@ -259,12 +260,31 @@ func ForegroundExecutable() string {
 	return path
 }
 
-func sendInputStatus(message string) {
+// emitInputEvent synchronizes non-blocking hook/status sends with channel
+// closure. A low-level mouse callback can still be in flight as shutdown
+// removes the hook, so reading the global channel without this lock can panic
+// by sending to a channel that has just been closed.
+func emitInputEvent(event InputEvent) {
+	inputEventsMu.RLock()
+	defer inputEventsMu.RUnlock()
 	if inputEvents == nil {
 		return
 	}
 	select {
-	case inputEvents <- InputEvent{Kind: "status", Key: message}:
+	case inputEvents <- event:
 	default:
 	}
+}
+
+func closeInputEvents(ch chan InputEvent) {
+	inputEventsMu.Lock()
+	if inputEvents == ch {
+		inputEvents = nil
+	}
+	close(ch)
+	inputEventsMu.Unlock()
+}
+
+func sendInputStatus(message string) {
+	emitInputEvent(InputEvent{Kind: "status", Key: message})
 }
