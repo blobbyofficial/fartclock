@@ -76,8 +76,8 @@ test('keeps all downloads disabled when there is no public release', async () =>
   assert.equal(elements.releaseState.textContent, 'No public downloads available');
   assert.match(elements.releaseFaqAnswer.textContent, /There is no public download release yet/);
   assert.match(elements.footerReleaseState.textContent, /No public download release is available yet/);
-  assert.doesNotMatch(elements.pageDescription.content, /no public download release/i);
-  assert.doesNotMatch(elements.socialDescription.content, /no public download release/i);
+  assert.match(elements.pageDescription.content, /no public download release is currently available/i);
+  assert.match(elements.socialDescription.content, /no public download release is currently available/i);
 });
 
 test('enables only the two separate packages and checksum file from the selected release', async () => {
