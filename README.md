@@ -61,6 +61,7 @@ Validate the public website and update manifests before building or changing rel
 node scripts/check-website.mjs
 node scripts/check-release-workflow.mjs
 node --test scripts/test-site-release-loader.mjs
+node --test scripts/test-release-manifest.cjs
 ```
 
 Before building after editing the dashboard, synchronize and verify its embedded copy:
