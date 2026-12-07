@@ -23,12 +23,12 @@ on:
         type: string
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   release:
+    permissions:
+      contents: write
     if: inputs.confirmation == 'PUBLISH' && inputs.windows_validation == 'WINDOWS-TESTED'
     runs-on: windows-latest
     steps:
@@ -42,6 +42,11 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
+            const expectedRef = 'refs/heads/' + context.payload.repository.default_branch;
+            if (context.ref !== expectedRef) {
+              core.setFailed('Releases must be dispatched from the default branch (' + context.payload.repository.default_branch + '), not an unmerged feature branch.');
+              return;
+            }
             const repo = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
             if (repo.data.visibility !== 'public') core.setFailed('The repository must be public before publishing a public alpha/release.');
             try {
@@ -110,11 +115,14 @@ jobs:
           if (!(Test-Path build/installer/FartClock-Setup.exe)) { throw 'Setup.exe was not produced in build/installer.' }
       - name: Package separate Victim and Villain downloads
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           New-Item -ItemType Directory -Force build/release,build/finder-package/assets | Out-Null
           Copy-Item build/installer/FartClock-Setup.exe build/release/FartClock-Setup.exe
           Copy-Item build/FartClock-Finder.exe build/finder-package/FartClock-Finder.exe
           Copy-Item assets/icon.ico build/finder-package/assets/icon.ico
+          $env:RELEASE_VERSION | Set-Content build/finder-package/VERSION.txt -NoNewline -Encoding ascii
           Compress-Archive -Path build/finder-package/* -DestinationPath build/release/FartClock-Finder.zip -Force
           $files = @('build/release/FartClock-Setup.exe','build/release/FartClock-Finder.zip')
           $lines = foreach ($file in $files) {
@@ -122,7 +130,7 @@ jobs:
             "$hash  $(Split-Path $file -Leaf)"
           }
           $lines | Set-Content build/release/SHA256SUMS.txt -Encoding ascii
-          ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -FinderPackagePath 'build/release/FartClock-Finder.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt'
+          ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -FinderPackagePath 'build/release/FartClock-Finder.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt' -Version $env:RELEASE_VERSION
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@v3
         with:
