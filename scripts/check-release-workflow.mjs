@@ -6,6 +6,8 @@ const ci = await readFile('.github/workflows/ci.yml', 'utf8');
 const build = await readFile('.github/workflows/build-windows.yml', 'utf8');
 const pages = await readFile('.github/workflows/pages.yml', 'utf8');
 const installerSmoke = await readFile('scripts/test-installer-smoke.ps1', 'utf8');
+assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test must hold the real single-instance mutex while attempting uninstall');
+assert.match(installerSmoke, /Uninstall removed program files while FartClock\.SingleInstance was held/, 'Windows smoke test must confirm uninstall refusal preserves the installation');
 const manifestBuilder = await readFile('scripts/release-manifest.cjs', 'utf8');
 const manifestTests = await readFile('scripts/test-release-manifest.cjs', 'utf8');
 
