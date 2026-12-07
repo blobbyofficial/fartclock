@@ -41,7 +41,7 @@ const (
 	sndNoStop    = 0x00000010
 )
 
-var playSoundFile = func(path *uint16, flags uintptr) error {
+func playSoundFile(path *uint16, flags uintptr) error {
 	ok, _, callErr := procPlaySound.Call(uintptr(unsafe.Pointer(path)), 0, flags)
 	if ok != 0 {
 		return nil
