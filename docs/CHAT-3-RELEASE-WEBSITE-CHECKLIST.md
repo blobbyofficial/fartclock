@@ -57,7 +57,7 @@ The intended FartClock product framing is two distinct roles. The language can b
 
 ## 3. Separate Victim and Villain packages
 
-The current Inno Setup installer includes both FartClock.exe and FartClock-Finder.exe. The intended downloads should be clearly separated.
+The original installer on `main` bundled both FartClock.exe and FartClock-Finder.exe. This workstream separates the host installer and Finder package.
 
 ### Victim package — Setup.exe
 - [x] Make the Victim installer install the main host app and required host assets only.
@@ -76,7 +76,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [x] Produce a separate Finder ZIP containing the Finder executable, its icon and a `VERSION.txt` that matches the release version; clean-machine launch still needs Windows verification.
 - [x] Ensure the Finder download does not require the full Victim installer (it is built as a separate ZIP artifact).
 - [ ] Verify clean-machine launch and discovery.
-- [x] Validate the Finder ZIP contains only `FartClock-Finder.exe` and `assets/icon.ico`; it does not include the host executable.
+- [x] Validate the Finder ZIP contains exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt`; it does not include the host executable.
 - [x] Generate a SHA-256 checksum for the Finder ZIP alongside Setup.exe.
 - [x] Ensure the website's Villain link points at the separate Finder ZIP only; there is no raw executable fallback.
 
