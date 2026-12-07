@@ -41,10 +41,17 @@ type UpdateCheck func(context.Context, string, string) (update.Result, error)
 type UpdateInstaller func(context.Context, update.Manifest) error
 
 var (
-	errUpdateCheckRateLimited = errors.New("update check is temporarily rate limited")
 	errUpdateCheckInProgress = errors.New("an update check is already in progress")
-	errUpdateInstalling = errors.New("an update is already installing")
+	errUpdateInstalling      = errors.New("an update is already installing")
 )
+
+type updateCheckRateLimitError struct {
+	retryAfter time.Duration
+}
+
+func (e *updateCheckRateLimitError) Error() string {
+	return fmt.Sprintf("update check is temporarily rate limited: try again in %s", e.retryAfter.Round(time.Second))
+}
 
 type Server struct {
 	manager         *core.Manager
@@ -532,8 +539,13 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	result, err := s.performUpdateCheck(ctx)
 	if err != nil {
-		if errors.Is(err, errUpdateCheckRateLimited) {
-			w.Header().Set("Retry-After", strconv.Itoa(int(updateCheckCooldown.Seconds())))
+		var rateLimitErr *updateCheckRateLimitError
+		if errors.As(err, &rateLimitErr) {
+			retryAfter := int((rateLimitErr.retryAfter + time.Second - 1) / time.Second)
+			if retryAfter < 1 {
+				retryAfter = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 			writeError(w, http.StatusTooManyRequests, err.Error())
 			return
 		}
@@ -562,7 +574,7 @@ func (s *Server) performUpdateCheck(ctx context.Context) (update.Result, error) 
 	if !s.lastUpdateCheckAt.IsZero() && now.Sub(s.lastUpdateCheckAt) < updateCheckCooldown {
 		wait := updateCheckCooldown - now.Sub(s.lastUpdateCheckAt)
 		s.mu.Unlock()
-		return update.Result{}, fmt.Errorf("%w: try again in %s", errUpdateCheckRateLimited, wait.Round(time.Second))
+		return update.Result{}, &updateCheckRateLimitError{retryAfter: wait}
 	}
 	s.checkID++
 	checkID := s.checkID
