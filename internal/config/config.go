@@ -173,9 +173,17 @@ func validKeyboardKey(key string) bool {
 }
 
 func Load(path string) (Settings, error) {
+	settings, _, err := LoadWithRecovery(path)
+	return settings, err
+}
+
+// LoadWithRecovery loads settings and reports whether it had to use the .bak
+// file. Callers can keep the recovered preferences while making the recovery
+// visible to the user instead of silently resetting or hiding the event.
+func LoadWithRecovery(path string) (Settings, bool, error) {
 	settings, err := loadFile(path)
 	if err == nil {
-		return settings, nil
+		return settings, false, nil
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		// Windows replacement uses a .bak file while swapping settings.json.
@@ -192,19 +200,19 @@ func Load(path string) (Settings, error) {
 			if renameErr := os.Rename(backup, path); renameErr == nil {
 				_ = os.Remove(corrupt)
 			}
-			return backupSettings, nil
+			return backupSettings, true, nil
 		}
-		return Settings{}, err
+		return Settings{}, false, err
 	}
 	backupSettings, backupErr := loadFile(path + ".bak")
 	if backupErr == nil {
 		_ = os.Rename(path+".bak", path)
-		return backupSettings, nil
+		return backupSettings, true, nil
 	}
 	if errors.Is(backupErr, os.ErrNotExist) {
-		return Defaults(), nil
+		return Defaults(), false, nil
 	}
-	return Settings{}, backupErr
+	return Settings{}, false, backupErr
 }
 
 func loadFile(path string) (Settings, error) {
