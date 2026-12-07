@@ -98,7 +98,7 @@ $hostInstance = Get-Content 'internal/platform/windows/instance_windows.go' -Raw
 $smokeTest = Get-Content 'scripts/test-installer-smoke.ps1' -Raw
 $installerMutex = [regex]::Match($code, "CheckForMutexes\('([^']+)'\)")
 $hostMutex = [regex]::Match($hostInstance, 'UTF16PtrFromString\("([^"]+)"\)')
-$smokeMutex = [regex]::Match($smokeTest, "Mutex\]::new\(\$false,\s*'([^']+)'\)")
+$smokeMutex = [regex]::Match($smokeTest, 'Mutex\]::new\(\$false,\s*''([^'']+)''\)')
 if (-not $installerMutex.Success -or -not $hostMutex.Success -or -not $smokeMutex.Success -or
     $installerMutex.Groups[1].Value -ne $hostMutex.Groups[1].Value -or
     $installerMutex.Groups[1].Value -ne $smokeMutex.Groups[1].Value) {
