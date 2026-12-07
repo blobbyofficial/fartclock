@@ -180,7 +180,6 @@ func UpdateInputSettings(s config.Settings) {
 func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
 	if code >= 0 && inputEvents != nil {
 		s := inputSettings.Load().(config.Settings)
-		s := inputSettings.Load().(config.Settings)
 		button := ""
 		switch wparam {
 		case wmLButtonDown:
