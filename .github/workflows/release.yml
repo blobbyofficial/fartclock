@@ -80,6 +80,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Website validation failed.' }
           node --test scripts/test-site-release-loader.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Website release-loader tests failed.' }
+          node --test scripts/test-release-manifest.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Release manifest tests failed.' }
           node scripts/check-release-workflow.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Release workflow validation failed.' }
       - name: Verify dashboard and bundled assets
@@ -144,6 +146,16 @@ jobs:
           }
           $lines | Set-Content build/release/SHA256SUMS.txt -Encoding ascii
           ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -FinderPackagePath 'build/release/FartClock-Finder.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt' -Version $env:RELEASE_VERSION
+      - name: Generate and validate updater manifest candidate (no publication)
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+        run: |
+          node scripts/release-manifest.cjs create --version "$env:RELEASE_VERSION" --channel "$env:RELEASE_CHANNEL" --repository "$env:GITHUB_REPOSITORY" --installer 'build/release/FartClock-Setup.exe' --output 'build/release/updater-manifest.json'
+          if ($LASTEXITCODE -ne 0) { throw 'Updater manifest candidate generation failed.' }
+          node scripts/release-manifest.cjs validate --manifest 'build/release/updater-manifest.json' --repository "$env:GITHUB_REPOSITORY" --channel "$env:RELEASE_CHANNEL"
+          if ($LASTEXITCODE -ne 0) { throw 'Updater manifest candidate validation failed.' }
       - name: Publish GitHub release assets
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
@@ -169,17 +181,16 @@ jobs:
             const version = process.env.RELEASE_VERSION;
             const channel = process.env.RELEASE_CHANNEL;
             const installerPath = 'build/release/FartClock-Setup.exe';
+            const manifest = JSON.parse(fs.readFileSync('build/release/updater-manifest.json', 'utf8'));
             const sha256 = crypto.createHash('sha256').update(fs.readFileSync(installerPath)).digest('hex');
+            const expectedUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/v${version}/FartClock-Setup.exe`;
+            if (manifest.version !== version || manifest.channel !== channel || manifest.published !== true) {
+              throw new Error('Generated updater manifest does not match the requested release.');
+            }
+            if (manifest.installerUrl !== expectedUrl || manifest.sha256 !== sha256) {
+              throw new Error('Generated updater manifest URL or installer hash does not match the built package.');
+            }
             const tag = `v${version}`;
-            const manifest = {
-              version,
-              channel,
-              published: true,
-              installerUrl: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/FartClock-Setup.exe`,
-              sha256,
-              notes: `FartClock ${version}. See the GitHub release notes for details.`,
-              publishedAt: new Date().toISOString()
-            };
             const path = `docs/updates/${channel}.json`;
             let sha;
             try {
