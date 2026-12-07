@@ -76,7 +76,24 @@ if ($installDelete -notmatch 'FartClock-Finder\.exe' -or
 if ($uninstallDelete -notmatch '\{app\}\\\*\.old') {
     throw 'Installer must keep the explicit cleanup rule for stale update backups.'
 }
-if ($uninstallDelete -match '(?i)AppData|userappdata|sound|settings|config') {
+$uninstallRules = [regex]::Replace($uninstallDelete, '(?m)^\s*;.*
+if ($code -notmatch 'function InitializeUninstall\(\): Boolean;' -or
+    $code -notmatch 'CheckForMutexes\(''FartClock\.SingleInstance''\)') {
+    throw 'Uninstall must refuse to remove files while the host process is running.'
+}
+if ($script -match '(?m)^\s*AppMutex\s*=') {
+    throw 'AppMutex must not block silent upgrades; Windows Restart Manager handles upgrade shutdown.'
+}
+
+foreach ($file in @('build/FartClock.exe', 'assets/icon.ico')) {
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        throw "Installer input is missing: $file"
+    }
+}
+
+Write-Host 'Victim installer source, lifecycle rules and build inputs verified.' -ForegroundColor Green
+, '')
+if ($uninstallRules -match '(?i)AppData|userappdata|sound|settings|config') {
     throw 'Installer must not delete user settings or uploaded sounds during ordinary uninstall.'
 }
 if ($code -notmatch 'function InitializeUninstall\(\): Boolean;' -or
