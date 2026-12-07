@@ -19,7 +19,7 @@ try {
     $entries = @($archive.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | ForEach-Object { $_.FullName } | Sort-Object)
     $expected = @('FartClock-Finder.exe', 'assets/icon.ico', 'VERSION.txt') | Sort-Object
     if ($entries.Count -ne $expected.Count) {
-        throw "Finder ZIP must contain exactly the Finder executable and its icon. Found: $($entries -join ', ')"
+        throw "Finder ZIP must contain the Finder executable, icon and VERSION.txt only. Found: $($entries -join ', ')"
     }
     for ($index = 0; $index -lt $expected.Count; $index++) {
         if ($entries[$index] -ne $expected[$index]) {
