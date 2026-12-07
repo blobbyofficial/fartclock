@@ -296,3 +296,12 @@ func TestReadDNSNameRejectsForwardCompressionPointer(t *testing.T) {
 		t.Fatal("forward DNS compression pointer should be rejected")
 	}
 }
+
+
+func TestReadDNSNameAcceptsBackwardCompressionPointer(t *testing.T) {
+	msg := []byte{3, 'f', 'o', 'o', 0, 0xc0, 0x00}
+	name, next, ok := readDNSName(msg, 5)
+	if !ok || name != "foo." || next != 7 {
+		t.Fatalf("valid backward pointer decoded as %q at %d (ok=%v)", name, next, ok)
+	}
+}
