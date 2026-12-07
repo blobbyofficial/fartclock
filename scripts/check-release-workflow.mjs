@@ -27,6 +27,8 @@ for (const asset of ['FartClock-Setup.exe', 'FartClock-Finder.zip', 'SHA256SUMS.
 }
 assert.match(releaseWorkflow, /Get-FileHash[^\n]*SHA256/, 'Release workflow must generate package checksums');
 assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Finder version');
+assert.match(releaseWorkflow, /test-installer-smoke\.ps1/, 'Release workflow must smoke-test fresh install and uninstall before publication');
+assert.match(buildWorkflow, /test-installer-smoke\.ps1/, 'Windows package workflow must smoke-test fresh install and uninstall');
 assert.match(releaseWorkflow, /crypto\.createHash\('sha256'\)/, 'Updater manifest hash must be calculated from the built installer');
 assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
