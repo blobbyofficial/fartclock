@@ -1,0 +1,74 @@
+# Developer 2 Progress Report
+
+**Assessment date:** 7 December 2026  
+**Role:** Security, networking, Finder and dashboard  
+**Branch:** `work/chat-2-network-dashboard`  
+**Latest branch commit:** [`f15b0f61d2bb771c8f9f58a3eace333b9908e83c`](https://github.com/blobbyofficial/fartclock/commit/f15b0f61d2bb771c8f9f58a3eace333b9908e83c)  
+**Pull request:** [#5 — Secure LAN controllers and harden discovery](https://github.com/blobbyofficial/fartclock/pull/5) (open, draft)
+
+## A. Overview
+
+This report assesses the branch against `main` at the time of writing. The branch is 89 commits ahead of `main`, with 15 changed files (4,162 additions and 96 deletions in the PR comparison). Changes are confined to Developer 2's assigned server, discovery, Finder and dashboard paths. The PR is not merged. The assigned checklist has not been updated and still displays every task as unchecked; the status judgements below are this independent assessment, not a claim that the checklist itself has been completed.
+
+## B. Work completed
+
+The following implementation is present in this branch relative to `main`:
+
+- **Per-controller pairing and authentication** — added `internal/server/auth.go`, `auth_replace_windows.go` and `auth_replace_nonwindows.go`. Remote access is disabled by default. Pairing requests are short-lived, single-use, rate-limited and host-approved through a loopback-only management interface. Credentials are cryptographically random, stored as hashes, delivered in HttpOnly/SameSite cookies, expire, and can be revoked individually or collectively.
+- **Trust-store resilience** — validates persisted controller records, fails closed on corrupt state, bounds stored data, prunes expired entries and uses temporary-file replacement. Windows uses `MoveFileExW` with replace/write-through flags; other platforms use same-directory rename. Persistence failure and rollback cases have test coverage. Windows ACL protection of the trust-store directory/file has not been demonstrated and must not be inferred from Unix-style file modes.
+- **Server route protection and request hardening** — updated `internal/server/server.go` to protect remote API routes, retain Host/Origin/subnet protections, restrict host-management APIs to loopback, add security headers/no-store responses, and harden update-check/install concurrency and cooldown handling. Existing upload validation was extended/tested for malformed WAVs, size/count limits, filename/path safety, multiple files and temporary-file symlink attacks.
+- **Discovery hardening** — updated `internal/discovery/discovery.go` and its tests to validate advertisements and source addresses, ignore untrusted advertised host values in favour of packet source, handle multi-interface hosts, reject conflicting advertisements, validate DNS/mDNS queries and sort results deterministically.
+- **Dashboard pairing and device management** — updated canonical `web/index.html`, `dashboard.js` and `dashboard.css`, plus their embedded copies under `internal/server/web/`. The UI has an unpaired-device gate, host-only Devices view, pairing approval/denial/cancellation, controller listing and revocation, remote-control switch, trust-store reset, session-role and host-identity labels, connection/pairing feedback and mobile/accessibility refinements.
+- **Regression coverage** — added `internal/server/auth_test.go`, expanded `internal/server/server_test.go`, and expanded `internal/discovery/discovery_test.go`. Coverage includes pairing denial/replay/expiry/source binding, missing or revoked credentials, rate limits, concurrent approvals/revocations, trust-store corruption and write failures, API route protection, uploads, update races, discovery spoofing/malformed packets and interface handling.
+
+**Pre-existing functionality, not claimed as new work:** the Go host/server, baseline dashboard and embedded asset structure, local-only Host/Origin/subnet checks, basic sound upload/delete and updater flows, and the lightweight Windows Finder application already existed on `main`. This branch hardens or extends those areas; it did not create the whole application or redesign the Finder from scratch. The Finder source diff itself is only a small two-line change.
+
+## C. Checklist assessment
+
+Statuses are grouped by the checklist's sections. “Complete” is reserved for work implemented and adequately verified by available automated evidence; physical validation remains separately identified.
+
+| Checklist area | Assessment | Evidence / remaining work |
+|---|---|---|
+| 1. Pairing and controller authentication | **Partially complete** | Pairing, per-device credentials, route protection, expiry, rate limits, revocation, reset, negative and concurrency tests exist. Security gate is not complete: local dashboard transport is still plain HTTP; Windows trust-store ACL behaviour and real host approval are unverified. No full written threat-model artifact was added. |
+| 2. Host/device management | **Partially complete** | Devices page, host identity, session role, approvals, denials, device list, remote-control switch and revocation are implemented. Confirm-before-revoke-all and usability of host approval on a real Windows machine still need verification. |
+| 3. Developer 1 API/runtime contract | **Partially complete** | Existing settings validation and command contracts are retained; server-side request and update-operation checks were added. The cross-chat playback busy/queued/completed contract and new Windows trigger contract still require explicit agreement/verification with Developer 1. No runtime/config files were changed. |
+| 4. Discovery/network reliability | **Partially complete** | Advertisement parsing, source validation, conflict handling, multi-interface handling, mDNS query validation and deterministic ordering have unit tests. Real Wi-Fi/Ethernet, DHCP, client isolation, guest network, multicast-blocked and reboot scenarios have not been exercised. |
+| 5. Finder | **Needs manual validation** | Existing Finder remains a discovery/open-dashboard utility and cannot bypass pairing. Its small source change compiles in CI. Clean Windows 11 interactive scan/select/rescan/error-state testing remains outstanding; this branch did not deliver a substantial Finder redesign. |
+| 6. Dashboard usability/accessibility | **Partially complete** | Pairing/device-management UI, labels, focus/touch/accessibility rules and responsive header changes have source/test coverage. Actual 320/360/390 px, tablet, landscape, Android Chrome/Samsung Internet and iOS Safari testing has not been done. |
+| 7. API safety/server resilience | **Partially complete** | Automated tests cover request bounds/validation, security headers, uploads/path safety and update concurrency/cooldown. Full endpoint-by-endpoint operational/resource review and real concurrent load testing remain outstanding. |
+| 8. Tests, assets and handoff | **Partially complete** | Large automated test additions; embedded dashboard files verified byte-identical to canonical files in a branch check; Windows build/package workflow passed. Latest CI is currently failing (see section D). Physical host/phone/network tests are outstanding. |
+
+**Most important unfinished checklist items:** HTTPS and a workable certificate/trust model; physical Windows host approval and Windows trust-store ACL validation; mobile and mixed-interface network tests; confirmation of the Developer 1 playback/trigger API contract; and resolution of the latest CI failure.
+
+## D. Testing and verification
+
+No local Go test or build command was run in this assessment session. Test/build results below are GitHub Actions results, not local execution or proof of physical runtime behaviour.
+
+- **CI workflow** — [run 47777026093](https://github.com/blobbyofficial/fartclock/actions/runs/47777026093), PR head `f15b0f61d2bb771c8f9f58a3eace333b9908e83c`: **failed** at `go test ./...`. The specific failure is `TestDashboardSwitchesAndUploadControlAreKeyboardAccessible`: expected CSS rule `.session-role{border:1px solid var(--line)` was not found. Static analysis and subsequent compile steps were skipped because unit tests failed. This is a real outstanding branch failure, not a flaky test assumed away.
+- **Windows package workflow** — [run 47777026001](https://github.com/blobbyofficial/fartclock/actions/runs/47777026001), same PR head: **passed** all listed steps: embedded dashboard asset verification, tests and Windows-aware static analysis, Windows application and Finder builds, Inno Setup installation, Setup.exe build, installer verification, packaging and artifact upload. This does not validate Windows runtime behaviour or filesystem ACLs.
+- Earlier CI passed on commit `0a4ea8eec5fa9aa3cb9c61c74eeb9f058dbea11b` ([CI run](https://github.com/blobbyofficial/fartclock/actions/runs/47776697713)); later changes were made after that commit, so this does not supersede the failing latest-head CI.
+- The Windows package workflow also previously failed during an intermediate dashboard asset-sync mismatch; a later run passed the asset check. At the assessed head, the package workflow confirms the canonical and embedded dashboard assets pass its verification step.
+- **Not tested:** live pairing on a physical Windows host; cookie interception/HTTPS; Windows ACL permissions and atomic replacement under real filesystem conditions; actual LAN packet behaviour; DHCP/IP changes; Wi-Fi/Ethernet combinations; guest/client-isolated networks; Android/iOS browsers; responsive layout on physical devices; long-running/concurrent network load.
+
+## E. Problems and risks
+
+1. **Plain HTTP is a release blocker.** HttpOnly and SameSite do not prevent an on-path LAN attacker from intercepting a controller cookie over HTTP. A robust HTTPS and cross-platform certificate/trust design is still absent.
+2. **Windows trust-store permissions are not proven.** The branch adds Windows-specific atomic replacement, but no demonstrated restrictive Windows ACL setup/verification. POSIX mode bits are not a Windows security boundary.
+3. **Host approval is browser-based and local-only.** The owner must open `http://localhost:47821` on the host and use Devices. No native tray approval notification or tray “Manage devices” shortcut is included; this depends on Developer 1.
+4. **Pairing is bound to source IP.** This reduces request theft/claim risk but a phone changing IP during the two-minute window must restart pairing.
+5. **Latest CI is red.** The keyboard/accessibility regression test expects a CSS selector that does not match the actual stylesheet. The test failure must be fixed and CI rerun before review readiness.
+6. **Checklist drift.** The assigned checklist still shows all boxes unchecked despite the implementation. The report records a more accurate assessment, but the checklist itself was not modified in this assessment.
+7. **No real device/network evidence.** Automated tests cannot establish that the Windows host approval workflow, mobile pairing, discovery or session behaviour works on actual networks.
+8. **Cross-developer dependency.** Developer 1 must provide/confirm the host tray entry point and align playback/trigger API states. Developer 3 owns installer/site/release paths; no changes were made to those paths and no release is claimed.
+
+## F. Recommended next steps
+
+1. **Fix the latest failing CSS assertion and rerun both workflows.** Restore green unit tests, vet and Windows compile checks on the exact current PR head.
+2. **Design and implement authenticated HTTPS for the LAN dashboard.** Agree a practical Windows/Android/iOS certificate provisioning and trust experience; do not treat plain-HTTP pairing as release-safe.
+3. **Validate host approval and trust-store security on physical Windows.** Add/verify restrictive ACLs, test first-run/approval/deny/revoke/reset/restart behaviour, and coordinate a tray “Manage devices” action with Developer 1.
+4. **Run a structured two-device network test matrix.** Test paired/unpaired phones, Wi-Fi/Ethernet combinations, DHCP/IP changes, multiple hosts, multicast restrictions and client isolation; record results.
+5. **Complete dashboard/API contract and mobile validation.** Agree playback and trigger states with Developer 1, then test mobile browsers and target viewport sizes, including confirm-before-revoke-all and error/empty states.
+
+## G. Overall assessment
+
+The workstream has substantial source implementation and broad automated regression coverage for pairing/authentication, server hardening, discovery and dashboard device management. The Windows package pipeline currently passes, including Windows-target build/package steps. However, the latest general CI is failing on a dashboard CSS assertion, and no physical Windows, mobile or multi-network validation has been performed. Plain HTTP remains a fundamental credential-security blocker, and Windows trust-store ACL protection is unverified. The workstream is therefore **not complete and not release-ready**. It is ready for focused code review after the latest CI failure is fixed, but security and real-device validation must precede any claim that LAN controller authentication is production-safe.
