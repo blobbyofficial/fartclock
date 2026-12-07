@@ -12,7 +12,7 @@ $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTemp
 $testId = [guid]::NewGuid().ToString('N')
 $testRoot = Join-Path $tempRoot ('FartClock-Installer-Smoke-' + $testId)
 $installDir = Join-Path $testRoot 'InstalledHost'
-$groupName = 'FartClock-Installer-Smoke-' + $testId
+$groupName = 'FartClock'
 $groupDir = Join-Path $programsPath $groupName
 $hostExe = Join-Path $installDir 'FartClock.exe'
 $iconPath = Join-Path $installDir 'assets\icon.ico'
@@ -26,6 +26,7 @@ $soundsDir = Join-Path $appDataPath 'sounds'
 $settingsSentinel = Join-Path $appDataPath $sentinelName
 $soundSentinel = Join-Path $soundsDir $sentinelName
 $uninstallStarted = $false
+$groupDirectoryOwned = $false
 
 try {
     if (Test-Path -LiteralPath $runKeyPath) {
@@ -34,30 +35,31 @@ try {
             throw 'Installer smoke test requires a clean HKCU Run entry named FartClock; refusing to overwrite an existing startup entry.'
         }
     }
+    if (Test-Path -LiteralPath $groupDir) {
+        throw "Installer smoke test requires no existing Start Menu group at '$groupDir'; refusing to overwrite user shortcuts."
+    }
 
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-    New-Item -ItemType Directory -Path $groupDir -Force | Out-Null
     New-Item -ItemType Directory -Path $appDataPath -Force | Out-Null
     New-Item -ItemType Directory -Path $soundsDir -Force | Out-Null
-
-    # Simulate the two legacy Finder leftovers from the former combined installer.
-    Set-Content -LiteralPath (Join-Path $installDir 'FartClock-Finder.exe') -Value 'legacy finder placeholder'
-    Set-Content -LiteralPath $legacyFinderShortcut -Value 'legacy finder shortcut placeholder'
-
-    [IO.File]::WriteAllText($settingsSentinel, 'Installer must preserve this user-data file.')
-    [IO.File]::WriteAllBytes($soundSentinel, [byte[]]@(0x52, 0x49, 0x46, 0x46))
 
     $setupArgs = @(
         '/VERYSILENT',
         '/SUPPRESSMSGBOXES',
         '/NORESTART',
         '/SP-',
-        "/DIR=$installDir",
-        "/GROUP=$groupName"
+        "/DIR=$installDir"
     )
+
+    # Pass 1: fresh install. The installer uses DefaultGroupName=FartClock;
+    # DisableProgramGroupPage means the interactive group picker is not shown.
     $setupProcess = Start-Process -FilePath $resolvedSetup -ArgumentList ($setupArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
     if ($setupProcess.ExitCode -ne 0) {
-        throw "Victim Setup returned exit code $($setupProcess.ExitCode)."
+        throw "Victim Setup fresh install returned exit code $($setupProcess.ExitCode)."
+    }
+
+    if (Test-Path -LiteralPath $groupDir) {
+        $groupDirectoryOwned = $true
     }
 
     foreach ($path in @($hostExe, $iconPath, $uninstaller, $hostShortcut)) {
@@ -68,8 +70,17 @@ try {
     if (Test-Path -LiteralPath $finderExe) {
         throw 'Victim Setup installed the Finder executable; the packages must remain separate.'
     }
-    if (Test-Path -LiteralPath $legacyFinderShortcut) {
-        throw 'Upgrade cleanup did not remove the legacy Finder Start Menu shortcut.'
+
+    $shortcutFiles = @(Get-ChildItem -LiteralPath $groupDir -Filter '*.lnk' -File -ErrorAction SilentlyContinue)
+    if ($shortcutFiles.Count -ne 1 -or $shortcutFiles[0].Name -ne 'FartClock.lnk') {
+        throw "Fresh install must create exactly one FartClock Start Menu shortcut. Found: $($shortcutFiles.Name -join ', ')."
+    }
+
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($hostShortcut)
+    if ([string]::IsNullOrWhiteSpace($shortcut.TargetPath) -or
+        [IO.Path]::GetFullPath($shortcut.TargetPath) -ine [IO.Path]::GetFullPath($hostExe)) {
+        throw "FartClock shortcut does not target the installed host executable: $($shortcut.TargetPath)"
     }
 
     $runEntry = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop
@@ -78,9 +89,47 @@ try {
         throw "Per-user startup entry does not target the installed host in background mode: $runCommand"
     }
 
+    [IO.File]::WriteAllText($settingsSentinel, 'Installer must preserve this user-data file.')
+    [IO.File]::WriteAllBytes($soundSentinel, [byte[]]@(0x52, 0x49, 0x46, 0x46))
+
+    # Seed the files created by the previous combined installer, then run Setup
+    # again over the same AppId, install directory and default Start Menu group.
+    Set-Content -LiteralPath $finderExe -Value 'legacy Finder executable placeholder'
+    Set-Content -LiteralPath $legacyFinderShortcut -Value 'legacy Finder shortcut placeholder'
+
+    # Pass 2: upgrade/repair existing installation. Do not pass /UPDATE here:
+    # this test validates replacement/cleanup without starting a host process.
+    $upgradeProcess = Start-Process -FilePath $resolvedSetup -ArgumentList ($setupArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
+    if ($upgradeProcess.ExitCode -ne 0) {
+        throw "Victim Setup upgrade returned exit code $($upgradeProcess.ExitCode)."
+    }
+
+    foreach ($path in @($hostExe, $iconPath, $uninstaller, $hostShortcut)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            throw "Upgrade did not preserve/recreate required host file: $path"
+        }
+    }
+    if (Test-Path -LiteralPath $finderExe) {
+        throw 'Upgrade did not remove the legacy bundled Finder executable.'
+    }
+    if (Test-Path -LiteralPath $legacyFinderShortcut) {
+        throw 'Upgrade did not remove the legacy Finder Start Menu shortcut.'
+    }
+
+    $shortcutFiles = @(Get-ChildItem -LiteralPath $groupDir -Filter '*.lnk' -File -ErrorAction SilentlyContinue)
+    if ($shortcutFiles.Count -ne 1 -or $shortcutFiles[0].Name -ne 'FartClock.lnk') {
+        throw "Upgrade must leave exactly one FartClock Start Menu shortcut. Found: $($shortcutFiles.Name -join ', ')."
+    }
+
+    $runEntryAfterUpgrade = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop
+    $runCommandAfterUpgrade = [string]$runEntryAfterUpgrade.$runValueName
+    if ($runCommandAfterUpgrade -notlike "*$hostExe*" -or $runCommandAfterUpgrade -notlike '*--background*') {
+        throw "Upgrade changed the per-user startup entry unexpectedly: $runCommandAfterUpgrade"
+    }
+
     if (-not (Test-Path -LiteralPath $settingsSentinel -PathType Leaf) -or
         -not (Test-Path -LiteralPath $soundSentinel -PathType Leaf)) {
-        throw 'Fresh installation modified user-data sentinels outside the application install directory.'
+        throw 'Fresh install or upgrade modified user-data sentinels outside the application install directory.'
     }
 
     $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
@@ -89,14 +138,10 @@ try {
     }
     $uninstallStarted = $true
 
-    if (Test-Path -LiteralPath $hostExe) {
-        throw 'Uninstall did not remove FartClock.exe.'
-    }
-    if (Test-Path -LiteralPath $iconPath) {
-        throw 'Uninstall did not remove the installed host icon.'
-    }
-    if (Test-Path -LiteralPath $hostShortcut) {
-        throw 'Uninstall did not remove the FartClock Start Menu shortcut.'
+    foreach ($path in @($hostExe, $iconPath, $hostShortcut)) {
+        if (Test-Path -LiteralPath $path) {
+            throw "Uninstall did not remove installed file/shortcut: $path"
+        }
     }
 
     $remainingRun = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
@@ -109,14 +154,16 @@ try {
         throw 'Uninstall removed user settings or uploaded sounds; ordinary uninstall must preserve user data.'
     }
 
-    Write-Host 'Windows installer smoke test passed: install, host-only contents, startup registration, shortcuts, legacy Finder cleanup, uninstall and user-data preservation.' -ForegroundColor Green
+    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, default-group shortcut, startup registration, upgrade/legacy Finder cleanup, uninstall and user-data preservation.' -ForegroundColor Green
 }
 finally {
     # Best-effort cleanup is confined to this uniquely named CI smoke-test installation.
     if ((Test-Path -LiteralPath $uninstaller -PathType Leaf) -and -not $uninstallStarted) {
         try {
             $cleanupProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
-            if ($cleanupProcess.ExitCode -ne 0) { throw "Cleanup uninstaller returned exit code $($cleanupProcess.ExitCode)." }
+            if ($cleanupProcess.ExitCode -ne 0) {
+                throw "Cleanup uninstaller returned exit code $($cleanupProcess.ExitCode)."
+            }
         }
         catch {
             Write-Warning ('Smoke-test cleanup uninstall failed: ' + $_.Exception.Message)
@@ -130,8 +177,10 @@ finally {
         }
     }
 
+    if ($groupDirectoryOwned) {
+        Remove-Item -LiteralPath $groupDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
     Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $groupDir -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $settingsSentinel -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $soundSentinel -Force -ErrorAction SilentlyContinue
 
