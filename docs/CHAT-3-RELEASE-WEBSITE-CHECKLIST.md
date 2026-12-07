@@ -27,9 +27,9 @@ The existing P2 review finding about stale FAQ/metadata/footer release copy was 
 
 ### Latest verified CI and artifact — 7 December 2026
 
-On latest PR head `4f13af1c6f39628ebf258946e797794781031029`, Linux CI run `47772305254` and Windows-native package run `47772305215` both completed successfully. The Windows run included the two-pass installer lifecycle smoke test: fresh install, default Start Menu shortcut and HKCU Run registration, second installation over the same AppId/directory, removal of seeded legacy Finder executable/shortcut, silent uninstall, removal of the startup value, and preservation of settings/sounds sentinel files. The smoke test does not simulate the live tray process during uninstall; that remains a physical Windows check.
+On latest PR head `ce6bf193c0295e3f9f41cab70cdd63aa872a1cc0`, Linux CI run `47772904955` and Windows-native package run `47772904957` both completed successfully. The Windows run included the two-pass installer lifecycle smoke test: fresh install, default Start Menu shortcut and HKCU Run registration, second installation over the same AppId/directory, removal of seeded legacy Finder executable/shortcut, silent uninstall, removal of the startup value, and preservation of settings/sounds sentinel files. The smoke test does not simulate the live tray process during uninstall; that remains a physical Windows check.
 
-The artifact from that exact successful Windows run (`FartClock-Windows-x64`, artifact ID `16039620704`) was downloaded and inspected. Its SHA-256 `198b9a56452b6835bcabe3d73ce6ff6265e5af8ff020f952277297360d3fe97a` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Package SHA-256 values `0704a8101ff9ed9e2c8ce177bb7d1eeb9c39e0ed71dd1698f7591b175593aaf6` (Setup.exe) and `cc453193a93892be474d7295e1c93cb1c9e30672d712101b38056411d8062ff6` (Finder.zip) both matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (version `0.0.0-dev`). No public release was created.
+The artifact from that exact successful Windows run (`FartClock-Windows-x64`, artifact ID `16039565639`) was downloaded and inspected. Its SHA-256 `d736feac61ac9cadd85efd5af0dc994a612c7c0c8ed0459157ea3f896cdebef9` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Package SHA-256 values `71e2e6fd915a206ce43ab9faa9e187f71ea82e85337a7a05838ba2f8de5a8d46` (Setup.exe) and `429878fd53a6a3edae299c06d933eb8e8fb0a168bff5d892c03e1603e4fe6593` (Finder.zip) both matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (version `0.0.0-dev`). No public release was created.
 
 ## 1. Audit the current public-facing experience
 
@@ -141,7 +141,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 
 ## 8. Final verification and alpha preparation
 
-- [x] Run all repository CI checks and the Windows package workflow on PR #4; latest PR head `4f13af1` has successful Linux CI and Windows-native package runs, including the installer lifecycle smoke test.
+- [x] Run all repository CI checks and the Windows package workflow on PR #4; latest PR head `ce6bf19` has successful Linux CI and Windows-native package runs, including the installer lifecycle smoke test.
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
 - [x] Verify same-AppId reinstall, legacy Finder cleanup, startup/shortcut uniqueness, uninstall cleanup and settings/sounds sentinel preservation in the Windows-hosted CI smoke test.
