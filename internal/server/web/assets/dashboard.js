@@ -258,6 +258,7 @@
         const connection = await api('/api/connect');
         dashboardAddress = connection.url ? connection.url.replace(/^https?:\/\//, '') : (connection.hostname || 'LAN address unavailable');
         dashboardURL = connection.url || '';
+        if ($('hostIdentity')) $('hostIdentity').textContent = connection.hostname || dashboardAddress;
       } catch { dashboardAddress = 'LAN address unavailable'; dashboardURL = ''; }
       render();
       $('logoutButton').hidden = isHostBrowser;
