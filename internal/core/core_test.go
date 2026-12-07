@@ -1095,3 +1095,63 @@ func TestPauseAfterCloseDoesNotMutateManager(t *testing.T) {
 		t.Fatalf("pause after shutdown added an activity event: before=%d after=%d", len(before.Events), len(after.Events))
 	}
 }
+
+
+func TestInputMatchesAndHandlingRequireCurrentEnabledSettings(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.KeyboardEnabled = true
+	settings.KeyboardKey = "F8"
+	settings.MouseEnabled = true
+	settings.MouseButton = "left"
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		t.Fatal("disabled input unexpectedly reached the audio player")
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	if !m.InputMatches("keyboard", "F8") || !m.InputMatches("mouse", "left") {
+		t.Fatal("enabled configured keyboard and mouse triggers should match")
+	}
+	if m.InputMatches("keyboard", "F9") || m.InputMatches("mouse", "right") {
+		t.Fatal("unconfigured key or button unexpectedly matched")
+	}
+
+	disabledTriggers := m.Settings()
+	disabledTriggers.KeyboardEnabled = false
+	disabledTriggers.MouseEnabled = false
+	if err := m.UpdateSettings(disabledTriggers); err != nil {
+		t.Fatal(err)
+	}
+	if m.InputMatches("keyboard", "F8") || m.InputMatches("mouse", "left") {
+		t.Fatal("disabled individual triggers still matched input")
+	}
+	m.HandleInput("keyboard", "F8", "")
+	m.HandleInput("mouse", "left", "")
+
+	masterDisabled := m.Settings()
+	masterDisabled.Enabled = false
+	masterDisabled.KeyboardEnabled = true
+	masterDisabled.MouseEnabled = true
+	if err := m.UpdateSettings(masterDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if m.InputMatches("keyboard", "F8") || m.InputMatches("mouse", "left") {
+		t.Fatal("master-disabled settings still matched input")
+	}
+	m.HandleInput("keyboard", "F8", "")
+	m.HandleInput("mouse", "left", "")
+	if got := m.State().TotalFarts; got != 0 {
+		t.Fatalf("disabled input events completed %d playback(s), want 0", got)
+	}
+}
