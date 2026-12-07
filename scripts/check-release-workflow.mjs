@@ -50,6 +50,11 @@ assert.match(manifestBuilder, /crypto\.createHash\('sha256'\)/, 'Shared manifest
 assert.match(manifestTests, /preview manifest is derived from the exact installer bytes/, 'Preview manifest generation must have a package-hash regression test');
 assert.match(manifestTests, /rejects altered package URL, channel, digest and timestamp/, 'Manifest tampering must be covered by regression tests');
 assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
+assert.match(releaseWorkflow, /getReleaseByTag/, 'Updater manifest must be tied to the release actually published by GitHub');
+assert.match(releaseWorkflow, /uploadedAssets\.length !== expectedAssets\.size/, 'Release publishing must reject missing or unexpected uploaded assets');
+assert.match(releaseWorkflow, /browser_download_url/, 'Release publishing must verify the exact GitHub download URLs');
+assert.match(releaseWorkflow, /release\.data\.published_at/, 'Manifest publication time must come from the published GitHub release');
+assert.match(releaseWorkflow, /release\.data\.prerelease !== \(channel === 'preview'\)/, 'GitHub prerelease state must match the update channel');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
 assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
 
