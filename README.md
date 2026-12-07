@@ -19,6 +19,8 @@ The two Windows downloads have separate purposes:
 - **Victim — `FartClock-Setup.exe`:** installs the host tray application, local dashboard and required host assets. It does not install Finder.
 - **Villain — `FartClock-Finder.zip`:** contains the standalone Finder executable, its icon and a `VERSION.txt` matching the release version. It does not install or start the host application.
 
+To run Finder, extract the **entire** ZIP into one folder and launch `FartClock-Finder.exe` from there. Keep the included `assets` folder beside the executable; moving the EXE on its own breaks the relative icon asset path.
+
 The Windows build workflow produces these files as CI artifacts for validation. CI artifacts are not public releases. The website keeps both downloads disabled until an approved GitHub release contains the two expected packages and `SHA256SUMS.txt`. There is currently no public alpha.
 
 Finder discovery only locates a host and opens its dashboard; discovery is not authentication or host approval. The current development dashboard does not yet authenticate individual controllers, so only use it on a trusted private network and never forward its ports. Host-approved pairing remains a release blocker.
