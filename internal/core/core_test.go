@@ -1111,8 +1111,9 @@ func TestInputMatchesAndHandlingRequireCurrentEnabledSettings(t *testing.T) {
 	settings.KeyboardKey = "F8"
 	settings.MouseEnabled = true
 	settings.MouseButton = "left"
+	var playerCalls atomic.Int32
 	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
-		t.Fatal("disabled input unexpectedly reached the audio player")
+		playerCalls.Add(1)
 		return nil
 	}, nil)
 	if err != nil {
@@ -1153,5 +1154,8 @@ func TestInputMatchesAndHandlingRequireCurrentEnabledSettings(t *testing.T) {
 	m.HandleInput("mouse", "left", "")
 	if got := m.State().TotalFarts; got != 0 {
 		t.Fatalf("disabled input events completed %d playback(s), want 0", got)
+	}
+	if got := playerCalls.Load(); got != 0 {
+		t.Fatalf("disabled input events called the audio player %d times, want 0", got)
 	}
 }
