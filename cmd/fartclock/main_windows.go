@@ -166,7 +166,10 @@ func run() error {
 	}
 	api := server.New(manager, soundDir, version, installUpdate)
 	api.SetHostname(dashboardHost)
-	api.SetSettingsChanged(windows.UpdateInputSettings)
+	api.SetSettingsChanged(func(s config.Settings) {
+		windows.UpdateInputSettings(s)
+		windows.UpdateTintSettings(s)
+	})
 	if settings.UpdateMode == "startup" || settings.UpdateMode == "auto" {
 		api.CheckOnStartup(ctx)
 	}
