@@ -39,6 +39,7 @@ The GitHub Actions workflows are the source of truth for current build status:
 - Test UDP Finder discovery and the installation-specific `fartclock-<id>.local` hostname across Wi-Fi, Ethernet, iOS and Android. Some routers block client isolation or multicast.
 - Review Windows Defender and SmartScreen reputation on a clean machine. Binaries are unsigned; a clean verdict cannot be guaranteed. Legitimate code signing is recommended when a suitable certificate is available.
 - Replace the provisional bundled sound and icon in `assets/` with the final supplied versions before alpha.
+- Preliminary provisional-asset inspection found `assets/default.wav` is PCM mono 44.1 kHz 16-bit with about 2.15 seconds of sample data, but the file includes 3,162 bytes beyond the RIFF-declared container length. The provisional 16–256 px ICO and SVG share a palette but are not visually identical; final asset consistency and actual Windows playback remain unverified. No substitute assets were invented or changed.
 - Manually inspect the public site at desktop and mobile widths after GitHub Pages is configured; the automated check validates local links, disabled download states and manifest structure but is not a browser/device visual test.
 - Enable GitHub Pages once in **Settings → Pages → Source → GitHub Actions**. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) and obtain explicit owner approval before publishing alpha.
