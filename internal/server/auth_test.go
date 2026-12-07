@@ -816,3 +816,101 @@ func TestTrustStoreRejectsInvalidControllerTimestamps(t *testing.T) {
 		})
 	}
 }
+
+
+func createTrustedControllerForTest(t *testing.T, api *Server, remoteIP, name string) (string, *http.Cookie) {
+	t.Helper()
+	requestID := requestPairingForTest(t, api, remoteIP, name)
+	if approved := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); approved.Code != http.StatusOK {
+		t.Fatalf("approval returned %d: %s", approved.Code, approved.Body.String())
+	}
+	completed := completePairingForTest(t, api, requestID)
+	if completed.Code != http.StatusOK || len(completed.Result().Cookies()) != 1 {
+		t.Fatalf("pairing completion returned %d: %s", completed.Code, completed.Body.String())
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.store.Controllers) == 0 {
+		t.Fatal("pairing did not persist a trusted controller")
+	}
+	return api.auth.store.Controllers[len(api.auth.store.Controllers)-1].ID, completed.Result().Cookies()[0]
+}
+
+func TestConcurrentRevocationIsSerializedAndInvalidatesCredential(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	controllerID, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Concurrent tablet")
+	body, _ := json.Marshal(revokeControllerBody{ControllerID: controllerID})
+
+	var wg sync.WaitGroup
+	statuses := make(chan int, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res := hostRequest(t, api, http.MethodPost, "/api/host/devices/revoke", string(body))
+			statuses <- res.Code
+		}()
+	}
+	wg.Wait()
+	close(statuses)
+
+	successes, missing := 0, 0
+	for code := range statuses {
+		switch code {
+		case http.StatusOK:
+			successes++
+		case http.StatusNotFound:
+			missing++
+		default:
+			t.Fatalf("concurrent revoke returned unexpected status %d", code)
+		}
+	}
+	if successes != 1 || missing != 1 {
+		t.Fatalf("concurrent revocations: %d succeeded and %d returned not found; wanted one of each", successes, missing)
+	}
+	if res := runRemoteAuthGate(api, cookie); res.Code != http.StatusUnauthorized {
+		t.Fatalf("controller credential remained valid after concurrent revocation: %d", res.Code)
+	}
+	reloaded := newControllerAuth(api.auth.path)
+	if reloaded.loadErr != nil || len(reloaded.store.Controllers) != 0 {
+		t.Fatalf("revocation did not persist: load error=%v, controllers=%d", reloaded.loadErr, len(reloaded.store.Controllers))
+	}
+}
+
+func TestRevocationPersistenceFailuresRestoreTrustedController(t *testing.T) {
+	for _, route := range []string{"/api/host/devices/revoke", "/api/host/devices/revoke-all"} {
+		t.Run(route, func(t *testing.T) {
+			api := newPairingTestServer(t)
+			enableRemoteControlForTest(t, api)
+			controllerID, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Keep tablet")
+			if err := os.Remove(api.auth.path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(api.auth.path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			body := `{}`
+			if route == "/api/host/devices/revoke" {
+				encoded, err := json.Marshal(revokeControllerBody{ControllerID: controllerID})
+				if err != nil {
+					t.Fatal(err)
+				}
+				body = string(encoded)
+			}
+			res := hostRequest(t, api, http.MethodPost, route, body)
+			if res.Code != http.StatusInternalServerError {
+				t.Fatalf("revocation with an unwritable trust store returned %d, wanted 500: %s", res.Code, res.Body.String())
+			}
+			api.auth.mu.Lock()
+			remaining := len(api.auth.store.Controllers)
+			api.auth.mu.Unlock()
+			if remaining != 1 {
+				t.Fatalf("failed persistence changed in-memory trusted-device count to %d, wanted 1", remaining)
+			}
+			if auth := runRemoteAuthGate(api, cookie); auth.Code != http.StatusNoContent {
+				t.Fatalf("failed persistence invalidated the original credential: %d %s", auth.Code, auth.Body.String())
+			}
+		})
+	}
+}
