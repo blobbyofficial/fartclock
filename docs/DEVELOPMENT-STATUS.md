@@ -13,17 +13,17 @@ This document separates implementation present in the repository from behaviour 
 - Embedded LAN-only dashboard, local PCM WAV upload/management and settings persistence.
 - UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback.
 - Update channels, semantic-version checks, trusted release-URL validation, bounded download and SHA-256 verification, manual/startup/automatic modes.
-- Inno Setup installer source, separate Victim Setup and Villain Finder ZIP package definitions, Windows CI/package workflow, product website and manually gated release workflow.
+- Inno Setup installer source, separate Victim Setup and Villain Finder ZIP package definitions (including a release-matched `VERSION.txt`), Windows CI/package workflow, product website and manually gated release workflow.
 - Public site download roles, disabled pre-release states, explicit local-network authentication warnings and package checksum links.
 
 ## Automated verification
 
 The GitHub Actions workflows are the source of truth for current build status:
 
-- **CI** runs the website/update-manifest validation script, Go tests, static analysis and Windows x64 compile checks.
-- **Build Windows packages** runs the Windows-specific test/static-analysis path, validates the website and manifests, builds both GUI applications, compiles a host-only Inno Setup installer, validates the separate Finder ZIP contents and SHA-256 hashes, then uploads Setup.exe, Finder.zip and SHA256SUMS.txt as CI-only artifacts.
+- **CI** runs website/update-manifest checks, release-workflow permission/branch/action-pin checks, release-loader regression tests, Go tests, static analysis and Windows x64 compile checks.
+- **Build Windows packages** runs the Windows-specific test/static-analysis path, validates the website, release gate and manifests, builds both GUI applications, compiles a host-only Inno Setup installer, validates the separate Finder ZIP contents/version file and SHA-256 hashes, then uploads Setup.exe, Finder.zip and SHA256SUMS.txt as CI-only artifacts.
 - **Deploy FartClock website** validates site links and update manifests before publishing the static site from `/docs` through GitHub Pages after Pages is configured to use GitHub Actions.
-- **Publish FartClock release** is manual-only and gated by repository visibility, Pages configuration, physical Windows validation acknowledgement and explicit publication confirmation.
+- **Publish FartClock release** is manual-only, must be dispatched from the default branch, and is gated by repository visibility, Pages configuration, physical Windows validation acknowledgement and explicit publication confirmation. Write permission is scoped to the release job; Pages permissions are scoped to the deployment job.
 
 ## Still requiring Windows hardware or repository-owner action
 
