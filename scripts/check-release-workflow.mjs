@@ -6,6 +6,8 @@ const ci = await readFile('.github/workflows/ci.yml', 'utf8');
 const build = await readFile('.github/workflows/build-windows.yml', 'utf8');
 const pages = await readFile('.github/workflows/pages.yml', 'utf8');
 const installerSmoke = await readFile('scripts/test-installer-smoke.ps1', 'utf8');
+const manifestBuilder = await readFile('scripts/release-manifest.cjs', 'utf8');
+const manifestTests = await readFile('scripts/test-release-manifest.cjs', 'utf8');
 
 const normalize = (text) => text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 const [releaseWorkflow, ciWorkflow, buildWorkflow, pagesWorkflow] =
@@ -41,7 +43,12 @@ assert.match(installerSmoke, /\$shortcutFiles\.Count -ne 1/, 'Installer smoke te
 assert.match(installerSmoke, /ordinary uninstall must preserve user data/i, 'Installer smoke test must verify settings and uploaded sounds survive uninstall');
 assert.match(installerSmoke, /Remove-Item -LiteralPath \$testRoot -Recurse -Force/, 'Installer smoke test cleanup must be confined to its unique temporary root');
 
-assert.match(releaseWorkflow, /crypto\.createHash\('sha256'\)/, 'Updater manifest hash must be calculated from the built installer');
+assert.match(releaseWorkflow, /node scripts\/release-manifest\.cjs create/, 'Release workflow must create a real-package manifest candidate before publication');
+assert.match(releaseWorkflow, /node scripts\/release-manifest\.cjs validate/, 'Release workflow must validate the candidate before publication');
+assert.match(releaseWorkflow, /build\/release\/updater-manifest\.json/, 'Release workflow must publish the exact validated manifest candidate');
+assert.match(manifestBuilder, /crypto\.createHash\('sha256'\)/, 'Shared manifest builder must hash the exact installer bytes');
+assert.match(manifestTests, /preview manifest is derived from the exact installer bytes/, 'Preview manifest generation must have a package-hash regression test');
+assert.match(manifestTests, /rejects altered package URL, channel, digest and timestamp/, 'Manifest tampering must be covered by regression tests');
 assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
 assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
@@ -52,6 +59,11 @@ for (const [name, workflow] of [['CI', ci], ['Windows build', build], ['Pages', 
 }
 
 assert.match(ciWorkflow, /node scripts\/check-release-workflow\.mjs/, 'CI must run release gate validation');
+assert.match(ciWorkflow, /node --test scripts\/test-release-manifest\.cjs/, 'CI must run updater manifest generation tests');
+assert.match(buildWorkflow, /node --test scripts\/test-release-manifest\.cjs/, 'Windows package workflow must run updater manifest generation tests');
+assert.match(pagesWorkflow, /node --test scripts\/test-release-manifest\.cjs/, 'Pages validation must run updater manifest generation tests');
+assert.match(releaseWorkflow, /node --test scripts\/test-release-manifest\.cjs/, 'Release workflow must run updater manifest generation tests');
+assert.match(buildWorkflow, /release-manifest\.cjs create[\s\S]*?release-manifest\.cjs validate/, 'Windows package workflow must exercise a preview manifest using its real Setup.exe');
 assert.match(buildWorkflow, /node scripts\/check-release-workflow\.mjs/, 'Windows package validation must run release gate checks');
 assert.match(pagesWorkflow, /node scripts\/check-release-workflow\.mjs/, 'Pages validation must run release gate checks');
 
