@@ -958,3 +958,22 @@ func TestSchedulerIntervalChangeResetsPendingTimer(t *testing.T) {
 		t.Fatalf("player called %d times, want exactly one call", got)
 	}
 }
+
+
+func TestSchedulerInvalidRandomIntervalUsesDefensiveFallback(t *testing.T) {
+	invalidRanges := [][2]int64{
+		{0, 10},
+		{-1, 10},
+		{10, 9},
+		{1, config.MaxIntervalMilliseconds + 1},
+	}
+	m := &Manager{settings: config.Defaults()}
+	m.settings.RandomInterval = true
+	for _, bounds := range invalidRanges {
+		m.settings.IntervalMinMilliseconds = bounds[0]
+		m.settings.IntervalMaxMilliseconds = bounds[1]
+		if got := m.nextIntervalLocked(); got != time.Minute {
+			t.Errorf("invalid random interval [%d,%d] produced %s, want defensive 1m fallback", bounds[0], bounds[1], got)
+		}
+	}
+}
