@@ -66,6 +66,8 @@ The intended FartClock product framing is two distinct roles. The language can b
 - [x] Add/check page title, description, Open Graph metadata, canonical URL and favicon.
 - [ ] Complete manual browser link/layout testing on mobile and desktop (automated structural and release-loader tests are wired into CI).
 - [x] Ensure page metadata, FAQ and footer status cannot contradict live release downloads; automated tests cover no release, incomplete release, published preview, API failure and draft-only state.
+- [x] Add a restrictive self-only Content Security Policy while explicitly allowing the GitHub release API; automated checks guard the required CSP directives and ensure the page does not add inline scripts or styles.
+- [x] Validate local asset references, image alt attributes and browser-managed HTTP caching in website CI; the release loader no longer forces a fresh API request on every visit.
 
 ## 3. Separate Victim and Villain packages
 
@@ -136,7 +138,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [x] Update **docs/DEVELOPMENT-STATUS.md** to distinguish package implementation/automated checks from physical Windows validation and repository-owner actions.
 - [x] Keep **docs/RELEASE-CHECKLIST.md** aligned with the longer project readiness checklist; added separate-package, version-file, checksum and workflow branch/permission gates.
 - [x] Preserve **docs/PROJECT-READINESS-CHECKLIST.md** as the end-to-end release gate; it remains the controlling release blocker checklist and was not marked complete.
-- [x] Update README build instructions with the Node site validation command and retain the existing reproducible Windows build steps.
+- [x] Update README build instructions with the Node site validation command, release-loader tests and manifest-generation tests, and retain the existing reproducible Windows build steps.
 - [x] Document Victim and Villain package contents and their different purposes in the website and root README.
 - [x] Document TCP 47821, UDP 47822 and mDNS UDP 5353, and clearly warn that the current dashboard is not authenticated.
 - [ ] Document pairing and remote-control limits only after Developer 2 confirms the implemented design.
@@ -147,7 +149,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 
 ## 8. Final verification and alpha preparation
 
-- [x] Run all repository CI checks and the Windows package workflow on PR #4; latest PR head `ce6bf19` has successful Linux CI and Windows-native package runs, including the installer lifecycle smoke test.
+- [x] Run all repository CI checks and the Windows package workflow on PR #4; commit `cdd5546` has successful Linux CI run `47779608729` and Windows-native package run `47779608843`, including preview manifest candidate validation and installer lifecycle smoke test.
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
 - [x] Verify same-AppId reinstall, legacy Finder cleanup, startup/shortcut uniqueness, uninstall cleanup and settings/sounds sentinel preservation in the Windows-hosted CI smoke test.
@@ -155,7 +157,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [x] Recompute Setup.exe and Finder.zip SHA-256 from the downloaded CI artifact; both values exactly match SHA256SUMS.txt. The enclosing artifact digest also matched GitHub's reported digest.
 - [ ] Verify the website's Victim and Villain choices resolve to the correct, distinct assets when a release is eventually approved.
 - [x] Verify the pre-release website status remains explicit and the release loader keeps all downloads disabled until a complete public release exists; covered by regression tests.
-- [x] Validate both stable and preview manifest JSON schemas, channel names, unpublished empty URL/hash/date states and published URL/hash/version formats in CI.
+- [x] Validate both stable and preview manifest JSON schemas, channel names and unpublished empty URL/hash/date states; candidate-generation tests verify published URL/hash/version formats and tampering rejection.
 - [ ] Check Windows Defender and SmartScreen results without instructing users to disable protection.
 - [x] Record code-signing status accurately: current development binaries are unsigned, as stated in README/SECURITY. SmartScreen/Defender reputation review remains open.
 - [x] Keep the release workflow manual and gated; no release was published from this workstream.
