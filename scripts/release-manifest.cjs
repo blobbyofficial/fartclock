@@ -36,12 +36,15 @@ function expectedInstallerUrl(repository, version) {
   return 'https://github.com/' + repository + '/releases/download/v' + version + '/FartClock-Setup.exe';
 }
 
-function validatePublishedManifest(manifest, options = {}) {
+function validateManifestFields(manifest, options, expectedPublished) {
   assert(manifest && typeof manifest === 'object' && !Array.isArray(manifest),
     'Manifest must be a JSON object.');
   const { repository, channel } = options;
 
-  assert(manifest.published === true, 'Candidate manifest must declare published=true.');
+  assert(manifest.published === expectedPublished,
+    expectedPublished
+      ? 'Published manifest must declare published=true.'
+      : 'Manifest candidate must declare published=false.');
   assert(manifest.channel === channel, 'Manifest channel does not match the requested channel.');
   validateVersion(manifest.version, channel);
   assert(manifest.installerUrl === expectedInstallerUrl(repository, manifest.version),
@@ -51,11 +54,25 @@ function validatePublishedManifest(manifest, options = {}) {
   assert(typeof manifest.notes === 'string' && manifest.notes.trim().length > 0,
     'Manifest release notes must be a non-empty string.');
   assert(typeof manifest.publishedAt === 'string', 'Manifest publication time must be a string.');
-  const timestamp = new Date(manifest.publishedAt);
-  assert(Number.isFinite(timestamp.getTime()) && timestamp.toISOString() === manifest.publishedAt,
-    'Manifest publication time must be a valid canonical ISO 8601 timestamp.');
+
+  if (expectedPublished) {
+    const timestamp = new Date(manifest.publishedAt);
+    assert(Number.isFinite(timestamp.getTime()) && timestamp.toISOString() === manifest.publishedAt,
+      'Manifest publication time must be a valid canonical ISO 8601 timestamp.');
+  } else {
+    assert(manifest.publishedAt === '',
+      'An unpublished manifest candidate must not claim a publication timestamp.');
+  }
 
   return manifest;
+}
+
+function validateManifestCandidate(manifest, options = {}) {
+  return validateManifestFields(manifest, options, false);
+}
+
+function validatePublishedManifest(manifest, options = {}) {
+  return validateManifestFields(manifest, options, true);
 }
 
 function createReleaseManifest(options) {
@@ -70,14 +87,14 @@ function createReleaseManifest(options) {
   const manifest = {
     version,
     channel,
-    published: true,
+    published: false,
     installerUrl,
     sha256: crypto.createHash('sha256').update(installer).digest('hex'),
     notes: 'FartClock ' + version + '. See the GitHub release notes for details.',
-    publishedAt: new Date().toISOString()
+    publishedAt: ''
   };
 
-  return validatePublishedManifest(manifest, { repository, channel });
+  return validateManifestCandidate(manifest, { repository, channel });
 }
 
 function parseArguments(argv) {
@@ -96,8 +113,8 @@ function parseArguments(argv) {
 
 function runCli(argv) {
   const [command, ...rest] = argv;
-  assert(command === 'create' || command === 'validate',
-    'Usage: release-manifest.cjs create|validate --option value ...');
+  assert(command === 'create' || command === 'validate-candidate',
+    'Usage: release-manifest.cjs create|validate-candidate --option value ...');
   const args = parseArguments(rest);
   const repository = args.get('--repository');
   const channel = args.get('--channel');
@@ -115,7 +132,7 @@ function runCli(argv) {
     const output = args.get('--output');
     fs.mkdirSync(path.dirname(path.resolve(output)), { recursive: true });
     fs.writeFileSync(output, JSON.stringify(manifest, null, 2) + '\n', { encoding: 'utf8', flag: 'wx' });
-    process.stdout.write('Created and validated ' + channel + ' manifest candidate.\n');
+    process.stdout.write('Created and validated unpublished ' + channel + ' manifest candidate.\n');
     return;
   }
 
@@ -123,8 +140,8 @@ function runCli(argv) {
     assert(args.has(key), 'Missing required argument ' + key + '.');
   }
   const manifest = JSON.parse(fs.readFileSync(args.get('--manifest'), 'utf8'));
-  validatePublishedManifest(manifest, { repository, channel });
-  process.stdout.write('Validated ' + channel + ' manifest candidate.\n');
+  validateManifestCandidate(manifest, { repository, channel });
+  process.stdout.write('Validated unpublished ' + channel + ' manifest candidate.\n');
 }
 
 if (require.main === module) {
@@ -138,6 +155,7 @@ if (require.main === module) {
 
 module.exports = {
   createReleaseManifest,
+  validateManifestCandidate,
   validatePublishedManifest,
   validateVersion
 };
