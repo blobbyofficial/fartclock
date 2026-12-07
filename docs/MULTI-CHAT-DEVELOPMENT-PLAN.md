@@ -74,3 +74,8 @@ The runtime and security/dashboard streams can make progress in parallel, but pa
 A chat is not finished when it has written a list of suggestions. It should provide a focused, reviewable pull request with working changes, relevant automated tests, a clear account of what was not tested on physical Windows hardware, an updated checklist and explicit remaining blockers.
 
 The project-wide release gates in **docs/PROJECT-READINESS-CHECKLIST.md** still take precedence. None of these three chats can declare the product ready for public alpha by itself.
+
+
+## Current next-round assignments
+
+The generic workstream checklists are supplemented by [docs/NEXT-DEVELOPMENT-ROUND.md](NEXT-DEVELOPMENT-ROUND.md), which records the reviewed PR/CI state and assigns each developer a specific next task. Read that file before beginning the next round.

@@ -103,3 +103,8 @@ Development is split into three independent workstreams so runtime, security/das
 - [Developer 3 — Website, installer & release checklist](docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md)
 
 Each chat has a dedicated branch, explicit path ownership, a copy-ready starter prompt and a pull-request handoff. These checklists do not replace the project-wide release gates.
+
+
+## Next developer assignments
+
+The current, evidence-based assignments for the three developer chats are in [docs/NEXT-DEVELOPMENT-ROUND.md](docs/NEXT-DEVELOPMENT-ROUND.md). Each developer should read only the section matching their number.
