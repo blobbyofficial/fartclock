@@ -49,8 +49,11 @@ assert.match(releaseWorkflow, /node scripts\/release-manifest\.cjs create/, 'Rel
 assert.match(releaseWorkflow, /node scripts\/release-manifest\.cjs validate/, 'Release workflow must validate the candidate before publication');
 assert.match(releaseWorkflow, /build\/release\/updater-manifest\.json/, 'Release workflow must publish the exact validated manifest candidate');
 assert.match(manifestBuilder, /crypto\.createHash\('sha256'\)/, 'Shared manifest builder must hash the exact installer bytes');
-assert.match(manifestTests, /preview manifest is derived from the exact installer bytes/, 'Preview manifest generation must have a package-hash regression test');
-assert.match(manifestTests, /rejects altered package URL, channel, digest and timestamp/, 'Manifest tampering must be covered by regression tests');
+assert.match(manifestTests, /preview manifest candidate hashes the exact installer and remains unpublished/, 'Preview manifest generation must have a package-hash regression test and remain unpublished');
+assert.match(manifestBuilder, /published: false/, 'A build-time manifest candidate must not claim that a release has been published');
+assert.match(manifestBuilder, /publishedAt: ''/, 'A build-time manifest candidate must not claim a publication timestamp');
+assert.match(manifestTests, /rejects altered package URL, channel, digest, timestamp and repository/, 'Manifest tampering must be covered by regression tests');
+assert.match(manifestTests, /only with a publication timestamp/, 'A candidate must only become a published manifest after a publication timestamp exists');
 assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
 assert.match(releaseWorkflow, /getReleaseByTag/, 'Updater manifest must be tied to the release actually published by GitHub');
 assert.match(releaseWorkflow, /uploadedAssets\.length !== expectedAssets\.size/, 'Release publishing must reject missing or unexpected uploaded assets');
