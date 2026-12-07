@@ -1159,3 +1159,56 @@ func TestInputMatchesAndHandlingRequireCurrentEnabledSettings(t *testing.T) {
 		t.Fatalf("disabled input events called the audio player %d times, want 0", got)
 	}
 }
+
+
+func TestInputTriggerDebouncesDuplicateHookEvents(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.KeyboardEnabled = true
+	settings.KeyboardKey = "F8"
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	m.HandleInput("keyboard", "F8", "")
+	deadline := time.Now().Add(time.Second)
+	for calls.Load() != 1 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("first input event called player %d times, want 1", calls.Load())
+	}
+
+	// A duplicate hook event inside the debounce window must be discarded.
+	m.HandleInput("keyboard", "F8", "")
+	time.Sleep(25 * time.Millisecond)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("duplicate input inside debounce window called player %d times, want 1", got)
+	}
+
+	// Once the debounce window expires, a new input event is eligible again.
+	time.Sleep(700 * time.Millisecond)
+	m.HandleInput("keyboard", "F8", "")
+	deadline = time.Now().Add(time.Second)
+	for calls.Load() != 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("input after debounce window called player %d times, want 2", got)
+	}
+}
