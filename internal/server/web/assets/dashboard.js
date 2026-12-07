@@ -145,7 +145,7 @@
     if (!state) return;
     $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
     $('statusPill').classList.toggle('off',!state.enabled);
-    $('statusPill').innerHTML=`<i></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
+    $('statusPill').innerHTML=`<i aria-hidden="true"></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
     $('heroStatus').textContent=state.enabled?'Farting enabled':'Farting disabled';
     $('toggleButton').textContent=state.enabled?'Disable farting':'Enable farting';
     $('statTotal').textContent=state.totalFarts.toLocaleString(); $('statHour').textContent=state.fartsThisHour;
@@ -269,7 +269,7 @@
     }
     catch (error) {
       if (!isHostBrowser && (error.status === 401 || error.status === 403)) { showPairingGate(error.message); return; }
-      toast(error.message,true); $('statusPill').classList.add('off'); $('statusPill').innerHTML='<i></i> Disconnected';
+      toast(error.message,true); $('statusPill').classList.add('off'); $('statusPill').innerHTML='<i aria-hidden="true"></i> Disconnected';
     }
   }
   function scheduleUpdateStatusRefresh(attempt) {
