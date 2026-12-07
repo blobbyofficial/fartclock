@@ -55,9 +55,9 @@ try {
         "/DIR=$installDir",
         "/GROUP=$groupName"
     )
-    & $resolvedSetup @setupArgs
-    if ($LASTEXITCODE -ne 0) {
-        throw "Victim Setup returned exit code $LASTEXITCODE."
+    $setupProcess = Start-Process -FilePath $resolvedSetup -ArgumentList ($setupArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
+    if ($setupProcess.ExitCode -ne 0) {
+        throw "Victim Setup returned exit code $($setupProcess.ExitCode)."
     }
 
     foreach ($path in @($hostExe, $iconPath, $uninstaller, $hostShortcut)) {
@@ -83,9 +83,9 @@ try {
         throw 'Fresh installation modified user-data sentinels outside the application install directory.'
     }
 
-    & $uninstaller '/VERYSILENT' '/SUPPRESSMSGBOXES' '/NORESTART'
-    if ($LASTEXITCODE -ne 0) {
-        throw "Silent uninstaller returned exit code $LASTEXITCODE."
+    $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
+    if ($uninstallProcess.ExitCode -ne 0) {
+        throw "Silent uninstaller returned exit code $($uninstallProcess.ExitCode)."
     }
     $uninstallStarted = $true
 
@@ -115,7 +115,8 @@ finally {
     # Best-effort cleanup is confined to this uniquely named CI smoke-test installation.
     if ((Test-Path -LiteralPath $uninstaller -PathType Leaf) -and -not $uninstallStarted) {
         try {
-            & $uninstaller '/VERYSILENT' '/SUPPRESSMSGBOXES' '/NORESTART'
+            $cleanupProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
+            if ($cleanupProcess.ExitCode -ne 0) { throw "Cleanup uninstaller returned exit code $($cleanupProcess.ExitCode)." }
         }
         catch {
             Write-Warning ('Smoke-test cleanup uninstall failed: ' + $_.Exception.Message)
