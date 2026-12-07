@@ -48,8 +48,10 @@ const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"
 for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self'", 'connect-src https://api.github.com', "base-uri 'none'", "object-src 'none'", "form-action 'none'"]) {
   assert.ok(csp.includes(directive), 'The website CSP is missing required directive: ' + directive);
 }
-assert.doesNotMatch(html, /<script(?![^>]*\\bsrc=)[^>]*>[\\s\\S]*?<\\/script>/i, 'The website must not add inline scripts under its self-only script policy');
-assert.doesNotMatch(html, /\\sstyle=/i, 'The website must not add inline style attributes under its self-only style policy');
+for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
+  assert.match(match[1], /\bsrc=/i, 'The website must not add inline scripts under its self-only script policy');
+}
+assert.doesNotMatch(html, /\bstyle=/i, 'The website must not add inline style attributes under its self-only style policy');
 assert.match(html, /<meta property="og:title"/i, 'Open Graph title metadata is required');
 assert.match(html, /<meta[^>]*property="og:description"/i, 'Open Graph description metadata is required');
 assert.doesNotMatch(html.match(/<meta id="pageDescription"[^>]+>/i)?.[0] || '', /no public alpha|no public download release/i, 'Static meta description must not become stale after a release');
