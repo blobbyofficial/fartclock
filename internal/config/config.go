@@ -185,34 +185,67 @@ func LoadWithRecovery(path string) (Settings, bool, error) {
 	if err == nil {
 		return settings, false, nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
-		// Windows replacement uses a .bak file while swapping settings.json.
-		// If the process or machine stops between renames, recover the last
-		// complete settings document instead of silently resetting preferences.
-		backup := path + ".bak"
-		backupSettings, backupErr := loadFile(backup)
+
+	backupPath := path + ".bak"
+	backupSettings, backupErr := loadFile(backupPath)
+	if errors.Is(err, os.ErrNotExist) {
 		if backupErr == nil {
-			corrupt := path + ".corrupt"
-			_ = os.Remove(corrupt)
-			if _, statErr := os.Stat(path); statErr == nil {
-				_ = os.Rename(path, corrupt)
-			}
-			if renameErr := os.Rename(backup, path); renameErr == nil {
-				_ = os.Remove(corrupt)
+			// If moving the backup fails, the caller can still use the recovered
+			// in-memory settings and write a fresh primary file.
+			if renameErr := os.Rename(backupPath, path); renameErr != nil {
+				return backupSettings, true, nil
 			}
 			return backupSettings, true, nil
 		}
-		return Settings{}, false, err
+		if errors.Is(backupErr, os.ErrNotExist) {
+			return Defaults(), false, nil
+		}
+		return Settings{}, false, backupErr
 	}
-	backupSettings, backupErr := loadFile(path + ".bak")
+
+	// A malformed primary file must not be silently discarded when defaults
+	// are saved during startup. Preserve it before restoring a backup or
+	// allowing the caller to create a fresh settings file.
 	if backupErr == nil {
-		_ = os.Rename(path+".bak", path)
+		if _, preserveErr := preserveCorruptSettings(path); preserveErr != nil {
+			return Settings{}, false, fmt.Errorf("recover settings backup; preserve corrupt primary: %w", preserveErr)
+		}
+		// The backup remains available if the rename fails. The caller receives
+		// the valid settings and can write a fresh primary file at startup.
+		_ = os.Rename(backupPath, path)
 		return backupSettings, true, nil
 	}
-	if errors.Is(backupErr, os.ErrNotExist) {
-		return Defaults(), false, nil
+
+	if !errors.Is(err, os.ErrNotExist) {
+		if _, preserveErr := preserveCorruptSettings(path); preserveErr != nil {
+			return Settings{}, false, fmt.Errorf("%v; preserve corrupt settings: %w", err, preserveErr)
+		}
 	}
-	return Settings{}, false, backupErr
+	return Settings{}, false, err
+}
+
+// preserveCorruptSettings moves an invalid settings document aside without
+// overwriting an earlier diagnostic copy. This gives startup recovery a safe
+// path to create a new settings.json when no valid backup is available.
+func preserveCorruptSettings(path string) (string, error) {
+	for suffix := 0; suffix < 1000; suffix++ {
+		corruptPath := path + ".corrupt"
+		if suffix > 0 {
+			corruptPath = fmt.Sprintf("%s.corrupt.%d", path, suffix)
+		}
+		_, statErr := os.Lstat(corruptPath)
+		if statErr == nil {
+			continue
+		}
+		if !errors.Is(statErr, os.ErrNotExist) {
+			return "", fmt.Errorf("inspect recovery copy %q: %w", corruptPath, statErr)
+		}
+		if err := os.Rename(path, corruptPath); err != nil {
+			return "", fmt.Errorf("preserve invalid settings at %q: %w", corruptPath, err)
+		}
+		return corruptPath, nil
+	}
+	return "", errors.New("could not find an unused corrupt-settings backup filename")
 }
 
 func loadFile(path string) (Settings, error) {
