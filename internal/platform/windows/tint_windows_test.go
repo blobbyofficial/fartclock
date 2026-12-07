@@ -132,3 +132,22 @@ func TestTintDelayStopsPromptlyWhenDisabled(t *testing.T) {
 		t.Fatalf("tint cancellation took %s to observe; want under 500ms", elapsed)
 	}
 }
+
+
+func TestTintOverlayUsesLatestSettingsSnapshot(t *testing.T) {
+	latest := config.Defaults()
+	latest.TintEnabled = false
+	latest.TintOpacity = 0
+	latest.TintColour = "#123456"
+	UpdateTintSettings(latest)
+
+	stalePlaybackSettings := config.Defaults()
+	stalePlaybackSettings.TintEnabled = true
+	stalePlaybackSettings.TintOpacity = 20
+	stalePlaybackSettings.TintColour = "#abcdef"
+
+	got := tintSettingsForRequest(stalePlaybackSettings)
+	if got.TintEnabled || got.TintOpacity != 0 || got.TintColour != latest.TintColour {
+		t.Fatalf("tint request used stale playback settings %+v instead of latest settings %+v", got, latest)
+	}
+}
