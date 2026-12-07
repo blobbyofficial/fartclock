@@ -33,9 +33,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 @media(max-width:480px){
   .button,.mini-button,.icon-button,.nav-item,.text-button{min-height:44px}
-  .switch{width:48px;height:28px}
+  .switch{width:48px;height:44px}
+  .switch span{top:8px;bottom:8px}
   .switch span:before{width:20px;height:20px;left:4px;top:4px}
   .switch input:checked+span:before{transform:translateX(20px)}
+  .text-input,.select-input,.textarea-input,.colour-input{min-height:44px}
+  .form-row input[type=range]{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
