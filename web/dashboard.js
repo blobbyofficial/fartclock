@@ -259,7 +259,11 @@
         dashboardAddress = connection.url ? connection.url.replace(/^https?:\/\//, '') : (connection.hostname || 'LAN address unavailable');
         dashboardURL = connection.url || '';
         if ($('hostIdentity')) $('hostIdentity').textContent = connection.hostname || dashboardAddress;
-      } catch { dashboardAddress = 'LAN address unavailable'; dashboardURL = ''; }
+      } catch {
+        dashboardAddress = 'LAN address unavailable';
+        dashboardURL = '';
+        if ($('hostIdentity')) $('hostIdentity').textContent = 'Installation identity unavailable';
+      }
       render();
       $('logoutButton').hidden = isHostBrowser;
       if (isHostBrowser) await refreshHostDevices();
