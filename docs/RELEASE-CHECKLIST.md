@@ -5,8 +5,9 @@ No alpha release should be published until each required item is checked and the
 ## Build and installer
 
 - [ ] Victim Setup contains only the FartClock host executable and required host icon/assets; it does not bundle Finder.
-- [ ] Villain Finder ZIP contains only the standalone Finder executable and its required icon/assets; it does not contain the host executable or require Setup.
+- [ ] Villain Finder ZIP contains only the standalone Finder executable, required icon and a `VERSION.txt` matching the release version; it does not contain the host executable or require Setup.
 - [ ] `SHA256SUMS.txt` contains matching SHA-256 values for Setup.exe and Finder.zip, verified against the exact release files.
+- [ ] Release workflow rejects dispatches from non-default branches and grants content-write permission only to the release job.
 - [ ] Windows x64 CI passes tests, Windows-aware `go vet` and native build.
 - [ ] Inno Setup produces `FartClock-Setup.exe` with the correct version and icon.
 - [ ] Fresh install works as a standard user without elevation.
