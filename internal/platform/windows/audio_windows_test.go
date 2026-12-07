@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -31,5 +32,22 @@ func TestPlayWAVDoesNotInterruptAnActiveSound(t *testing.T) {
 	}
 	if gotFlags&0x00000001 != 0 {
 		t.Fatalf("PlaySound flags %#x unexpectedly request asynchronous playback", gotFlags)
+	}
+}
+
+
+func TestPlayWAVReturnsNativePlaybackFailure(t *testing.T) {
+	expected := errors.New("simulated WinMM failure")
+	err := playWAV(filepath.Join(t.TempDir(), "test.wav"), false, func(_ *uint16, _ uintptr) error {
+		return expected
+	})
+	if !errors.Is(err, expected) {
+		t.Fatalf("playWAV error = %v, want original playback error %v", err, expected)
+	}
+}
+
+func TestPlayWAVRejectsNilNativePlaybackFunction(t *testing.T) {
+	if err := playWAV(filepath.Join(t.TempDir(), "test.wav"), false, nil); err == nil {
+		t.Fatal("playWAV should reject a nil native playback function")
 	}
 }
