@@ -46,7 +46,7 @@ assert.match(installerSmoke, /ordinary uninstall must preserve user data/i, 'Ins
 assert.match(installerSmoke, /Remove-Item -LiteralPath \$testRoot -Recurse -Force/, 'Installer smoke test cleanup must be confined to its unique temporary root');
 
 assert.match(releaseWorkflow, /node scripts\/release-manifest\.cjs create/, 'Release workflow must create a real-package manifest candidate before publication');
-assert.match(releaseWorkflow, /node scripts\/release-manifest\.cjs validate/, 'Release workflow must validate the candidate before publication');
+assert.match(releaseWorkflow, /node scripts\/release-manifest\.cjs validate-candidate/, 'Release workflow must validate an unpublished candidate before publication');
 assert.match(releaseWorkflow, /build\/release\/updater-manifest\.json/, 'Release workflow must publish the exact validated manifest candidate');
 assert.match(manifestBuilder, /crypto\.createHash\('sha256'\)/, 'Shared manifest builder must hash the exact installer bytes');
 assert.match(manifestTests, /preview manifest candidate hashes the exact installer and remains unpublished/, 'Preview manifest generation must have a package-hash regression test and remain unpublished');
@@ -62,6 +62,9 @@ assert.match(releaseWorkflow, /release\.data\.published_at/, 'Manifest publicati
 assert.match(releaseWorkflow, /const publishedAt = Date\.parse\(release\.data\.published_at/, 'GitHub publication date must be parsed before writing the manifest');
 assert.match(releaseWorkflow, /manifest\.publishedAt = new Date\(publishedAt\)\.toISOString\(\)/, 'GitHub publication date must be normalized to canonical ISO format');
 assert.match(releaseWorkflow, /release\.data\.prerelease !== \(channel === 'preview'\)/, 'GitHub prerelease state must match the update channel');
+assert.match(releaseWorkflow, /manifest\.published !== false/, 'Release publishing must start from a manifest candidate still marked unpublished');
+assert.match(releaseWorkflow, /manifest\.published = true/, 'A feed entry may only be marked published after release verification');
+assert.match(releaseWorkflow, /validatePublishedManifest\(manifest/, 'The final feed entry must pass the shared published-manifest validator');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
 assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
 
@@ -75,7 +78,7 @@ assert.match(ciWorkflow, /node --test scripts\/test-release-manifest\.cjs/, 'CI 
 assert.match(buildWorkflow, /node --test scripts\/test-release-manifest\.cjs/, 'Windows package workflow must run updater manifest generation tests');
 assert.match(pagesWorkflow, /node --test scripts\/test-release-manifest\.cjs/, 'Pages validation must run updater manifest generation tests');
 assert.match(releaseWorkflow, /node --test scripts\/test-release-manifest\.cjs/, 'Release workflow must run updater manifest generation tests');
-assert.match(buildWorkflow, /release-manifest\.cjs create[\s\S]*?release-manifest\.cjs validate/, 'Windows package workflow must exercise a preview manifest using its real Setup.exe');
+assert.match(buildWorkflow, /release-manifest\.cjs create[\s\S]*?release-manifest\.cjs validate-candidate/, 'Windows package workflow must exercise an unpublished preview candidate using its real Setup.exe');
 assert.match(buildWorkflow, /node scripts\/check-release-workflow\.mjs/, 'Windows package validation must run release gate checks');
 assert.match(pagesWorkflow, /node scripts\/check-release-workflow\.mjs/, 'Pages validation must run release gate checks');
 
