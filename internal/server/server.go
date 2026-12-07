@@ -676,9 +676,13 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 func (s *Server) startPendingUpdate(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	manifest := s.pending
+	if s.updateStatus.Checking {
+		s.mu.Unlock()
+		return false, errUpdateCheckInProgress
+	}
 	if s.updateStatus.Installing {
 		s.mu.Unlock()
-		return false, errors.New("an update is already installing")
+		return false, errUpdateInstalling
 	}
 	if manifest == nil {
 		s.mu.Unlock()
