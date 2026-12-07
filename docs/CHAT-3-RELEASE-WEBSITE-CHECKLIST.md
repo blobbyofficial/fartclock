@@ -25,6 +25,12 @@ On commit `4c5a0180766e55a84f50c1c12c7699e0730619f7`, Linux CI and the Windows-n
 
 The existing P2 review finding about stale FAQ/metadata/footer release copy was fixed and its review thread resolved. The final supplied sound and icon remain an owner-supplied blocker, and Developer 2's pairing/authentication work remains a project-wide alpha blocker.
 
+### Preview manifest candidate validation — 7 December 2026
+
+A safe, package-only preview candidate path is now part of the Windows package workflow. The shared `scripts/release-manifest.cjs` helper derives the manifest SHA-256 from the exact Setup.exe bytes and validates the semantic version/channel pairing, repository-bound HTTPS release URL, lowercase SHA-256, non-empty notes and canonical ISO publication timestamp. Node regression tests cover valid preview and stable candidates plus malformed versions, numeric prerelease leading zeroes, bad channels, empty packages, repository spoofing, altered URLs/digests/timestamps and unpublished-manifest rejection.
+
+Windows package run `47779204217` completed successfully on commit `46e5ab39b56b928fe01620c5b26005b1565c8d54`. Its log confirms that the actual CI-built Setup.exe was used to create and validate a `0.0.0-dev` preview candidate. This path does not create a tag, GitHub release, updater-feed commit or Pages deployment. The actual release workflow now reuses the generated candidate and, after GitHub release upload, verifies the published tag/channel, exactly three uploaded assets, their exact download URLs and file sizes before committing the manifest. The post-publication API verification will only execute during a future owner-approved release; no release has been created.
+
 ### Latest verified CI and artifact — 7 December 2026
 
 On latest PR head `ce6bf193c0295e3f9f41cab70cdd63aa872a1cc0`, Linux CI run `47772904955` and Windows-native package run `47772904957` both completed successfully. The Windows run included the two-pass installer lifecycle smoke test: fresh install, default Start Menu shortcut and HKCU Run registration, second installation over the same AppId/directory, removal of seeded legacy Finder executable/shortcut, silent uninstall, removal of the startup value, and preservation of settings/sounds sentinel files. The smoke test does not simulate the live tray process during uninstall; that remains a physical Windows check.
@@ -109,7 +115,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [ ] Verify stable and preview manifests are generated from real release assets, not guessed URLs (requires an approved release; no release was published for this PR).
 - [ ] Verify manifest channel, version, publication date, HTTPS URL and SHA-256 match the release exactly.
 - [x] Align site package names and updater Setup asset naming; site only activates complete exact-tag release assets.
-- [ ] Test a preview release path without making a public release, where the workflow allows safe validation.
+- [x] Exercise the preview-manifest candidate path without publishing: the Windows package workflow generates and validates a preview manifest from its actual CI-built Setup.exe, without creating a tag, GitHub release, updater-feed commit or Pages deployment.
 - [ ] Do not bypass the physical Windows acknowledgement or owner confirmation.
 - [ ] Do not publish any alpha or stable release unless the repository owner explicitly instructs it in that task.
 
