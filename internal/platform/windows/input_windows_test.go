@@ -128,3 +128,24 @@ func TestInputEventChannelCanCloseWhileHookSendersAreActive(t *testing.T) {
 		t.Fatal("global input event channel was not cleared during shutdown")
 	}
 }
+
+
+func TestMouseButtonMappingAcceptsPressEventsOnly(t *testing.T) {
+	tests := []struct {
+		message uintptr
+		want    string
+	}{
+		{message: wmLButtonDown, want: "left"},
+		{message: wmRButtonDown, want: "right"},
+		{message: wmMButtonDown, want: "middle"},
+		{message: 0x0202, want: ""}, // WM_LBUTTONUP
+		{message: 0x0205, want: ""}, // WM_RBUTTONUP
+		{message: 0x0208, want: ""}, // WM_MBUTTONUP
+		{message: 0, want: ""},
+	}
+	for _, tt := range tests {
+		if got := mouseButtonForMessage(tt.message); got != tt.want {
+			t.Errorf("mouseButtonForMessage(%#x) = %q, want %q", tt.message, got, tt.want)
+		}
+	}
+}
