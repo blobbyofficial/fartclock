@@ -207,6 +207,18 @@ func (m *Manager) playScheduled() error {
 // runVisualEffect isolates optional desktop effects from the audio lifecycle.
 // A panic in tint/display code must not leave the playback reservation active or
 // prevent the sound from reaching the audio worker.
+// invokePlayer converts a backend panic into a playback error. A panic in a
+// platform audio wrapper must not crash the process or leave Manager.playing
+// stuck forever.
+func invokePlayer(player Player, path string, volumeProtection bool) (playErr error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			playErr = fmt.Errorf("audio player panicked: %v", recovered)
+		}
+	}()
+	return player(path, volumeProtection)
+}
+
 func (m *Manager) runVisualEffect(settings config.Settings) {
 	if m.effect == nil {
 		return
@@ -301,7 +313,7 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 	m.runVisualEffect(settings)
 	go func() {
 		defer m.playbackWG.Done()
-		err := m.player(path, settings.VolumeProtection)
+		err := invokePlayer(m.player, path, settings.VolumeProtection)
 		m.mu.Lock()
 		m.playing = false
 		m.playingSound = ""
