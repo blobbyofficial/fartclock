@@ -1194,3 +1194,35 @@ func TestConcurrentDifferentPairingApprovalsCannotOverbookFinalSlot(t *testing.T
 			len(api.auth.store.Controllers), reservations, maxTrustedControllers)
 	}
 }
+
+
+func TestPairingResponseIncludesRelativeExpiryForRemoteClockSkew(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	body, _ := json.Marshal(pairingRequestBody{Name: "Clock-skew tablet"})
+	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/request", strings.NewReader(string(body)))
+	req.RemoteAddr = "192.0.2.44:45678"
+	res := httptest.NewRecorder()
+	api.pairRequest(res, req)
+	if res.Code != http.StatusAccepted {
+		t.Fatalf("pair request returned %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		RequestID   string    `json:"requestId"`
+		ExpiresAt   time.Time `json:"expiresAt"`
+		ExpiresInMS int64     `json:"expiresInMs"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.RequestID == "" || response.ExpiresAt.IsZero() {
+		t.Fatalf("pairing response omitted request identity or absolute expiry: %s", res.Body.String())
+	}
+	if response.ExpiresInMS <= 0 || response.ExpiresInMS > pairingRequestTTL.Milliseconds() {
+		t.Fatalf("relative expiry %d ms outside the valid request window", response.ExpiresInMS)
+	}
+	absoluteRemaining := time.Until(response.ExpiresAt).Milliseconds()
+	if delta := absoluteRemaining - response.ExpiresInMS; delta < -100 || delta > 100 {
+		t.Fatalf("relative expiry disagrees with absolute expiry by %d ms", delta)
+	}
+}
