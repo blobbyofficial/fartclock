@@ -225,7 +225,7 @@ jobs:
             // GitHub timestamps may omit milliseconds; normalize to the manifest's canonical ISO form.
             manifest.published = true;
             manifest.publishedAt = new Date(publishedAt).toISOString();
-            const { validatePublishedManifest } = require('./scripts/release-manifest.cjs');
+            const { validatePublishedManifest } = require(process.env.GITHUB_WORKSPACE + '/scripts/release-manifest.cjs');
             validatePublishedManifest(manifest, {
               repository: context.repo.owner + '/' + context.repo.repo,
               channel
