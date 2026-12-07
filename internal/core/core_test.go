@@ -512,12 +512,12 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 
 	firstRelease := make(chan struct{})
 	secondRelease := make(chan struct{})
-	var releaseOnce sync.Once
+	var firstReleaseOnce, secondReleaseOnce sync.Once
+	releaseFirst := func() { firstReleaseOnce.Do(func() { close(firstRelease) }) }
+	releaseSecond := func() { secondReleaseOnce.Do(func() { close(secondRelease) }) }
 	releaseBoth := func() {
-		releaseOnce.Do(func() {
-			close(firstRelease)
-			close(secondRelease)
-		})
+		releaseFirst()
+		releaseSecond()
 	}
 	started := make(chan int, 4)
 	var calls atomic.Int32
@@ -562,7 +562,7 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 		}
 	}
 
-	close(firstRelease)
+	releaseFirst()
 	select {
 	case call := <-started:
 		if call != 2 {
@@ -578,7 +578,7 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 	if err := m.UpdateSettings(next); err != nil {
 		t.Fatalf("disable schedule after second playback started: %v", err)
 	}
-	close(secondRelease)
+	releaseSecond()
 	m.Close()
 
 	if got := calls.Load(); got != 2 {
