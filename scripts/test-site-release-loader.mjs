@@ -87,6 +87,7 @@ test('enables only the two separate packages and checksum file from the selected
   assert.equal(elements.checksumsDownload.href, 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt');
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'false');
   assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'false');
+  assert.equal(elements.checksumsDownload.getAttribute('aria-disabled'), 'false');
   assert.match(elements.installerMeta.textContent, /2\.0 KB/);
   assert.match(elements.finderMeta.textContent, /1\.0 KB/);
   assert.equal(elements.releaseState.textContent, 'Preview release available');
@@ -94,6 +95,21 @@ test('enables only the two separate packages and checksum file from the selected
   assert.match(elements.footerReleaseState.textContent, /v0.1.0-alpha.1 preview release available/);
   assert.match(elements.pageDescription.content, /v0.1.0-alpha.1/);
   assert.match(elements.socialDescription.content, /v0.1.0-alpha.1/);
+});
+
+test('labels a complete stable release and updates all release copy', async () => {
+  const release = makeRelease({ tag_name: 'v1.0.0', prerelease: false });
+  release.assets = release.assets.map((asset) => ({
+    ...asset,
+    browser_download_url: asset.browser_download_url.replace('v0.1.0-alpha.1', 'v1.0.0')
+  }));
+  const elements = await runSite([release]);
+  assert.equal(elements.releaseState.textContent, 'Stable release available');
+  assert.match(elements.releaseFaqAnswer.textContent, /v1.0.0 is available as a stable release/);
+  assert.match(elements.footerReleaseState.textContent, /v1.0.0 stable release available/);
+  assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'false');
+  assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'false');
+  assert.equal(elements.checksumsDownload.getAttribute('aria-disabled'), 'false');
 });
 
 test('fails closed when one required release asset is missing', async () => {
