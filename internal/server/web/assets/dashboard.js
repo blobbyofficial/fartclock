@@ -183,8 +183,11 @@
     try {
       const request = await api('/api/pair/request', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('deviceName').value.trim() || 'Remote device'})});
       pairingRequestID = request.requestId;
-      const expiresAt = Date.parse(request.expiresAt);
-      if (!Number.isFinite(expiresAt)) throw new Error('The host returned an invalid pairing expiry time.');
+      const expiresInMs = Number(request.expiresInMs);
+      if (!Number.isFinite(expiresInMs) || expiresInMs <= 0 || expiresInMs > 120000) {
+        throw new Error('The host returned an invalid pairing expiry duration.');
+      }
+      const expiresAt = Date.now() + expiresInMs;
       $('pairStatus').textContent = 'Request sent. Keep this page open while the person at the host approves it.';
       while (Date.now() < expiresAt) {
         const remaining = expiresAt - Date.now();
