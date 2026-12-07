@@ -203,6 +203,7 @@
       }
       throw new Error('This pairing request expired. Submit a new request and ask the host to keep Devices open.');
     } catch (error) {
+      pairingRequestID = '';
       $('pairStatus').textContent = error.message;
       button.disabled = false;
     }
