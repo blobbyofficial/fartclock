@@ -719,16 +719,19 @@ func (m *Manager) nextIntervalLocked() time.Duration {
 	milliseconds := m.settings.IntervalMilliseconds
 	if m.settings.RandomInterval {
 		lo, hi := m.settings.IntervalMinMilliseconds, m.settings.IntervalMaxMilliseconds
-		if hi < lo {
-			hi = lo
-		}
-		milliseconds = lo
-		if hi > lo {
-			milliseconds += rand.Int64N(hi - lo + 1)
+		// The settings validation boundary should make malformed ranges
+		// unreachable, but keep the scheduler safe if an invalid in-memory
+		// snapshot is ever supplied by a future caller or migration.
+		if lo < 1 || hi < lo || hi > config.MaxIntervalMilliseconds {
+			milliseconds = 0
+		} else {
+			milliseconds = lo
+			if hi > lo {
+				milliseconds += rand.Int64N(hi - lo + 1)
+			}
 		}
 	}
-	// Valid settings are checked before they reach the manager. Keep a
-	// defensive one-minute fallback for malformed in-memory state.
+	// Keep a defensive one-minute fallback for malformed in-memory state.
 	if milliseconds < 1 || milliseconds > config.MaxIntervalMilliseconds {
 		milliseconds = 60_000
 	}
