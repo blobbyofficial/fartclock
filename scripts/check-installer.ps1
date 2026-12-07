@@ -1,35 +1,92 @@
 $ErrorActionPreference = 'Stop'
+
 $script = Get-Content 'installer/FartClock.iss' -Raw
-$required = @(
-    'OutputDir=..\build\installer',
-    'CloseApplications=yes',
-    'RestartApplications=no',
-    'SetupLogging=yes',
-    'ValueName: "FartClock"',
-    'CheckForMutexes(''FartClock.SingleInstance'')',
-    'function IsUpdateInstall(): Boolean;',
-    'for I := 1 to ParamCount do',
-    "CompareText(ParamStr(I), '/UPDATE') = 0",
-    'Parameters: "--background"',
+
+function Get-InnoSection([string]$Name) {
+    $escaped = [regex]::Escape($Name)
+    $match = [regex]::Match($script, "(?ms)^\[$escaped\]\s*(.*?)(?=^\[|\z)")
+    if (-not $match.Success) {
+        throw "Installer is missing required [$Name] section."
+    }
+    return $match.Groups[1].Value
+}
+
+$setup = Get-InnoSection 'Setup'
+$files = Get-InnoSection 'Files'
+$icons = Get-InnoSection 'Icons'
+$registry = Get-InnoSection 'Registry'
+$run = Get-InnoSection 'Run'
+$installDelete = Get-InnoSection 'InstallDelete'
+$uninstallDelete = Get-InnoSection 'UninstallDelete'
+$code = Get-InnoSection 'Code'
+
+$requiredSetupSettings = @(
+    'AppId={{C4E83F23-9A7B-4C19-9E34-5E7F7F3AE231}',
+    'AppName={#MyAppName}',
+    'AppVersion={#MyAppVersion}',
+    'DefaultDirName={localappdata}\Programs\FartClock',
     'PrivilegesRequired=lowest',
     'ArchitecturesAllowed=x64compatible',
-    '[InstallDelete]',
-    'FartClock-Finder.exe',
-    'FartClock Finder.lnk'
+    'ArchitecturesInstallIn64BitMode=x64',
+    'MinVersion=10.0',
+    'OutputDir=..\build\installer',
+    'OutputBaseFilename=FartClock-Setup',
+    'CloseApplications=yes',
+    'RestartApplications=no',
+    'UsePreviousAppDir=yes'
 )
-foreach ($item in $required) {
-    if (-not $script.Contains($item)) { throw "Installer script is missing required setting: $item" }
+foreach ($setting in $requiredSetupSettings) {
+    if (-not $setup.Contains($setting)) {
+        throw "Installer [Setup] section is missing required setting: $setting"
+    }
+}
+
+if ($files -notmatch '(?m)^\s*Source:\s*"\.\.\\build\\FartClock\.exe"') {
+    throw 'Victim Setup must install build/FartClock.exe.'
+}
+if ($files -notmatch '(?m)^\s*Source:\s*"\.\.\\assets\\icon\.ico"') {
+    throw 'Victim Setup must install its required icon asset.'
+}
+if ($files -match '(?i)FartClock-Finder|FartClock-Finder\.exe') {
+    throw 'Victim Setup [Files] section must not bundle Finder.'
+}
+if ($icons -match '(?i)FartClock Finder|FartClock-Finder') {
+    throw 'Victim Setup [Icons] section must not create a Finder shortcut.'
+}
+if ($icons -notmatch '(?m)^\s*Name:\s*"\{group\}\\FartClock"') {
+    throw 'Victim Setup must create the FartClock Start Menu shortcut.'
+}
+if ($registry -notmatch 'Software\\Microsoft\\Windows\\CurrentVersion\\Run' -or
+    $registry -notmatch 'ValueName:\s*"FartClock"' -or
+    $registry -notmatch 'uninsdeletevalue') {
+    throw 'Installer must register the per-user Run entry and remove it on uninstall.'
+}
+if ($run -notmatch 'Parameters:\s*"--background"' -or
+    $run -notmatch 'CompareText\(ParamStr\(I\),\s*''/UPDATE''\)\s*=\s*0') {
+    throw 'Installer must launch the host in the tray and preserve the silent-update restart path.'
+}
+if ($installDelete -notmatch 'FartClock-Finder\.exe' -or
+    $installDelete -notmatch 'FartClock Finder\.lnk') {
+    throw 'Installer must remove the legacy bundled Finder executable and Start Menu shortcut during upgrade.'
+}
+if ($uninstallDelete -notmatch '\{app\}\\\*\.old') {
+    throw 'Installer must keep the explicit cleanup rule for stale update backups.'
+}
+if ($uninstallDelete -match '(?i)AppData|userappdata|sound|settings|config') {
+    throw 'Installer must not delete user settings or uploaded sounds during ordinary uninstall.'
+}
+if ($code -notmatch 'function InitializeUninstall\(\): Boolean;' -or
+    $code -notmatch 'CheckForMutexes\(''FartClock\.SingleInstance''\)') {
+    throw 'Uninstall must refuse to remove files while the host process is running.'
 }
 if ($script -match '(?m)^\s*AppMutex\s*=') {
     throw 'AppMutex must not block silent upgrades; Windows Restart Manager handles upgrade shutdown.'
 }
-$iconsSection = [regex]::Match($script, '(?ms)^\[Icons\]\s*(.*?)(?=^\[|\z)')
-$finderFileBundled = $script -match '(?im)^\s*Source:\s*"[^"]*FartClock-Finder'
-$finderShortcutPresent = $iconsSection.Success -and ($iconsSection.Groups[1].Value -match '(?i)FartClock Finder')
-if ($finderFileBundled -or $finderShortcutPresent) {
-    throw 'The Victim Setup installer must not bundle or create a Start Menu shortcut for FartClock Finder.'
-}
+
 foreach ($file in @('build/FartClock.exe', 'assets/icon.ico')) {
-    if (-not (Test-Path $file)) { throw "Installer input is missing: $file" }
+    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
+        throw "Installer input is missing: $file"
+    }
 }
-Write-Host 'Victim installer source and inputs verified.' -ForegroundColor Green
+
+Write-Host 'Victim installer source, lifecycle rules and build inputs verified.' -ForegroundColor Green
