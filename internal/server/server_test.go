@@ -1174,3 +1174,49 @@ func TestChangingUpdateChannelClearsManualCheckCooldown(t *testing.T) {
 		t.Fatalf("new channel checker ran %d times, wanted once", calls.Load())
 	}
 }
+
+
+func TestUpdateInstallCannotUseStaleManifestDuringNewCheck(t *testing.T) {
+	api := newPairingTestServer(t)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var installs atomic.Int32
+	api.pending = &update.Manifest{Version: "0.1.1", Channel: "stable"}
+	api.installUpdate = func(context.Context, update.Manifest) error {
+		installs.Add(1)
+		return nil
+	}
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		close(started)
+		<-release
+		return update.Result{}, nil
+	}
+
+	checkDone := make(chan int, 1)
+	go func() {
+		res := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+		checkDone <- res.Code
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("update check did not start")
+	}
+
+	install := hostRequest(t, api, http.MethodPost, "/api/update/install", "")
+	if install.Code != http.StatusConflict || !strings.Contains(install.Body.String(), "already in progress") {
+		t.Fatalf("install during an update check returned %d: %s", install.Code, install.Body.String())
+	}
+	if installs.Load() != 0 {
+		t.Fatal("stale pending manifest was installed while a new check was running")
+	}
+	close(release)
+	select {
+	case code := <-checkDone:
+		if code != http.StatusOK {
+			t.Fatalf("update check returned %d", code)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("update check did not finish")
+	}
+}
