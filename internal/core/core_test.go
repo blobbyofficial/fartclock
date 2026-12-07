@@ -1088,7 +1088,7 @@ func TestPauseAfterCloseDoesNotMutateManager(t *testing.T) {
 
 	m.Pause(time.Hour)
 	after := m.State()
-	if !after.PauseUntil.IsZero() {
+	if after.PauseUntil != "" {
 		t.Fatalf("pause after shutdown set PauseUntil to %q", after.PauseUntil)
 	}
 	if len(after.Events) != len(before.Events) {
