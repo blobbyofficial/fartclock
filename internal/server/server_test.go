@@ -1052,6 +1052,8 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		"#soundUpload:focus-visible+.upload-button",
 		"@media(prefers-reduced-motion:reduce)",
 		".button,.mini-button,.icon-button,.nav-item,.text-button{min-height:44px}",
+		".switch{width:48px;height:44px}",
+		".text-input,.select-input,.textarea-input,.colour-input{min-height:44px}",
 	} {
 		if !strings.Contains(string(css), rule) {
 			t.Errorf("dashboard stylesheet is missing accessibility rule %q", rule)
