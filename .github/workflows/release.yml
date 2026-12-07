@@ -218,10 +218,12 @@ jobs:
             if (manifest.installerUrl !== expectedUrl || manifest.sha256 !== sha256) {
               throw new Error('Generated updater manifest URL or installer hash does not match the built package.');
             }
-            if (!release.data.published_at || new Date(release.data.published_at).toISOString() !== release.data.published_at) {
+            const publishedAt = Date.parse(release.data.published_at || '');
+            if (!Number.isFinite(publishedAt)) {
               throw new Error('GitHub release does not have a valid publication timestamp.');
             }
-            manifest.publishedAt = release.data.published_at;
+            // GitHub timestamps may omit milliseconds; normalize to the manifest's canonical ISO form.
+            manifest.publishedAt = new Date(publishedAt).toISOString();
             const path = `docs/updates/${channel}.json`;
             let sha;
             try {
