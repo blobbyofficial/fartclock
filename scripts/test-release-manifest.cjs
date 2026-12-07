@@ -136,7 +136,7 @@ test('rejects altered package URL, channel, digest, timestamp and repository', (
 
 test('rejects empty unpublished feed templates as build candidates', () => {
   assert.throws(() => validateManifestCandidate({
-    version: '0.0.0',
+    version: '0.0.0-alpha.1',
     channel: 'preview',
     published: false,
     installerUrl: '',
