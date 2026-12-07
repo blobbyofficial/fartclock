@@ -203,7 +203,7 @@ func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
 
 func virtualKeyCode(key string) uint32 {
 	key = strings.ToUpper(strings.TrimSpace(key))
-	if !strings.HasPrefix(key, "F") {
+	if (len(key) != 2 && len(key) != 3) || !strings.HasPrefix(key, "F") {
 		return 0
 	}
 	n := 0
