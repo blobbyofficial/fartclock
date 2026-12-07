@@ -111,13 +111,24 @@ func tintSettingsForRequest(fallback config.Settings) config.Settings {
 	return fallback
 }
 
+// tintSnapshot keeps the settings snapshot and its cancellation token
+// consistent if a disable update races with an incoming playback request.
+func tintSnapshot(fallback config.Settings) (config.Settings, uint64) {
+	for {
+		generation := tintGeneration.Load()
+		settings := tintSettingsForRequest(fallback)
+		if generation == tintGeneration.Load() {
+			return settings, generation
+		}
+	}
+}
+
 func ShowTint(s config.Settings) {
-	s = tintSettingsForRequest(s)
+	s, generation := tintSnapshot(s)
 	if !s.TintEnabled || s.TintOpacity <= 0 {
-		UpdateTintSettings(s)
 		return
 	}
-	go showTint(s, tintGeneration.Load())
+	go showTint(s, generation)
 }
 
 func showTint(s config.Settings, generation uint64) {
