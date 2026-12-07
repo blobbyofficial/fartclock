@@ -9,6 +9,7 @@ const test = require('node:test');
 
 const {
   createReleaseManifest,
+  validateManifestCandidate,
   validatePublishedManifest,
   validateVersion
 } = require('./release-manifest.cjs');
@@ -26,7 +27,7 @@ function withInstaller(bytes, callback) {
   }
 }
 
-test('preview manifest is derived from the exact installer bytes', () => {
+test('preview manifest candidate hashes the exact installer and remains unpublished', () => {
   const bytes = Buffer.from('CI-only synthetic Windows installer bytes');
   withInstaller(bytes, (installerPath) => {
     const manifest = createReleaseManifest({
@@ -36,17 +37,18 @@ test('preview manifest is derived from the exact installer bytes', () => {
       installerPath
     });
 
-    assert.equal(manifest.published, true);
+    assert.equal(manifest.published, false);
     assert.equal(manifest.channel, 'preview');
     assert.equal(manifest.installerUrl,
       'https://github.com/' + repository + '/releases/download/v0.1.0-alpha.2/FartClock-Setup.exe');
     assert.equal(manifest.sha256, crypto.createHash('sha256').update(bytes).digest('hex'));
-    assert.ok(Number.isFinite(Date.parse(manifest.publishedAt)));
-    assert.doesNotThrow(() => validatePublishedManifest(manifest, { repository, channel: 'preview' }));
+    assert.equal(manifest.publishedAt, '');
+    assert.doesNotThrow(() => validateManifestCandidate(manifest, { repository, channel: 'preview' }));
+    assert.throws(() => validatePublishedManifest(manifest, { repository, channel: 'preview' }), /published=true/);
   });
 });
 
-test('stable manifest requires a stable SemVer version', () => {
+test('stable manifest candidate requires a stable SemVer version and remains unpublished', () => {
   withInstaller(Buffer.from('stable candidate'), (installerPath) => {
     const manifest = createReleaseManifest({
       version: '1.2.3',
@@ -54,8 +56,27 @@ test('stable manifest requires a stable SemVer version', () => {
       repository,
       installerPath
     });
-    assert.equal(manifest.channel, 'stable');
-    assert.doesNotThrow(() => validatePublishedManifest(manifest, { repository, channel: 'stable' }));
+    assert.equal(manifest.published, false);
+    assert.equal(manifest.publishedAt, '');
+    assert.doesNotThrow(() => validateManifestCandidate(manifest, { repository, channel: 'stable' }));
+  });
+});
+
+test('a candidate becomes a valid published manifest only with a publication timestamp', () => {
+  withInstaller(Buffer.from('approved package'), (installerPath) => {
+    const candidate = createReleaseManifest({
+      version: '0.1.0-alpha.1',
+      channel: 'preview',
+      repository,
+      installerPath
+    });
+    const published = {
+      ...candidate,
+      published: true,
+      publishedAt: '2026-12-07T08:00:00.000Z'
+    };
+    assert.doesNotThrow(() => validatePublishedManifest(published, { repository, channel: 'preview' }));
+    assert.throws(() => validateManifestCandidate(published, { repository, channel: 'preview' }), /published=false/);
   });
 });
 
@@ -86,7 +107,7 @@ test('rejects empty installers and malformed repository names', () => {
   }), /owner\/name/);
 });
 
-test('rejects altered package URL, channel, digest and timestamp', () => {
+test('rejects altered package URL, channel, digest, timestamp and repository', () => {
   withInstaller(Buffer.from('candidate'), (installerPath) => {
     const original = createReleaseManifest({
       version: '0.1.0-alpha.1',
@@ -100,26 +121,27 @@ test('rejects altered package URL, channel, digest and timestamp', () => {
       ['installerUrl', original.installerUrl + '?download=1', /exact repository/],
       ['channel', 'stable', /channel/],
       ['sha256', 'abc', /SHA-256/],
-      ['publishedAt', 'yesterday', /ISO 8601/]
+      ['publishedAt', 'yesterday', /publication timestamp/],
+      ['published', true, /published=false/]
     ]) {
       const tampered = { ...original, [field]: value };
-      assert.throws(() => validatePublishedManifest(tampered, { repository, channel: 'preview' }), pattern);
+      assert.throws(() => validateManifestCandidate(tampered, { repository, channel: 'preview' }), pattern);
     }
-    assert.throws(() => validatePublishedManifest(original, {
+    assert.throws(() => validateManifestCandidate(original, {
       repository: 'attacker/fork',
       channel: 'preview'
     }), /exact repository/);
   });
 });
 
-test('rejects unpublished manifests as release candidates', () => {
-  assert.throws(() => validatePublishedManifest({
-    version: '0.1.0-alpha.1',
+test('rejects empty unpublished feed templates as build candidates', () => {
+  assert.throws(() => validateManifestCandidate({
+    version: '0.0.0',
     channel: 'preview',
     published: false,
     installerUrl: '',
     sha256: '',
-    notes: 'not published',
+    notes: 'No preview release has been published.',
     publishedAt: ''
-  }, { repository, channel: 'preview' }), /published=true/);
+  }, { repository, channel: 'preview' }), /exact repository/);
 });
