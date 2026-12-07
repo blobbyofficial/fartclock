@@ -52,8 +52,19 @@ func TestCooldownPreventsBurst(t *testing.T) {
 	if err := m.Play("one"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Play("two"); err == nil {
-		t.Fatal("expected cooldown")
+	deadline := time.Now().Add(time.Second)
+	for {
+		state := m.State()
+		if !state.Playing && state.TotalFarts == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("first playback did not complete before cooldown assertion")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err := m.Play("two"); err == nil || err.Error() != "playback cooldown is active" {
+		t.Fatalf("second playback error = %v, want playback cooldown rejection", err)
 	}
 }
 
