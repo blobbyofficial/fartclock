@@ -183,14 +183,45 @@ jobs:
             const installerPath = 'build/release/FartClock-Setup.exe';
             const manifest = JSON.parse(fs.readFileSync('build/release/updater-manifest.json', 'utf8'));
             const sha256 = crypto.createHash('sha256').update(fs.readFileSync(installerPath)).digest('hex');
-            const expectedUrl = `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/v${version}/FartClock-Setup.exe`;
+            const tag = `v${version}`;
+            const release = await github.rest.repos.getReleaseByTag({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag
+            });
+            if (release.data.tag_name !== tag || release.data.draft) {
+              throw new Error('The uploaded GitHub release does not match the requested published tag.');
+            }
+            if (release.data.prerelease !== (channel === 'preview')) {
+              throw new Error('The GitHub release prerelease flag does not match the requested update channel.');
+            }
+            const expectedAssets = new Map([
+              ['FartClock-Setup.exe', {url: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/FartClock-Setup.exe`, size: fs.statSync(installerPath).size}],
+              ['FartClock-Finder.zip', {url: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/FartClock-Finder.zip`, size: fs.statSync('build/release/FartClock-Finder.zip').size}],
+              ['SHA256SUMS.txt', {url: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/SHA256SUMS.txt`, size: fs.statSync('build/release/SHA256SUMS.txt').size}]
+            ]);
+            const uploadedAssets = release.data.assets || [];
+            if (uploadedAssets.length !== expectedAssets.size) {
+              throw new Error('The GitHub release must contain exactly Setup.exe, Finder.zip and SHA256SUMS.txt.');
+            }
+            for (const [name, expected] of expectedAssets) {
+              const matches = uploadedAssets.filter(asset => asset.name === name);
+              if (matches.length !== 1 || matches[0].state !== 'uploaded' ||
+                  matches[0].browser_download_url !== expected.url || matches[0].size !== expected.size) {
+                throw new Error('GitHub release asset is missing or mismatched: ' + name);
+              }
+            }
+            const expectedUrl = expectedAssets.get('FartClock-Setup.exe').url;
             if (manifest.version !== version || manifest.channel !== channel || manifest.published !== true) {
               throw new Error('Generated updater manifest does not match the requested release.');
             }
             if (manifest.installerUrl !== expectedUrl || manifest.sha256 !== sha256) {
               throw new Error('Generated updater manifest URL or installer hash does not match the built package.');
             }
-            const tag = `v${version}`;
+            if (!release.data.published_at || new Date(release.data.published_at).toISOString() !== release.data.published_at) {
+              throw new Error('GitHub release does not have a valid publication timestamp.');
+            }
+            manifest.publishedAt = release.data.published_at;
             const path = `docs/updates/${channel}.json`;
             let sha;
             try {
