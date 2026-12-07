@@ -200,6 +200,25 @@ func (m *Manager) playScheduled() error {
 	return m.playWithPolicy("scheduled", false, true, true)
 }
 
+// runVisualEffect isolates optional desktop effects from the audio lifecycle.
+// A panic in tint/display code must not leave the playback reservation active or
+// prevent the sound from reaching the audio worker.
+func (m *Manager) runVisualEffect(settings config.Settings) {
+	if m.effect == nil {
+		return
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			m.mu.Lock()
+			if !m.closed {
+				m.addEventLocked("warning", fmt.Sprintf("Visual effect failed; continuing audio playback: %v", recovered))
+			}
+			m.mu.Unlock()
+		}
+	}()
+	m.effect(settings)
+}
+
 func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, scheduled bool) error {
 	now := time.Now()
 	m.mu.Lock()
@@ -275,9 +294,7 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 	settings := m.settings
 	m.mu.Unlock()
 
-	if m.effect != nil {
-		m.effect(settings)
-	}
+	m.runVisualEffect(settings)
 	go func() {
 		defer m.playbackWG.Done()
 		err := m.player(path, settings.VolumeProtection)
@@ -348,9 +365,7 @@ func (m *Manager) PreviewSound(name string) error {
 	settings := m.settings
 	m.addEventLocked("preview", "Sound preview: "+name)
 	m.mu.Unlock()
-	if m.effect != nil {
-		m.effect(settings)
-	}
+	m.runVisualEffect(settings)
 	go func() {
 		defer m.playbackWG.Done()
 		err := m.player(path, settings.VolumeProtection)
