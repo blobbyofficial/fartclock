@@ -84,20 +84,29 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 		inputThreadID.Store(uint32(thread))
 		var mouseHook uintptr
 		var hotkeyRegistered bool
+		registeredHotkey := ""
 		applySettings := func(s config.Settings) {
-			if hotkeyRegistered {
-				procUnregisterHotKey.Call(0, keyboardHotkeyID)
-				hotkeyRegistered = false
-			}
+			desiredHotkey := ""
 			if s.KeyboardEnabled {
-				if vk := virtualKeyCode(s.KeyboardKey); vk != 0 {
-					if ok, _, callErr := procRegisterHotKey.Call(0, keyboardHotkeyID, modNoRepeat, uintptr(vk)); ok != 0 {
-						hotkeyRegistered = true
+				desiredHotkey = strings.ToUpper(strings.TrimSpace(s.KeyboardKey))
+			}
+			if desiredHotkey != registeredHotkey {
+				if hotkeyRegistered {
+					procUnregisterHotKey.Call(0, keyboardHotkeyID)
+					hotkeyRegistered = false
+					registeredHotkey = ""
+				}
+				if desiredHotkey != "" {
+					if vk := virtualKeyCode(desiredHotkey); vk != 0 {
+						if ok, _, callErr := procRegisterHotKey.Call(0, keyboardHotkeyID, modNoRepeat, uintptr(vk)); ok != 0 {
+							hotkeyRegistered = true
+							registeredHotkey = desiredHotkey
+						} else {
+							sendInputStatus(fmt.Sprintf("Keyboard trigger could not register %s; another app may already use it (%v).", desiredHotkey, callErr))
+						}
 					} else {
-						sendInputStatus(fmt.Sprintf("Keyboard trigger could not register %s; another app may already use it (%v).", s.KeyboardKey, callErr))
+						sendInputStatus("Keyboard trigger uses an unsupported key. Choose F1–F11 or F13–F24.")
 					}
-				} else {
-					sendInputStatus("Keyboard trigger uses an unsupported key. Choose F1–F24 or a supported named key.")
 				}
 			}
 			if s.MouseEnabled && mouseHook == 0 {
@@ -113,7 +122,9 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 				mouseHook = 0
 			}
 		}
-		applySettings(initial)
+		// Use the latest atomic snapshot rather than the initial argument: a
+		// settings update can arrive before this thread publishes its message ID.
+		applySettings(inputSettings.Load().(config.Settings))
 		done := make(chan struct{})
 		go func() {
 			select {
@@ -190,42 +201,20 @@ func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
 
 func virtualKeyCode(key string) uint32 {
 	key = strings.ToUpper(strings.TrimSpace(key))
-	if len(key) == 1 && key[0] >= 'A' && key[0] <= 'Z' {
-		return uint32(key[0])
+	if !strings.HasPrefix(key, "F") {
+		return 0
 	}
-	if strings.HasPrefix(key, "F") {
-		n := 0
-		for _, c := range key[1:] {
-			if c < '0' || c > '9' {
-				return 0
-			}
-			n = n*10 + int(c-'0')
+	n := 0
+	for _, c := range key[1:] {
+		if c < '0' || c > '9' {
+			return 0
 		}
-		if n >= 1 && n <= 24 {
-			return uint32(0x70 + n - 1)
-		}
+		n = n*10 + int(c-'0')
 	}
-	switch key {
-	case "SPACE":
-		return 0x20
-	case "ENTER":
-		return 0x0d
-	case "TAB":
-		return 0x09
-	case "ESC":
-		return 0x1b
-	case "BACKSPACE":
-		return 0x08
-	case "DELETE":
-		return 0x2e
-	case "LEFT":
-		return 0x25
-	case "UP":
-		return 0x26
-	case "RIGHT":
-		return 0x27
-	case "DOWN":
-		return 0x28
+	// Keep this mapping aligned with config validation. F12 is reserved by
+	// Windows and all non-function keys are intentionally unsupported.
+	if n >= 1 && n <= 24 && n != 12 {
+		return uint32(0x70 + n - 1)
 	}
 	return 0
 }
