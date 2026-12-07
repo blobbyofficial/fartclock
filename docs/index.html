@@ -77,6 +77,7 @@
           <ul>
             <li>Standalone Finder executable</li>
             <li>Packaged separately from the host installer</li>
+            <li>Extract the complete ZIP; keep <code>assets/icon.ico</code> beside the executable</li>
             <li>Does not install or start the host application</li>
           </ul>
           <a class="download-link secondary disabled" id="finderDownload" aria-disabled="true">Checking availability…</a>
@@ -145,6 +146,10 @@
         <details>
           <summary>Which Windows versions are targeted?</summary>
           <p>The current installer targets 64-bit Windows 10 or later. The release still needs clean-machine verification on Windows 11 x64.</p>
+        </details>
+        <details>
+          <summary>How do I run Finder from its ZIP?</summary>
+          <p>Extract the entire ZIP into one folder, then run <code>FartClock-Finder.exe</code> from that folder. Keep the included <code>assets</code> folder beside the executable; do not move the EXE on its own.</p>
         </details>
         <details>
           <summary>Does Finder give someone control of a computer?</summary>
