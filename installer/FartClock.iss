@@ -90,5 +90,5 @@ begin
     For uninstall, stop rather than deleting files while the tray app is open. }
   Result := not CheckForMutexes('FartClock.SingleInstance');
   if not Result then
-    MsgBox('FartClock is still running. Exit it from the notification area, then run the uninstaller again.', mbError, MB_OK);
+    SuppressibleMsgBox('FartClock is still running. Exit it from the notification area, then run the uninstaller again.', mbError, MB_OK, IDOK);
 end;
