@@ -10,14 +10,14 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Validate website links and update manifests
         run: node scripts/check-website.mjs
       - name: Validate release workflow gate and permissions
         run: node scripts/check-release-workflow.mjs
       - name: Test release download state handling
         run: node --test scripts/test-site-release-loader.mjs
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.27.x'
           cache: true
