@@ -61,9 +61,12 @@ func TestLoadRecoversBackupAfterInterruptedReplacement(t *testing.T) {
 	if err := Save(backup, settings); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Load(path)
+	got, recovered, err := LoadWithRecovery(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !recovered {
+		t.Fatal("loading the backup did not report settings recovery")
 	}
 	if got.CooldownSeconds != 77 {
 		t.Fatalf("recovered cooldown=%d want 77", got.CooldownSeconds)
@@ -84,9 +87,12 @@ func TestLoadRecoversBackupWhenPrimaryIsCorrupt(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Load(path)
+	got, recovered, err := LoadWithRecovery(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !recovered {
+		t.Fatal("loading the backup did not report settings recovery")
 	}
 	if got.CooldownSeconds != 91 {
 		t.Fatalf("recovered cooldown=%d want 91", got.CooldownSeconds)
@@ -242,5 +248,19 @@ func TestRandomIntervalValidationRejectsInvalidBounds(t *testing.T) {
 				t.Fatalf("invalid random interval [%d,%d]ms was accepted", tt.min, tt.max)
 			}
 		})
+	}
+}
+
+
+func TestLoadWithRecoveryDoesNotReportRecoveryOnFirstRun(t *testing.T) {
+	got, recovered, err := LoadWithRecovery(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovered {
+		t.Fatal("first-run defaults should not be reported as backup recovery")
+	}
+	if err := got.Validate(); err != nil {
+		t.Fatalf("first-run defaults are invalid: %v", err)
 	}
 }
