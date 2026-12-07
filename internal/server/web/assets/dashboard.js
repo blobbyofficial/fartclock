@@ -12,6 +12,8 @@
   let savedRemoteControlEnabled = false;
   let hostDeviceRefreshSequence = 0;
   const isHostBrowser = ['localhost','127.0.0.1','::1','[::1]'].includes(location.hostname.toLowerCase());
+  $('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller';
+  $('sessionRole').classList.toggle('remote', !isHostBrowser);
   const views = ['overview','triggers','schedule','sounds','effects','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
   $('devicesNav').hidden = !isHostBrowser;
