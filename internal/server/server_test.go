@@ -1060,3 +1060,25 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		}
 	}
 }
+
+
+func TestUpdateCheckRetryAfterReflectsRemainingCooldown(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		return update.Result{}, nil
+	}
+	if first := hostRequest(t, api, http.MethodPost, "/api/update/check", ""); first.Code != http.StatusOK {
+		t.Fatalf("first update check returned %d: %s", first.Code, first.Body.String())
+	}
+	api.mu.Lock()
+	api.lastUpdateCheckAt = time.Now().Add(-(updateCheckCooldown - 2500*time.Millisecond))
+	api.mu.Unlock()
+
+	retry := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if retry.Code != http.StatusTooManyRequests {
+		t.Fatalf("partway cooldown retry returned %d, wanted 429: %s", retry.Code, retry.Body.String())
+	}
+	if got := retry.Header().Get("Retry-After"); got != "3" {
+		t.Fatalf("Retry-After=%q, wanted 3 seconds for a 2.5-second remaining cooldown", got)
+	}
+}
