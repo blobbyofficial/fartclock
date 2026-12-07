@@ -43,3 +43,5 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+.host-identity{font-size:13px!important;margin-top:8px!important}.host-identity strong{color:var(--text);font-weight:650}
