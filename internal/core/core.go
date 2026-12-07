@@ -176,6 +176,10 @@ func (m *Manager) Pause(d time.Duration) {
 	}
 	m.addEventLocked("status", pauseMessage(d))
 	m.mu.Unlock()
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
 }
 
 func pauseMessage(d time.Duration) string {
@@ -550,29 +554,86 @@ func (m *Manager) isQuietLocked(now time.Time) bool {
 	return cur >= a || cur < b
 }
 
+func (m *Manager) quietHoursEndLocked(now time.Time) time.Time {
+	end, err := time.Parse("15:04", m.settings.QuietEnd)
+	if err != nil {
+		return now.Add(time.Minute)
+	}
+	endToday := time.Date(now.Year(), now.Month(), now.Day(), end.Hour(), end.Minute(), 0, 0, now.Location())
+	if endToday.After(now) {
+		return endToday
+	}
+	nextDay := now.AddDate(0, 0, 1)
+	return time.Date(nextDay.Year(), nextDay.Month(), nextDay.Day(), end.Hour(), end.Minute(), 0, 0, now.Location())
+}
+
 func (m *Manager) scheduler() {
 	defer close(m.stopped)
 	var timer *time.Timer
+	var interval time.Duration
+	intervalSet := false
+
+	stopTimer := func() {
+		if timer == nil {
+			return
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer = nil
+	}
+
 	for {
+		now := time.Now()
 		m.mu.Lock()
-		delay := m.nextIntervalLocked()
-		m.nextFart = time.Now().Add(delay)
+		scheduleEnabled := !m.closed && m.settings.HourlyEnabled && m.settings.Enabled
 		playing := m.playing
+		blockedUntil := time.Time{}
+		if scheduleEnabled {
+			if m.pauseUntil.After(now) {
+				blockedUntil = m.pauseUntil
+			} else if m.isQuietLocked(now) {
+				blockedUntil = m.quietHoursEndLocked(now)
+			}
+		}
+		if !scheduleEnabled {
+			m.nextFart = time.Time{}
+		} else {
+			if !intervalSet {
+				interval = m.nextIntervalLocked()
+				intervalSet = true
+			}
+			switch {
+			case !blockedUntil.IsZero():
+				m.nextFart = blockedUntil.Add(interval)
+			default:
+				m.nextFart = now.Add(interval)
+			}
+		}
 		m.mu.Unlock()
 
-		if playing {
-			// A due tick during playback is skipped. Wait for the active audio
-			// worker instead of waking at every configured interval (which may
-			// be as short as 1 ms).
-			if timer != nil {
-				if !timer.Stop() {
-					select {
-					case <-timer.C:
-					default:
-					}
-				}
-				timer = nil
+		if !scheduleEnabled {
+			// A disabled schedule or master switch should not wake a 1 ms
+			// timer thousands of times per second. Settings/enabling changes
+			// signal wake and restart scheduling.
+			stopTimer()
+			intervalSet = false
+			select {
+			case <-m.wake:
+				continue
+			case <-m.stop:
+				return
 			}
+		}
+
+		if playing {
+			// A due tick during playback is skipped. Wait for the audio worker
+			// rather than repeatedly waking at the configured interval.
+			stopTimer()
+			intervalSet = false
 			select {
 			case <-m.playbackDone:
 				continue
@@ -583,8 +644,31 @@ func (m *Manager) scheduler() {
 			}
 		}
 
+		if !blockedUntil.IsZero() {
+			// Wait until pause/quiet-hours ends, or until settings change.
+			// The configured schedule interval starts after the override ends.
+			stopTimer()
+			wait := time.Until(blockedUntil)
+			if wait < time.Millisecond {
+				wait = time.Millisecond
+			}
+			timer = time.NewTimer(wait)
+			select {
+			case <-timer.C:
+				timer = nil
+				continue
+			case <-m.wake:
+				stopTimer()
+				intervalSet = false
+				continue
+			case <-m.stop:
+				stopTimer()
+				return
+			}
+		}
+
 		if timer == nil {
-			timer = time.NewTimer(delay)
+			timer = time.NewTimer(interval)
 		} else {
 			if !timer.Stop() {
 				select {
@@ -592,20 +676,20 @@ func (m *Manager) scheduler() {
 				default:
 				}
 			}
-			timer.Reset(delay)
+			timer.Reset(interval)
 		}
 		select {
 		case <-timer.C:
 			timer = nil
-			// This checks schedule eligibility and reserves playback under the
-			// same mutex, so a manual request cannot race into an overlap.
+			intervalSet = false
+			// Eligibility and playback reservation share the same mutex, so
+			// a concurrent manual request cannot create overlapping audio.
 			_ = m.playScheduled()
 		case <-m.wake:
+			intervalSet = false
 			continue
 		case <-m.stop:
-			if timer != nil {
-				timer.Stop()
-			}
+			stopTimer()
 			return
 		}
 	}
