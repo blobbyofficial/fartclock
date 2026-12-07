@@ -91,18 +91,28 @@ var (
 	tintBrush      uintptr
 	tintMutex      sync.Mutex
 	tintGeneration atomic.Uint64
+	tintSettings   atomic.Value // config.Settings
 )
 
 // UpdateTintSettings cancels a visible overlay immediately when the user
 // disables the tint. The generation token lets the owning window thread close
 // its own window and release its GDI resources safely.
 func UpdateTintSettings(s config.Settings) {
+	tintSettings.Store(s)
 	if !s.TintEnabled || s.TintOpacity <= 0 {
 		tintGeneration.Add(1)
 	}
 }
 
+func tintSettingsForRequest(fallback config.Settings) config.Settings {
+	if current := tintSettings.Load(); current != nil {
+		return current.(config.Settings)
+	}
+	return fallback
+}
+
 func ShowTint(s config.Settings) {
+	s = tintSettingsForRequest(s)
 	if !s.TintEnabled || s.TintOpacity <= 0 {
 		UpdateTintSettings(s)
 		return
