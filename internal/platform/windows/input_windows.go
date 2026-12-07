@@ -141,9 +141,11 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 			switch msg.Message {
 			case wmHotKey:
 				if int(msg.WParam) == keyboardHotkeyID && hotkeyRegistered {
-					s := inputSettings.Load().(config.Settings)
+					// Use the key actually registered when Windows generated
+					// this message, not a newer setting that may have arrived
+					// while the message was waiting in the queue.
 					select {
-					case ch <- InputEvent{Kind: "keyboard", Key: s.KeyboardKey}:
+					case ch <- InputEvent{Kind: "keyboard", Key: registeredHotkey}:
 					default:
 					}
 				}
