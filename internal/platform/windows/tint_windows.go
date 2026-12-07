@@ -133,25 +133,26 @@ func showTint(s config.Settings) {
 		procDeleteObject.Call(brush)
 		return
 	}
+	// Layered windows can be visible as soon as they are shown. Set the
+	// initial alpha first so the fade never flashes at full opacity.
+	procSetLayeredWindowAttributes.Call(hwnd, 0, 0, lwaAlpha)
 	procTintShowWindow.Call(hwnd, swShowNoActivate)
 	procTintSetWindowPos.Call(hwnd, ^uintptr(0), uintptr(int32(x)), uintptr(int32(y)), uintptr(uint32(w)), uintptr(uint32(h)), swpNoActivate|swpShowWindow)
 	procTintUpdateWindow.Call(hwnd)
 	fade := func(from, to byte, duration int) {
-		steps := 12
-		if duration < steps {
-			steps = duration
-		}
-		if steps < 1 {
-			steps = 1
-		}
-		delay := duration / steps
-		if delay < 1 {
-			delay = 1
+		steps := tintFadeSteps(duration)
+		if steps == 0 {
+			procSetLayeredWindowAttributes.Call(hwnd, 0, uintptr(to), lwaAlpha)
+			return
 		}
 		for i := 0; i <= steps; i++ {
-			a := byte(int(from) + (int(to)-int(from))*i/steps)
+			a := tintFadeAlpha(from, to, i, steps)
 			procSetLayeredWindowAttributes.Call(hwnd, 0, uintptr(a), lwaAlpha)
-			procSleep.Call(uintptr(delay))
+			if i < steps {
+				if delay := tintFadeDelay(duration, steps, i); delay > 0 {
+					procSleep.Call(uintptr(delay))
+				}
+			}
 		}
 	}
 	maxAlpha := byte(s.TintOpacity * 255 / 100)
@@ -160,6 +161,37 @@ func showTint(s config.Settings) {
 	procTintDestroyWindow.Call(hwnd)
 	procDeleteObject.Call(brush)
 	tintBrush = 0
+}
+
+func tintFadeSteps(duration int) int {
+	if duration <= 0 {
+		return 0
+	}
+	steps := 12
+	if duration < steps {
+		steps = duration
+	}
+	return steps
+}
+
+// tintFadeAlpha returns the interpolated opacity for a frame in [0, steps].
+func tintFadeAlpha(from, to byte, frame, steps int) byte {
+	if steps <= 0 || frame >= steps {
+		return to
+	}
+	if frame <= 0 {
+		return from
+	}
+	return byte(int(from) + (int(to)-int(from))*frame/steps)
+}
+
+// tintFadeDelay distributes integer milliseconds over the fade frames so the
+// delays sum to the requested duration instead of adding one extra sleep.
+func tintFadeDelay(duration, steps, frame int) int {
+	if duration <= 0 || steps <= 0 || frame < 0 || frame >= steps {
+		return 0
+	}
+	return ((frame + 1) * duration / steps) - (frame * duration / steps)
 }
 
 func tintWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
