@@ -39,6 +39,9 @@ jobs:
         run: |
           node scripts/check-website.mjs
           node --test scripts/test-site-release-loader.mjs
+      - name: Validate release workflow gate and permissions
+        shell: pwsh
+        run: node scripts/check-release-workflow.mjs
       - name: Verify dashboard and bundled assets
         shell: pwsh
         run: ./scripts/check-assets.ps1
