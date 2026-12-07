@@ -50,6 +50,8 @@ jobs:
         run: |
           node scripts/check-website.mjs
           node --test scripts/test-site-release-loader.mjs
+      - name: Validate release workflow gate and permissions
+        run: node scripts/check-release-workflow.mjs
       - uses: actions/configure-pages@v6
       - name: Upload website
         uses: actions/upload-pages-artifact@v5
