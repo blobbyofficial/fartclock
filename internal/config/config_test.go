@@ -328,3 +328,32 @@ func TestPreserveCorruptSettingsDoesNotOverwriteExistingDiagnosticCopy(t *testin
 		t.Fatalf("existing diagnostic copy was overwritten: %q, %v", oldCopy, err)
 	}
 }
+
+
+func TestSaveTempWriteFailureDoesNotReplaceExistingSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	original := Defaults()
+	original.CooldownSeconds = 47
+	if err := Save(path, original); err != nil {
+		t.Fatal(err)
+	}
+
+	// A directory at the temporary-file path forces the next write to fail
+	// before replaceFile is allowed to touch the existing primary settings.
+	if err := os.Mkdir(path+".tmp", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	updated := original
+	updated.CooldownSeconds = 99
+	if err := Save(path, updated); err == nil {
+		t.Fatal("Save unexpectedly succeeded with a directory blocking the temporary file")
+	}
+
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("existing settings became unreadable after failed save: %v", err)
+	}
+	if got.CooldownSeconds != original.CooldownSeconds {
+		t.Fatalf("existing cooldown changed to %d after failed save; want %d", got.CooldownSeconds, original.CooldownSeconds)
+	}
+}
