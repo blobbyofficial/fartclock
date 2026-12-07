@@ -116,8 +116,8 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [ ] Verify manifest channel, version, publication date, HTTPS URL and SHA-256 match the release exactly.
 - [x] Align site package names and updater Setup asset naming; site only activates complete exact-tag release assets.
 - [x] Exercise the preview-manifest candidate path without publishing: the Windows package workflow generates and validates a preview manifest from its actual CI-built Setup.exe, without creating a tag, GitHub release, updater-feed commit or Pages deployment.
-- [ ] Do not bypass the physical Windows acknowledgement or owner confirmation.
-- [ ] Do not publish any alpha or stable release unless the repository owner explicitly instructs it in that task.
+- [x] Do not bypass the physical Windows acknowledgement or owner confirmation.
+- [x] Do not publish any alpha or stable release unless the repository owner explicitly instructs it in that task.
 
 ## 6. Assets and brand consistency
 
@@ -161,7 +161,11 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [x] Keep the release workflow manual and gated; no release was published from this workstream.
 - [x] Update this checklist honestly and open [PR #4](https://github.com/blobbyofficial/fartclock/pull/4) against main.
 - [x] Confirm the PR diff does not edit Developer 1's runtime or Developer 2's server/dashboard/Finder source paths.
-- [ ] Do not publish a release, create fake release assets or merge another chat's PR.
+- [x] Do not publish a release, create fake release assets or merge another chat's PR.
+
+
+
+**Guardrails preserved:** this workstream has not bypassed the physical Windows acknowledgement, published a real or fake release asset, or merged another developer's PR. The manual release workflow and owner confirmation remain intact.
 
 ## Completion report required in the PR
 
