@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#11120f">
-  <meta name="description" content="FartClock is a local-first Windows tray utility. Choose the Victim host app or the separate Villain Finder. No public alpha is available yet.">
+  <meta id="pageDescription" name="description" content="FartClock is a local-first Windows tray utility with separate host and Finder downloads, local-network discovery and transparent release checks.">
   <meta property="og:title" content="FartClock — Are you the victim or the villain?">
-  <meta property="og:description" content="A small Windows tray utility for scheduled sounds and local-network discovery. No public alpha is available yet.">
+  <meta id="socialDescription" property="og:description" content="A small Windows tray utility with separate host and Finder packages, local-network discovery and transparent release checks.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://blobbyofficial.github.io/fartclock/">
   <title>FartClock — Victim or Villain?</title>
@@ -39,8 +39,8 @@
       <h1 id="hero-title">Are you the <span>victim</span><br>or the <span>villain</span>?</h1>
       <p class="hero-copy">FartClock is a small Windows tray app for scheduled sound effects and optional triggers. One computer hosts it; another Windows device can use Finder to locate that host on your local network.</p>
       <div class="availability" role="status" aria-live="polite">
-        <strong id="releaseState">No public alpha available yet</strong>
-        <span id="releaseVersion">The app and its packages are still being validated.</span>
+        <strong id="releaseState">Checking official releases…</strong>
+        <span id="releaseVersion">Downloads stay disabled until the release feed is verified.</span>
       </div>
     </section>
 
@@ -63,7 +63,7 @@
             <li>Local dashboard and host assets</li>
             <li>Per-user install; no administrator rights requested</li>
           </ul>
-          <a class="download-link disabled" id="installerDownload" aria-disabled="true">No public alpha available yet</a>
+          <a class="download-link disabled" id="installerDownload" aria-disabled="true">Checking availability…</a>
           <p class="package-meta" id="installerMeta">Windows 10 or later · 64-bit · Setup.exe</p>
         </article>
 
@@ -79,12 +79,12 @@
             <li>Packaged separately from the host installer</li>
             <li>Does not install or start the host application</li>
           </ul>
-          <a class="download-link secondary disabled" id="finderDownload" aria-disabled="true">No public alpha available yet</a>
+          <a class="download-link secondary disabled" id="finderDownload" aria-disabled="true">Checking availability…</a>
           <p class="package-meta" id="finderMeta">Windows 10 or later · 64-bit · ZIP package</p>
         </article>
       </div>
       <p class="release-footnote">Downloads will only activate when an approved GitHub release contains both expected packages and its checksum file. Development builds and workflow artifacts are not public releases.</p>
-      <p class="checksums-note">Verify package integrity: <a class="text-link disabled" id="checksumsDownload" aria-disabled="true">SHA-256 checksums are not published yet</a></p>
+      <p class="checksums-note">Verify package integrity: <a class="text-link disabled" id="checksumsDownload" aria-disabled="true">Checking availability…</a></p>
     </section>
 
     <section class="how-section" id="how-it-works" aria-labelledby="how-title">
@@ -140,7 +140,7 @@
       <div class="faq-list">
         <details>
           <summary>Is FartClock ready to download?</summary>
-          <p>No. There is no public alpha yet. The repository contains development source and CI artifacts, but they are not validated public downloads.</p>
+          <p id="releaseFaqAnswer">The status panel near the top reflects the official GitHub release feed. Downloads are enabled only when the host installer, Finder ZIP and checksum file are present together in the same verified release.</p>
         </details>
         <details>
           <summary>Which Windows versions are targeted?</summary>
@@ -178,7 +178,7 @@
   <footer class="site-footer">
     <div class="container footer-inner">
       <a class="brand" href="#top"><img src="assets/icon.svg" alt="" width="28" height="28"><span>fartclock<span class="brand-dot">.</span></span></a>
-      <p>Windows host. Local network. No public alpha yet.</p>
+      <p id="footerReleaseState">Official packages only. Each published package includes a SHA-256 checksum.</p>
       <a href="https://github.com/blobbyofficial/fartclock" target="_blank" rel="noopener noreferrer">Open source on GitHub ↗</a>
     </div>
   </footer>
