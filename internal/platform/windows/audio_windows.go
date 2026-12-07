@@ -55,6 +55,15 @@ var playSoundFile = func(path *uint16, flags uintptr) error {
 // PlayWAV only changes the Windows master endpoint when it was muted. The
 // original scalar volume and mute state are restored after synchronous playback.
 func PlayWAV(path string, volumeProtection bool) error {
+	return playWAV(path, volumeProtection, playSoundFile)
+}
+
+// playWAV accepts the native playback function as a dependency so the Windows
+// flag and error handling can be tested without mutating package-global state.
+func playWAV(path string, volumeProtection bool, playSound func(*uint16, uintptr) error) error {
+	if playSound == nil {
+		return errors.New("Windows audio playback is unavailable")
+	}
 	p, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		return err
@@ -87,7 +96,7 @@ func PlayWAV(path string, volumeProtection bool) error {
 		}
 	}
 
-	playErr := playSoundFile(p, sndFilename|sndNoDefault|sndNoStop|sndSync)
+	playErr := playSound(p, sndFilename|sndNoDefault|sndNoStop|sndSync)
 	runtime.KeepAlive(p)
 	if volumeProtection && muted {
 		// Restore both values even when Windows reports a playback error.
