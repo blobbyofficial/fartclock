@@ -45,7 +45,14 @@
     try {
       const url = new URL(asset.browser_download_url);
       const expectedPath = '/' + repository + '/releases/download/' + encodeURIComponent(releaseTag) + '/' + expectedName;
-      return url.protocol === 'https:' && url.hostname === 'github.com' && url.pathname === expectedPath;
+      return url.protocol === 'https:' &&
+        url.hostname === 'github.com' &&
+        url.port === '' &&
+        url.username === '' &&
+        url.password === '' &&
+        url.search === '' &&
+        url.hash === '' &&
+        url.pathname === expectedPath;
     } catch {
       return false;
     }
