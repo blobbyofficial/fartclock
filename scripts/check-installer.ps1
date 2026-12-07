@@ -84,8 +84,9 @@ if ($uninstallDeleteNames.Count -ne 1 -or $uninstallDeleteNames[0] -ne '{app}\*.
     throw 'Ordinary uninstall may only remove stale .old update backups; user settings and uploaded sounds must be preserved.'
 }
 if ($code -notmatch 'function InitializeUninstall\(\): Boolean;' -or
-    $code -notmatch 'CheckForMutexes\(''FartClock\.SingleInstance''\)') {
-    throw 'Uninstall must refuse to remove files while the host process is running.'
+    $code -notmatch 'CheckForMutexes\(''FartClock\.SingleInstance''\)' -or
+    $code -notmatch 'SuppressibleMsgBox\(') {
+    throw 'Uninstall must refuse to remove files while the host process is running and suppress the warning safely in silent mode.'
 }
 if ($installerScript -match '(?m)^\s*AppMutex\s*=') {
     throw 'AppMutex must not block silent upgrades; Windows Restart Manager handles upgrade shutdown.'
