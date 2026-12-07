@@ -211,6 +211,9 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	s.pending = nil
 	s.updateStatus = UpdateStatus{}
 	s.checkID++ // Ignore any older in-flight check started with prior settings.
+	if current.UpdateChannel != req.Settings.UpdateChannel {
+		s.lastUpdateCheckAt = time.Time{}
+	}
 	s.mu.Unlock()
 	if s.settingsChanged != nil {
 		s.settingsChanged(s.manager.Settings())
