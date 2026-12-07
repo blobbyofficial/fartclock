@@ -269,3 +269,22 @@ func TestSortAdvertisementsOrdersSameHostInterfacesDeterministically(t *testing.
 		}
 	}
 }
+
+
+func TestDiscoveryResponderMustUseExpectedPortAndLocalAddress(t *testing.T) {
+	local := &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: config.DiscoveryPort}
+	if !isDiscoveryResponder(local) {
+		t.Fatal("FartClock discovery responder on the expected local port was rejected")
+	}
+	wrongPort := &net.UDPAddr{IP: net.ParseIP("127.0.0.1"), Port: config.DiscoveryPort + 1}
+	if isDiscoveryResponder(wrongPort) {
+		t.Fatal("local UDP packet from an unrelated source port was accepted as a FartClock host")
+	}
+	remote := &net.UDPAddr{IP: net.ParseIP("203.0.113.20"), Port: config.DiscoveryPort}
+	if isDiscoveryResponder(remote) {
+		t.Fatal("discovery response from an off-subnet IP was accepted")
+	}
+	if isDiscoveryResponder(nil) {
+		t.Fatal("nil discovery source was accepted")
+	}
+}
