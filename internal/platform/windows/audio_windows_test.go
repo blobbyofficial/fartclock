@@ -4,7 +4,9 @@ package windows
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
 
@@ -49,5 +51,149 @@ func TestPlayWAVReturnsNativePlaybackFailure(t *testing.T) {
 func TestPlayWAVRejectsNilNativePlaybackFunction(t *testing.T) {
 	if err := playWAV(filepath.Join(t.TempDir(), "test.wav"), false, nil); err == nil {
 		t.Fatal("playWAV should reject a nil native playback function")
+	}
+}
+
+
+func TestPlayWAVRestoresMutedEndpointAfterSuccessfulPlayback(t *testing.T) {
+	var actions []string
+	getState := func() (bool, float32, uintptr, func(), bool) {
+		actions = append(actions, "inspect")
+		return true, 0.23, 42, func() { actions = append(actions, "release") }, true
+	}
+	setVolume := func(_ uintptr, volume float32) error {
+		actions = append(actions, fmt.Sprintf("volume:%0.2f", volume))
+		return nil
+	}
+	setMute := func(_ uintptr, muted bool) error {
+		actions = append(actions, fmt.Sprintf("mute:%t", muted))
+		return nil
+	}
+	play := func(_ *uint16, _ uintptr) error {
+		actions = append(actions, "play")
+		return nil
+	}
+
+	err := playWAVWithEndpoint(filepath.Join(t.TempDir(), "test.wav"), true, play, getState, setVolume, setMute)
+	if err != nil {
+		t.Fatalf("playWAVWithEndpoint returned an error: %v", err)
+	}
+
+	want := []string{"inspect", "volume:0.50", "mute:false", "play", "volume:0.23", "mute:true", "release"}
+	if !reflect.DeepEqual(actions, want) {
+		t.Fatalf("audio operations = %v, want %v", actions, want)
+	}
+}
+
+func TestPlayWAVReportsPlaybackAndBothRestorationFailures(t *testing.T) {
+	playErr := errors.New("simulated playback failure")
+	volumeErr := errors.New("simulated volume restoration failure")
+	muteErr := errors.New("simulated mute restoration failure")
+	volumeCalls := 0
+	muteCalls := 0
+
+	err := playWAVWithEndpoint(
+		filepath.Join(t.TempDir(), "test.wav"),
+		true,
+		func(_ *uint16, _ uintptr) error { return playErr },
+		func() (bool, float32, uintptr, func(), bool) { return true, 0.31, 7, nil, true },
+		func(_ uintptr, _ float32) error {
+			volumeCalls++
+			if volumeCalls == 2 {
+				return volumeErr
+			}
+			return nil
+		},
+		func(_ uintptr, muted bool) error {
+			muteCalls++
+			if muted && muteCalls == 2 {
+				return muteErr
+			}
+			return nil
+		},
+	)
+	for _, expected := range []error{playErr, volumeErr, muteErr} {
+		if !errors.Is(err, expected) {
+			t.Errorf("returned error %v does not contain %v", err, expected)
+		}
+	}
+	if volumeCalls != 2 || muteCalls != 2 {
+		t.Fatalf("restoration calls: volume=%d mute=%d, want both attempted twice", volumeCalls, muteCalls)
+	}
+}
+
+func TestPlayWAVAttemptsRestorationWhenTemporaryVolumeChangeFails(t *testing.T) {
+	setupErr := errors.New("temporary volume change failed")
+	restoreErr := errors.New("volume restoration failed")
+	volumeCalls := 0
+	muteCalls := 0
+	playCalls := 0
+
+	err := playWAVWithEndpoint(
+		filepath.Join(t.TempDir(), "test.wav"),
+		true,
+		func(_ *uint16, _ uintptr) error {
+			playCalls++
+			return nil
+		},
+		func() (bool, float32, uintptr, func(), bool) { return true, 0.41, 9, nil, true },
+		func(_ uintptr, _ float32) error {
+			volumeCalls++
+			if volumeCalls == 1 {
+				return setupErr
+			}
+			return restoreErr
+		},
+		func(_ uintptr, muted bool) error {
+			muteCalls++
+			if !muted {
+				t.Error("device should not be unmuted after temporary volume setup failed")
+			}
+			return nil
+		},
+	)
+
+	if !errors.Is(err, setupErr) || !errors.Is(err, restoreErr) {
+		t.Fatalf("returned error %v does not retain setup and restoration failures", err)
+	}
+	if playCalls != 0 {
+		t.Fatalf("playback called %d times after volume setup failed, want 0", playCalls)
+	}
+	if volumeCalls != 2 || muteCalls != 1 {
+		t.Fatalf("restoration calls: volume=%d mute=%d, want volume restore and mute restore", volumeCalls, muteCalls)
+	}
+}
+
+func TestPlayWAVDoesNotChangeAnAlreadyUnmutedEndpoint(t *testing.T) {
+	volumeCalls := 0
+	muteCalls := 0
+	playCalls := 0
+	released := false
+
+	err := playWAVWithEndpoint(
+		filepath.Join(t.TempDir(), "test.wav"),
+		true,
+		func(_ *uint16, _ uintptr) error {
+			playCalls++
+			return nil
+		},
+		func() (bool, float32, uintptr, func(), bool) {
+			return false, 0.42, 11, func() { released = true }, true
+		},
+		func(_ uintptr, _ float32) error {
+			volumeCalls++
+			return nil
+		},
+		func(_ uintptr, _ bool) error {
+			muteCalls++
+			return nil
+		},
+	)
+
+	if err != nil {
+		t.Fatalf("playWAVWithEndpoint returned an error: %v", err)
+	}
+	if playCalls != 1 || volumeCalls != 0 || muteCalls != 0 || !released {
+		t.Fatalf("calls: play=%d volume=%d mute=%d released=%t; want 1, 0, 0, true", playCalls, volumeCalls, muteCalls, released)
 	}
 }
