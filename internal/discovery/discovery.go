@@ -141,7 +141,9 @@ func Discover(timeout time.Duration) ([]Advertisement, error) {
 	if sentCount == 0 {
 		return nil, fmt.Errorf("could not send discovery queries on any active IPv4 interface: %w", firstSendError)
 	}
-	_ = conn.SetReadDeadline(time.Now().Add(timeout))
+	if err := conn.SetReadDeadline(time.Now().Add(timeout)); err != nil {
+		return nil, fmt.Errorf("set discovery timeout: %w", err)
+	}
 	seen := make(map[string]discoveryEntry)
 	conflicted := make(map[string]struct{})
 	buf := make([]byte, 2048)
