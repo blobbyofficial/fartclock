@@ -127,6 +127,8 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [x] Keep the current bundled sound and icon labelled as provisional until the creator-supplied finals are available.
 - [x] Do not invent replacement “original” sound or brand assets.
 - [x] Record in README and development status that creator-supplied final sound and icon assets are still required; no replacement was invented.
+
+**Provisional asset audit (not a final sign-off):** the current ICO contains 16, 32, 48, 64, 128 and 256 px representations. The SVG favicon/dashboard variant shares its palette but has a visibly different silhouette and facial treatment, so cross-surface icon consistency remains unchecked. The current `assets/default.wav` has a PCM (format tag 1), mono, 44.1 kHz, 16-bit sample payload of about 2.15 seconds, but its file contains 3,162 trailing bytes beyond the RIFF-declared container length. No provisional asset was altered; Developer 1/owner must verify playback and the creator-supplied final sound before alpha.
 - [ ] When final assets are supplied, verify the WAV format and playback, icon rendering, high-DPI quality and installer/website consistency.
 - [ ] Ensure each asset's provenance and distribution rights are clear.
 - [ ] Verify the app icon, Finder icon, installer icon, dashboard icon and favicon are visually consistent where appropriate.
