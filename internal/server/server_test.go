@@ -1081,6 +1081,9 @@ func TestUpdateCheckRetryAfterReflectsRemainingCooldown(t *testing.T) {
 	if got := retry.Header().Get("Retry-After"); got != "3" {
 		t.Fatalf("Retry-After=%q, wanted 3 seconds for a 2.5-second remaining cooldown", got)
 	}
+	if !strings.Contains(retry.Body.String(), "try again in 3s") {
+		t.Fatalf("rate-limit message disagrees with Retry-After: %s", retry.Body.String())
+	}
 }
 
 
