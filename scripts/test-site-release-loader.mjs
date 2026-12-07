@@ -10,6 +10,7 @@ function createElement() {
   const classes = new Set();
   return {
     textContent: '',
+    content: '',
     href: '',
     attributes,
     classList: {
@@ -29,7 +30,8 @@ function createElement() {
 async function runSite(releases, fetchError = null) {
   const elements = Object.fromEntries([
     'installerDownload', 'finderDownload', 'checksumsDownload',
-    'installerMeta', 'finderMeta', 'releaseState', 'releaseVersion'
+    'installerMeta', 'finderMeta', 'releaseState', 'releaseVersion',
+    'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState'
   ].map((id) => [id, createElement()]));
 
   const context = {
@@ -71,7 +73,11 @@ test('keeps all downloads disabled when there is no public release', async () =>
     assert.equal(elements[id].href, '');
     assert.equal(elements[id].classList.contains('disabled'), true);
   }
-  assert.equal(elements.releaseState.textContent, 'No public alpha available yet');
+  assert.equal(elements.releaseState.textContent, 'No public downloads available');
+  assert.match(elements.releaseFaqAnswer.textContent, /There is no public download release yet/);
+  assert.match(elements.footerReleaseState.textContent, /No public download release is available yet/);
+  assert.doesNotMatch(elements.pageDescription.content, /no public download release/i);
+  assert.doesNotMatch(elements.socialDescription.content, /no public download release/i);
 });
 
 test('enables only the two separate packages and checksum file from the selected release', async () => {
@@ -84,6 +90,10 @@ test('enables only the two separate packages and checksum file from the selected
   assert.match(elements.installerMeta.textContent, /2\.0 KB/);
   assert.match(elements.finderMeta.textContent, /1\.0 KB/);
   assert.equal(elements.releaseState.textContent, 'Preview release available');
+  assert.match(elements.releaseFaqAnswer.textContent, /v0.1.0-alpha.1 is available as a preview release/);
+  assert.match(elements.footerReleaseState.textContent, /v0.1.0-alpha.1 preview release available/);
+  assert.match(elements.pageDescription.content, /v0.1.0-alpha.1/);
+  assert.match(elements.socialDescription.content, /v0.1.0-alpha.1/);
 });
 
 test('fails closed when one required release asset is missing', async () => {
@@ -94,6 +104,8 @@ test('fails closed when one required release asset is missing', async () => {
     assert.equal(elements[id].href, '');
   }
   assert.equal(elements.releaseState.textContent, 'Release packages are incomplete');
+  assert.match(elements.releaseFaqAnswer.textContent, /Downloads remain disabled/);
+  assert.match(elements.footerReleaseState.textContent, /packages are incomplete/);
 });
 
 test('rejects assets served from another repository', async () => {
@@ -127,4 +139,6 @@ test('keeps downloads disabled when the release feed cannot be checked', async (
     assert.equal(elements[id].href, '');
   }
   assert.equal(elements.releaseState.textContent, 'Release feed unavailable');
+  assert.match(elements.releaseFaqAnswer.textContent, /could not be checked/);
+  assert.match(elements.footerReleaseState.textContent, /could not be verified/);
 });
