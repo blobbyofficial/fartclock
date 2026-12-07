@@ -841,6 +841,36 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "logout does not accept a request body")
 		return
 	}
+
+	// Logging out is also an explicit "forget this browser" action. Remove its
+	// individual trust record so the device cannot keep using a copied cookie
+	// and does not consume one of the host's trusted-device slots.
+	cookie, cookieErr := r.Cookie(controllerCookieName)
+	if cookieErr == nil && cookie.Value != "" && len(cookie.Value) <= 128 {
+		hash := hashCredential(cookie.Value)
+		s.auth.mu.Lock()
+		if s.auth.loadErr == nil {
+			controllers := s.auth.store.Controllers
+			kept := make([]storedController, 0, len(controllers))
+			for _, controller := range controllers {
+				if subtle.ConstantTimeCompare([]byte(hash), []byte(controller.TokenHash)) == 1 {
+					continue
+				}
+				kept = append(kept, controller)
+			}
+			if len(kept) != len(controllers) {
+				s.auth.store.Controllers = kept
+				if err := s.auth.saveLocked(); err != nil {
+					s.auth.store.Controllers = controllers
+					s.auth.mu.Unlock()
+					writeError(w, http.StatusInternalServerError, "could not revoke this browser's controller credential")
+					return
+				}
+			}
+		}
+		s.auth.mu.Unlock()
+	}
+
 	http.SetCookie(w, &http.Cookie{
 		Name: controllerCookieName, Value: "", Path: "/", HttpOnly: true,
 		Secure: r.TLS != nil, SameSite: http.SameSiteStrictMode, MaxAge: -1,
