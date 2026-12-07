@@ -61,6 +61,7 @@ type Manager struct {
 	effect          VisualEffect
 	playing         bool
 	playingSound    string
+	scheduledSkipLoggedForCurrentPlayback bool
 	closed          bool
 	playbackWG      sync.WaitGroup
 	lastPlayed      time.Time
@@ -207,10 +208,20 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 		return errors.New("FartClock is shutting down")
 	}
 	if scheduled {
-		// A scheduled tick is a one-shot opportunity. Silently skip it while
-		// playback, pause, quiet hours or the master switch blocks scheduling.
-		if !m.settings.HourlyEnabled || !m.settings.Enabled || m.playing ||
+		// A scheduled tick is a one-shot opportunity. Skip it while the
+		// scheduler, master switch, pause or quiet hours block playback.
+		if !m.settings.HourlyEnabled || !m.settings.Enabled ||
 			(!m.pauseUntil.IsZero() && now.Before(m.pauseUntil)) || m.isQuietLocked(now) {
+			m.mu.Unlock()
+			return nil
+		}
+		if m.playing {
+			// Retain a useful activity record without generating one event for
+			// every tick when the configured interval is very short.
+			if !m.scheduledSkipLoggedForCurrentPlayback {
+				m.addEventLocked("blocked", "Scheduled playback skipped because a sound is already playing")
+				m.scheduledSkipLoggedForCurrentPlayback = true
+			}
 			m.mu.Unlock()
 			return nil
 		}
@@ -258,6 +269,7 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 	}
 	m.playing = true
 	m.playingSound = name
+	m.scheduledSkipLoggedForCurrentPlayback = false
 	m.playbackWG.Add(1)
 	m.addEventLocked("play", "Fart playback started: "+reason)
 	settings := m.settings
@@ -331,6 +343,7 @@ func (m *Manager) PreviewSound(name string) error {
 	m.lastPreview = now
 	m.playing = true
 	m.playingSound = name
+	m.scheduledSkipLoggedForCurrentPlayback = false
 	m.playbackWG.Add(1)
 	settings := m.settings
 	m.addEventLocked("preview", "Sound preview: "+name)
