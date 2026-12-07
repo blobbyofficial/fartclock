@@ -1082,3 +1082,55 @@ func TestUpdateCheckRetryAfterReflectsRemainingCooldown(t *testing.T) {
 		t.Fatalf("Retry-After=%q, wanted 3 seconds for a 2.5-second remaining cooldown", got)
 	}
 }
+
+
+func TestStartupUpdateCheckDoesNotConsumeManualCooldown(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.UpdateMode = "startup"
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", settings, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	var calls atomic.Int32
+	startupChecked := make(chan struct{}, 1)
+	api := New(manager, sounds, "test", nil)
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		calls.Add(1)
+		startupChecked <- struct{}{}
+		return update.Result{}, nil
+	}
+	api.CheckOnStartup(context.Background())
+	select {
+	case <-startupChecked:
+	case <-time.After(time.Second):
+		t.Fatal("startup update check did not run")
+	}
+	deadline := time.Now().Add(time.Second)
+	for {
+		api.mu.Lock()
+		checking := api.updateStatus.Checking
+		api.mu.Unlock()
+		if !checking {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("startup update check did not finish")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	manual := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if manual.Code != http.StatusOK {
+		t.Fatalf("manual update check immediately after startup returned %d: %s", manual.Code, manual.Body.String())
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("update checker was called %d times, wanted startup and manual calls", got)
+	}
+}
