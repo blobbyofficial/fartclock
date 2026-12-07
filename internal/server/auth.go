@@ -543,7 +543,7 @@ func (s *Server) pairComplete(w http.ResponseWriter, r *http.Request) {
 		}
 		controller := storedController{
 			ID: pending.ControllerID, Name: pending.Name, TokenHash: hashCredential(pending.Token),
-			CreatedAt: now, ExpiresAt: now.Add(controllerSessionTTL),
+			CreatedAt: now, LastSeenAt: now, ExpiresAt: now.Add(controllerSessionTTL),
 		}
 		s.auth.store.Controllers = append(s.auth.store.Controllers, controller)
 		if err := s.auth.saveLocked(); err != nil {
