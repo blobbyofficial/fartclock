@@ -809,3 +809,85 @@ func TestQuietHoursEndHandlesOvernightLocalTimes(t *testing.T) {
 		})
 	}
 }
+
+
+func TestSchedulerIntervalConversionAtDocumentedBoundaries(t *testing.T) {
+	tests := []struct {
+		name string
+		ms   int64
+	}{
+		{name: "one millisecond", ms: 1},
+		{name: "one second", ms: 1_000},
+		{name: "one minute", ms: 60_000},
+		{name: "one day", ms: 24 * 60 * 60 * 1_000},
+		{name: "one year", ms: 365 * 24 * 60 * 60 * 1_000},
+		{name: "maximum supported duration", ms: config.MaxIntervalMilliseconds},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := &Manager{settings: config.Defaults()}
+			m.settings.IntervalMilliseconds = tt.ms
+			got := m.nextIntervalLocked()
+			want := time.Duration(tt.ms) * time.Millisecond
+			if got != want {
+				t.Fatalf("next interval = %s, want %s for %dms", got, want, tt.ms)
+			}
+		})
+	}
+}
+
+func TestRandomSchedulerIntervalStaysWithinInclusiveBounds(t *testing.T) {
+	m := &Manager{settings: config.Defaults()}
+	m.settings.RandomInterval = true
+	m.settings.IntervalMinMilliseconds = 17
+	m.settings.IntervalMaxMilliseconds = 29
+
+	const samples = 10_000
+	seen := make(map[int64]bool)
+	for i := 0; i < samples; i++ {
+		got := m.nextIntervalLocked()
+		ms := int64(got / time.Millisecond)
+		if got%time.Millisecond != 0 {
+			t.Fatalf("random interval %s is not a whole millisecond", got)
+		}
+		if ms < 17 || ms > 29 {
+			t.Fatalf("random interval %dms fell outside inclusive range [17,29]", ms)
+		}
+		seen[ms] = true
+	}
+
+	// Equal endpoints are a valid deterministic random interval and must not
+	// be passed to rand.Int64N with a zero bound.
+	m.settings.IntervalMinMilliseconds = 23
+	m.settings.IntervalMaxMilliseconds = 23
+	for i := 0; i < 10; i++ {
+		if got := m.nextIntervalLocked(); got != 23*time.Millisecond {
+			t.Fatalf("equal-bound random interval = %s, want 23ms", got)
+		}
+	}
+}
+
+func TestRandomSchedulerIntervalSupportsMaximumDurationRange(t *testing.T) {
+	m := &Manager{settings: config.Defaults()}
+	m.settings.RandomInterval = true
+	m.settings.IntervalMinMilliseconds = config.MaxIntervalMilliseconds - 10
+	m.settings.IntervalMaxMilliseconds = config.MaxIntervalMilliseconds
+
+	for i := 0; i < 100; i++ {
+		got := m.nextIntervalLocked()
+		ms := int64(got / time.Millisecond)
+		if ms < config.MaxIntervalMilliseconds-10 || ms > config.MaxIntervalMilliseconds {
+			t.Fatalf("random interval %dms fell outside maximum-duration range", ms)
+		}
+	}
+}
+
+func TestSchedulerInvalidInMemoryIntervalUsesDefensiveFallback(t *testing.T) {
+	m := &Manager{settings: config.Defaults()}
+	for _, invalid := range []int64{0, -1, config.MaxIntervalMilliseconds + 1} {
+		m.settings.IntervalMilliseconds = invalid
+		if got := m.nextIntervalLocked(); got != time.Minute {
+			t.Errorf("invalid interval %dms produced %s, want defensive 1m fallback", invalid, got)
+		}
+	}
+}
