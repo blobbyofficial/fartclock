@@ -83,6 +83,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [ ] Verify the installer closes/restarts the app safely during updates.
 - [ ] Verify uninstall refusal with the actual tray app running on physical Windows 11 hardware; static installer validation confirms the Inno uninstall guard checks `FartClock.SingleInstance`.
 - [x] Windows CI smoke test verifies ordinary uninstall preserves settings and sound-folder sentinel files; physical clean-machine verification remains open.
+- [x] Windows CI also holds the exact `FartClock.SingleInstance` named mutex from a helper process, runs the uninstaller silently, and confirms the host executable, Start Menu shortcut and HKCU startup entry survive. It then releases the mutex and verifies normal uninstall succeeds. This is a mutex-holder simulation; the real tray process test on physical Windows 11 remains open.
 - [ ] Verify interrupted installation and recovery behaviour.
 
 ### Villain package — Finder
@@ -151,7 +152,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 
 ## 8. Final verification and alpha preparation
 
-- [x] Run all repository CI checks and the Windows package workflow on PR #4; commit `e53bd01` has successful Linux CI run `47780725792` and Windows-native package run `47780725789`, including CSP/local-asset checks, browser-managed release-feed caching, preview manifest candidate validation and installer lifecycle smoke test.
+- [x] Run all repository CI checks and the Windows package workflow on PR #4; commit `63474de` has successful Linux CI run `47782557424` and Windows-native package run `47782557500`, including CSP/local-asset checks, browser-managed release-feed caching, preview manifest candidate validation, installer lifecycle smoke test and static validation of the suppressible uninstall warning.
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
 - [x] Verify same-AppId reinstall, legacy Finder cleanup, startup/shortcut uniqueness, uninstall cleanup and settings/sounds sentinel preservation in the Windows-hosted CI smoke test.
@@ -178,7 +179,7 @@ State: site changes; Victim and Villain package contents; installer behaviour te
 
 ### Latest CI and artifact verification — 7 December 2026
 
-On commit `e53bd016ef4592a52afc4289b08778af03a7e71d`, Linux CI run `47780725792` and Windows-native package run `47780725789` both passed. The run includes the restrictive site CSP and local-asset checks, browser-managed release-feed caching test, release-workflow static checks, manifest-generation regression tests, Windows-native build and the two-pass installer lifecycle smoke test. The Windows job also generated and validated a preview manifest candidate from its actual Setup.exe without publishing it.
+On commit `63474de3e2e5d0d881562be037765ae2b1ddb464`, Linux CI run `47782557424` and Windows-native package run `47782557500` both passed. The full checks included the restrictive website CSP and local-asset validation, browser-managed release-feed caching, release-loader and manifest tests, release-workflow static gates, Go tests, Windows-aware static analysis, both Windows GUI builds, Inno Setup compilation, and the expanded installer lifecycle smoke test. That smoke test now verifies the uninstaller refuses a silent uninstall while a separate process holds the exact `FartClock.SingleInstance` named mutex, leaves the host files/shortcut/startup entry in place, then permits ordinary uninstall after the mutex is released. The Windows log explicitly reports: `Uninstall guard passed: installation and startup registration survived while FartClock.SingleInstance was held.`
 
-The artifact from that Windows run (`FartClock-Windows-x64`, ID `16042446918`) was downloaded and inspected. Its SHA-256 `84c228f64c278578b98c0a4a480aff74598b37aa7225c5b1f7ffb130962b7d59` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Setup SHA-256 `bea630b810ede8564a203f3a357e84e3d478652d8b8c9271316dab6e2ddac47e` and Finder ZIP SHA-256 `3c537d0825b0327c595d3752d9234f124985be221215722070ec0eff1e8660ba` matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (`0.0.0-dev`). This remains hosted CI validation, not physical clean-machine testing. No release or public deployment was created.
+The Windows artifact (`FartClock-Windows-x64`, ID `16042914446`) was downloaded and inspected. Its SHA-256 `545afe5e9cfe48ace07b0bb67a4a76fb7cca71e3e368a67b956b5906dd63981a` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Setup SHA-256 `cb22f91556f814f73a6f7f352efae79d5445aaffcefaf177534f76ff5ef924a7` and Finder ZIP SHA-256 `ff4e3821d3e3d8aa7611b73b5db3b1d830e702863cbc1da1e449d13ecdc51c79` matched the checksum file. Finder.zip contained exactly `assets/icon.ico`, `FartClock-Finder.exe` and `VERSION.txt` (`0.0.0-dev`). This is hosted-runner validation, not a live-tray/physical Windows 11 test. No public release or deployment was created.
 
