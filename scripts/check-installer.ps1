@@ -79,7 +79,7 @@ if ($installDelete -notmatch 'FartClock-Finder\.exe' -or
     throw 'Installer must remove the legacy bundled Finder executable and Start Menu shortcut during upgrade.'
 }
 
-$uninstallDeleteNames = @([regex]::Matches($uninstallDelete, '(?im)^\s*Name:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+$uninstallDeleteNames = @([regex]::Matches($uninstallDelete, '(?i)\bName:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
 if ($uninstallDeleteNames.Count -ne 1 -or $uninstallDeleteNames[0] -ne '{app}\*.old') {
     throw 'Ordinary uninstall may only remove stale .old update backups; user settings and uploaded sounds must be preserved.'
 }
