@@ -966,3 +966,15 @@ func TestDisablingRemoteControlCancelsApprovedButUnclaimedPairing(t *testing.T) 
 		t.Fatal("remote-control disable did not clear the unclaimed pairing credential")
 	}
 }
+
+
+func TestNewlyPairedControllerStartsWithLastSeenTimestamp(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	_, _ = createTrustedControllerForTest(t, api, "192.0.2.20", "Recently paired")
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.store.Controllers) != 1 || api.auth.store.Controllers[0].LastSeenAt.IsZero() {
+		t.Fatal("newly paired controller should have an initial last-seen timestamp")
+	}
+}
