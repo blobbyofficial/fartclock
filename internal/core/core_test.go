@@ -843,7 +843,6 @@ func TestRandomSchedulerIntervalStaysWithinInclusiveBounds(t *testing.T) {
 	m.settings.IntervalMaxMilliseconds = 29
 
 	const samples = 10_000
-	seen := make(map[int64]bool)
 	for i := 0; i < samples; i++ {
 		got := m.nextIntervalLocked()
 		ms := int64(got / time.Millisecond)
@@ -853,7 +852,6 @@ func TestRandomSchedulerIntervalStaysWithinInclusiveBounds(t *testing.T) {
 		if ms < 17 || ms > 29 {
 			t.Fatalf("random interval %dms fell outside inclusive range [17,29]", ms)
 		}
-		seen[ms] = true
 	}
 
 	// Equal endpoints are a valid deterministic random interval and must not
@@ -889,5 +887,74 @@ func TestSchedulerInvalidInMemoryIntervalUsesDefensiveFallback(t *testing.T) {
 		if got := m.nextIntervalLocked(); got != time.Minute {
 			t.Errorf("invalid interval %dms produced %s, want defensive 1m fallback", invalid, got)
 		}
+	}
+}
+
+
+// BUG-006: changing the configured interval must cancel the pending timer and
+// start a fresh interval from the settings update, rather than firing on the
+// old timer's deadline.
+func TestSchedulerIntervalChangeResetsPendingTimer(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := config.Defaults()
+	settings.IntervalMilliseconds = 250
+	settings.MaxPerHour = 0
+	settings.CooldownSeconds = 0
+	started := make(chan struct{}, 2)
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		started <- struct{}{}
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	deadline := time.Now().Add(time.Second)
+	for m.State().NextFart == "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().NextFart == "" {
+		t.Fatal("scheduler did not publish its initial pending timer")
+	}
+
+	// Make the settings change well before the original 250ms deadline.
+	time.Sleep(40 * time.Millisecond)
+	next := m.Settings()
+	next.IntervalMilliseconds = 600
+	updatedAt := time.Now()
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatalf("update scheduler interval: %v", err)
+	}
+
+	select {
+	case <-started:
+		elapsed := time.Since(updatedAt)
+		if elapsed < 500*time.Millisecond {
+			t.Fatalf("scheduled playback started after %s; want a fresh 600ms interval after the update", elapsed)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("scheduler did not fire after the updated interval")
+	}
+
+	// The player returns immediately; ensure the old timer did not survive as
+	// a second pending event during the remainder of the test window.
+	select {
+	case <-started:
+		t.Fatal("scheduler fired twice after a single pending-timer interval change")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player called %d times, want exactly one call", got)
 	}
 }
