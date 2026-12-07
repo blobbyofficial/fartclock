@@ -123,6 +123,31 @@ test('rejects assets served from another release tag', async () => {
   assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
 });
+test('rejects a release URL with query parameters', async () => {
+  const release = makeRelease();
+  release.assets[1].browser_download_url += '?download=1';
+  const elements = await runSite([release]);
+  assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
+  assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
+});
+
+test('does not fall back to an older complete release when the latest release is incomplete', async () => {
+  const latest = makeRelease({
+    tag_name: 'v0.2.0-alpha.1',
+    assets: makeRelease().assets.slice(0, 2).map((asset) => ({
+      ...asset,
+      browser_download_url: asset.browser_download_url.replace('v0.1.0-alpha.1', 'v0.2.0-alpha.1')
+    }))
+  });
+  const older = makeRelease();
+  const elements = await runSite([latest, older]);
+  for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
+    assert.equal(elements[id].getAttribute('aria-disabled'), 'true');
+    assert.equal(elements[id].href, '');
+  }
+  assert.equal(elements.releaseState.textContent, 'Release packages are incomplete');
+});
+
 
 test('ignores draft releases', async () => {
   const draft = makeRelease({ draft: true });
