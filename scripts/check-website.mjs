@@ -46,8 +46,8 @@ assert.match(html, /<meta property="og:title"/i, 'Open Graph title metadata is r
 assert.match(html, /<meta property="og:description"/i, 'Open Graph description metadata is required');
 assert.doesNotMatch(html.match(/<meta id="pageDescription"[^>]+>/i)?.[0] || '', /no public alpha|no public download release/i, 'Static meta description must not become stale after a release');
 assert.doesNotMatch(html.match(/<meta id="socialDescription"[^>]+>/i)?.[0] || '', /no public alpha|no public download release/i, 'Static social description must not become stale after a release');
-assert.doesNotMatch(html.match(/<p id="releaseFaqAnswer"[^>]*>[\\s\\S]*?<\\/p>/i)?.[0] || '', /no public alpha|no public download release yet/i, 'FAQ release copy must not hard-code the no-release state');
-assert.doesNotMatch(html.match(/<p id="footerReleaseState"[^>]*>[\\s\\S]*?<\\/p>/i)?.[0] || '', /no public alpha|no public download release/i, 'Footer release copy must not hard-code the no-release state');
+assert.doesNotMatch(html.match(/<p id="releaseFaqAnswer"[^>]*>[\s\S]*?<\/p>/i)?.[0] || '', /no public alpha|no public download release yet/i, 'FAQ release copy must not hard-code the no-release state');
+assert.doesNotMatch(html.match(/<p id="footerReleaseState"[^>]*>[\s\S]*?<\/p>/i)?.[0] || '', /no public alpha|no public download release/i, 'Footer release copy must not hard-code the no-release state');
 assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile layout styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
