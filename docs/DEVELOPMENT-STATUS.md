@@ -20,7 +20,7 @@ This document separates implementation present in the repository from behaviour 
 
 The GitHub Actions workflows are the source of truth for current build status:
 
-- **CI** runs website/update-manifest checks, release-workflow permission/branch/action-pin checks, release-loader regression tests, Go tests, static analysis and Windows x64 compile checks.
+- **CI** runs website/update-manifest checks, release-workflow permission/branch/immutable-action-pin checks, release-loader regression tests, Go tests, static analysis and Windows x64 compile checks.
 - **Build Windows packages** runs the Windows-specific test/static-analysis path, validates the website, release gate and manifests, builds both GUI applications, compiles a host-only Inno Setup installer, validates the separate Finder ZIP contents/version file and SHA-256 hashes, then uploads Setup.exe, Finder.zip and SHA256SUMS.txt as CI-only artifacts.
 - **Deploy FartClock website** validates site links and update manifests before publishing the static site from `/docs` through GitHub Pages after Pages is configured to use GitHub Actions.
 - **Publish FartClock release** is manual-only, must be dispatched from the default branch, and is gated by repository visibility, Pages configuration, physical Windows validation acknowledgement and explicit publication confirmation. Write permission is scoped to the release job; Pages permissions are scoped to the deployment job.
