@@ -88,7 +88,7 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 		registeredHotkey := ""
 		applySettings := func(s config.Settings) {
 			desiredHotkey := ""
-			if s.KeyboardEnabled {
+			if s.Enabled && s.KeyboardEnabled {
 				desiredHotkey = strings.ToUpper(strings.TrimSpace(s.KeyboardKey))
 			}
 			if desiredHotkey != registeredHotkey {
@@ -110,14 +110,14 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 					}
 				}
 			}
-			if s.MouseEnabled && mouseHook == 0 {
+			if s.Enabled && s.MouseEnabled && mouseHook == 0 {
 				if hook, _, callErr := procSetWindowsHookEx.Call(whMouseLL, mouseCallback, 0, 0); hook != 0 {
 					mouseHook = hook
 				} else {
 					sendInputStatus(fmt.Sprintf("Mouse trigger could not install its Windows input hook (%v).", callErr))
 				}
 			}
-			if !s.MouseEnabled && mouseHook != 0 {
+			if (!s.Enabled || !s.MouseEnabled) && mouseHook != 0 {
 				procUnhookWindowsHookEx.Call(mouseHook)
 				mouseHook = 0
 			}
