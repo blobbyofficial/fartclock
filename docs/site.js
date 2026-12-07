@@ -20,6 +20,13 @@
     link.textContent = message;
   }
 
+  function setReleaseContext(description, faq, footer) {
+    byId('pageDescription').content = description;
+    byId('socialDescription').content = description;
+    byId('releaseFaqAnswer').textContent = faq;
+    byId('footerReleaseState').textContent = footer;
+  }
+
   function formatBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0) return '';
     const units = ['B', 'KB', 'MB', 'GB'];
@@ -65,8 +72,13 @@
       const release = Array.isArray(releases) ? releases.find((item) => item && !item.draft) : null;
 
       if (!release) {
-        byId('releaseState').textContent = 'No public alpha available yet';
+        byId('releaseState').textContent = 'No public downloads available';
         byId('releaseVersion').textContent = 'The app and its packages are still being validated.';
+        setReleaseContext(
+          'FartClock is a local-first Windows tray utility with separate host and Finder packages. No public download release is currently available.',
+          'There is no public download release yet. Development source and CI artifacts are not validated public downloads; this page will activate downloads only after a complete official release is available.',
+          'No public download release is available yet. Development builds are not public downloads.'
+        );
         setUnavailable(installerLink, 'No public alpha available yet');
         setUnavailable(finderLink, 'No public alpha available yet');
         setUnavailable(checksumsLink, 'SHA-256 checksums are not published yet');
@@ -83,6 +95,11 @@
       if (!installer || !finder || !checksums) {
         byId('releaseState').textContent = 'Release packages are incomplete';
         byId('releaseVersion').textContent = (release.tag_name || 'A release') + ' is missing a required package or checksum.';
+        setReleaseContext(
+          'FartClock is a local-first Windows tray utility. A release is listed, but its required download packages have not all passed the website checks.',
+          'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available.',
+          'A release is listed, but its packages are incomplete. Downloads remain disabled.'
+        );
         setUnavailable(installerLink, 'Packages not ready');
         setUnavailable(finderLink, 'Packages not ready');
         setUnavailable(checksumsLink, 'Checksums not ready');
@@ -93,12 +110,22 @@
       const channel = release.prerelease ? 'Preview' : 'Stable';
       byId('releaseState').textContent = channel + ' release available';
       byId('releaseVersion').textContent = tag + ' · checksums included';
+      setReleaseContext(
+        'FartClock is a local-first Windows tray utility. ' + tag + ' (' + channel.toLowerCase() + ') is available with separate host and Finder packages.',
+        tag + ' is available as a ' + channel.toLowerCase() + ' release. Use the download links above and verify the packages with the published SHA-256 checksum file.',
+        tag + ' ' + channel.toLowerCase() + ' release available. SHA-256 checksums are published.'
+      );
       setAvailable(installerLink, installer, 'Download FartClock Setup.exe', 'installerMeta');
       setAvailable(finderLink, finder, 'Download FartClock Finder.zip', 'finderMeta');
       setAvailable(checksumsLink, checksums, 'Download SHA256SUMS.txt', null);
     } catch (error) {
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
+      setReleaseContext(
+        'FartClock is a local-first Windows tray utility with separate host and Finder packages. Official release availability is currently being verified.',
+        'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified.',
+        'Release information could not be verified. Downloads remain disabled.'
+      );
       setUnavailable(installerLink, 'Release check unavailable');
       setUnavailable(finderLink, 'Release check unavailable');
       setUnavailable(checksumsLink, 'Release check unavailable');
