@@ -25,6 +25,12 @@ On commit `4c5a0180766e55a84f50c1c12c7699e0730619f7`, Linux CI and the Windows-n
 
 The existing P2 review finding about stale FAQ/metadata/footer release copy was fixed and its review thread resolved. The final supplied sound and icon remain an owner-supplied blocker, and Developer 2's pairing/authentication work remains a project-wide alpha blocker.
 
+### Latest verified CI and artifact — 7 December 2026
+
+On current branch head `a411fd86ec59683bc3ea7b3869eaced715a47a55`, Linux CI run `47770647621` and Windows-native package run `47770647639` both completed successfully. The Windows run included the two-pass installer lifecycle smoke test: fresh install, default Start Menu shortcut and HKCU Run registration, second installation over the same AppId/directory, removal of seeded legacy Finder executable/shortcut, silent uninstall, removal of the startup value, and preservation of settings/sounds sentinel files.
+
+The artifact from that exact successful Windows run (`FartClock-Windows-x64`, artifact ID `16038251540`) was downloaded and inspected. Its SHA-256 `1bfb117ce76aa02b4c01539075aaf1fd503da13a0fd2951578ac25687a0aeaae` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Both package SHA-256 values matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (version `0.0.0-dev`). No public release was created.
+
 ## 1. Audit the current public-facing experience
 
 - [x] Inspect the existing GitHub Pages site in **docs/index.html**, **docs/site.css** and **docs/site.js**.
@@ -63,12 +69,12 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [x] Make the Victim installer install the main host app and required host assets only.
 - [x] Separate Finder from the Victim installer; no Finder executable or shortcut remains in the Inno Setup script.
 - [x] Keep the install per-user and avoid unnecessary administrator elevation (`PrivilegesRequired=lowest`).
-- [x] Static installer validation verifies the per-user install location/privileges, AppVersion, host icon and shortcut, HKCU startup registration, upgrade arguments, legacy Finder cleanup and uninstall safeguards. Physical verification of these effects remains below.
-- [ ] Verify fresh install as a standard user.
-- [ ] Verify upgrade from the previous version without duplicate Run entries or shortcuts.
+- [x] Static installer validation verifies the per-user install location/privileges, AppVersion, host icon and shortcut, HKCU startup registration, upgrade arguments, legacy Finder cleanup and uninstall safeguards. A Windows-hosted CI smoke test also verifies the built installer lifecycle (fresh install, same-AppId reinstall, legacy Finder cleanup, startup/shortcut uniqueness, uninstall and user-data preservation). Physical clean-machine verification remains open below.
+- [ ] Verify fresh install as a standard user on a clean physical Windows 11 x64 machine; the GitHub-hosted runner smoke test does not establish standard-user hardware validation.
+- [ ] Verify upgrade from an actual previous release build on physical Windows 11 x64 hardware; CI currently tests a same-AppId reinstall/upgrade and seeded legacy Finder cleanup.
 - [ ] Verify the installer closes/restarts the app safely during updates.
 - [ ] Verify uninstall refuses to delete files while the app is running.
-- [ ] Preserve user settings and uploaded sounds on ordinary uninstall, with clear documentation.
+- [x] Windows CI smoke test verifies ordinary uninstall preserves settings and sound-folder sentinel files; physical clean-machine verification remains open.
 - [ ] Verify interrupted installation and recovery behaviour.
 
 ### Villain package — Finder
@@ -135,10 +141,11 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 
 ## 8. Final verification and alpha preparation
 
-- [x] Run all repository CI checks and the Windows package workflow on PR #4; Linux CI and the Windows package job completed successfully.
+- [x] Run all repository CI checks and the Windows package workflow on PR #4; latest head `a411fd8` has successful Linux CI and Windows-native package runs, including the installer lifecycle smoke test.
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
-- [ ] Verify upgrade, uninstall and settings/audio preservation.
+- [x] Verify same-AppId reinstall, legacy Finder cleanup, startup/shortcut uniqueness, uninstall cleanup and settings/sounds sentinel preservation in the Windows-hosted CI smoke test.
+- [ ] Verify update shutdown/restart, uninstall refusal while the host is running, and all install/upgrade/uninstall behaviour on physical Windows 11 hardware.
 - [x] Recompute Setup.exe and Finder.zip SHA-256 from the downloaded CI artifact; both values exactly match SHA256SUMS.txt. The enclosing artifact digest also matched GitHub's reported digest.
 - [ ] Verify the website's Victim and Villain choices resolve to the correct, distinct assets when a release is eventually approved.
 - [x] Verify the pre-release website status remains explicit and the release loader keeps all downloads disabled until a complete public release exists; covered by regression tests.
