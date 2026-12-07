@@ -28,6 +28,7 @@ function createElement() {
 }
 
 async function runSite(releases, fetchError = null) {
+  let fetchOptions = null;
   const elements = Object.fromEntries([
     'installerDownload', 'finderDownload', 'checksumsDownload',
     'installerMeta', 'finderMeta', 'releaseState', 'releaseVersion',
@@ -39,7 +40,8 @@ async function runSite(releases, fetchError = null) {
     URL,
     Number,
     console: { warn() {} },
-    fetch: async () => {
+    fetch: async (_url, options) => {
+      fetchOptions = options;
       if (fetchError) throw fetchError;
       return { ok: true, async json() { return releases; } };
     }
@@ -47,6 +49,7 @@ async function runSite(releases, fetchError = null) {
 
   vm.runInNewContext(source, context, { filename: 'docs/site.js' });
   await new Promise((resolve) => setImmediate(resolve));
+  elements.fetchOptions = fetchOptions;
   return elements;
 }
 
@@ -65,6 +68,13 @@ function makeRelease(overrides = {}) {
     ...overrides
   };
 }
+
+test('uses browser-managed HTTP caching for the GitHub release feed', async () => {
+  const elements = await runSite([]);
+  assert.equal(elements.fetchOptions.cache, undefined,
+    'The release loader should not disable browser caching on each page visit.');
+  assert.equal(elements.fetchOptions.headers.Accept, 'application/vnd.github+json');
+});
 
 test('keeps all downloads disabled when there is no public release', async () => {
   const elements = await runSite([]);
