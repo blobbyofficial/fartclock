@@ -9,7 +9,22 @@
   <script defer src="/assets/dashboard.js"></script>
 </head>
 <body>
-  <div class="app-shell">
+  <div id="pairingGate" class="pairing-gate" hidden>
+  <main class="pairing-card" aria-labelledby="pairingTitle">
+    <img src="/assets/icon.svg" alt="" width="54" height="54">
+    <div class="eyebrow">PRIVATE CONTROLLER ACCESS</div>
+    <h1 id="pairingTitle">Request access</h1>
+    <p>This computer has not approved this browser yet. Discovering FartClock does not grant permission to control it.</p>
+    <label for="deviceName">Device name</label>
+    <input id="deviceName" class="text-input" maxlength="48" autocomplete="off" placeholder="e.g. Living room tablet">
+    <button id="pairButton" class="button button-primary">Request host approval</button>
+    <p id="pairStatus" role="status" aria-live="polite">A person using the FartClock computer must approve this request.</p>
+    <div class="info-note"><b>Host approval:</b> On the FartClock computer, open <code>http://localhost:47821</code>, choose Devices, and approve this browser. The host's localhost address will not work from this remote device.</div>
+    <p class="security-note">This is unencrypted HTTP. Someone able to monitor this local network may be able to intercept a controller session. Use only a network you trust, and never expose the dashboard port to the internet.</p>
+  </main>
+</div>
+
+<div class="app-shell" id="appShell">
     <aside class="sidebar">
       <a class="brand" href="/" aria-label="FartClock home">
         <img src="/assets/icon.svg" alt="" width="42" height="42">
@@ -24,6 +39,7 @@
         <button class="nav-item" data-view="effects"><span class="nav-icon">✳</span>Screen & audio</button>
         <button class="nav-item" data-view="updates"><span class="nav-icon">↻</span>Updates</button>
         <button class="nav-item" data-view="activity"><span class="nav-icon">≋</span>Activity</button>
+        <button class="nav-item" data-view="devices" id="devicesNav" hidden><span class="nav-icon">⌑</span>Devices</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="local-card"><span class="live-dot"></span><div><b>Local network</b><small>Not exposed to the internet</small></div></div>
@@ -34,7 +50,7 @@
     <main class="main">
       <header class="topbar">
         <div><div class="eyebrow">YOUR COMPUTER, YOUR RULES</div><h1 id="pageTitle">Overview</h1></div>
-        <div class="top-actions"><span id="statusPill" class="status-pill"><i></i> Connecting</span><button id="refreshBtn" class="icon-button" title="Refresh dashboard" aria-label="Refresh dashboard">↻</button></div>
+        <div class="top-actions"><span id="statusPill" class="status-pill"><i></i> Connecting</span><button id="logoutButton" class="button button-outline" hidden>Log out</button><button id="refreshBtn" class="icon-button" title="Refresh dashboard" aria-label="Refresh dashboard">↻</button></div>
       </header>
 
       <section class="view active" id="view-overview">
@@ -108,6 +124,28 @@
       <section class="view" id="view-activity">
         <div class="section-intro"><div class="eyebrow">LOCAL EVENT LOG</div><h2>What happened?</h2><p>A short rolling history stored in memory. It is cleared when FartClock exits.</p></div>
         <article class="panel"><div class="panel-heading"><div><span class="eyebrow">RECENT EVENTS</span><h3>Last 60 events</h3></div><button class="button button-outline" id="refreshActivity">Refresh</button></div><div id="allEvents" class="event-list full-events"><div class="empty-state">Nothing to report.</div></div></article>
+      </section>
+
+      <section class="view" id="view-devices">
+        <div class="section-intro"><div class="eyebrow">HOST-ONLY CONTROLS</div><h2>Trusted devices</h2><p>Only approve devices you recognise. This page is available from the FartClock computer at localhost; discovery alone never grants access.</p></div>
+        <div class="settings-grid">
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">⌑</div><div><h3>Remote control</h3><p>New installations start with remote access disabled.</p></div><label class="switch"><input id="remoteControlEnabled" type="checkbox"><span></span></label></div>
+            <p class="security-note">Remote controller sessions currently use unencrypted HTTP. A person monitoring the local network may be able to intercept a session. Only enable this on a network you trust.</p>
+            <div id="trustStoreWarning" class="info-note" hidden><b>Trust store needs attention.</b> Remote control is disabled until the local trust data is reset.</div>
+            <div class="form-footer"><span>Turning this off immediately blocks all remote sessions. Paired devices remain listed until revoked.</span><button class="button button-primary" id="saveRemoteControl">Save setting</button></div>
+            <button class="button button-outline" id="resetTrustStore" hidden>Reset trust store</button>
+          </article>
+          <article class="panel setting-card">
+            <div class="panel-heading"><div><span class="eyebrow">WAITING FOR APPROVAL</span><h3>Pairing requests</h3></div><button class="button button-outline" id="refreshDevices">Refresh</button></div>
+            <p>New pairing requests appear automatically while this page is open.</p>
+            <div id="pendingPairings" class="device-list"><div class="empty-state">No pending requests.</div></div>
+          </article>
+          <article class="panel setting-card wide">
+            <div class="panel-heading"><div><span class="eyebrow">APPROVED CONTROLLERS</span><h3>Paired devices</h3></div><button class="button button-outline" id="revokeAllDevices">Revoke all</button></div>
+            <div id="controllerList" class="device-list"><div class="empty-state">No paired devices.</div></div>
+          </article>
+        </div>
       </section>
       <footer class="footer"><span>FartClock runs locally. No account. No cloud. No unnecessary nonsense.</span><span>Local dashboard · <span>Network discovery enabled</span></span></footer>
     </main>

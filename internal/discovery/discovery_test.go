@@ -2,9 +2,12 @@ package discovery
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"net"
 	"strings"
 	"testing"
+
+	"github.com/blobbyofficial/fartclock/internal/config"
 )
 
 func TestAnswerARecord(t *testing.T) {
@@ -89,5 +92,180 @@ func TestHostnameForIDIsStableAndUniquePerID(t *testing.T) {
 	}
 	if got := HostnameForID("---"); got != "fartclock-default.local" {
 		t.Fatalf("empty sanitized ID hostname=%q", got)
+	}
+}
+
+
+func TestDecodeAdvertisementUsesValidatedPacketSource(t *testing.T) {
+	payload, err := json.Marshal(Advertisement{
+		ID: "0123456789abcdef01234567", Name: "Office PC",
+		Host: "203.0.113.99", HTTPPort: config.DefaultHTTPPort, Version: "0.1.0",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ad, ok := decodeAdvertisement(payload, net.ParseIP("127.0.0.1"))
+	if !ok {
+		t.Fatal("valid local advertisement was rejected")
+	}
+	if ad.Host != "127.0.0.1" {
+		t.Fatalf("advertisement host=%q; payload host must be ignored in favour of packet source", ad.Host)
+	}
+	if _, ok := decodeAdvertisement(payload, net.ParseIP("203.0.113.17")); ok {
+		t.Fatal("advertisement from an unrelated source should be rejected")
+	}
+}
+
+func TestDecodeAdvertisementRejectsUnsafeFields(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(*Advertisement)
+	}{
+		{"invalid dashboard port", func(a *Advertisement) { a.HTTPPort = 1023 }},
+		{"empty identity", func(a *Advertisement) { a.ID = "" }},
+		{"unsafe identity", func(a *Advertisement) { a.ID = "../host" }},
+		{"line break in host name", func(a *Advertisement) { a.Name = "Office\nInjected row" }},
+		{"overlong host name", func(a *Advertisement) { a.Name = strings.Repeat("x", 65) }},
+		{"control character in version", func(a *Advertisement) { a.Version = "1.0\x00evil" }},
+		{"overlong version", func(a *Advertisement) { a.Version = strings.Repeat("v", 65) }},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			ad := Advertisement{ID: "0123456789abcdef01234567", Name: "Office PC", HTTPPort: config.DefaultHTTPPort, Version: "0.1.0"}
+			test.edit(&ad)
+			payload, err := json.Marshal(ad)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := decodeAdvertisement(payload, net.ParseIP("127.0.0.1")); ok {
+				t.Fatal("unsafe discovery advertisement was accepted")
+			}
+		})
+	}
+}
+
+func TestRecordAdvertisementDropsConflictingPayloadFromSameSource(t *testing.T) {
+	ad := Advertisement{ID: "same-host", Name: "Office PC", Host: "127.0.0.1", HTTPPort: config.DefaultHTTPPort, Version: "0.1.0"}
+	source := net.ParseIP("127.0.0.1")
+	key := discoveryKey(ad.ID, source)
+	seen := make(map[string]discoveryEntry)
+	conflicted := make(map[string]struct{})
+	recordAdvertisement(seen, conflicted, ad, source)
+	if len(seen) != 1 {
+		t.Fatalf("first advertisement was not recorded: %#v", seen)
+	}
+	spoofed := ad
+	spoofed.Name = "Different host name"
+	recordAdvertisement(seen, conflicted, spoofed, source)
+	if _, ok := seen[key]; ok {
+		t.Fatal("conflicting payload from the same source should be removed")
+	}
+	if _, ok := conflicted[key]; !ok {
+		t.Fatal("conflicting advertisement was not marked unusable")
+	}
+	// A third packet cannot reclaim the already-conflicted source identity.
+	recordAdvertisement(seen, conflicted, ad, source)
+	if len(seen) != 0 {
+		t.Fatal("a conflicted source identity was accepted again")
+	}
+}
+
+func TestRecordAdvertisementKeepsMultiInterfaceAddresses(t *testing.T) {
+	ad := Advertisement{ID: "same-host", Name: "Office PC", Host: "192.168.1.10", HTTPPort: config.DefaultHTTPPort, Version: "0.1.0"}
+	seen := make(map[string]discoveryEntry)
+	conflicted := make(map[string]struct{})
+	recordAdvertisement(seen, conflicted, ad, net.ParseIP("192.168.1.10"))
+	second := ad
+	second.Host = "192.168.50.10"
+	recordAdvertisement(seen, conflicted, second, net.ParseIP("192.168.50.10"))
+	if len(seen) != 2 || len(conflicted) != 0 {
+		t.Fatalf("same installation responding on two interfaces should keep both routes; seen=%d conflicted=%d", len(seen), len(conflicted))
+	}
+}
+
+func TestRecordAdvertisementIgnoresIdenticalRepeat(t *testing.T) {
+	ad := Advertisement{ID: "same-host", Name: "Office PC", Host: "127.0.0.1", HTTPPort: config.DefaultHTTPPort, Version: "0.1.0"}
+	seen := make(map[string]discoveryEntry)
+	conflicted := make(map[string]struct{})
+	source := net.ParseIP("127.0.0.1")
+	recordAdvertisement(seen, conflicted, ad, source)
+	recordAdvertisement(seen, conflicted, ad, source)
+	if len(seen) != 1 || len(conflicted) != 0 {
+		t.Fatalf("identical repeat should not create ambiguity: seen=%d conflicted=%d", len(seen), len(conflicted))
+	}
+}
+
+func TestMDNSDoesNotAnswerDNSResponsesOrUnsupportedOpcodes(t *testing.T) {
+	query := make([]byte, 12)
+	binary.BigEndian.PutUint16(query[4:6], 1)
+	query = append(query, 9, 'f', 'a', 'r', 't', 'c', 'l', 'o', 'c', 'k', 5, 'l', 'o', 'c', 'a', 'l', 0, 0, 1, 0, 1)
+	ip := net.IPv4(127, 0, 0, 1)
+
+	response := append([]byte(nil), query...)
+	response[2] = 0x80 // QR=1: this is a response, not a query.
+	if _, ok := answerARecordWithIP(response, "fartclock.local", ip); ok {
+		t.Fatal("mDNS responder must not answer a DNS response packet")
+	}
+	unsupported := append([]byte(nil), query...)
+	unsupported[2] = 0x08 // Non-standard opcode.
+	if _, ok := answerARecordWithIP(unsupported, "fartclock.local", ip); ok {
+		t.Fatal("mDNS responder must ignore unsupported DNS opcodes")
+	}
+}
+
+func TestReadDNSNameRejectsPointerLoopsAndOverlongNames(t *testing.T) {
+	if _, _, ok := readDNSName([]byte{0xc0, 0x00}, 0); ok {
+		t.Fatal("self-referential DNS compression pointer should be rejected")
+	}
+	overlong := []byte{}
+	for i := 0; i < 4; i++ {
+		overlong = append(overlong, 63)
+		overlong = append(overlong, []byte(strings.Repeat("x", 63))...)
+	}
+	overlong = append(overlong, 0)
+	if _, _, ok := readDNSName(overlong, 0); ok {
+		t.Fatal("DNS name longer than 255 octets should be rejected")
+	}
+}
+
+
+func TestMDNSOnlyAnswersSourcesOnTheReceivingInterfaceSubnet(t *testing.T) {
+	localAddresses := []interfaceAddress{
+		{ip: net.ParseIP("192.168.1.10").To4(), subnet: &net.IPNet{IP: net.ParseIP("192.168.1.0").To4(), Mask: net.CIDRMask(24, 32)}},
+		{ip: net.ParseIP("192.168.50.10").To4(), subnet: &net.IPNet{IP: net.ParseIP("192.168.50.0").To4(), Mask: net.CIDRMask(24, 32)}},
+	}
+	if got, ok := interfaceAnswerAddress(localAddresses, net.ParseIP("192.168.50.25")); !ok || !got.Equal(net.ParseIP("192.168.50.10")) {
+		t.Fatalf("wrong mDNS answer address for second interface: %v, %v", got, ok)
+	}
+	if got, ok := interfaceAnswerAddress(localAddresses, net.ParseIP("203.0.113.25")); ok || got != nil {
+		t.Fatalf("off-subnet mDNS source was accepted: %v, %v", got, ok)
+	}
+}
+
+
+func TestSortAdvertisementsOrdersSameHostInterfacesDeterministically(t *testing.T) {
+	items := []Advertisement{
+		{ID: "same-host", Name: "Office PC", Host: "192.168.50.10"},
+		{ID: "other-host", Name: "Office PC", Host: "192.168.1.10"},
+		{ID: "same-host", Name: "Office PC", Host: "192.168.1.10"},
+		{ID: "alpha", Name: "Alpha PC", Host: "192.168.1.20"},
+	}
+	sortAdvertisements(items)
+	got := []string{
+		items[0].Name + "|" + items[0].ID + "|" + items[0].Host,
+		items[1].Name + "|" + items[1].ID + "|" + items[1].Host,
+		items[2].Name + "|" + items[2].ID + "|" + items[2].Host,
+		items[3].Name + "|" + items[3].ID + "|" + items[3].Host,
+	}
+	want := []string{
+		"Alpha PC|alpha|192.168.1.20",
+		"Office PC|other-host|192.168.1.10",
+		"Office PC|same-host|192.168.1.10",
+		"Office PC|same-host|192.168.50.10",
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("sorted item %d=%q, want %q (all=%v)", i, got[i], want[i], got)
+		}
 	}
 }

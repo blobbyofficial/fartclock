@@ -1,12 +1,20 @@
 package server
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -88,6 +96,9 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 		}
 		if got := res.Header().Get("Content-Type"); got != test.wantType {
 			t.Errorf("GET %s content type=%q want %q", test.path, got, test.wantType)
+		}
+		if got := res.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("GET %s Cache-Control=%q, want no-store", test.path, got)
 		}
 		if !strings.Contains(res.Body.String(), test.wantBody) {
 			t.Errorf("GET %s body missing %q", test.path, test.wantBody)
@@ -356,5 +367,609 @@ func TestConnectReturnsPersistentInstallationHostname(t *testing.T) {
 	}
 	if !strings.Contains(res.Body.String(), `"url":"http://fartclock-0123456789ab.local:47821"`) {
 		t.Fatalf("connect response did not contain the persistent host and port: %s", res.Body.String())
+	}
+}
+
+
+func newUploadSoundRequest(filename string, data []byte) (*http.Request, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	file, err := writer.CreateFormFile("file", filename)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := file.Write(data); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:47821/api/sounds", &body)
+	req.RemoteAddr = "127.0.0.1:45678"
+	req.Header.Set("Origin", "http://127.0.0.1:47821")
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	return req, nil
+}
+
+func uploadSoundRequest(t *testing.T, api *Server, filename string, data []byte) *httptest.ResponseRecorder {
+	t.Helper()
+	req, err := newUploadSoundRequest(filename, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	return res
+}
+
+func TestSoundUploadSanitisesFilenameAndKeepsFileInsideLibrary(t *testing.T) {
+	api := newPairingTestServer(t)
+	res := uploadSoundRequest(t, api, "../../../../outside name.wav", pcmWAV())
+	if res.Code != http.StatusCreated {
+		t.Fatalf("upload returned %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Name != "outside_name.wav" {
+		t.Fatalf("sanitised filename=%q, wanted outside_name.wav", response.Name)
+	}
+	if data, err := os.ReadFile(filepath.Join(api.soundDir, response.Name)); err != nil || !bytes.Equal(data, pcmWAV()) {
+		t.Fatalf("uploaded file was not stored correctly: %v", err)
+	}
+	outside := filepath.Join(filepath.Dir(api.soundDir), "outside_name.wav")
+	if _, err := os.Stat(outside); !os.IsNotExist(err) {
+		t.Fatalf("upload escaped the sound library; outside path stat error=%v", err)
+	}
+}
+
+func TestSoundUploadRejectsInvalidWAVWithoutWritingFile(t *testing.T) {
+	api := newPairingTestServer(t)
+	res := uploadSoundRequest(t, api, "broken.wav", []byte("not a wav"))
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("invalid WAV upload returned %d, wanted 400: %s", res.Code, res.Body.String())
+	}
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("invalid WAV upload left %d files behind", len(entries))
+	}
+}
+
+func TestSoundUploadRejectsOversizedFile(t *testing.T) {
+	api := newPairingTestServer(t)
+	payload := make([]byte, maxSoundBytes+1)
+	res := uploadSoundRequest(t, api, "too-large.wav", payload)
+	if res.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("oversized upload returned %d, wanted 413: %s", res.Code, res.Body.String())
+	}
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("oversized upload left %d files behind", len(entries))
+	}
+}
+
+func TestSoundUploadSerialisesDuplicateFilenames(t *testing.T) {
+	api := newPairingTestServer(t)
+	var wg sync.WaitGroup
+	codes := make(chan int, 2)
+	requests := make([]*http.Request, 2)
+	for i := range requests {
+		req, err := newUploadSoundRequest("same.wav", pcmWAV())
+		if err != nil {
+			t.Fatal(err)
+		}
+		requests[i] = req
+	}
+	for _, req := range requests {
+		wg.Add(1)
+		go func(request *http.Request) {
+			defer wg.Done()
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, request)
+			codes <- res.Code
+		}(req)
+	}
+	wg.Wait()
+	close(codes)
+	for code := range codes {
+		if code != http.StatusCreated {
+			t.Fatalf("concurrent upload returned %d, wanted 201", code)
+		}
+	}
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, entry := range entries {
+		found[entry.Name()] = true
+	}
+	if !found["same.wav"] || !found["same-2.wav"] {
+		t.Fatalf("duplicate uploads should receive unique names, found %#v", found)
+	}
+}
+
+func TestSoundUploadEnforcesSoundCountLimit(t *testing.T) {
+	api := newPairingTestServer(t)
+	for i := 0; i < maxSoundCount; i++ {
+		name := filepath.Join(api.soundDir, fmt.Sprintf("existing-%02d.wav", i))
+		if err := os.WriteFile(name, []byte("existing"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := uploadSoundRequest(t, api, "one-too-many.wav", pcmWAV())
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("upload beyond sound count limit returned %d, wanted 400: %s", res.Code, res.Body.String())
+	}
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != maxSoundCount {
+		t.Fatalf("rejected upload changed file count to %d", len(entries))
+	}
+}
+
+func TestSoundDeleteRejectsPathTraversal(t *testing.T) {
+	api := newPairingTestServer(t)
+	req := httptest.NewRequest(http.MethodDelete, "http://127.0.0.1:47821/api/sounds/%252e%252e%252fsettings.json", nil)
+	req.RemoteAddr = "127.0.0.1:45678"
+	req.Header.Set("Origin", "http://127.0.0.1:47821")
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("path traversal delete returned %d, wanted 400: %s", res.Code, res.Body.String())
+	}
+}
+
+
+func TestLocalOnlyAllowsHTTPSOriginOnTLSConnection(t *testing.T) {
+	api := newPairingTestServer(t)
+	req := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:47821/api/command", strings.NewReader(`{"action":"disable"}`))
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.TLS = &tls.ConnectionState{}
+	req.Header.Set("Origin", "https://127.0.0.1:47821")
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("same-origin HTTPS request returned %d: %s", res.Code, res.Body.String())
+	}
+}
+
+
+func TestFullRouterRequiresControllerForEveryRemoteAPI(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	cases := []struct {
+		method string
+		path   string
+		body   string
+	}{
+		{http.MethodGet, "/api/state", ""},
+		{http.MethodPost, "/api/settings", `{}`},
+		{http.MethodPost, "/api/command", `{"action":"disable"}`},
+		{http.MethodGet, "/api/sounds", ""},
+		{http.MethodPost, "/api/sounds", ""},
+		{http.MethodDelete, "/api/sounds/default.wav", ""},
+		{http.MethodPost, "/api/update/check", `{}`},
+		{http.MethodGet, "/api/update/status", ""},
+		{http.MethodPost, "/api/update/install", `{}`},
+	}
+	for _, test := range cases {
+		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			req := httptest.NewRequest(test.method, "http://fartclock.local:47821"+test.path, strings.NewReader(test.body))
+			req.RemoteAddr = "127.0.0.1:45678"
+			req.Header.Set("Origin", "http://fartclock.local:47821")
+			req.Header.Set("Content-Type", "application/json")
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, req)
+			if res.Code != http.StatusUnauthorized {
+				t.Fatalf("full router returned %d without controller credentials, wanted 401: %s", res.Code, res.Body.String())
+			}
+		})
+	}
+	if !api.manager.State().Enabled {
+		t.Fatal("unauthorised command changed host state")
+	}
+}
+
+func TestFullRouterRestrictsHostManagementToLoopbackHostURL(t *testing.T) {
+	api := newPairingTestServer(t)
+	req := httptest.NewRequest(http.MethodGet, "http://fartclock.local:47821/api/host/devices", nil)
+	req.RemoteAddr = "127.0.0.1:45678"
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("remote host-management route returned %d, wanted 403: %s", res.Code, res.Body.String())
+	}
+}
+
+func TestDashboardAndPairingEndpointsRemainPublicForUnpairedBrowsers(t *testing.T) {
+	api := newPairingTestServer(t)
+	for _, path := range []string{"/", "/assets/dashboard.js", "/api/connect", "/api/pair/request"} {
+		method := http.MethodGet
+		if path == "/api/pair/request" {
+			method = http.MethodPost
+		}
+		req := httptest.NewRequest(method, "http://fartclock.local:47821"+path, strings.NewReader(`{"name":"Test device"}`))
+		req.RemoteAddr = "127.0.0.1:45678"
+		if method == http.MethodPost {
+			req.Header.Set("Origin", "http://fartclock.local:47821")
+			req.Header.Set("Content-Type", "application/json")
+		}
+		res := httptest.NewRecorder()
+		api.Handler().ServeHTTP(res, req)
+		if res.Code == http.StatusUnauthorized {
+			t.Fatalf("unpaired browser cannot reach public onboarding endpoint %s: %s", path, res.Body.String())
+		}
+	}
+}
+
+
+func TestSecurityHeadersApplyToAcceptedAndRejectedRequests(t *testing.T) {
+	api := newPairingTestServer(t)
+	cases := []struct {
+		name string
+		request func() *http.Request
+		wantStatus int
+	}{
+		{
+			name: "accepted dashboard request",
+			request: func() *http.Request {
+				req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:47821/", nil)
+				req.RemoteAddr = "127.0.0.1:12345"
+				return req
+			},
+			wantStatus: http.StatusOK,
+		},
+		{
+			name: "rejected cross-origin mutation",
+			request: func() *http.Request {
+				req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:47821/api/command", strings.NewReader(`{"action":"disable"}`))
+				req.RemoteAddr = "127.0.0.1:12345"
+				req.Header.Set("Origin", "http://attacker.example")
+				req.Header.Set("Content-Type", "application/json")
+				return req
+			},
+			wantStatus: http.StatusForbidden,
+		},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, test.request())
+			if res.Code != test.wantStatus {
+				t.Fatalf("request returned %d, wanted %d: %s", res.Code, test.wantStatus, res.Body.String())
+			}
+			for header, expected := range map[string]string{
+				"X-Content-Type-Options": "nosniff",
+				"Referrer-Policy": "no-referrer",
+				"X-Frame-Options": "DENY",
+				"Cross-Origin-Resource-Policy": "same-origin",
+				"Cross-Origin-Opener-Policy": "same-origin",
+				"Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+			} {
+				if got := res.Header().Get(header); got != expected {
+					t.Errorf("%s=%q, wanted %q", header, got, expected)
+				}
+			}
+			if !strings.Contains(res.Header().Get("Content-Security-Policy"), "form-action 'self'") {
+				t.Error("Content-Security-Policy is missing form-action restriction")
+			}
+		})
+	}
+}
+
+func TestStrictTransportSecurityOnlySetForTLS(t *testing.T) {
+	api := newPairingTestServer(t)
+	for _, secure := range []bool{false, true} {
+		req := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:47821/", nil)
+		req.RemoteAddr = "127.0.0.1:12345"
+		if secure {
+			req.TLS = &tls.ConnectionState{}
+		}
+		res := httptest.NewRecorder()
+		api.Handler().ServeHTTP(res, req)
+		got := res.Header().Get("Strict-Transport-Security")
+		if secure && got != "max-age=31536000" {
+			t.Errorf("TLS response HSTS=%q", got)
+		}
+		if !secure && got != "" {
+			t.Errorf("plain HTTP response unexpectedly set HSTS=%q", got)
+		}
+	}
+}
+
+
+func TestConnectReportsHTTPSWhenTransportIsTLS(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+	req := httptest.NewRequest(http.MethodGet, "https://fartclock-0123456789ab.local:47821/api/connect", nil)
+	req.RemoteAddr = "127.0.0.1:12345"
+	req.TLS = &tls.ConnectionState{}
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("TLS connect returned %d: %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"url":"https://fartclock-0123456789ab.local:47821"`) {
+		t.Fatalf("connect response did not reflect HTTPS transport: %s", res.Body.String())
+	}
+}
+
+
+func TestValidatePCMWaveRejectsTrailingBytesAndIncompleteChunkHeader(t *testing.T) {
+	valid := pcmWAV()
+	withTrailingByte := append(append([]byte(nil), valid...), 0x42)
+	if err := validatePCMWave(withTrailingByte); err == nil {
+		t.Fatal("WAV with bytes beyond the declared RIFF size should be rejected")
+	}
+	withIncompleteChunkHeader := append(append([]byte(nil), valid...), 0x52, 0x49, 0x46)
+	binary.LittleEndian.PutUint32(withIncompleteChunkHeader[4:8], uint32(len(withIncompleteChunkHeader)-8))
+	if err := validatePCMWave(withIncompleteChunkHeader); err == nil {
+		t.Fatal("WAV with an incomplete trailing chunk header should be rejected")
+	}
+}
+
+func TestSoundUploadDoesNotFollowPredictableTemporarySymlink(t *testing.T) {
+	api := newPairingTestServer(t)
+	outside := filepath.Join(t.TempDir(), "important.txt")
+	original := []byte("must not be overwritten")
+	if err := os.WriteFile(outside, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	symlink := filepath.Join(api.soundDir, "safe.wav.tmp")
+	if err := os.Symlink(outside, symlink); err != nil {
+		t.Skipf("symlinks are not available in this test environment: %v", err)
+	}
+	res := uploadSoundRequest(t, api, "safe.wav", pcmWAV())
+	if res.Code != http.StatusCreated {
+		t.Fatalf("upload returned %d: %s", res.Code, res.Body.String())
+	}
+	if got, err := os.ReadFile(outside); err != nil || !bytes.Equal(got, original) {
+		t.Fatalf("upload followed a planted temporary symlink: %q, %v", got, err)
+	}
+	if data, err := os.ReadFile(filepath.Join(api.soundDir, "safe.wav")); err != nil || !bytes.Equal(data, pcmWAV()) {
+		t.Fatalf("uploaded WAV missing or corrupt: %v", err)
+	}
+	if info, err := os.Lstat(symlink); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("predictable symlink should not be followed or removed: %v", err)
+	}
+}
+
+func TestSaveSoundAtomicallyRejectsPathOutsideSoundDirectory(t *testing.T) {
+	dir := t.TempDir()
+	other := filepath.Join(filepath.Dir(dir), "escape.wav")
+	if err := saveSoundAtomically(dir, other, pcmWAV()); err == nil {
+		t.Fatal("sound write outside the library directory should be rejected")
+	}
+	if _, err := os.Stat(other); !os.IsNotExist(err) {
+		t.Fatalf("out-of-directory target was created: %v", err)
+	}
+}
+
+
+func TestSettingsRejectsMalformedAndOversizedRequestsWithoutMutation(t *testing.T) {
+	api := newPairingTestServer(t)
+	before := api.manager.Settings()
+	cases := []struct {
+		name string
+		body string
+	}{
+		{"malformed JSON", `{"settings":`},
+		{"unknown top-level field", `{"settings":{},"unknown":true}`},
+		{"trailing JSON", `{"settings":{}}{}`},
+		{"oversized request", strings.Repeat("x", (32<<10)+1)},
+		{"out-of-range setting", `{"settings":{"intervalMilliseconds":0}}`},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			res := hostRequest(t, api, http.MethodPost, "/api/settings", test.body)
+			if res.Code != http.StatusBadRequest {
+				t.Fatalf("settings request returned %d, wanted 400: %s", res.Code, res.Body.String())
+			}
+		})
+	}
+	after := api.manager.Settings()
+	if !reflect.DeepEqual(before, after) {
+		t.Fatalf("rejected settings requests partially changed the configuration\nbefore: %#v\nafter: %#v", before, after)
+	}
+}
+
+func TestCommandRejectsMalformedInputAndWrongMethods(t *testing.T) {
+	api := newPairingTestServer(t)
+	before := api.manager.State()
+	for _, body := range []string{
+		`{"action":"disable","unexpected":true}`,
+		`{"action":"disable"}{}`,
+		`{"action":`,
+	} {
+		res := hostRequest(t, api, http.MethodPost, "/api/command", body)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("malformed command %q returned %d, wanted 400: %s", body, res.Code, res.Body.String())
+		}
+	}
+	wrongMethod := hostRequest(t, api, http.MethodGet, "/api/command", "")
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET /api/command returned %d, wanted 405", wrongMethod.Code)
+	}
+	after := api.manager.State()
+	if before.Enabled != after.Enabled || before.PauseUntil != after.PauseUntil || before.CurrentSound != after.CurrentSound {
+		t.Fatal("rejected command requests changed host state")
+	}
+}
+
+func TestUpdateEndpointsRejectUnexpectedBodiesBeforeStartingWork(t *testing.T) {
+	api := newPairingTestServer(t)
+	var checks, installs atomic.Int32
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		checks.Add(1)
+		return update.Result{}, nil
+	}
+	api.installUpdate = func(context.Context, update.Manifest) error {
+		installs.Add(1)
+		return nil
+	}
+	api.pending = &update.Manifest{Version: "0.1.1", Channel: "stable"}
+	api.updateStatus = UpdateStatus{Checked: true}
+
+	check := hostRequest(t, api, http.MethodPost, "/api/update/check", `{}`)
+	if check.Code != http.StatusBadRequest {
+		t.Fatalf("update check with an unused body returned %d, wanted 400: %s", check.Code, check.Body.String())
+	}
+	install := hostRequest(t, api, http.MethodPost, "/api/update/install", `{}`)
+	if install.Code != http.StatusBadRequest {
+		t.Fatalf("update install with an unused body returned %d, wanted 400: %s", install.Code, install.Body.String())
+	}
+	if checks.Load() != 0 || installs.Load() != 0 {
+		t.Fatalf("unexpected body started background work: checks=%d installs=%d", checks.Load(), installs.Load())
+	}
+
+	validCheck := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if validCheck.Code != http.StatusOK {
+		t.Fatalf("bodyless update check returned %d: %s", validCheck.Code, validCheck.Body.String())
+	}
+	if checks.Load() != 1 {
+		t.Fatalf("valid update check called checker %d times, wanted once", checks.Load())
+	}
+}
+
+func TestUpdateEndpointsRejectOversizedBodies(t *testing.T) {
+	api := newPairingTestServer(t)
+	body := strings.Repeat("x", (4<<10)+1)
+	for _, path := range []string{"/api/update/check", "/api/update/install"} {
+		res := hostRequest(t, api, http.MethodPost, path, body)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("oversized body for %s returned %d, wanted 400", path, res.Code)
+		}
+	}
+}
+
+
+func TestSoundDeleteRejectsUnexpectedBodyWithoutDeletingFile(t *testing.T) {
+	api := newPairingTestServer(t)
+	soundPath := filepath.Join(api.soundDir, "keep.wav")
+	if err := os.WriteFile(soundPath, pcmWAV(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res := hostRequest(t, api, http.MethodDelete, "/api/sounds/keep.wav", `{}`)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("sound deletion with a body returned %d, wanted 400: %s", res.Code, res.Body.String())
+	}
+	if _, err := os.Stat(soundPath); err != nil {
+		t.Fatalf("unexpected body deleted the sound: %v", err)
+	}
+}
+
+
+func TestUpdateCheckCooldownRejectsRepeatedRequests(t *testing.T) {
+	api := newPairingTestServer(t)
+	var calls atomic.Int32
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		calls.Add(1)
+		return update.Result{}, nil
+	}
+	first := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if first.Code != http.StatusOK {
+		t.Fatalf("first update check returned %d: %s", first.Code, first.Body.String())
+	}
+	second := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if second.Code != http.StatusTooManyRequests {
+		t.Fatalf("immediate repeated update check returned %d, wanted 429: %s", second.Code, second.Body.String())
+	}
+	if got := second.Header().Get("Retry-After"); got != "30" {
+		t.Fatalf("Retry-After=%q, wanted 30 seconds", got)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("update checker was called %d times, wanted exactly once", calls.Load())
+	}
+}
+
+func TestUpdateCheckCooldownDoesNotMaskAnInProgressCheck(t *testing.T) {
+	api := newPairingTestServer(t)
+	started := make(chan struct{})
+	release := make(chan struct{})
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		close(started)
+		<-release
+		return update.Result{}, nil
+	}
+	done := make(chan int, 1)
+	go func() {
+		res := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+		done <- res.Code
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("update check did not start")
+	}
+	second := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if second.Code != http.StatusConflict || !strings.Contains(second.Body.String(), "already in progress") {
+		t.Fatalf("concurrent update check returned %d: %s", second.Code, second.Body.String())
+	}
+	close(release)
+	select {
+	case code := <-done:
+		if code != http.StatusOK {
+			t.Fatalf("first update check returned %d", code)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("first update check did not complete")
+	}
+}
+
+
+func TestSoundUploadRejectsMultipleFilesAndExtraFields(t *testing.T) {
+	api := newPairingTestServer(t)
+	for _, mode := range []string{"multiple files", "extra field"} {
+		t.Run(mode, func(t *testing.T) {
+			var body bytes.Buffer
+			writer := multipart.NewWriter(&body)
+			for i := 0; i < 2; i++ {
+				part, err := writer.CreateFormFile("file", fmt.Sprintf("sound-%d.wav", i))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := part.Write(pcmWAV()); err != nil {
+					t.Fatal(err)
+				}
+				if mode == "extra field" && i == 0 {
+					if err := writer.WriteField("ignored", "unexpected"); err != nil {
+						t.Fatal(err)
+					}
+					break
+				}
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatal(err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:47821/api/sounds", &body)
+			req.RemoteAddr = "127.0.0.1:45678"
+			req.Header.Set("Origin", "http://127.0.0.1:47821")
+			req.Header.Set("Content-Type", writer.FormDataContentType())
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, req)
+			if res.Code != http.StatusBadRequest {
+				t.Fatalf("upload with %s returned %d, wanted 400: %s", mode, res.Code, res.Body.String())
+			}
+			entries, err := os.ReadDir(api.soundDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(entries) != 0 {
+				t.Fatalf("rejected multipart request created %d sound files", len(entries))
+			}
+		})
 	}
 }

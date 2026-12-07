@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -14,7 +15,10 @@ import (
 	"github.com/blobbyofficial/fartclock/internal/config"
 )
 
-const DiscoveryQuery = "FARTCLOCK_DISCOVER/1"
+const (
+	DiscoveryQuery = "FARTCLOCK_DISCOVER/1"
+	maxDiscoveredHosts = 128
+)
 
 // HostnameForID creates a stable, per-installation mDNS name. A unique name
 // avoids two FartClock computers answering for the same fartclock.local host.
@@ -75,6 +79,11 @@ func StartUDPResponder(ctx context.Context, a Advertisement) error {
 	return nil
 }
 
+type discoveryEntry struct {
+	advertisement Advertisement
+	source        net.IP
+}
+
 func Discover(timeout time.Duration) ([]Advertisement, error) {
 	if timeout <= 0 {
 		timeout = 1200 * time.Millisecond
@@ -92,6 +101,8 @@ func Discover(timeout time.Duration) ([]Advertisement, error) {
 		return nil, err
 	}
 	query := []byte(DiscoveryQuery)
+	targetCount, sentCount := 0, 0
+	var firstSendError error
 	for _, iface := range interfaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
 			continue
@@ -114,11 +125,25 @@ func Discover(timeout time.Duration) ([]Advertisement, error) {
 			for i := 0; i < 4; i++ {
 				bcast[i] = v4[i] | ^mask[i]
 			}
-			_, _ = conn.WriteToUDP(query, &net.UDPAddr{IP: bcast, Port: config.DiscoveryPort})
+			targetCount++
+			if _, err := conn.WriteToUDP(query, &net.UDPAddr{IP: bcast, Port: config.DiscoveryPort}); err != nil {
+				if firstSendError == nil {
+					firstSendError = err
+				}
+				continue
+			}
+			sentCount++
 		}
 	}
+	if targetCount == 0 {
+		return nil, errors.New("no active IPv4 network interfaces are available for FartClock discovery")
+	}
+	if sentCount == 0 {
+		return nil, fmt.Errorf("could not send discovery queries on any active IPv4 interface: %w", firstSendError)
+	}
 	_ = conn.SetReadDeadline(time.Now().Add(timeout))
-	seen := map[string]Advertisement{}
+	seen := make(map[string]discoveryEntry)
+	conflicted := make(map[string]struct{})
 	buf := make([]byte, 2048)
 	for {
 		n, from, err := conn.ReadFromUDP(buf)
@@ -128,21 +153,107 @@ func Discover(timeout time.Duration) ([]Advertisement, error) {
 			}
 			return nil, err
 		}
-		if !isLocalSource(from.IP) {
+		ad, ok := decodeAdvertisement(buf[:n], from.IP)
+		if !ok {
 			continue
 		}
-		var a Advertisement
-		if json.Unmarshal(buf[:n], &a) != nil || a.HTTPPort < 1024 || a.HTTPPort > 65535 || a.ID == "" || len(a.ID) > 128 || len(a.Name) > 255 {
-			continue
-		}
-		a.Host = from.IP.String()
-		seen[a.ID] = a
+		recordAdvertisement(seen, conflicted, ad, from.IP)
 	}
 	out := make([]Advertisement, 0, len(seen))
-	for _, a := range seen {
-		out = append(out, a)
+	for _, entry := range seen {
+		out = append(out, entry.advertisement)
 	}
+	sortAdvertisements(out)
 	return out, nil
+}
+
+func sortAdvertisements(advertisements []Advertisement) {
+	sort.Slice(advertisements, func(i, j int) bool {
+		left, right := strings.ToLower(advertisements[i].Name), strings.ToLower(advertisements[j].Name)
+		if left != right {
+			return left < right
+		}
+		if advertisements[i].ID != advertisements[j].ID {
+			return advertisements[i].ID < advertisements[j].ID
+		}
+		return advertisements[i].Host < advertisements[j].Host
+	})
+}
+
+func decodeAdvertisement(payload []byte, source net.IP) (Advertisement, bool) {
+	if !isLocalSource(source) {
+		return Advertisement{}, false
+	}
+	var ad Advertisement
+	if err := json.Unmarshal(payload, &ad); err != nil {
+		return Advertisement{}, false
+	}
+	if !validDiscoveryID(ad.ID) || ad.HTTPPort < 1024 || ad.HTTPPort > 65535 ||
+		!validDiscoveryText(ad.Name, 64, true) || !validDiscoveryText(ad.Version, 64, false) {
+		return Advertisement{}, false
+	}
+	ad.Name = strings.TrimSpace(ad.Name)
+	if ad.Name == "" {
+		ad.Name = "FartClock host"
+	}
+	// Never trust an address advertised inside the payload. Use the IP source
+	// of the UDP datagram, which is independently checked against local
+	// interfaces, and let the HTTP Host validation check it again.
+	ad.Host = source.String()
+	return ad, true
+}
+
+func validDiscoveryID(id string) bool {
+	if len(id) == 0 || len(id) > 128 {
+		return false
+	}
+	for _, r := range id {
+		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') ||
+			(r >= '0' && r <= '9') || r == '-' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func validDiscoveryText(value string, maxRunes int, allowEmpty bool) bool {
+	if !allowEmpty && value == "" {
+		return false
+	}
+	if len([]rune(value)) > maxRunes {
+		return false
+	}
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+func discoveryKey(id string, source net.IP) string {
+	return id + "\x00" + source.String()
+}
+
+func recordAdvertisement(seen map[string]discoveryEntry, conflicted map[string]struct{}, ad Advertisement, source net.IP) {
+	key := discoveryKey(ad.ID, source)
+	if _, isConflicted := conflicted[key]; isConflicted {
+		return
+	}
+	if _, exists := seen[key]; !exists && len(seen)+len(conflicted) >= maxDiscoveredHosts {
+		return
+	}
+	if previous, exists := seen[key]; exists {
+		if previous.advertisement != ad {
+			delete(seen, key)
+			conflicted[key] = struct{}{}
+		}
+		return
+	}
+	// A host with multiple active network adapters can legitimately answer
+	// from more than one source IP. Keep those addresses independently so
+	// Finder users can select the route that actually works.
+	seen[key] = discoveryEntry{advertisement: ad, source: append(net.IP(nil), source...)}
 }
 
 // StartMDNS answers A-record queries for the installation's stable .local name.
@@ -192,12 +303,9 @@ func StartMDNS(ctx context.Context, name string) error {
 				if err != nil {
 					return
 				}
-				answerIP := localAddresses[0].ip
-				for _, candidate := range localAddresses {
-					if candidate.subnet.Contains(from.IP) {
-						answerIP = candidate.ip
-						break
-					}
+				answerIP, localSource := interfaceAnswerAddress(localAddresses, from.IP)
+				if !localSource {
+					continue
 				}
 				response, ok := answerARecordWithIP(buf[:n], name, answerIP)
 				if !ok {
@@ -233,7 +341,7 @@ func answerARecord(query []byte, hostname string) ([]byte, bool) {
 }
 
 func answerARecordWithIP(query []byte, hostname string, answerIP net.IP) ([]byte, bool) {
-	if len(query) < 17 {
+	if !isStandardDNSQuestion(query) {
 		return nil, false
 	}
 	qd := int(binary.BigEndian.Uint16(query[4:6]))
@@ -271,8 +379,21 @@ func answerARecordWithIP(query []byte, hostname string, answerIP net.IP) ([]byte
 	return nil, false
 }
 
+func isStandardDNSQuestion(query []byte) bool {
+	if len(query) < 17 {
+		return false
+	}
+	flags := binary.BigEndian.Uint16(query[2:4])
+	// mDNS queries have QR=0 and the standard query opcode. A response or
+	// unsupported opcode must never be reflected back as an answer.
+	if flags&0x8000 != 0 || flags&0x7800 != 0 {
+		return false
+	}
+	return binary.BigEndian.Uint16(query[4:6]) == 1
+}
+
 func prefersUnicastReply(query []byte) bool {
-	if len(query) < 17 || binary.BigEndian.Uint16(query[4:6]) != 1 {
+	if !isStandardDNSQuestion(query) {
 		return false
 	}
 	_, next, ok := readDNSName(query, 12)
@@ -289,6 +410,7 @@ func readDNSName(msg []byte, start int) (string, int, bool) {
 	consumed := 0
 	jumped := false
 	hops := 0
+	nameLength := 0
 	for pos < len(msg) {
 		l := int(msg[pos])
 		if l == 0 {
@@ -314,6 +436,10 @@ func readDNSName(msg []byte, start int) (string, int, bool) {
 			continue
 		}
 		if l > 63 || pos+1+l > len(msg) {
+			return "", 0, false
+		}
+		nameLength += l + 1
+		if nameLength+1 > 255 {
 			return "", 0, false
 		}
 		labels = append(labels, string(msg[pos+1:pos+1+l]))
@@ -349,6 +475,15 @@ func isLocalSource(remote net.IP) bool {
 		}
 	}
 	return false
+}
+
+func interfaceAnswerAddress(localAddresses []interfaceAddress, source net.IP) (net.IP, bool) {
+	for _, candidate := range localAddresses {
+		if candidate.subnet != nil && candidate.subnet.Contains(source) {
+			return candidate.ip, true
+		}
+	}
+	return nil, false
 }
 
 func ipv4AddressesForInterface(iface net.Interface) []interfaceAddress {

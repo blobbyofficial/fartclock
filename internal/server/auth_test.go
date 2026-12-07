@@ -1,0 +1,818 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/config"
+	"github.com/blobbyofficial/fartclock/internal/core"
+)
+
+func newPairingTestServer(t *testing.T) *Server {
+	t.Helper()
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error { return nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { manager.Close() })
+	return New(manager, sounds, "test", nil)
+}
+
+func hostRequest(t *testing.T, api *Server, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, "http://127.0.0.1:47821"+path, strings.NewReader(body))
+	req.RemoteAddr = "127.0.0.1:45678"
+	if method != http.MethodGet && method != http.MethodHead {
+		req.Header.Set("Origin", "http://127.0.0.1:47821")
+		req.Header.Set("Content-Type", "application/json")
+	}
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	return res
+}
+
+func enableRemoteControlForTest(t *testing.T, api *Server) {
+	t.Helper()
+	res := hostRequest(t, api, http.MethodPost, "/api/host/remote-control", `{"enabled":true}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("enable remote control returned %d: %s", res.Code, res.Body.String())
+	}
+}
+
+func requestPairingForTest(t *testing.T, api *Server, remoteIP, name string) string {
+	t.Helper()
+	body, _ := json.Marshal(pairingRequestBody{Name: name})
+	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/request", strings.NewReader(string(body)))
+	req.RemoteAddr = remoteIP + ":45678"
+	res := httptest.NewRecorder()
+	api.pairRequest(res, req)
+	if res.Code != http.StatusAccepted {
+		t.Fatalf("pair request returned %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		RequestID string `json:"requestId"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil || response.RequestID == "" {
+		t.Fatalf("pair request did not return an opaque request ID: %s (%v)", res.Body.String(), err)
+	}
+	return response.RequestID
+}
+
+func decidePairingForTest(t *testing.T, api *Server, path, requestID string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, _ := json.Marshal(pairingDecisionBody{RequestID: requestID})
+	return hostRequest(t, api, http.MethodPost, path, string(body))
+}
+
+func completePairingForTest(t *testing.T, api *Server, requestID string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, _ := json.Marshal(pairingCompletionBody{RequestID: requestID})
+	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/complete", strings.NewReader(string(body)))
+	req.RemoteAddr = "192.0.2.20:45678"
+	res := httptest.NewRecorder()
+	api.pairComplete(res, req)
+	return res
+}
+
+func runRemoteAuthGate(api *Server, cookie *http.Cookie) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(http.MethodGet, "http://fartclock.local:47821/api/state", nil)
+	req.RemoteAddr = "192.0.2.20:45678"
+	if cookie != nil {
+		req.AddCookie(cookie)
+	}
+	res := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(res, req)
+	return res
+}
+
+func TestRemoteControlDisabledByDefault(t *testing.T) {
+	api := newPairingTestServer(t)
+	res := runRemoteAuthGate(api, nil)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("unpaired LAN request returned %d, wanted 403: %s", res.Code, res.Body.String())
+	}
+}
+
+func TestPairingRequiresApprovalAndIssuesHttpOnlyCredential(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Living room tablet")
+	waiting := completePairingForTest(t, api, requestID)
+	if waiting.Code != http.StatusAccepted || len(waiting.Result().Cookies()) != 0 {
+		t.Fatalf("unapproved device should remain pending, got %d and cookies %v", waiting.Code, waiting.Result().Cookies())
+	}
+
+	approved := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID)
+	if approved.Code != http.StatusOK {
+		t.Fatalf("host approval returned %d: %s", approved.Code, approved.Body.String())
+	}
+	completed := completePairingForTest(t, api, requestID)
+	if completed.Code != http.StatusOK {
+		t.Fatalf("approved pairing completion returned %d: %s", completed.Code, completed.Body.String())
+	}
+	cookies := completed.Result().Cookies()
+	if len(cookies) != 1 {
+		t.Fatalf("expected one controller cookie, got %d", len(cookies))
+	}
+	cookie := cookies[0]
+	if cookie.Name != controllerCookieName || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" {
+		t.Fatalf("controller cookie has unsafe attributes: %#v", cookie)
+	}
+	if strings.Contains(completed.Body.String(), cookie.Value) {
+		t.Fatal("controller credential must not be returned in response JSON")
+	}
+	if got := runRemoteAuthGate(api, cookie); got.Code != http.StatusNoContent {
+		t.Fatalf("approved controller was not authenticated: %d %s", got.Code, got.Body.String())
+	}
+	if got := completePairingForTest(t, api, requestID); got.Code != http.StatusGone {
+		t.Fatalf("pairing completion replay returned %d, wanted 410", got.Code)
+	}
+	store, err := os.ReadFile(api.auth.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(store), cookie.Value) {
+		t.Fatal("the host trust store must contain only a credential hash, not the raw token")
+	}
+	if !strings.Contains(string(store), hashCredential(cookie.Value)) {
+		t.Fatal("the host trust store is missing the credential hash")
+	}
+}
+
+func TestPairingRequestCannotBeClaimedFromAnotherDevice(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Original device")
+	body, _ := json.Marshal(pairingCompletionBody{RequestID: requestID})
+	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/complete", strings.NewReader(string(body)))
+	req.RemoteAddr = "192.0.2.99:45678"
+	res := httptest.NewRecorder()
+	api.pairComplete(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("pairing request claimed from a different IP returned %d, wanted 403", res.Code)
+	}
+	if original := completePairingForTest(t, api, requestID); original.Code != http.StatusAccepted {
+		t.Fatalf("original device pairing request was damaged by rejected claim: %d", original.Code)
+	}
+}
+
+func TestDeniedPairingCannotCreateAController(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Unknown laptop")
+	denied := decidePairingForTest(t, api, "/api/host/pairings/deny", requestID)
+	if denied.Code != http.StatusOK {
+		t.Fatalf("host denial returned %d: %s", denied.Code, denied.Body.String())
+	}
+	completed := completePairingForTest(t, api, requestID)
+	if completed.Code != http.StatusForbidden || len(completed.Result().Cookies()) != 0 {
+		t.Fatalf("denied device was not rejected: %d", completed.Code)
+	}
+	if res := runRemoteAuthGate(api, nil); res.Code != http.StatusUnauthorized {
+		t.Fatalf("unpaired device returned %d, wanted 401 while remote control is enabled", res.Code)
+	}
+	api.auth.mu.Lock()
+	count := len(api.auth.store.Controllers)
+	api.auth.mu.Unlock()
+	if count != 0 {
+		t.Fatalf("denied pairing created %d trusted controllers", count)
+	}
+}
+
+func TestRevocationImmediatelyInvalidatesController(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Tablet")
+	if res := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); res.Code != http.StatusOK {
+		t.Fatalf("approval failed: %d %s", res.Code, res.Body.String())
+	}
+	cookie := completePairingForTest(t, api, requestID).Result().Cookies()[0]
+	if res := runRemoteAuthGate(api, cookie); res.Code != http.StatusNoContent {
+		t.Fatalf("controller did not authenticate before revocation: %d", res.Code)
+	}
+
+	api.auth.mu.Lock()
+	controllerID := api.auth.store.Controllers[0].ID
+	api.auth.mu.Unlock()
+	body, _ := json.Marshal(revokeControllerBody{ControllerID: controllerID})
+	revoked := hostRequest(t, api, http.MethodPost, "/api/host/devices/revoke", string(body))
+	if revoked.Code != http.StatusOK {
+		t.Fatalf("revoke returned %d: %s", revoked.Code, revoked.Body.String())
+	}
+	if res := runRemoteAuthGate(api, cookie); res.Code != http.StatusUnauthorized {
+		t.Fatalf("revoked cookie returned %d, wanted 401", res.Code)
+	}
+}
+
+func TestTurningRemoteControlOffBlocksExistingSessions(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Laptop")
+	if res := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); res.Code != http.StatusOK {
+		t.Fatalf("approval failed: %d %s", res.Code, res.Body.String())
+	}
+	cookie := completePairingForTest(t, api, requestID).Result().Cookies()[0]
+	disabled := hostRequest(t, api, http.MethodPost, "/api/host/remote-control", `{"enabled":false}`)
+	if disabled.Code != http.StatusOK {
+		t.Fatalf("disable remote control returned %d: %s", disabled.Code, disabled.Body.String())
+	}
+	if res := runRemoteAuthGate(api, cookie); res.Code != http.StatusForbidden {
+		t.Fatalf("existing controller returned %d after remote control was disabled", res.Code)
+	}
+}
+
+func TestPairingRequestsExpire(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Old request")
+	api.auth.mu.Lock()
+	api.auth.pending[requestID].ExpiresAt = time.Now().Add(-time.Second)
+	api.auth.mu.Unlock()
+	if res := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); res.Code != http.StatusGone {
+		t.Fatalf("expired pairing approval returned %d, wanted 410", res.Code)
+	}
+	if res := completePairingForTest(t, api, requestID); res.Code != http.StatusGone {
+		t.Fatalf("expired pairing completion returned %d, wanted 410", res.Code)
+	}
+}
+
+func TestPairingRequestsAreRateLimited(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	for i := 0; i < maxPairingRequestsPerWindow; i++ {
+		requestPairingForTest(t, api, "192.0.2.25", "Repeated requester")
+	}
+	body := `{"name":"Repeated requester"}`
+	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/request", strings.NewReader(body))
+	req.RemoteAddr = "192.0.2.25:45678"
+	res := httptest.NewRecorder()
+	api.pairRequest(res, req)
+	if res.Code != http.StatusTooManyRequests {
+		t.Fatalf("sixth pairing request returned %d, wanted 429", res.Code)
+	}
+}
+
+func TestHostDeviceManagementCannotBeUsedFromLAN(t *testing.T) {
+	api := newPairingTestServer(t)
+	req := httptest.NewRequest(http.MethodGet, "http://fartclock.local:47821/api/host/devices", nil)
+	req.RemoteAddr = "192.0.2.26:45678"
+	res := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("remote host-management request returned %d, wanted 403", res.Code)
+	}
+}
+
+func TestCorruptTrustStoreFailsClosedAndCanBeResetLocally(t *testing.T) {
+	api := newPairingTestServer(t)
+	if err := os.WriteFile(api.auth.path, []byte("{not-json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Reload the server-side trust state to simulate a corrupt store at startup.
+	api.auth = newControllerAuth(api.auth.path)
+	if api.auth.loadErr == nil || api.auth.remoteEnabled() {
+		t.Fatal("corrupt trust store must disable remote control")
+	}
+	res := hostRequest(t, api, http.MethodPost, "/api/host/reset", `{}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("local reset returned %d: %s", res.Code, res.Body.String())
+	}
+	if api.auth.loadErr != nil || api.auth.remoteEnabled() {
+		t.Fatal("reset should leave remote control disabled without a storage error")
+	}
+}
+
+
+func TestConcurrentApprovalIsSingleUse(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Concurrent tablet")
+
+	var wg sync.WaitGroup
+	codes := make(chan int, 2)
+	body, _ := json.Marshal(pairingDecisionBody{RequestID: requestID})
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			res := hostRequest(t, api, http.MethodPost, "/api/host/pairings/approve", string(body))
+			codes <- res.Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+
+	successes, rejected := 0, 0
+	for code := range codes {
+		switch code {
+		case http.StatusOK:
+			successes++
+		case http.StatusGone:
+			rejected++
+		default:
+			t.Fatalf("concurrent approval returned unexpected status %d", code)
+		}
+	}
+	if successes != 1 || rejected != 1 {
+		t.Fatalf("concurrent approval results: %d succeeded, %d rejected; wanted exactly one of each", successes, rejected)
+	}
+}
+
+func TestRevokeAllImmediatelyInvalidatesEveryController(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	var cookies []*http.Cookie
+	for _, name := range []string{"Tablet", "Laptop"} {
+		requestID := requestPairingForTest(t, api, "192.0.2.20", name)
+		if res := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); res.Code != http.StatusOK {
+			t.Fatalf("approval for %s failed: %d %s", name, res.Code, res.Body.String())
+		}
+		completed := completePairingForTest(t, api, requestID)
+		if completed.Code != http.StatusOK || len(completed.Result().Cookies()) != 1 {
+			t.Fatalf("pairing for %s failed: %d %s", name, completed.Code, completed.Body.String())
+		}
+		cookies = append(cookies, completed.Result().Cookies()[0])
+	}
+	revoked := hostRequest(t, api, http.MethodPost, "/api/host/devices/revoke-all", `{}`)
+	if revoked.Code != http.StatusOK {
+		t.Fatalf("revoke all returned %d: %s", revoked.Code, revoked.Body.String())
+	}
+	for _, cookie := range cookies {
+		if res := runRemoteAuthGate(api, cookie); res.Code != http.StatusUnauthorized {
+			t.Fatalf("controller %q remained valid after revoke all: %d", cookie.Name, res.Code)
+		}
+	}
+}
+
+func TestExpiredControllerCredentialIsRejected(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Expired device")
+	if res := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); res.Code != http.StatusOK {
+		t.Fatalf("approval failed: %d %s", res.Code, res.Body.String())
+	}
+	cookie := completePairingForTest(t, api, requestID).Result().Cookies()[0]
+	api.auth.mu.Lock()
+	api.auth.store.Controllers[0].ExpiresAt = time.Now().Add(-time.Second)
+	api.auth.mu.Unlock()
+	if res := runRemoteAuthGate(api, cookie); res.Code != http.StatusUnauthorized {
+		t.Fatalf("expired controller returned %d, wanted 401", res.Code)
+	}
+}
+
+func TestDisablingRemoteControlCancelsPendingApprovals(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Pending device")
+	disabled := hostRequest(t, api, http.MethodPost, "/api/host/remote-control", `{"enabled":false}`)
+	if disabled.Code != http.StatusOK {
+		t.Fatalf("disabling remote control returned %d: %s", disabled.Code, disabled.Body.String())
+	}
+	// Even if remote access is re-enabled, a request that was pending during
+	// the disabled period must not silently become valid again.
+	enableRemoteControlForTest(t, api)
+	if res := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); res.Code != http.StatusGone {
+		t.Fatalf("old pairing request could still be approved after disable/re-enable: %d", res.Code)
+	}
+	if res := completePairingForTest(t, api, requestID); res.Code != http.StatusForbidden {
+		t.Fatalf("old pairing request completed after disable/re-enable: %d", res.Code)
+	}
+}
+
+func TestRemoteControlSaveFailureRollsBackInMemorySetting(t *testing.T) {
+	api := newPairingTestServer(t)
+	if err := os.Mkdir(api.auth.path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	res := hostRequest(t, api, http.MethodPost, "/api/host/remote-control", `{"enabled":true}`)
+	if res.Code != http.StatusInternalServerError {
+		t.Fatalf("failed trust-store write returned %d, wanted 500", res.Code)
+	}
+	if api.auth.remoteEnabled() {
+		t.Fatal("remote control became enabled in memory after its trust-store write failed")
+	}
+}
+
+
+func TestEveryRemoteAPIRequiresAnApprovedController(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	cases := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodGet, "/api/state"},
+		{http.MethodPost, "/api/settings"},
+		{http.MethodPost, "/api/command"},
+		{http.MethodGet, "/api/sounds"},
+		{http.MethodPost, "/api/sounds"},
+		{http.MethodDelete, "/api/sounds/example.wav"},
+		{http.MethodPost, "/api/update/check"},
+		{http.MethodGet, "/api/update/status"},
+		{http.MethodPost, "/api/update/install"},
+	}
+	for _, test := range cases {
+		t.Run(test.method+" "+test.path, func(t *testing.T) {
+			req := httptest.NewRequest(test.method, "http://fartclock.local:47821"+test.path, strings.NewReader("{}"))
+			req.RemoteAddr = "192.0.2.20:45678"
+			res := httptest.NewRecorder()
+			api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(res, req)
+			if res.Code != http.StatusUnauthorized {
+				t.Fatalf("%s %s returned %d without a controller credential, wanted 401", test.method, test.path, res.Code)
+			}
+		})
+	}
+}
+
+func TestAPIResponsesAreNotCached(t *testing.T) {
+	api := newPairingTestServer(t)
+	res := hostRequest(t, api, http.MethodGet, "/api/state", "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("host state request returned %d: %s", res.Code, res.Body.String())
+	}
+	if got := res.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("API Cache-Control=%q, wanted no-store", got)
+	}
+}
+
+
+func TestHostCanCancelApprovedPairingBeforeCredentialIssue(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Wrong tablet")
+	if res := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); res.Code != http.StatusOK {
+		t.Fatalf("approval failed: %d %s", res.Code, res.Body.String())
+	}
+	if res := decidePairingForTest(t, api, "/api/host/pairings/deny", requestID); res.Code != http.StatusOK {
+		t.Fatalf("host cancellation failed: %d %s", res.Code, res.Body.String())
+	}
+	if res := completePairingForTest(t, api, requestID); res.Code != http.StatusForbidden {
+		t.Fatalf("cancelled pairing completed with status %d, wanted 403", res.Code)
+	}
+	api.auth.mu.Lock()
+	count := len(api.auth.store.Controllers)
+	api.auth.mu.Unlock()
+	if count != 0 {
+		t.Fatalf("cancelled pairing created %d trusted controllers", count)
+	}
+}
+
+
+func TestTrustStoreAtomicSaveCanBeReloaded(t *testing.T) {
+	api := newPairingTestServer(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	api.auth.mu.Lock()
+	api.auth.store.RemoteControlEnabled = true
+	api.auth.store.Controllers = []storedController{{
+		ID: "00112233445566778899aabbccddeeff",
+		Name: "Living room tablet",
+		TokenHash: strings.Repeat("a", 64),
+		CreatedAt: now,
+		ExpiresAt: now.Add(controllerSessionTTL),
+	}}
+	if err := api.auth.saveLocked(); err != nil {
+		api.auth.mu.Unlock()
+		t.Fatalf("save controller trust store: %v", err)
+	}
+	api.auth.mu.Unlock()
+
+	reloaded := newControllerAuth(api.auth.path)
+	if reloaded.loadErr != nil {
+		t.Fatalf("reload trust store: %v", reloaded.loadErr)
+	}
+	if !reloaded.remoteEnabled() {
+		t.Fatal("remote-control state did not survive a successful store replacement")
+	}
+	reloaded.mu.Lock()
+	defer reloaded.mu.Unlock()
+	if len(reloaded.store.Controllers) != 1 || reloaded.store.Controllers[0].Name != "Living room tablet" {
+		t.Fatalf("reloaded controller list is incorrect: %#v", reloaded.store.Controllers)
+	}
+	entries, err := os.ReadDir(filepath.Dir(api.auth.path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".controllers-") && strings.HasSuffix(entry.Name(), ".tmp") {
+			t.Fatalf("temporary trust-store file was left behind: %s", entry.Name())
+		}
+	}
+}
+
+func TestAtomicTrustStoreWritePreservesExistingTargetOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "controllers.json")
+	if err := os.Mkdir(target, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(target, "keep.txt")
+	if err := os.WriteFile(marker, []byte("preserve"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeTrustStoreAtomically(target, []byte(`{"version":1}`)); err == nil {
+		t.Fatal("replacing a directory with a trust-store file should fail")
+	}
+	if data, err := os.ReadFile(marker); err != nil || string(data) != "preserve" {
+		t.Fatalf("failed atomic replacement damaged the existing target: %q, %v", data, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".controllers-") && strings.HasSuffix(entry.Name(), ".tmp") {
+			t.Fatalf("failed atomic write left temporary file %s", entry.Name())
+		}
+	}
+}
+
+func TestTrustStoreRejectsDuplicateControllerIDsAndHashes(t *testing.T) {
+	for _, duplicateField := range []string{"id", "hash"} {
+		t.Run(duplicateField, func(t *testing.T) {
+			dir := t.TempDir()
+			now := time.Now().UTC()
+			controllers := []storedController{
+				{ID: "00112233445566778899aabbccddeeff", Name: "Tablet", TokenHash: strings.Repeat("a", 64), CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
+				{ID: "ffeeddccbbaa99887766554433221100", Name: "Laptop", TokenHash: strings.Repeat("b", 64), CreatedAt: now, ExpiresAt: now.Add(time.Hour)},
+			}
+			if duplicateField == "id" {
+				controllers[1].ID = controllers[0].ID
+			} else {
+				controllers[1].TokenHash = controllers[0].TokenHash
+			}
+			store := controllerStore{Version: 1, RemoteControlEnabled: true, Controllers: controllers}
+			data, err := json.Marshal(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(dir, "controllers.json")
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			loaded := newControllerAuth(path)
+			if loaded.loadErr == nil || loaded.remoteEnabled() {
+				t.Fatal("duplicate trust entries should fail closed")
+			}
+		})
+	}
+}
+
+
+func expiredControllerFixtures(count int) []storedController {
+	expiredAt := time.Now().Add(-time.Hour)
+	controllers := make([]storedController, 0, count)
+	for i := 0; i < count; i++ {
+		controllers = append(controllers, storedController{
+			ID: fmt.Sprintf("%032x", i+1),
+			Name: fmt.Sprintf("Expired device %d", i+1),
+			TokenHash: fmt.Sprintf("%064x", i+1),
+			CreatedAt: expiredAt.Add(-24 * time.Hour),
+			ExpiresAt: expiredAt,
+		})
+	}
+	return controllers
+}
+
+func TestExpiredControllersArePrunedBeforeNewPairing(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.auth.mu.Lock()
+	api.auth.store.RemoteControlEnabled = true
+	api.auth.store.Controllers = expiredControllerFixtures(maxTrustedControllers)
+	if err := api.auth.saveLocked(); err != nil {
+		api.auth.mu.Unlock()
+		t.Fatal(err)
+	}
+	api.auth.mu.Unlock()
+
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "New tablet")
+	if approved := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); approved.Code != http.StatusOK {
+		t.Fatalf("approval with expired devices present returned %d: %s", approved.Code, approved.Body.String())
+	}
+	completed := completePairingForTest(t, api, requestID)
+	if completed.Code != http.StatusOK {
+		t.Fatalf("pairing completion returned %d: %s", completed.Code, completed.Body.String())
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.store.Controllers) != 1 || api.auth.store.Controllers[0].Name != "New tablet" {
+		t.Fatalf("expired devices were not pruned before creating a new controller: %#v", api.auth.store.Controllers)
+	}
+	reloaded := newControllerAuth(api.auth.path)
+	if reloaded.loadErr != nil || len(reloaded.store.Controllers) != 1 {
+		t.Fatalf("persisted trust store did not contain only the new device: %v (%d entries)", reloaded.loadErr, len(reloaded.store.Controllers))
+	}
+}
+
+func TestHostDevicesPrunesExpiredControllers(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.auth.mu.Lock()
+	api.auth.store.RemoteControlEnabled = true
+	api.auth.store.Controllers = expiredControllerFixtures(1)
+	if err := api.auth.saveLocked(); err != nil {
+		api.auth.mu.Unlock()
+		t.Fatal(err)
+	}
+	api.auth.mu.Unlock()
+
+	res := hostRequest(t, api, http.MethodGet, "/api/host/devices", "")
+	if res.Code != http.StatusOK {
+		t.Fatalf("device list returned %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		Controllers []publicController `json:"controllers"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(response.Controllers) != 0 {
+		t.Fatalf("expired controller remained visible: %#v", response.Controllers)
+	}
+	reloaded := newControllerAuth(api.auth.path)
+	if reloaded.loadErr != nil || len(reloaded.store.Controllers) != 0 {
+		t.Fatalf("expired controller remained in persisted trust store: %v (%d entries)", reloaded.loadErr, len(reloaded.store.Controllers))
+	}
+}
+
+func TestExpiredControllerPruneFailureBlocksPairingWithoutLosingMemoryState(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.auth.mu.Lock()
+	api.auth.store.RemoteControlEnabled = true
+	api.auth.store.Controllers = expiredControllerFixtures(maxTrustedControllers)
+	api.auth.mu.Unlock()
+	// A directory at the trust-store filename makes atomic replacement fail.
+	if err := os.Mkdir(api.auth.path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "New tablet")
+	approved := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID)
+	if approved.Code != http.StatusInternalServerError {
+		t.Fatalf("approval with an unwritable trust store returned %d, wanted 500: %s", approved.Code, approved.Body.String())
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.store.Controllers) != maxTrustedControllers {
+		t.Fatalf("failed prune should restore the prior in-memory store, got %d entries", len(api.auth.store.Controllers))
+	}
+	if api.auth.pending[requestID].Status != "pending" {
+		t.Fatal("failed approval should leave the pairing request pending for a retry")
+	}
+}
+
+
+func TestRevokeAllRejectsMalformedOrUnexpectedBody(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Keep this device")
+	if approved := decidePairingForTest(t, api, "/api/host/pairings/approve", requestID); approved.Code != http.StatusOK {
+		t.Fatalf("approval failed: %d %s", approved.Code, approved.Body.String())
+	}
+	if complete := completePairingForTest(t, api, requestID); complete.Code != http.StatusOK {
+		t.Fatalf("pairing failed: %d %s", complete.Code, complete.Body.String())
+	}
+	api.auth.mu.Lock()
+	before := len(api.auth.store.Controllers)
+	api.auth.mu.Unlock()
+	for _, body := range []string{"", `{"unexpected":true}`, `{}{}`} {
+		res := hostRequest(t, api, http.MethodPost, "/api/host/devices/revoke-all", body)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("malformed revoke-all body %q returned %d, wanted 400", body, res.Code)
+		}
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.store.Controllers) != before {
+		t.Fatal("malformed revoke-all request changed the trusted-device list")
+	}
+}
+
+
+func TestPairingStatusPollingIsRateLimitedWithoutExpiringRequest(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Polling device")
+	for i := 0; i < maxPairingPollsPerWindow; i++ {
+		res := completePairingForTest(t, api, requestID)
+		if res.Code != http.StatusAccepted {
+			t.Fatalf("poll %d returned %d, wanted pending 202: %s", i+1, res.Code, res.Body.String())
+		}
+	}
+	limited := completePairingForTest(t, api, requestID)
+	if limited.Code != http.StatusTooManyRequests {
+		t.Fatalf("poll after the limit returned %d, wanted 429: %s", limited.Code, limited.Body.String())
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if api.auth.pending[requestID] == nil || api.auth.pending[requestID].Status != "pending" {
+		t.Fatal("rate-limited polling should not consume or deny the pending pairing request")
+	}
+}
+
+
+func TestTrustStoreResetRejectsMalformedPayloadBeforeResetting(t *testing.T) {
+	api := newPairingTestServer(t)
+	if err := os.WriteFile(api.auth.path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	api.auth = newControllerAuth(api.auth.path)
+	if api.auth.loadErr == nil {
+		t.Fatal("test trust store should be corrupt before reset")
+	}
+	for _, body := range []string{`{"unknown":true}`, `{}{}`, strings.Repeat("x", (4<<10)+1)} {
+		res := hostRequest(t, api, http.MethodPost, "/api/host/reset", body)
+		if res.Code != http.StatusBadRequest {
+			t.Fatalf("malformed trust reset body returned %d, wanted 400: %s", res.Code, res.Body.String())
+		}
+		if api.auth.loadErr == nil {
+			t.Fatal("invalid reset request cleared the trust-store error")
+		}
+	}
+	res := hostRequest(t, api, http.MethodPost, "/api/host/reset", `{}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("valid trust-store reset returned %d: %s", res.Code, res.Body.String())
+	}
+	if api.auth.loadErr != nil || api.auth.remoteEnabled() {
+		t.Fatal("valid reset should clear the storage error and leave remote control disabled")
+	}
+}
+
+
+func TestLogoutRejectsUnexpectedBody(t *testing.T) {
+	api := newPairingTestServer(t)
+	res := hostRequest(t, api, http.MethodPost, "/api/logout", `{}`)
+	if res.Code != http.StatusBadRequest {
+		t.Fatalf("logout with an unexpected body returned %d, wanted 400", res.Code)
+	}
+	if cookies := res.Result().Cookies(); len(cookies) != 0 {
+		t.Fatalf("invalid logout request unexpectedly changed the controller cookie: %#v", cookies)
+	}
+}
+
+
+func TestTrustStoreRejectsOversizedFileBeforeDecoding(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "controllers.json")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("x"), maxTrustStoreBytes+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded := newControllerAuth(path)
+	if loaded.loadErr == nil || loaded.remoteEnabled() {
+		t.Fatal("oversized controller trust store should fail closed")
+	}
+}
+
+func TestTrustStoreRejectsInvalidControllerTimestamps(t *testing.T) {
+	now := time.Now().UTC()
+	cases := []struct {
+		name string
+		edit func(*storedController)
+	}{
+		{"missing creation time", func(c *storedController) { c.CreatedAt = time.Time{} }},
+		{"expiry before creation", func(c *storedController) { c.ExpiresAt = c.CreatedAt.Add(-time.Second) }},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			controller := storedController{
+				ID: "00112233445566778899aabbccddeeff",
+				Name: "Tablet",
+				TokenHash: strings.Repeat("a", 64),
+				CreatedAt: now,
+				ExpiresAt: now.Add(time.Hour),
+			}
+			test.edit(&controller)
+			store := controllerStore{Version: 1, RemoteControlEnabled: true, Controllers: []storedController{controller}}
+			data, err := json.Marshal(store)
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(t.TempDir(), "controllers.json")
+			if err := os.WriteFile(path, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			loaded := newControllerAuth(path)
+			if loaded.loadErr == nil || loaded.remoteEnabled() {
+				t.Fatal("invalid controller timestamps should fail closed")
+			}
+		})
+	}
+}
