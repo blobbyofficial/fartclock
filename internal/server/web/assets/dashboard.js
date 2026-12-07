@@ -220,8 +220,12 @@
     if (!isHostBrowser) return;
     try {
       const data = await api('/api/host/devices');
-      savedRemoteControlEnabled = !!data.remoteControlEnabled;
-      $('remoteControlEnabled').checked = savedRemoteControlEnabled;
+      const confirmedRemoteControl = !!data.remoteControlEnabled;
+      const hasUnsavedRemoteControlChange = $('remoteControlEnabled').checked !== savedRemoteControlEnabled;
+      savedRemoteControlEnabled = confirmedRemoteControl;
+      if (!hasUnsavedRemoteControlChange) {
+        $('remoteControlEnabled').checked = confirmedRemoteControl;
+      }
       $('trustStoreWarning').hidden = !data.storageError;
       $('resetTrustStore').hidden = !data.storageError;
       if (data.storageError) $('trustStoreWarning').textContent = data.storageError;
