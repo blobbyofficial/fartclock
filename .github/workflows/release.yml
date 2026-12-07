@@ -73,14 +73,15 @@ jobs:
             } catch (error) {
               if (error.status !== 404) throw error;
             }
-      - name: Validate website links and update manifests
+      - name: Validate website, release loader and workflow gates
         shell: pwsh
         run: |
           node scripts/check-website.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Website validation failed.' }
           node --test scripts/test-site-release-loader.mjs
-      - name: Validate release workflow gate and permissions
-        shell: pwsh
-        run: node scripts/check-release-workflow.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Website release-loader tests failed.' }
+          node scripts/check-release-workflow.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Release workflow validation failed.' }
       - name: Verify dashboard and bundled assets
         shell: pwsh
         run: ./scripts/check-assets.ps1
@@ -88,7 +89,9 @@ jobs:
         shell: pwsh
         run: |
           go test ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed.' }
           go vet -unsafeptr=false ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Windows-aware go vet failed.' }
       - name: Build application and Finder
         shell: pwsh
         env:
@@ -98,10 +101,14 @@ jobs:
           New-Item -ItemType Directory -Force build/installer | Out-Null
           # Keep normal PE/debug metadata; do not pack or obfuscate the apps.
           go build -trimpath -ldflags="-H=windowsgui -X main.version=$env:RELEASE_VERSION" -o build/FartClock.exe ./cmd/fartclock
+          if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
           go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
+          if ($LASTEXITCODE -ne 0) { throw 'FartClock Finder build failed.' }
       - name: Install Inno Setup
         shell: pwsh
-        run: choco install innosetup --no-progress -y
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
       - name: Build Victim Setup.exe
         shell: pwsh
         env:
