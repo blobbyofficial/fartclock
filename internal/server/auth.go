@@ -717,7 +717,8 @@ func (s *Server) hostApprovePairing(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not update the trusted-device list")
 		return
 	}
-	if len(s.auth.store.Controllers) >= maxTrustedControllers {
+	reservations := s.approvedPairingReservationsLocked(req.RequestID, now)
+	if len(s.auth.store.Controllers)+reservations >= maxTrustedControllers {
 		writeError(w, http.StatusConflict, "the host has reached its trusted-device limit")
 		return
 	}
@@ -725,6 +726,22 @@ func (s *Server) hostApprovePairing(w http.ResponseWriter, r *http.Request) {
 	pending.Token = token
 	pending.ControllerID = controllerID
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// approvedPairingReservationsLocked counts unclaimed approved pairings so
+// concurrent host approvals cannot promise more controller slots than exist.
+// The caller must hold auth.mu.
+func (s *Server) approvedPairingReservationsLocked(excludeRequestID string, now time.Time) int {
+	reservations := 0
+	for id, pending := range s.auth.pending {
+		if id == excludeRequestID || pending.Status != "approved" || pending.Token == "" {
+			continue
+		}
+		if pending.ExpiresAt.After(now) {
+			reservations++
+		}
+	}
+	return reservations
 }
 
 func (s *Server) hostDenyPairing(w http.ResponseWriter, r *http.Request) {
