@@ -50,7 +50,7 @@
     <main class="main">
       <header class="topbar">
         <div><div class="eyebrow">YOUR COMPUTER, YOUR RULES</div><h1 id="pageTitle">Overview</h1></div>
-        <div class="top-actions"><span id="statusPill" class="status-pill"><i></i> Connecting</span><button id="logoutButton" class="button button-outline" hidden>Log out</button><button id="refreshBtn" class="icon-button" title="Refresh dashboard" aria-label="Refresh dashboard">↻</button></div>
+        <div class="top-actions"><span id="statusPill" class="status-pill" role="status" aria-live="polite" aria-atomic="true"><i aria-hidden="true"></i> Connecting</span><button id="logoutButton" class="button button-outline" hidden>Log out</button><button id="refreshBtn" class="icon-button" title="Refresh dashboard" aria-label="Refresh dashboard">↻</button></div>
       </header>
 
       <section class="view active" id="view-overview">
@@ -100,7 +100,7 @@
       <section class="view" id="view-sounds">
         <div class="section-intro"><div class="eyebrow">AUDIO COLLECTION</div><h2>Choose your noise.</h2><p>Store your own sound effects locally on the host computer. Uploads never leave your network.</p></div>
         <div class="sound-layout">
-          <article class="panel upload-panel"><div class="upload-symbol">♫</div><h3>Add a sound</h3><p>Upload an uncompressed PCM WAV file. Maximum 10 MB per sound.</p><input id="soundUpload" type="file" accept=".wav,audio/wav"><label class="button button-primary upload-button" for="soundUpload">Choose WAV file</label><div id="uploadStatus" class="hint">MP3 and OGG conversion is not included in this lightweight build.</div></article>
+          <article class="panel upload-panel"><div class="upload-symbol">♫</div><h3>Add a sound</h3><p>Upload an uncompressed PCM WAV file. Maximum 10 MB per sound.</p><input id="soundUpload" type="file" accept=".wav,audio/wav"><label class="button button-primary upload-button" for="soundUpload">Choose WAV file</label><div id="uploadStatus" class="hint" role="status" aria-live="polite" aria-atomic="true">MP3 and OGG conversion is not included in this lightweight build.</div></article>
           <article class="panel library-panel"><div class="panel-heading"><div><span class="eyebrow">ON THIS COMPUTER</span><h3>Your sound library</h3></div><span class="count-pill" id="soundCount">0 sounds</span></div><div id="soundList" class="sound-list"><div class="empty-state">No sounds found.</div></div></article>
         </div>
       </section>
@@ -116,7 +116,7 @@
 
       <section class="view" id="view-updates">
         <div class="section-intro"><div class="eyebrow">MAINTENANCE</div><h2>Keep FartClock fresh.</h2><p>Updates are downloaded from the project release feed and verified with SHA-256 before installation.</p></div>
-        <article class="panel update-card"><div class="update-icon">↻</div><div class="update-copy"><span class="eyebrow">INSTALLED VERSION</span><h3 id="installedVersion">Checking…</h3><p id="updateStatus">Check the release feed for a newer version.</p><div class="update-actions"><button class="button button-primary" id="checkUpdates">Check for updates</button><button class="button button-outline" id="installUpdate" disabled>Download & install</button></div></div></article>
+        <article class="panel update-card"><div class="update-icon">↻</div><div class="update-copy"><span class="eyebrow">INSTALLED VERSION</span><h3 id="installedVersion">Checking…</h3><p id="updateStatus" role="status" aria-live="polite" aria-atomic="true">Check the release feed for a newer version.</p><div class="update-actions"><button class="button button-primary" id="checkUpdates">Check for updates</button><button class="button button-outline" id="installUpdate" disabled>Download & install</button></div></div></article>
         <div class="settings-grid update-settings"><article class="panel setting-card"><h3>Update checks</h3><p>Choose manual checks, startup checks with confirmation, or automatic verified installation at startup. Automatic installation is optional and should only be enabled if you are comfortable with silent app restarts.</p><div class="form-row"><label for="updateMode">Update behaviour</label><select id="updateMode" class="select-input"><option value="manual">Manual only</option><option value="startup">Check at startup · ask before installing</option><option value="auto">Check and automatically install at startup</option></select></div></article><article class="panel setting-card"><h3>Release channel</h3><p>Preview builds can be less stable than normal releases.</p><div class="form-row"><label for="updateChannel">Channel</label><select id="updateChannel" class="select-input"><option value="stable">Stable</option><option value="preview">Preview</option></select></div></article></div>
         <div class="form-footer"><span>Every installer is checked against its published SHA-256 digest before launch. Automatic installation only runs when you explicitly select it above.</span><button class="button button-primary" id="saveUpdates">Save update preferences</button></div>
       </section>
@@ -132,7 +132,7 @@
           <article class="panel setting-card">
             <div class="setting-title"><div class="setting-icon">⌑</div><div><h3>Remote control</h3><p>New installations start with remote access disabled.</p></div><label class="switch"><input id="remoteControlEnabled" aria-label="Enable remote controller access" type="checkbox"><span></span></label></div>
             <p class="security-note">Remote controller sessions currently use unencrypted HTTP. A person monitoring the local network may be able to intercept a session. Only enable this on a network you trust.</p>
-            <div id="trustStoreWarning" class="info-note" hidden><b>Trust store needs attention.</b> Remote control is disabled until the local trust data is reset.</div>
+            <div id="trustStoreWarning" class="info-note" role="status" aria-live="polite" aria-atomic="true" hidden><b>Trust store needs attention.</b> Remote control is disabled until the local trust data is reset.</div>
             <div class="form-footer"><span>Turning this off immediately blocks all remote sessions. Paired devices remain listed until revoked.</span><button class="button button-primary" id="saveRemoteControl">Save setting</button></div>
             <button class="button button-outline" id="resetTrustStore" hidden>Reset trust store</button>
           </article>
