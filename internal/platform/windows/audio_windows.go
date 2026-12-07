@@ -102,7 +102,7 @@ func playWAVWithEndpoint(
 	if release != nil {
 		defer release()
 	}
-	if !ready {
+	if !ready || endpoint == 0 {
 		return errors.New("could not inspect the default Windows playback device; audio was not played because mute protection could not be verified")
 	}
 	if !muted {
