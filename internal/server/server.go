@@ -503,6 +503,15 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	if hostname == "" {
 		hostname = config.MDNSHostname
 	}
+	// A remote browser may have connected through Finder using the validated
+	// numeric LAN address because mDNS is unavailable on its network. Keep that
+	// working host in the returned URL. The local host dashboard instead gets
+	// the stable installation hostname to share with other devices.
+	if !s.isHostLoopbackRequest(r) {
+		if requestHost, _, err := net.SplitHostPort(r.Host); err == nil && requestHost != "" {
+			hostname = requestHost
+		}
+	}
 	scheme := "http"
 	if r.TLS != nil {
 		scheme = "https"
