@@ -50,7 +50,11 @@ type updateCheckRateLimitError struct {
 }
 
 func (e *updateCheckRateLimitError) Error() string {
-	return fmt.Sprintf("update check is temporarily rate limited: try again in %s", e.retryAfter.Round(time.Second))
+	seconds := int((e.retryAfter + time.Second - 1) / time.Second)
+	if seconds < 1 {
+		seconds = 1
+	}
+	return fmt.Sprintf("update check is temporarily rate limited: try again in %ds", seconds)
 }
 
 type Server struct {
