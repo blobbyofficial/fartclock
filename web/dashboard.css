@@ -45,3 +45,7 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 }
 
 .host-identity{font-size:13px!important;margin-top:8px!important}.host-identity strong{color:var(--text);font-weight:650}
+
+.session-role{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border:1px solid var(--border);border-radius:999px;color:var(--muted);font-size:11px;font-weight:650;white-space:nowrap}
+.session-role.remote{color:var(--accent);border-color:var(--border-strong)}
+@media(max-width:480px){.session-role{min-height:30px;padding:0 8px;font-size:10px}}
