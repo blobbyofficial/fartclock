@@ -1057,3 +1057,30 @@ func TestVisualEffectPanicDoesNotPreventPlaybackOrPreview(t *testing.T) {
 		})
 	}
 }
+
+
+func TestPauseAfterCloseDoesNotMutateManager(t *testing.T) {
+	dir := t.TempDir()
+	m, err := New(
+		filepath.Join(dir, "settings.json"),
+		filepath.Join(dir, "sounds"),
+		"test",
+		config.Defaults(),
+		func(string, bool) error { return nil },
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	before := m.State()
+
+	m.Pause(time.Hour)
+	after := m.State()
+	if !after.PauseUntil.IsZero() {
+		t.Fatalf("pause after shutdown set PauseUntil to %q", after.PauseUntil)
+	}
+	if len(after.Events) != len(before.Events) {
+		t.Fatalf("pause after shutdown added an activity event: before=%d after=%d", len(before.Events), len(after.Events))
+	}
+}
