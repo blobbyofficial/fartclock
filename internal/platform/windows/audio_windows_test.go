@@ -8,19 +8,16 @@ import (
 )
 
 func TestPlayWAVDoesNotInterruptAnActiveSound(t *testing.T) {
-	original := playSoundFile
-	t.Cleanup(func() { playSoundFile = original })
-
 	var gotFlags uintptr
 	calls := 0
-	playSoundFile = func(_ *uint16, flags uintptr) error {
+	fakePlaySound := func(_ *uint16, flags uintptr) error {
 		calls++
 		gotFlags = flags
 		return nil
 	}
 
 	path := filepath.Join(t.TempDir(), "test.wav")
-	if err := PlayWAV(path, false); err != nil {
+	if err := playWAV(path, false, fakePlaySound); err != nil {
 		t.Fatalf("PlayWAV returned an error: %v", err)
 	}
 	if calls != 1 {
