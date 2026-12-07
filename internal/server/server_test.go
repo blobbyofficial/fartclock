@@ -989,3 +989,19 @@ func TestConnectPreservesValidatedAddressUsedByRemoteBrowser(t *testing.T) {
 		t.Fatalf("remote connection URL did not preserve the address used by Finder: %s", res.Body.String())
 	}
 }
+
+
+func TestConnectUsesInstallationHostnameForLoopbackHostDashboard(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+	req := httptest.NewRequest(http.MethodGet, "http://localhost:47821/api/connect", nil)
+	req.RemoteAddr = "127.0.0.1:45678"
+	res := httptest.NewRecorder()
+	api.connect(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("connect returned %d: %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"url":"http://fartclock-0123456789ab.local:47821"`) {
+		t.Fatalf("host dashboard did not receive the stable installation hostname: %s", res.Body.String())
+	}
+}
