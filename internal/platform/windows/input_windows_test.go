@@ -4,6 +4,7 @@ package windows
 
 import (
 	"testing"
+	"sync"
 
 	"github.com/blobbyofficial/fartclock/internal/config"
 )
@@ -88,5 +89,42 @@ func TestMouseInputDeliveryHonoursLatestSettings(t *testing.T) {
 				t.Fatalf("mouseInputEnabled() = %t, want %t", got, tt.want)
 			}
 		})
+	}
+}
+
+
+func TestInputEventChannelCanCloseWhileHookSendersAreActive(t *testing.T) {
+	ch := make(chan InputEvent, 8)
+	inputEventsMu.Lock()
+	inputEvents = ch
+	inputEventsMu.Unlock()
+
+	const senders = 8
+	const sendsPerWorker = 500
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	workers.Add(senders)
+	for worker := 0; worker < senders; worker++ {
+		go func() {
+			defer workers.Done()
+			<-start
+			for i := 0; i < sendsPerWorker; i++ {
+				emitInputEvent(InputEvent{Kind: "mouse", Key: "left"})
+			}
+		}()
+	}
+
+	close(start)
+	closeInputEvents(ch)
+	workers.Wait()
+
+	// Sends arriving after shutdown must be harmless drops, not sends to a
+	// closed channel from a callback that was already in flight.
+	emitInputEvent(InputEvent{Kind: "status", Key: "shutdown"})
+	inputEventsMu.RLock()
+	current := inputEvents
+	inputEventsMu.RUnlock()
+	if current != nil {
+		t.Fatal("global input event channel was not cleared during shutdown")
 	}
 }
