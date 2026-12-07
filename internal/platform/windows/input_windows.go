@@ -184,15 +184,7 @@ func UpdateInputSettings(s config.Settings) {
 func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
 	if code >= 0 {
 		s := inputSettings.Load().(config.Settings)
-		button := ""
-		switch wparam {
-		case wmLButtonDown:
-			button = "left"
-		case wmRButtonDown:
-			button = "right"
-		case wmMButtonDown:
-			button = "middle"
-		}
+		button := mouseButtonForMessage(wparam)
 		if button != "" && mouseInputEnabled(s, button) {
 			emitInputEvent(InputEvent{Kind: "mouse", Key: button})
 		}
@@ -204,6 +196,19 @@ func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
 // keyboardInputEnabled and mouseInputEnabled re-check the latest settings at
 // event delivery time, closing the small window between a settings update and
 // the hook thread processing its unregister/reconfigure message.
+func mouseButtonForMessage(message uintptr) string {
+	switch message {
+	case wmLButtonDown:
+		return "left"
+	case wmRButtonDown:
+		return "right"
+	case wmMButtonDown:
+		return "middle"
+	default:
+		return ""
+	}
+}
+
 func keyboardInputEnabled(s config.Settings, registeredKey string) bool {
 	return s.Enabled && s.KeyboardEnabled && strings.EqualFold(s.KeyboardKey, registeredKey)
 }
