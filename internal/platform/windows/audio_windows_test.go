@@ -197,3 +197,73 @@ func TestPlayWAVDoesNotChangeAnAlreadyUnmutedEndpoint(t *testing.T) {
 		t.Fatalf("calls: play=%d volume=%d mute=%d released=%t; want 1, 0, 0, true", playCalls, volumeCalls, muteCalls, released)
 	}
 }
+
+
+func TestPlayWAVAttemptsBothRestoresWhenTemporaryUnmuteFails(t *testing.T) {
+	unmuteErr := errors.New("temporary unmute failed")
+	volumeRestoreErr := errors.New("volume restore failed")
+	muteRestoreErr := errors.New("mute restore failed")
+	volumeCalls := 0
+	muteCalls := 0
+	playCalls := 0
+
+	err := playWAVWithEndpoint(
+		filepath.Join(t.TempDir(), "test.wav"),
+		true,
+		func(_ *uint16, _ uintptr) error {
+			playCalls++
+			return nil
+		},
+		func() (bool, float32, uintptr, func(), bool) { return true, 0.37, 12, nil, true },
+		func(_ uintptr, _ float32) error {
+			volumeCalls++
+			if volumeCalls == 2 {
+				return volumeRestoreErr
+			}
+			return nil
+		},
+		func(_ uintptr, muted bool) error {
+			muteCalls++
+			if !muted {
+				return unmuteErr
+			}
+			return muteRestoreErr
+		},
+	)
+
+	for _, expected := range []error{unmuteErr, volumeRestoreErr, muteRestoreErr} {
+		if !errors.Is(err, expected) {
+			t.Errorf("returned error %v does not contain %v", err, expected)
+		}
+	}
+	if playCalls != 0 {
+		t.Fatalf("playback called %d times after unmute failed, want 0", playCalls)
+	}
+	if volumeCalls != 2 || muteCalls != 2 {
+		t.Fatalf("restoration calls: volume=%d mute=%d, want both original values restored", volumeCalls, muteCalls)
+	}
+}
+
+func TestPlayWAVFailsClosedWhenEndpointStateCannotBeRead(t *testing.T) {
+	playCalls := 0
+	released := false
+	err := playWAVWithEndpoint(
+		filepath.Join(t.TempDir(), "test.wav"),
+		true,
+		func(_ *uint16, _ uintptr) error {
+			playCalls++
+			return nil
+		},
+		func() (bool, float32, uintptr, func(), bool) {
+			return false, 1, 0, func() { released = true }, false
+		},
+		func(_ uintptr, _ float32) error { return nil },
+		func(_ uintptr, _ bool) error { return nil },
+	)
+	if err == nil {
+		t.Fatal("playback should fail when the default endpoint state cannot be inspected")
+	}
+	if playCalls != 0 || !released {
+		t.Fatalf("play calls=%d, endpoint released=%t; want no playback and release", playCalls, released)
+	}
+}
