@@ -357,3 +357,30 @@ func TestSaveTempWriteFailureDoesNotReplaceExistingSettings(t *testing.T) {
 		t.Fatalf("existing cooldown changed to %d after failed save; want %d", got.CooldownSeconds, original.CooldownSeconds)
 	}
 }
+
+
+func TestLoadWithRecoveryPreservesPrimaryAndBackupWhenBothAreCorrupt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	primary := []byte("{primary is broken")
+	backup := []byte("{backup is broken")
+	if err := os.WriteFile(path, primary, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".bak", backup, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, recovered, err := LoadWithRecovery(path); err == nil {
+		t.Fatal("corrupt primary and backup should not be reported as successfully recovered")
+	} else if recovered {
+		t.Fatal("corrupt backup should not be reported as a successful recovery")
+	}
+	gotPrimary, err := os.ReadFile(path + ".corrupt")
+	if err != nil || string(gotPrimary) != string(primary) {
+		t.Fatalf("primary diagnostic copy = %q, %v; want %q", gotPrimary, err, primary)
+	}
+	gotBackup, err := os.ReadFile(path + ".bak")
+	if err != nil || string(gotBackup) != string(backup) {
+		t.Fatalf("backup diagnostic copy = %q, %v; want %q", gotBackup, err, backup)
+	}
+}
