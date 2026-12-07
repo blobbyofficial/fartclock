@@ -140,10 +140,11 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 			}
 			switch msg.Message {
 			case wmHotKey:
-				if int(msg.WParam) == keyboardHotkeyID && hotkeyRegistered {
+				current := inputSettings.Load().(config.Settings)
+				if int(msg.WParam) == keyboardHotkeyID && hotkeyRegistered && keyboardInputEnabled(current, registeredHotkey) {
 					// Use the key actually registered when Windows generated
-					// this message, not a newer setting that may have arrived
-					// while the message was waiting in the queue.
+					// this message, but also honour a newer disable/key change
+					// that arrived while the message was waiting in the queue.
 					select {
 					case ch <- InputEvent{Kind: "keyboard", Key: registeredHotkey}:
 					default:
@@ -179,26 +180,36 @@ func UpdateInputSettings(s config.Settings) {
 func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
 	if code >= 0 && inputEvents != nil {
 		s := inputSettings.Load().(config.Settings)
-		if s.MouseEnabled {
-			button := ""
-			switch wparam {
-			case wmLButtonDown:
-				button = "left"
-			case wmRButtonDown:
-				button = "right"
-			case wmMButtonDown:
-				button = "middle"
-			}
-			if button != "" && strings.EqualFold(button, s.MouseButton) {
-				select {
-				case inputEvents <- InputEvent{Kind: "mouse", Key: button}:
-				default:
-				}
+		s := inputSettings.Load().(config.Settings)
+		button := ""
+		switch wparam {
+		case wmLButtonDown:
+			button = "left"
+		case wmRButtonDown:
+			button = "right"
+		case wmMButtonDown:
+			button = "middle"
+		}
+		if button != "" && mouseInputEnabled(s, button) {
+			select {
+			case inputEvents <- InputEvent{Kind: "mouse", Key: button}:
+			default:
 			}
 		}
 	}
 	r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wparam, lparam)
 	return r
+}
+
+// keyboardInputEnabled and mouseInputEnabled re-check the latest settings at
+// event delivery time, closing the small window between a settings update and
+// the hook thread processing its unregister/reconfigure message.
+func keyboardInputEnabled(s config.Settings, registeredKey string) bool {
+	return s.Enabled && s.KeyboardEnabled && strings.EqualFold(s.KeyboardKey, registeredKey)
+}
+
+func mouseInputEnabled(s config.Settings, button string) bool {
+	return s.Enabled && s.MouseEnabled && strings.EqualFold(s.MouseButton, button)
 }
 
 func virtualKeyCode(key string) uint32 {
