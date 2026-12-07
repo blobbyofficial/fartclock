@@ -28,6 +28,7 @@ $soundSentinel = Join-Path $soundsDir $sentinelName
 $uninstallStarted = $false
 $groupDirectoryOwned = $false
 $mutexHandle = $null
+$blockedUninstall = $null
 
 try {
     if (Test-Path -LiteralPath $runKeyPath) {
@@ -144,7 +145,14 @@ try {
     }
 
     try {
-        $blockedUninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
+        # Inno's custom InitializeUninstall message may remain open even in
+        # silent mode. Bound this deliberate refusal probe so CI cannot hang.
+        $blockedUninstall = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -PassThru -WindowStyle Hidden
+        if (-not $blockedUninstall.WaitForExit(15000)) {
+            Write-Host 'The uninstall refusal prompt remained open; terminating only this smoke-test uninstaller process.'
+            Stop-Process -Id $blockedUninstall.Id -Force -ErrorAction SilentlyContinue
+            $blockedUninstall.WaitForExit()
+        }
         foreach ($path in @($hostExe, $iconPath, $hostShortcut)) {
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
                 throw "Uninstaller proceeded while the FartClock single-instance mutex existed; installed file was removed: $path"
@@ -190,6 +198,11 @@ try {
     Write-Host 'Windows installer lifecycle smoke test passed: fresh install, shortcut/startup registration, same-AppId upgrade, legacy Finder cleanup, mutex-protected uninstall refusal, normal uninstall and user-data preservation.' -ForegroundColor Green
 }
 finally {
+    if ($null -ne $blockedUninstall -and -not $blockedUninstall.HasExited) {
+        Stop-Process -Id $blockedUninstall.Id -Force -ErrorAction SilentlyContinue
+        $blockedUninstall.WaitForExit()
+    }
+
     if ($null -ne $mutexHandle) {
         $mutexHandle.Dispose()
         $mutexHandle = $null
