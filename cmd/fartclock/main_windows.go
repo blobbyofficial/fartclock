@@ -103,6 +103,7 @@ func run() error {
 		return err
 	}
 	defer manager.Close()
+	windows.UpdateTintSettings(settings)
 	for _, warning := range startupWarnings {
 		manager.RecordEvent("warning", warning)
 	}
