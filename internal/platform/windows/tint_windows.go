@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 
@@ -87,22 +88,36 @@ var (
 	procGetMonitorInfo             = tintUser32.NewProc("GetMonitorInfoW")
 )
 var (
-	tintBrush uintptr
-	tintMutex sync.Mutex
+	tintBrush      uintptr
+	tintMutex      sync.Mutex
+	tintGeneration atomic.Uint64
 )
+
+// UpdateTintSettings cancels a visible overlay immediately when the user
+// disables the tint. The generation token lets the owning window thread close
+// its own window and release its GDI resources safely.
+func UpdateTintSettings(s config.Settings) {
+	if !s.TintEnabled || s.TintOpacity <= 0 {
+		tintGeneration.Add(1)
+	}
+}
 
 func ShowTint(s config.Settings) {
 	if !s.TintEnabled || s.TintOpacity <= 0 {
+		UpdateTintSettings(s)
 		return
 	}
-	go showTint(s)
+	go showTint(s, tintGeneration.Load())
 }
 
-func showTint(s config.Settings) {
+func showTint(s config.Settings, generation uint64) {
 	if !tintMutex.TryLock() {
 		return
 	} // Never stack/queue multiple desktop overlays.
 	defer tintMutex.Unlock()
+	if !tintGenerationCurrent(generation) {
+		return
+	}
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	// Make only the temporary overlay thread per-monitor DPI-aware. Changing
@@ -133,34 +148,70 @@ func showTint(s config.Settings) {
 		procDeleteObject.Call(brush)
 		return
 	}
+	defer func() {
+		procTintDestroyWindow.Call(hwnd)
+		procDeleteObject.Call(brush)
+		tintBrush = 0
+	}()
+	if !tintGenerationCurrent(generation) {
+		return
+	}
 	// Layered windows can be visible as soon as they are shown. Set the
 	// initial alpha first so the fade never flashes at full opacity.
 	procSetLayeredWindowAttributes.Call(hwnd, 0, 0, lwaAlpha)
 	procTintShowWindow.Call(hwnd, swShowNoActivate)
 	procTintSetWindowPos.Call(hwnd, ^uintptr(0), uintptr(int32(x)), uintptr(int32(y)), uintptr(uint32(w)), uintptr(uint32(h)), swpNoActivate|swpShowWindow)
 	procTintUpdateWindow.Call(hwnd)
-	fade := func(from, to byte, duration int) {
+	fade := func(from, to byte, duration int) bool {
+		if !tintGenerationCurrent(generation) {
+			return false
+		}
 		steps := tintFadeSteps(duration)
 		if steps == 0 {
 			procSetLayeredWindowAttributes.Call(hwnd, 0, uintptr(to), lwaAlpha)
-			return
+			return tintGenerationCurrent(generation)
 		}
 		for i := 0; i <= steps; i++ {
+			if !tintGenerationCurrent(generation) {
+				return false
+			}
 			a := tintFadeAlpha(from, to, i, steps)
 			procSetLayeredWindowAttributes.Call(hwnd, 0, uintptr(a), lwaAlpha)
 			if i < steps {
-				if delay := tintFadeDelay(duration, steps, i); delay > 0 {
-					procSleep.Call(uintptr(delay))
+				if delay := tintFadeDelay(duration, steps, i); delay > 0 && !waitTintDelay(generation, delay) {
+					return false
 				}
 			}
 		}
+		return tintGenerationCurrent(generation)
 	}
 	maxAlpha := byte(s.TintOpacity * 255 / 100)
-	fade(0, maxAlpha, s.TintFadeInMS)
+	if !fade(0, maxAlpha, s.TintFadeInMS) {
+		return
+	}
 	fade(maxAlpha, 0, s.TintFadeOutMS)
-	procTintDestroyWindow.Call(hwnd)
-	procDeleteObject.Call(brush)
-	tintBrush = 0
+
+}
+
+func tintGenerationCurrent(generation uint64) bool {
+	return tintGeneration.Load() == generation
+}
+
+// waitTintDelay sleeps in short slices so disabling the overlay does not have
+// to wait for a long fade-frame delay to finish.
+func waitTintDelay(generation uint64, duration int) bool {
+	for remaining := duration; remaining > 0; {
+		if !tintGenerationCurrent(generation) {
+			return false
+		}
+		chunk := remaining
+		if chunk > 20 {
+			chunk = 20
+		}
+		procSleep.Call(uintptr(chunk))
+		remaining -= chunk
+	}
+	return tintGenerationCurrent(generation)
 }
 
 func tintFadeSteps(duration int) int {
