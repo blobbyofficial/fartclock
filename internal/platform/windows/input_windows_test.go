@@ -3,8 +3,8 @@
 package windows
 
 import (
-	"testing"
 	"sync"
+	"testing"
 
 	"github.com/blobbyofficial/fartclock/internal/config"
 )
