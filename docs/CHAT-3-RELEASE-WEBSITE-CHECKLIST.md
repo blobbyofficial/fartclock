@@ -43,6 +43,7 @@ The intended FartClock product framing is two distinct roles. The language can b
 - [x] Add keyboard skip navigation, meaningful link text, visible focus styles, semantic sections and high-contrast text; manual accessibility review remains open.
 - [x] Add/check page title, description, Open Graph metadata, canonical URL and favicon.
 - [ ] Complete manual browser link/layout testing on mobile and desktop (automated structural and release-loader tests are wired into CI).
+- [x] Ensure page metadata, FAQ and footer status cannot contradict live release downloads; automated tests cover no release, incomplete release, published preview, API failure and draft-only state.
 
 ## 3. Separate Victim and Villain packages
 
@@ -61,8 +62,8 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [ ] Verify interrupted installation and recovery behaviour.
 
 ### Villain package — Finder
-- [ ] Coordinate the Finder executable name and build output with Developer 2.
-- [x] Produce a separate Finder ZIP containing the Finder executable and its icon; clean-machine launch still needs Windows verification.
+- [x] Confirm the Finder output name and executable path against Developer 2's current repository source (`cmd/fartclock-finder`); the executable remains owned by Developer 2, and Chat 3 only packages it.
+- [x] Produce a separate Finder ZIP containing the Finder executable, its icon and a `VERSION.txt` that matches the release version; clean-machine launch still needs Windows verification.
 - [x] Ensure the Finder download does not require the full Victim installer (it is built as a separate ZIP artifact).
 - [ ] Verify clean-machine launch and discovery.
 - [x] Validate the Finder ZIP contains only `FartClock-Finder.exe` and `assets/icon.ico`; it does not include the host executable.
@@ -74,13 +75,13 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [x] Review and update **.github/workflows/ci.yml** and **build-windows.yml** with website, package and test validation steps.
 - [x] Keep Go tests, static analysis, Windows x64 executable builds and native Inno Setup packaging covered by CI.
 - [ ] Verify the embedded dashboard sync and asset validation scripts are run when appropriate.
-- [ ] Verify that both executables and the installer have consistent version information.
+- [x] Make the Finder ZIP version explicit with a `VERSION.txt`; Setup uses Inno `AppVersion` from the same release version input. The Finder PE file's own Windows version-resource metadata is not changed because its source is owned by Developer 2.
 - [x] Use predictable Setup, Finder ZIP and checksum filenames.
 - [x] Generate SHA-256 checksums for the two actual download packages.
 - [ ] Test the produced package by downloading it from a workflow artifact and validating its contents.
 - [ ] Avoid unnecessary workflow runs or duplicated deployment jobs.
 - [x] Keep CI/build workflow permissions read-only; release write access remains confined to the manually gated release workflow.
-- [ ] Pin third-party actions to reviewed immutable versions where practical.
+- [x] Resolve the used GitHub Actions tags to their immutable commit SHAs and pin checkout, setup-go, upload-artifact, github-script, configure-pages, upload-pages-artifact, deploy-pages and action-gh-release.
 - [ ] Avoid logging secrets or environment variables.
 - [x] Ensure ordinary pushes and pull requests cannot publish a GitHub release or update the stable manifest; publication remains workflow_dispatch-only with explicit confirmation.
 
@@ -89,7 +90,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [x] Review **.github/workflows/release.yml** and preserve its manual, explicit publication gate.
 - [x] Verify release publication still requires explicit `PUBLISH`, `WINDOWS-TESTED`, a public repository and GitHub Pages configured for Actions.
 - [x] Update the release workflow to upload Setup.exe, Finder.zip and SHA256SUMS.txt (no duplicate Finder.exe asset).
-- [ ] Verify stable and preview manifests are generated from real release assets, not guessed URLs.
+- [ ] Verify stable and preview manifests are generated from real release assets, not guessed URLs (requires an approved release; no release was published for this PR).
 - [ ] Verify manifest channel, version, publication date, HTTPS URL and SHA-256 match the release exactly.
 - [x] Align site package names and updater Setup asset naming; site only activates complete exact-tag release assets.
 - [ ] Test a preview release path without making a public release, where the workflow allows safe validation.
@@ -101,7 +102,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [x] Review the asset inventory and website favicon reference; the current sound and icon remain provisional and were not replaced.
 - [x] Keep the current bundled sound and icon labelled as provisional until the creator-supplied finals are available.
 - [x] Do not invent replacement “original” sound or brand assets.
-- [ ] Request/record the missing source asset requirement clearly.
+- [x] Record in README and development status that creator-supplied final sound and icon assets are still required; no replacement was invented.
 - [ ] When final assets are supplied, verify the WAV format and playback, icon rendering, high-DPI quality and installer/website consistency.
 - [ ] Ensure each asset's provenance and distribution rights are clear.
 - [ ] Verify the app icon, Finder icon, installer icon, dashboard icon and favicon are visually consistent where appropriate.
@@ -111,7 +112,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 
 - [x] Update the root README with the separate package roles, no-public-alpha state and current security limitation.
 - [x] Update **docs/DEVELOPMENT-STATUS.md** to distinguish package implementation/automated checks from physical Windows validation and repository-owner actions.
-- [ ] Keep **docs/RELEASE-CHECKLIST.md** aligned with the longer project readiness checklist.
+- [x] Keep **docs/RELEASE-CHECKLIST.md** aligned with the longer project readiness checklist; added separate-package, version-file, checksum and workflow branch/permission gates.
 - [x] Preserve **docs/PROJECT-READINESS-CHECKLIST.md** as the end-to-end release gate; it remains the controlling release blocker checklist and was not marked complete.
 - [x] Update README build instructions with the Node site validation command and retain the existing reproducible Windows build steps.
 - [x] Document Victim and Villain package contents and their different purposes in the website and root README.
@@ -130,8 +131,8 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [ ] Verify upgrade, uninstall and settings/audio preservation.
 - [ ] Verify package checksums against the downloaded files.
 - [ ] Verify the website's Victim and Villain choices resolve to the correct, distinct assets when a release is eventually approved.
-- [ ] Verify the website still clearly says no public alpha is available before release.
-- [ ] Verify the updater's stable and preview manifests are valid and do not point to stale assets.
+- [x] Verify the pre-release website status remains explicit and the release loader keeps all downloads disabled until a complete public release exists; covered by regression tests.
+- [x] Validate both stable and preview manifest JSON schemas, channel names, unpublished empty URL/hash/date states and published URL/hash/version formats in CI.
 - [ ] Check Windows Defender and SmartScreen results without instructing users to disable protection.
 - [ ] Record code-signing status accurately. Do not claim the binaries are signed unless the actual release binaries have valid signatures.
 - [x] Keep the release workflow manual and gated; no release was published from this workstream.
