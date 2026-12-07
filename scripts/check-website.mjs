@@ -29,6 +29,20 @@ for (const match of html.matchAll(/\bhref="#([^"]+)"/g)) {
   assert.ok(ids.includes(match[1]), 'Broken in-page link: #' + match[1]);
 }
 
+for (const match of html.matchAll(/\b(?:href|src)="([^"]+)"/gi)) {
+  const reference = match[1];
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(reference)) continue;
+  const localPath = reference.split(/[?#]/, 1)[0];
+  assert.ok(localPath && !localPath.startsWith('/') && !localPath.split('/').includes('..'),
+    'Local site asset path must remain inside docs/: ' + reference);
+  const asset = await readFile('docs/' + localPath);
+  assert.ok(asset.length > 0, 'Local site asset must not be empty: ' + reference);
+}
+
+for (const match of html.matchAll(/<img\b([^>]*)>/gi)) {
+  assert.match(match[1], /\balt="/i, 'Every image must declare alt text (empty is valid for decorative images)');
+}
+
 for (const match of html.matchAll(/<a\b([^>]*)>/gi)) {
   const attributes = match[1];
   if (/\btarget="_blank"/i.test(attributes)) {
