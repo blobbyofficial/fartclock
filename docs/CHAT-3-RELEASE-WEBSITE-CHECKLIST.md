@@ -151,7 +151,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 
 ## 8. Final verification and alpha preparation
 
-- [x] Run all repository CI checks and the Windows package workflow on PR #4; commit `cdd5546` has successful Linux CI run `47779608729` and Windows-native package run `47779608843`, including preview manifest candidate validation and installer lifecycle smoke test.
+- [x] Run all repository CI checks and the Windows package workflow on PR #4; commit `e53bd01` has successful Linux CI run `47780725792` and Windows-native package run `47780725789`, including CSP/local-asset checks, browser-managed release-feed caching, preview manifest candidate validation and installer lifecycle smoke test.
 - [ ] Verify the installer on a clean Windows 11 x64 machine as a standard user.
 - [ ] Verify Finder separately on a clean Windows 11 x64 machine.
 - [x] Verify same-AppId reinstall, legacy Finder cleanup, startup/shortcut uniqueness, uninstall cleanup and settings/sounds sentinel preservation in the Windows-hosted CI smoke test.
@@ -178,6 +178,7 @@ State: site changes; Victim and Villain package contents; installer behaviour te
 
 ### Latest CI and artifact verification — 7 December 2026
 
-On commit `cdd554615fb848810a1e05dfe5904f8125e34909`, Linux CI run `47779608729` and Windows-native package run `47779608843` both passed. The CI check now includes shared manifest candidate tests and the release workflow's published-asset verification guard. The Windows job built both executables, compiled Inno Setup, passed the installer lifecycle smoke test, generated and validated a preview manifest candidate from its actual Setup.exe, then packaged the two downloads.
+On commit `e53bd016ef4592a52afc4289b08778af03a7e71d`, Linux CI run `47780725792` and Windows-native package run `47780725789` both passed. The run includes the restrictive site CSP and local-asset checks, browser-managed release-feed caching test, release-workflow static checks, manifest-generation regression tests, Windows-native build and the two-pass installer lifecycle smoke test. The Windows job also generated and validated a preview manifest candidate from its actual Setup.exe without publishing it.
 
-The artifact from that Windows run (`FartClock-Windows-x64`, ID `16041208121`) was downloaded and inspected. Its SHA-256 `c27cb6087f5a5d9cc030db14c502bd1dc7a9b59b86d09efe4ae9ef9712b9f0fd` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Setup SHA-256 `93078430b2b32964815a0fe953e4133577ca29dabca83a99c23d9a5233e5dfcf` and Finder ZIP SHA-256 `4288c07d0122f4ccc24c3466e6bdaba94858023580234475571cb73af1004e32` matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (`0.0.0-dev`). This remains hosted CI validation, not a physical clean-machine test. No release or public deployment was created.
+The artifact from that Windows run (`FartClock-Windows-x64`, ID `16042446918`) was downloaded and inspected. Its SHA-256 `84c228f64c278578b98c0a4a480aff74598b37aa7225c5b1f7ffb130962b7d59` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Setup SHA-256 `bea630b810ede8564a203f3a357e84e3d478652d8b8c9271316dab6e2ddac47e` and Finder ZIP SHA-256 `3c537d0825b0327c595d3752d9234f124985be221215722070ec0eff1e8660ba` matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (`0.0.0-dev`). This remains hosted CI validation, not physical clean-machine testing. No release or public deployment was created.
+
