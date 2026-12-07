@@ -171,6 +171,10 @@ func (m *Manager) Pause(d time.Duration) {
 		d = 0
 	}
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return
+	}
 	m.pauseUntil = time.Now().Add(d)
 	if d == 0 {
 		m.pauseUntil = time.Time{}
