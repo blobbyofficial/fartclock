@@ -188,3 +188,59 @@ func TestLegacyMinuteIntervalsMigrateToMilliseconds(t *testing.T) {
 		t.Fatalf("legacy fields should be cleared after migration: %+v", got)
 	}
 }
+
+
+func TestIntervalValidationCoversDocumentedDurationBoundaries(t *testing.T) {
+	tests := []struct {
+		name string
+		ms   int64
+		ok   bool
+	}{
+		{name: "minimum", ms: 1, ok: true},
+		{name: "one second", ms: 1_000, ok: true},
+		{name: "one minute", ms: 60_000, ok: true},
+		{name: "one day", ms: 24 * 60 * 60 * 1_000, ok: true},
+		{name: "one year", ms: 365 * 24 * 60 * 60 * 1_000, ok: true},
+		{name: "maximum duration", ms: MaxIntervalMilliseconds, ok: true},
+		{name: "zero", ms: 0, ok: false},
+		{name: "above maximum", ms: MaxIntervalMilliseconds + 1, ok: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Defaults()
+			s.IntervalMilliseconds = tt.ms
+			s.IntervalMinMilliseconds = tt.ms
+			s.IntervalMaxMilliseconds = tt.ms
+			err := s.Validate()
+			if tt.ok && err != nil {
+				t.Fatalf("interval %dms should validate: %v", tt.ms, err)
+			}
+			if !tt.ok && err == nil {
+				t.Fatalf("interval %dms should be rejected", tt.ms)
+			}
+		})
+	}
+}
+
+func TestRandomIntervalValidationRejectsInvalidBounds(t *testing.T) {
+	tests := []struct {
+		name string
+		min  int64
+		max  int64
+	}{
+		{name: "zero minimum", min: 0, max: 1},
+		{name: "reversed", min: 2, max: 1},
+		{name: "maximum above duration", min: 1, max: MaxIntervalMilliseconds + 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Defaults()
+			s.RandomInterval = true
+			s.IntervalMinMilliseconds = tt.min
+			s.IntervalMaxMilliseconds = tt.max
+			if err := s.Validate(); err == nil {
+				t.Fatalf("invalid random interval [%d,%d]ms was accepted", tt.min, tt.max)
+			}
+		})
+	}
+}
