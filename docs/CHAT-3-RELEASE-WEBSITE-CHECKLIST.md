@@ -31,9 +31,9 @@ A safe, package-only preview candidate path is now part of the Windows package w
 
 Windows package run `47779204217` completed successfully on commit `46e5ab39b56b928fe01620c5b26005b1565c8d54`. Its log confirms that the actual CI-built Setup.exe was used to create and validate a `0.0.0-dev` preview candidate. This path does not create a tag, GitHub release, updater-feed commit or Pages deployment. The actual release workflow now reuses the generated candidate and, after GitHub release upload, verifies the published tag/channel, exactly three uploaded assets, their exact download URLs and file sizes before committing the manifest. The post-publication API verification will only execute during a future owner-approved release; no release has been created.
 
-### Latest verified CI and artifact — 7 December 2026
+### Previous CI/artifact snapshot — 7 December 2026
 
-On latest PR head `ce6bf193c0295e3f9f41cab70cdd63aa872a1cc0`, Linux CI run `47772904955` and Windows-native package run `47772904957` both completed successfully. The Windows run included the two-pass installer lifecycle smoke test: fresh install, default Start Menu shortcut and HKCU Run registration, second installation over the same AppId/directory, removal of seeded legacy Finder executable/shortcut, silent uninstall, removal of the startup value, and preservation of settings/sounds sentinel files. The smoke test does not simulate the live tray process during uninstall; that remains a physical Windows check.
+On PR head `ce6bf193c0295e3f9f41cab70cdd63aa872a1cc0`, Linux CI run `47772904955` and Windows-native package run `47772904957` both completed successfully. The Windows run included the two-pass installer lifecycle smoke test: fresh install, default Start Menu shortcut and HKCU Run registration, second installation over the same AppId/directory, removal of seeded legacy Finder executable/shortcut, silent uninstall, removal of the startup value, and preservation of settings/sounds sentinel files. The smoke test does not simulate the live tray process during uninstall; that remains a physical Windows check.
 
 The artifact from that exact successful Windows run (`FartClock-Windows-x64`, artifact ID `16039565639`) was downloaded and inspected. Its SHA-256 `d736feac61ac9cadd85efd5af0dc994a612c7c0c8ed0459157ea3f896cdebef9` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Package SHA-256 values `71e2e6fd915a206ce43ab9faa9e187f71ea82e85337a7a05838ba2f8de5a8d46` (Setup.exe) and `429878fd53a6a3edae299c06d933eb8e8fb0a168bff5d892c03e1603e4fe6593` (Finder.zip) both matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (version `0.0.0-dev`). No public release was created.
 
@@ -166,3 +166,10 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 ## Completion report required in the PR
 
 State: site changes; Victim and Villain package contents; installer behaviour tested; workflow changes; generated artifacts and checksums; website link behaviour; documentation updated; security/runtime claims awaiting Developers 1 and 2; Windows hardware validation; whether any genuine release was created (normally no); remaining owner actions.
+
+
+### Latest CI and artifact verification — 7 December 2026
+
+On commit `cdd554615fb848810a1e05dfe5904f8125e34909`, Linux CI run `47779608729` and Windows-native package run `47779608843` both passed. The CI check now includes shared manifest candidate tests and the release workflow's published-asset verification guard. The Windows job built both executables, compiled Inno Setup, passed the installer lifecycle smoke test, generated and validated a preview manifest candidate from its actual Setup.exe, then packaged the two downloads.
+
+The artifact from that Windows run (`FartClock-Windows-x64`, ID `16041208121`) was downloaded and inspected. Its SHA-256 `c27cb6087f5a5d9cc030db14c502bd1dc7a9b59b86d09efe4ae9ef9712b9f0fd` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Setup SHA-256 `93078430b2b32964815a0fe953e4133577ca29dabca83a99c23d9a5233e5dfcf` and Finder ZIP SHA-256 `4288c07d0122f4ccc24c3466e6bdaba94858023580234475571cb73af1004e32` matched the checksum file; Finder.zip contained exactly `FartClock-Finder.exe`, `assets/icon.ico` and `VERSION.txt` (`0.0.0-dev`). This remains hosted CI validation, not a physical clean-machine test. No release or public deployment was created.
