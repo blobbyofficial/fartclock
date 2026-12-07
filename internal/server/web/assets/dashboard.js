@@ -11,7 +11,14 @@
   let deviceRefreshTimer = null;
   let savedRemoteControlEnabled = false;
   let hostDeviceRefreshSequence = 0;
-  const isHostBrowser = ['localhost','127.0.0.1','::1','[::1]'].includes(location.hostname.toLowerCase());
+  function isLoopbackHostname(hostname) {
+    const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host === '::1') return true;
+    const octets = host.split('.');
+    if (octets.length !== 4 || octets[0] !== '127') return false;
+    return octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+  }
+  const isHostBrowser = isLoopbackHostname(location.hostname);
   $('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller';
   $('sessionRole').classList.toggle('remote', !isHostBrowser);
   const views = ['overview','triggers','schedule','sounds','effects','updates','activity','devices'];
