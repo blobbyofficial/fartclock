@@ -37,7 +37,7 @@ assert.match(installerSmoke, /Start-Process -FilePath \$resolvedSetup[\s\S]*?Sta
 assert.match(installerSmoke, /legacy Finder executable placeholder[\s\S]*?legacy Finder shortcut placeholder/, 'Installer smoke test must seed both legacy Finder leftovers before upgrade');
 assert.match(installerSmoke, /Upgrade did not remove the legacy bundled Finder executable/, 'Installer smoke test must assert legacy Finder executable cleanup');
 assert.match(installerSmoke, /Upgrade did not remove the legacy Finder Start Menu shortcut/, 'Installer smoke test must assert legacy Finder shortcut cleanup');
-assert.match(installerSmoke, /FartClock Start Menu shortcut[\s\S]*?not create exactly one/i, 'Installer smoke test must verify there is exactly one host shortcut');
+assert.match(installerSmoke, /\$shortcutFiles\.Count -ne 1/, 'Installer smoke test must verify there is exactly one host shortcut');
 assert.match(installerSmoke, /ordinary uninstall must preserve user data/i, 'Installer smoke test must verify settings and uploaded sounds survive uninstall');
 assert.match(installerSmoke, /Remove-Item -LiteralPath \$testRoot -Recurse -Force/, 'Installer smoke test cleanup must be confined to its unique temporary root');
 
