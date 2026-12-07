@@ -11,7 +11,9 @@ for (const text of [
   'Villain — FartClock Finder',
   'Checking official releases',
   'does not yet have individual controller authentication',
-  'Finder discovery is not an authentication or approval step'
+  'Finder discovery is not an authentication or approval step',
+  'Extract the complete ZIP; keep <code>assets/icon.ico</code> beside the executable',
+  'Extract the entire ZIP into one folder'
 ]) {
   assert.ok(html.toLowerCase().includes(text.toLowerCase()), 'Website is missing required copy: ' + text);
 }
