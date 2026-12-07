@@ -433,7 +433,8 @@ func readDNSName(msg []byte, start int) (string, int, bool) {
 				return "", 0, false
 			}
 			off := ((l & 0x3f) << 8) | int(msg[pos+1])
-			if off >= len(msg) {
+			// DNS compression pointers must refer to an earlier byte offset.
+			if off >= pos || off >= len(msg) {
 				return "", 0, false
 			}
 			if !jumped {
