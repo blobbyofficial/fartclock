@@ -506,7 +506,7 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 	}
 
 	settings := config.Defaults()
-	settings.IntervalMilliseconds = 5
+	settings.IntervalMilliseconds = time.Hour.Milliseconds()
 	settings.MaxPerHour = 0
 	settings.CooldownSeconds = 0
 
@@ -552,9 +552,14 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 		t.Fatal("manual playback did not start")
 	}
 
-	// The scheduler's 5 ms timer expires during the manual WAV. That tick must
-	// be skipped once; the scheduler then waits instead of retrying every tick.
-	time.Sleep(30 * time.Millisecond)
+	// Exercise the exact scheduler entry point repeatedly while audio is
+	// active. The scheduler policy rejects the tick once and records one
+	// useful activity event, not one event per attempted interval.
+	for i := 0; i < 32; i++ {
+		if err := m.playScheduled(); err != nil {
+			t.Fatalf("scheduled tick %d returned an error: %v", i+1, err)
+		}
+	}
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("player called %d times while the manual sound was active, want 1", got)
 	}
@@ -571,6 +576,13 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 		t.Fatalf("scheduler recorded %d blocked events while one sound was active, want exactly 1", blockedEvents)
 	}
 
+	// Reconfigure the interval while playback is still active. The scheduler
+	// must wait for this audio worker, then arm the new 5 ms interval.
+	next := m.Settings()
+	next.IntervalMilliseconds = 5
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatalf("update interval during playback: %v", err)
+	}
 	releaseFirst()
 	select {
 	case call := <-started:
@@ -578,11 +590,11 @@ func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
 			t.Fatalf("next scheduled playback call = %d, want 2", call)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("scheduler did not resume after the active sound completed")
+		t.Fatal("scheduler did not resume using the updated interval after playback completed")
 	}
 
 	// Stop future timer attempts while the second playback remains in flight.
-	next := m.Settings()
+	next = m.Settings()
 	next.HourlyEnabled = false
 	if err := m.UpdateSettings(next); err != nil {
 		t.Fatalf("disable schedule after second playback started: %v", err)
