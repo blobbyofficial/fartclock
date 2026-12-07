@@ -97,8 +97,12 @@ func TestLoadRecoversBackupWhenPrimaryIsCorrupt(t *testing.T) {
 	if got.CooldownSeconds != 91 {
 		t.Fatalf("recovered cooldown=%d want 91", got.CooldownSeconds)
 	}
-	if _, err := os.Stat(path + ".corrupt"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("corrupt copy should be removed after successful recovery: %v", err)
+	corrupt, err := os.ReadFile(path + ".corrupt")
+	if err != nil {
+		t.Fatalf("original corrupt settings were not preserved for inspection: %v", err)
+	}
+	if string(corrupt) != "{broken" {
+		t.Fatalf("preserved corrupt settings = %q, want original malformed contents", corrupt)
 	}
 }
 
@@ -262,5 +266,66 @@ func TestLoadWithRecoveryDoesNotReportRecoveryOnFirstRun(t *testing.T) {
 	}
 	if err := got.Validate(); err != nil {
 		t.Fatalf("first-run defaults are invalid: %v", err)
+	}
+}
+
+
+func TestLoadWithRecoveryPreservesCorruptSettingsWhenNoBackupExists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	original := []byte("{broken settings")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, recovered, err := LoadWithRecovery(path); err == nil {
+		t.Fatal("malformed settings without a backup should return an error")
+	} else if recovered {
+		t.Fatal("malformed settings without a backup should not report successful backup recovery")
+	}
+	preserved, err := os.ReadFile(path + ".corrupt")
+	if err != nil {
+		t.Fatalf("corrupt settings were not preserved: %v", err)
+	}
+	if string(preserved) != string(original) {
+		t.Fatalf("preserved contents = %q, want %q", preserved, original)
+	}
+
+	// The caller can now safely create a fresh primary file without deleting
+	// the original diagnostic copy.
+	if err := Save(path, Defaults()); err != nil {
+		t.Fatalf("save fresh settings after preserving corrupt file: %v", err)
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatalf("fresh settings file is not loadable: %v", err)
+	}
+	if preserved, err := os.ReadFile(path + ".corrupt"); err != nil || string(preserved) != string(original) {
+		t.Fatalf("corrupt diagnostic copy changed after saving defaults: %q, %v", preserved, err)
+	}
+}
+
+func TestPreserveCorruptSettingsDoesNotOverwriteExistingDiagnosticCopy(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("new corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".corrupt", []byte("older corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	preservedPath, err := preserveCorruptSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preservedPath != path+".corrupt.1" {
+		t.Fatalf("preserved path = %q, want %q", preservedPath, path+".corrupt.1")
+	}
+	newCopy, err := os.ReadFile(preservedPath)
+	if err != nil || string(newCopy) != "new corrupt" {
+		t.Fatalf("new diagnostic copy = %q, %v", newCopy, err)
+	}
+	oldCopy, err := os.ReadFile(path + ".corrupt")
+	if err != nil || string(oldCopy) != "older corrupt" {
+		t.Fatalf("existing diagnostic copy was overwritten: %q, %v", oldCopy, err)
 	}
 }
