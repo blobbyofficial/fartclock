@@ -502,8 +502,9 @@ func (s *Server) pairComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pending.RemoteIP != remoteAddressIP(r) {
+		// Do not reveal whether a pairing ID exists to a different device.
 		s.auth.mu.Unlock()
-		writeError(w, http.StatusForbidden, "pairing request belongs to a different device")
+		writeError(w, http.StatusGone, "pairing request expired or already used")
 		return
 	}
 	if !pending.ExpiresAt.After(now) {
