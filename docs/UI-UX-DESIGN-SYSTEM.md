@@ -123,4 +123,6 @@ WCAG relative-luminance contrast ratios were calculated from the documented hex 
 | Green `#82c79a` | 9.53:1 | 8.79:1 | 8.24:1 |
 | Red `#df8276` | 6.83:1 | 6.31:1 | 5.91:1 |
 
+**Confirmed dashboard source uses:** the canonical dashboard stylesheet currently applies `--dim` to `.stat-card small`, `.quick-tile small`, `.hint`, `.sound-meta small` and `.event-time`. Several of these are rendered inside panel/card surfaces, where the measured token is below 4.5:1. The footer also uses `--dim` on the page background (4.04:1), which is still below 4.5:1 for normal-size text. These are concrete source-level findings, not a claim about every runtime state. Dashboard CSS cannot be edited until PR #5 merges; the planned fix is to replace essential small-copy uses with a measured passing token such as `--muted`, then verify the actual rendered surfaces.
+
 **Finding:** the dim token passes the 4.5:1 normal-text threshold on the page background only, and falls below it on both panel surfaces. Do not use `--dim` for essential small/normal-size text on panels. Prefer `--muted` for essential secondary copy; reserve `--dim` for non-essential decoration or large text only after checking its actual background. This does not establish that all other component combinations pass; measure focus rings, borders, disabled controls, icon strokes and translucent states separately.
