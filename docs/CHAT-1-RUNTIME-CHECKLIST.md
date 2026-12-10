@@ -119,3 +119,15 @@ Implement the eight proposals recorded in the project readiness checklist. Treat
 ## Completion report required in the PR
 
 State: BUG-001 reproduction and resolution; chosen repeat-click policy; trigger options implemented; settings migration impact; test commands/results; Windows hardware tests completed/not completed; remaining checklist items; any work needed from Developer 2.
+
+## Release scope and blocker handling
+
+**First alpha:** host-only Windows application and local dashboard.
+
+- [ ] Finish BUG-001 reject-while-busy integration and physical Windows verification.
+- [ ] Verify audio restoration, settings recovery, tray lifecycle, existing keyboard/mouse triggers and tint on Windows.
+- [ ] Record physical-only tests that cannot yet be run; continue automated tests and independent fixes.
+- [ ] Treat the eight proposed new Windows/application triggers as **DEFERRED — FUTURE UPDATE**. Do not implement them in this alpha unless the owner explicitly promotes a trigger.
+- [ ] Do not wait for HTTPS/certificate work, mobile controller support or optional UI polish.
+- [ ] If a runtime task is blocked by an external decision, document the exact blocker and continue another independent runtime task.
+- [ ] Do not defer core playback defects, data-loss risks, unsafe behaviour or failures that make the host app unusable.
