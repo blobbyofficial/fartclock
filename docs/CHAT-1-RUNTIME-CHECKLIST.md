@@ -75,24 +75,9 @@ The source already supports one-shot and random intervals from 1 millisecond up 
 - [ ] Verify a disabled trigger cannot cause playback.
 - [ ] Verify trigger errors appear in useful activity messages without collecting unnecessary input data.
 
-## 6. New Windows and application triggers
+## 6. New Windows and application triggers — deferred
 
-Implement the eight proposals recorded in the project readiness checklist. Treat each as independent, opt-in and testable. Do not enable new triggers by default.
-
-- [ ] **The Grand Entrance — FartClock process starts:** trigger once when the tray process starts, with protection against duplicate process starts.
-- [ ] **The Main Character Arrives — Windows user signs in:** distinguish this from app-process startup. If Windows Run startup makes them the same event, deduplicate or clearly document the overlap instead of playing twice.
-- [ ] **The Return From Exile — session unlock:** trigger once when the interactive Windows session unlocks.
-- [ ] **Do Not Disturb — session lock:** trigger once when the interactive Windows session locks.
-- [ ] **The Final Fartwell — logoff, shutdown or restart:** implement only if the event can be observed safely; clearly mark playback as best-effort because Windows may terminate the process before audio finishes.
-- [ ] **The Abandoned Throne — idle detection:** detect an idle duration without storing keys, typed text or mouse coordinates.
-- [ ] **The Great Return — activity resumes:** trigger once after the configured idle period ends; prevent repeated bursts.
-- [ ] **Entering/Leaving the Chat — selected application starts/exits:** use an explicit process allow-list, support exclusions and avoid collecting window titles or document content.
-- [ ] Give each trigger an individual enable/disable setting and a clear default-off state.
-- [ ] Where suitable, support per-trigger sound selection and a cooldown/debounce.
-- [ ] Keep the global disable, pause and quiet-hours behaviour as universal overrides unless a documented safety reason requires otherwise.
-- [ ] Record the trigger source in activity history.
-- [ ] Test sleep/resume, lock/unlock, Fast User Switching, multiple user sessions and application restarts.
-- [ ] Keep runtime setting names and field semantics explicit in the source and your own checklist. Do not contact Developer 2 directly; only use the last-resort repository handoff process for a genuinely blocking mismatch.
+The eight proposed Windows/application triggers are not required for the host-only alpha. Record them as **DEFERRED — FUTURE UPDATE**. Do not implement them in this release unless the repository owner explicitly promotes a specific trigger. Keep existing implemented triggers reliable and tested; do not let this feature set delay runtime QA or release integration.
 
 ## 7. Tint and display integration
 
