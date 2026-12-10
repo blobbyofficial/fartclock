@@ -8,7 +8,7 @@ Each developer must read their own assignment below, alongside the master plan, 
 
 ## 1. Current project snapshot
 
-The latest reviewed main commit before this document is 1163e4555615abc7363255e209f0256a4eacf185. The three developers have made substantive work on separate branches. None of their current pull requests is merged.
+The latest reviewed main commit before this document is 1163e4555615abc7363255e209f0256a4eacf185. The first three developers have made substantive work on separate branches; Developer 4 is newly assigned in this update. None of their current pull requests is merged.
 
 | Developer | Current PR | Current state | Latest automated evidence checked |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Do not start implementing the eight new Windows triggers yet. Do not change inte
 
 1. **Fix the current CI failure.** Inspect TestDashboardSwitchesAndUploadControlAreKeyboardAccessible and the .session-role CSS rule. The CSS already includes border:1px solid var(--line); the test incorrectly assumes that declaration immediately follows the opening brace. Change the test to inspect the selector's rule body and required declaration independent of property order/formatting. Do not weaken the accessibility test or add a fake CSS comment just to satisfy a substring check.
 2. Run go test ./..., go vet ./..., Windows x64 compile checks and go vet -unsafeptr=false ./.... Re-run the Windows package workflow. The goal is a fully green current PR head, not a report that an earlier commit passed.
-3. **Complete the BUG-001 API feedback contract with Developer 1.** The core now exposes core.ErrPlaybackBusy. Coordinate the exact response contract with Developer 1. Once that symbol is available on the base branch (or safely included through a reviewed dependency), map it to HTTP 409 Conflict with a stable machine-readable error code. Update the dashboard to show a clear “a sound is already playing; this request was not started” message, rather than a generic request failure. Add server and dashboard tests. Do not modify Developer 1's core or Windows files.
+3. **Complete the BUG-001 API feedback contract.** Developer 2 owns the server/dashboard response and Developer 1 owns the core sentinel. Inspect the current main source for core.ErrPlaybackBusy. Once the symbol is present on the base branch, map it to HTTP 409 Conflict with a stable machine-readable error code. Update the dashboard to show a clear “a sound is already playing; this request was not started” message, rather than a generic request failure. Add server and dashboard tests. Do not modify Developer 1's core or Windows files. Do not contact Developer 1; if the missing interface is a genuine blocker that cannot be worked around, use one concise repository handoff note as a last resort and continue independent work.
 4. **Keep the host-only pairing route coherent with Developer 1's tray shortcut.** The tray action should open localhost; remote Finder/dashboard sessions should continue through the LAN/mDNS address and pairing gate. Test both host and remote request classifications.
 5. **Prepare a concrete secure-transport proposal before implementing TLS.** The current controller cookie is exposed over plain HTTP to an on-path local-network observer. Compare realistic certificate/trust options for a Windows host and ordinary Android/iOS browsers, describe the provisioning and renewal experience, and recommend one approach with explicit usability and security trade-offs. Do not ship a self-signed certificate scheme or claim the issue is solved unless the browser trust path is genuinely workable and tested. Put the proposal in the PR discussion for owner review before making a transport-breaking change.
 
@@ -187,7 +187,7 @@ Developer 4 must not edit dashboard/site HTML or JavaScript, Go UI/runtime code,
 
 1. Developers 1–3 continue their existing independent assignments. Developer 4 begins with the design-system and isolated icon work; it must not modify active stylesheet files.
 2. Developer 2 owns the API mapping for playback-busy feedback; Developer 1 owns the core playback sentinel. Any truly blocking interface dependency must use the last-resort repository handoff note, not direct developer communication.
-3. Developer 4 waits until PR #5 is integrated before dashboard CSS implementation, and until PR #4 is integrated before public-site CSS implementation.
+3. Developer 4 waits until PR #5 is integrated before dashboard CSS implementation, and until PR #4 is integrated before public-site CSS implementation. It does not ask Developers 2 or 3 for permission or status; use the actual repository branch/merge state.
 4. Developer 3 owns installer integration and validates any Developer 4 installer UI fragment in a native Windows build.
 5. Review and integrate PRs independently. Do not merge a PR just because CI passes. Do not force-push over another developer's branch.
 6. Every developer updates only their own checklist and progress report with exact commits, tests and remaining work.
