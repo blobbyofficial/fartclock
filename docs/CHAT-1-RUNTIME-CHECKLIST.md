@@ -103,7 +103,7 @@ The eight proposed Windows/application triggers are not required for the host-on
 
 ## Completion report required in the PR
 
-State: BUG-001 reproduction and resolution; chosen repeat-click policy; trigger options implemented; settings migration impact; test commands/results; Windows hardware tests completed/not completed; remaining checklist items; any work needed from Developer 2.
+State: BUG-001 reproduction and resolution; chosen repeat-click policy; settings migration impact; test commands/results; Windows hardware tests completed/not completed; future-update triggers explicitly deferred; any interface dependency recorded through the last-resort repository handoff process.
 
 ## Release scope and blocker handling
 
