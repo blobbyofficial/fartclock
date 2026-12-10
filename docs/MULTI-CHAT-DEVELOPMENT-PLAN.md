@@ -1,20 +1,21 @@
-# FartClock — three-chat developer plan
+# FartClock — four-chat developer plan
 
-**Last reviewed:** 6 December 2026  
+**Last reviewed:** 10 December 2026  
 **Repository:** https://github.com/blobbyofficial/fartclock  
-**Purpose:** split the next development phase across three ChatGPT developer chats without letting them duplicate work, overwrite one another's changes or make conflicting design decisions.
+**Purpose:** split the next development phase across four independent ChatGPT developer chats without duplicate work, conflicting edits or routine inter-developer communication.
 
-This is an execution plan, not a claim that the tasks are complete. Each chat has a separate checklist, a defined set of owned paths and a dedicated branch name. All three chats should make real progress: they should inspect their area, select the highest-priority unfinished task, implement it, test it and open a pull request.
+This is an execution plan, not a claim that tasks are complete. Each chat has a separate checklist, a defined set of owned paths and a dedicated branch name. Each developer should make independent progress in their assigned area, test it and open a focused pull request.
 
-## The three developer roles
+## The four developer roles
 
 | Chat | Responsibility | Main owned paths | Branch |
 |---|---|---|---|
 | **Developer 1 — Runtime & Windows** | Playback, scheduling, trigger engine, Windows integration and runtime reliability | `cmd/fartclock/`, `internal/core/`, `internal/config/`, `internal/platform/windows/` and tests in those packages | `work/chat-1-runtime` |
 | **Developer 2 — Security, networking & dashboard** | Pairing/authentication, LAN security, discovery, Finder and the control dashboard | `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, `web/`, generated `internal/server/web/` and tests in those packages | `work/chat-2-network-dashboard` |
-| **Developer 3 — Website, installer & release engineering** | Public website, packages, installer, CI/release workflows, assets and project documentation | `.github/workflows/`, `docs/`, `installer/`, `scripts/`, `assets/`, root `README.md` and `SECURITY.md` | `work/chat-3-release-website` |
+| **Developer 3 — Website, installer & release engineering** | Public website content/release logic, packages, installer logic, CI/release workflows and project documentation | `.github/workflows/`, `docs/` (except Developer 4's visual files), `installer/` (except `installer/ui/`), `scripts/`, `assets/`, root `README.md` and `SECURITY.md` | `work/chat-3-release-website` |
+| **Developer 4 — Visual UI, icons & UX** | Cosmetic styling, UI icon artwork, visual states, design system and installer presentation resources | `web/dashboard.css`, `internal/server/web/assets/dashboard.css`, UI icon folders, `docs/site.css`, `docs/assets/ui/`, `installer/ui/` and the Developer 4 design/checklist docs | `work/chat-4-visual-ux` |
 
-**Do not casually edit another developer's owned paths.** If a task genuinely crosses the boundary, describe the exact interface or code change needed in your pull request and coordinate it before editing the other developer's files. Do not create competing implementations in two chats.
+**Do not edit another developer's owned paths. Developers work independently and must not communicate directly with one another.** The only exception is a genuinely blocking interface/dependency that cannot be resolved within the assigned files: as a last resort, create one concise note in `docs/developer-handoffs/` describing the exact blocker and minimum required decision/action. Do not use handoff notes for routine updates or preferences, and continue all independent work. The repository owner handles any necessary central decisions.
 
 ## Current repository facts every chat must preserve
 
@@ -39,7 +40,7 @@ This is an execution plan, not a claim that the tasks are complete. Each chat ha
 5. Pick a specific highest-priority unchecked task and begin implementing it. Do not stop after producing an audit report.
 6. Keep changes scoped and commits understandable. Add or update automated tests with code changes.
 7. Run the tests and static checks relevant to your area. Do not claim a Windows-only behaviour passed merely because a non-Windows compile succeeded.
-8. If blocked by a decision or another developer, state the exact dependency and continue with independent tasks.
+8. Work independently. Do not DM, tag, message or leave coordination comments for another developer. Inspect current repository files, PRs, checklists and reports instead. If a truly blocking interface issue cannot be resolved otherwise, use the rare `docs/developer-handoffs/` exception described above.
 9. Before opening a PR, fetch the latest main and rebase or otherwise safely integrate it. Resolve conflicts carefully; never overwrite another chat's changes.
 10. Open a PR against **main**. Include the problem, implementation, tests run, physical Windows checks still required, any API/settings contract changes, and remaining checklist items.
 11. Do not merge another chat's PR, force-push over another chat's branch, change repository secrets, or trigger a public release.
@@ -49,11 +50,12 @@ This is an execution plan, not a claim that the tasks are complete. Each chat ha
 
 The runtime and security/dashboard streams can make progress in parallel, but pairing approval may need a small bridge between the Windows tray process and the dashboard server:
 
-- **Developer 2** should write down the pairing, session and revocation API contract early. A remote pairing request must receive approval through a genuinely host-controlled action. Do not make the first device on the LAN trusted automatically.
-- **Developer 1** should provide or implement any required Windows-side host approval surface requested by Developer 2. Agree the event/interface contract before both chats edit the same code.
-- **Developer 1** owns new runtime trigger settings. **Developer 2** owns the dashboard UI and server API wiring for those settings. Agree field names and behaviour before either side changes the contract.
-- **Developer 3** can work on the site, installer and CI in parallel, but final download links and release copy must reflect the actual package outputs and security model delivered by Developers 1 and 2.
-- Integrate and review the runtime and security pull requests before treating the release-engineering work as alpha-ready. A successful website deployment is not an application release.
+- Developers should not wait for another chat or seek direct input. Work from committed code, PR diffs, the checklists and reports.
+- If a source-level dependency between Developers 1 and 2 genuinely blocks progress, each should first implement independent portions. Only if unavoidable, create one narrowly scoped repository handoff note under `docs/developer-handoffs/`; do not start a back-and-forth discussion.
+- Developer 1 owns runtime trigger/settings behaviour; Developer 2 owns server/API wiring. Their existing documented ownership boundary remains in force.
+- Developer 3 owns public-site content, release logic, installer behaviour and CI. Final claims must be based on committed runtime/security evidence, not private messages.
+- Developer 4 owns presentation-only styling and assets. It must not modify functional markup/JavaScript or installer logic. Wait until PR #4/#5 have been integrated before restyling their affected surfaces.
+- Review and integrate pull requests independently. A successful website deployment is not an application release.
 
 ## Starter prompts — copy one into each new chat
 
@@ -69,11 +71,15 @@ The runtime and security/dashboard streams can make progress in parallel, but pa
 
 > You are Developer 3 for the FartClock app. Your role is Website, installer, documentation and release engineering. Read docs/MULTI-CHAT-DEVELOPMENT-PLAN.md and docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md first, then inspect the current main branch and relevant files. Work only in your assigned paths: .github/workflows/, docs/, installer/, scripts/, assets/, README.md and SECURITY.md. Create/use branch work/chat-3-release-website. Do not edit main or another developer's owned paths. Begin by auditing the current site and packaging against the intended Victim/Villain experience. Make tangible improvements to the website, separate package plan, installer and CI without publishing a release or creating fake download links. Preserve the manual release gate and clearly show that no public alpha exists until real assets and validation are ready. Coordinate with Developer 2 before describing the final security/pairing model, and with Developer 1 before claiming runtime features are complete. Add or update validation where possible, update your checklist honestly and open a PR to main. Do not merge it or publish a release.
 
-## Definition of done for each chat
+### Developer 4
+
+> You are Developer 4 for the FartClock app. Your role is Visual UI, icons and UX. Read docs/MULTI-CHAT-DEVELOPMENT-PLAN.md, docs/NEXT-DEVELOPMENT-ROUND.md and docs/CHAT-4-UI-UX-CHECKLIST.md first. Work only in your assigned presentation files: web/dashboard.css, internal/server/web/assets/dashboard.css, web/icons/, docs/site.css, docs/assets/ui/, installer/ui/, docs/UI-UX-DESIGN-SYSTEM.md and your own checklist/report. Do not edit HTML, JavaScript, Go source, installer logic, build workflows or release manifests. Start by creating a coherent design-system document and original local SVG UI icons without touching files changed in the active Developer 2/3 PRs. Only restyle dashboard/site CSS after the corresponding PRs have merged and the markup is stable. Prepare installer presentation fragments separately; do not wire them into installer/FartClock.iss. Do not replace the provisional mascot/icon or sound. Work independently: do not DM, tag, message or leave coordination comments for other developers. A genuinely blocking dependency may be documented once under docs/developer-handoffs/ as a last resort; keep working on independent tasks. Test responsive layouts, keyboard focus, reduced motion and contrast; use existing browser tests rather than introducing another framework. Update your checklist and progress report and open a focused PR to main. Do not merge or release.
+
+## Definition of done for each developer
 
 A chat is not finished when it has written a list of suggestions. It should provide a focused, reviewable pull request with working changes, relevant automated tests, a clear account of what was not tested on physical Windows hardware, an updated checklist and explicit remaining blockers.
 
-The project-wide release gates in **docs/PROJECT-READINESS-CHECKLIST.md** still take precedence. None of these three chats can declare the product ready for public alpha by itself.
+The project-wide release gates in **docs/PROJECT-READINESS-CHECKLIST.md** still take precedence. None of the four developers can declare the product ready for public alpha by itself.
 
 
 ## Current next-round assignments
