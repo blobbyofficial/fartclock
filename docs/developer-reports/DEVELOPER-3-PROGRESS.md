@@ -172,3 +172,8 @@ The handoff asked whether the release workflow's post-publication API path could
 - Updated `scripts/check-release-workflow.mjs` to verify that the production workflow uses the independently tested helper and that the helper's key release/asset invariants have regression coverage.
 
 Current code commit for this work is `ff56a4ee78fadbcd33bc72567e70ff5e3cc26e9a`, with a follow-up static-checker correction at `41236febb1b88e4616229588fbf2bac18add2e6a`. A same-tree commit was then used to prompt a fresh validation cycle; no new workflow results were yet associated with the current code at the time of this report update. Treat the publication verifier as implemented but unvalidated until exact-head CI and Windows package runs complete.
+
+
+### Publication-verifier test correction — 10 December 2026
+
+The first exact integrated run of the new publication-verifier tests failed in one negative test. The production verifier correctly compared the supplied installer digest, but the test fixture ignored its `installerSha256` override, so the mismatch case accidentally passed the original matching digest. This was a test-fixture defect, not a production validation bypass. The fixture now applies `installerSha256` and `assetSizes` overrides (`055b9cd97dc5211f412cd2e1855da7b1bedbd96e`). Exact-head CI and Windows package validation must be rerun before this work is counted as complete.
