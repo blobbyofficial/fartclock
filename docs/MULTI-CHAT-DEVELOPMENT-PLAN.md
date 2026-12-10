@@ -1,10 +1,24 @@
 # FartClock — four-chat developer plan
 
-**Last reviewed:** 10 December 2026  
+**Last reviewed:** 10 December 2026 — release-scope revision  
 **Repository:** https://github.com/blobbyofficial/fartclock  
 **Purpose:** split the next development phase across four independent ChatGPT developer chats without duplicate work, conflicting edits or routine inter-developer communication.
 
 This is an execution plan, not a claim that tasks are complete. Each chat has a separate checklist, a defined set of owned paths and a dedicated branch name. Each developer should make independent progress in their assigned area, test it and open a focused pull request.
+
+
+## Release-scope rule: ship the safe core, defer expensive extras
+
+The first public alpha is a deliberately smaller **host-only release**. Do not let a difficult optional feature hold up independent work or the first release.
+
+- **Alpha must include:** reliable Windows tray host, local host dashboard, scheduling/manual playback, existing supported local triggers, sound management, installer/uninstaller, truthful website and separate package outputs, tested core playback/settings behaviour, and a clear no-public-network-control security boundary.
+- **Alpha must not expose LAN remote control or controller pairing over plain HTTP.** Until a workable HTTPS/certificate-trust design is implemented and independently validated, remote pairing, remote API control and phone-as-controller functionality are **deferred**. Keep remote control disabled/fail-closed; do not weaken security or describe HTTP pairing as secure. Finder may be included as a discovery utility only if it clearly explains that remote control is not available in this alpha.
+- **Future update:** HTTPS/certificate trust, remote pairing/control, mobile controller workflows and their network security/device QA.
+- **Future update:** the eight proposed additional Windows/application triggers, unless the repository owner explicitly promotes one into alpha scope.
+- **Optional polish may be deferred:** non-essential animations, advanced visual effects, extra installer decoration and non-critical convenience features.
+- **Never defer:** known data-loss bugs, unsafe unauthorised access, credential exposure, broken installation/uninstallation, misleading product/security claims, or a failure that makes the advertised alpha unusable.
+- When a task hits a major blocker, record it as **DEFERRED — FUTURE UPDATE**, state the reason and the safe current behaviour, then move to the next independent alpha task. Do not leave a half-implemented feature enabled.
+- The repository owner decides whether an item is alpha-critical. Developers must not silently change the release scope or remove a safety gate.
 
 ## The four developer roles
 
@@ -23,11 +37,11 @@ This is an execution plan, not a claim that tasks are complete. Each chat has a 
 - The main application and Finder are separate Go programs. The Finder discovers a local host and opens its dashboard; finding a host must never be treated as permission to control it.
 - The dashboard's canonical source is **web/**. Its embedded copy is **internal/server/web/**. After dashboard edits, run **scripts/sync-dashboard.ps1** and verify the copies are identical.
 - The dashboard currently listens on TCP **47821**; discovery uses UDP **47822** and mDNS uses UDP **5353**. Do not casually change ports or network assumptions.
-- The current dashboard has no individual controller authentication. The current local-subnet restriction is not a substitute for pairing. Until pairing and authorisation are genuinely implemented and tested, do not expose the dashboard outside a trusted private network.
+- Current branch work adds host-approved pairing and per-controller authentication, but plain HTTP still exposes credentials to an on-path LAN observer. For the first alpha, remote control and pairing must remain disabled/fail-closed; do not expose remote APIs until HTTPS/trust is solved in a future update.
 - The scheduler already accepts millisecond through year-scale intervals in source. Real Windows timer and audio behaviour still needs physical-device validation; do not promise that Windows can deliver a distinct completed sound every millisecond.
 - Playback is currently single-instance. Scheduler ticks during active playback are skipped. Do not introduce an unbounded queue or uncontrolled overlapping audio.
-- The reported rapid-click playback defect is still recorded as **BUG-001** in the main readiness checklist and must be reproduced and resolved.
-- The current installer includes both the main app and Finder. The intended public product experience is two distinct roles: **Victim** installs the host app; **Villain** uses Finder to discover a host. The host must approve the Villain before control is granted.
+- BUG-001 has an implementation in PR #3 using reject-while-busy playback semantics; end-to-end physical Windows verification and clear dashboard busy feedback remain required before claiming it resolved.
+- The intended packages are distinct: **Victim** installs the host app; **Villain** uses Finder to discover a host. In the first host-only alpha, Finder is discovery-only; remote control/pairing is deferred until secure transport exists.
 - The bundled sound and icon are still provisional. The creator-supplied final assets were not available in the previous working session. Do not silently replace them with invented assets; record the blocker and request the originals when needed.
 - There is no published public alpha. Do not publish a GitHub release, change release manifests to point at nonexistent assets, or bypass the manual release gate.
 
