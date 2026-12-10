@@ -26,7 +26,7 @@ The user reported that rapidly clicking **Play Fart** causes the same sound to r
 - [ ] Trace whether repeated requests reach the core manager, whether Windows PlaySound interrupts an existing synchronous playback, and whether the request is preview or normal playback.
 - [ ] Decide and document the intended repeated-click policy: for example, a small bounded queue, explicit rejection while busy, or another predictable policy. Do not create unlimited pending playback.
 - [ ] Ensure an accepted press cannot silently restart/cut off an already playing sound.
-- [ ] Ensure the dashboard can distinguish accepted, queued, rejected, started, completed and failed requests as applicable. Coordinate the response/API contract with Developer 2 rather than editing their server or dashboard paths.
+- [ ] Ensure the dashboard can distinguish accepted, queued, rejected, started, completed and failed requests as applicable. Do not contact Developer 2 directly. Record the runtime's expected playback result/error semantics in your own PR/report. If a genuinely missing interface blocks implementation, use one concise note under docs/developer-handoffs/ as a last resort; do not edit server/dashboard paths.
 - [ ] Handle queue overflow or busy-state rejection with clear feedback; do not leave requests hanging.
 - [ ] Ensure manual playback, previews, scheduled playback and input triggers all follow a deliberate and documented concurrency policy.
 - [ ] Ensure shutdown does not deadlock while waiting for playback workers.
@@ -92,7 +92,7 @@ Implement the eight proposals recorded in the project readiness checklist. Treat
 - [ ] Keep the global disable, pause and quiet-hours behaviour as universal overrides unless a documented safety reason requires otherwise.
 - [ ] Record the trigger source in activity history.
 - [ ] Test sleep/resume, lock/unlock, Fast User Switching, multiple user sessions and application restarts.
-- [ ] Coordinate new setting names and state fields with Developer 2 before their dashboard work is finalised.
+- [ ] Keep runtime setting names and field semantics explicit in the source and your own checklist. Do not contact Developer 2 directly; only use the last-resort repository handoff process for a genuinely blocking mismatch.
 
 ## 7. Tint and display integration
 
