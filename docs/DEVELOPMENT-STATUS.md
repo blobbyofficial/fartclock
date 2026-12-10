@@ -16,7 +16,7 @@ This document separates implementation present in the repository from behaviour 
 - UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback. Finder is discovery-only in the first alpha.
 - Update channels, semantic-version checks, trusted release-URL validation, bounded download and SHA-256 verification, manual/startup/automatic modes.
 - Inno Setup installer source, separate Victim Setup and Villain Finder ZIP package definitions (including a release-matched `VERSION.txt`), Windows CI/package workflow, product website and manually gated release workflow.
-- Public site download roles, disabled pre-release states, explicit local-network authentication warnings and package checksum links.
+- Public site download roles, disabled pre-release states, explicit host-only alpha limits, current development-build network-risk warnings and package checksum links.
 
 ## Automated verification
 
@@ -55,4 +55,9 @@ The updater accepts only this project's HTTPS GitHub release installer, validate
 
 ## Release policy
 
-Do not publish alpha until the Windows runtime/installer tests, second-device network tests, original asset replacement, Pages deployment and release checklist are complete. The public repository and prepared website do not imply that FartClock is already a validated public release.
+Do not publish alpha until the Windows runtime/installer tests, second-device Finder discovery-only tests, original asset replacement, owner-approved Pages deployment and release checklist are complete. The public repository and prepared website do not imply that FartClock is already a validated public release.
+
+
+## Pages deployment regression found after PR #4 merge
+
+The automatic Pages workflow was triggered by a documentation push after the owner merged PR #4. Its deploy job failed because a rerun left two artifacts named `github-pages` in the same workflow run; `actions/deploy-pages` refused to choose between them. This exposed two workflow weaknesses: the Pages workflow deployed automatically on docs pushes despite the explicit-approval policy, and the default artifact name was not unique across reruns. The follow-up removes the push trigger and pairs a run-attempt-specific upload/deploy artifact name. No deployment was manually triggered by Developer 3.

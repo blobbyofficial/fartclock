@@ -17,6 +17,11 @@ const [releaseWorkflow, ciWorkflow, buildWorkflow, pagesWorkflow] =
   [release, ci, build, pages].map(normalize);
 
 assert.match(releaseWorkflow, /^on:\n  workflow_dispatch:/m, 'Release workflow must be manually dispatched');
+assert.match(pagesWorkflow, /^on:\n  workflow_dispatch:/m, 'Pages deployment must be manually dispatched');
+assert.doesNotMatch(pagesWorkflow, /^  push:/m, 'Pages must not deploy automatically when documentation changes are pushed');
+const pagesArtifactName = 'fartclock-pages-${{ github.run_id }}-${{ github.run_attempt }}';
+assert.ok(pagesWorkflow.includes('name: ' + pagesArtifactName), 'Pages upload artifact must be unique to the workflow run attempt');
+assert.ok(pagesWorkflow.includes('artifact_name: ' + pagesArtifactName), 'Pages deploy must select the exact artifact for the current run attempt');
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
 assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
 assert.match(releaseWorkflow, /windows_validation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit Windows validation input is required');

@@ -177,3 +177,12 @@ Current code commit for this work is `ff56a4ee78fadbcd33bc72567e70ff5e3cc26e9a`,
 ### Publication-verifier test correction — 10 December 2026
 
 The first exact integrated run of the new publication-verifier tests failed in one negative test. The production verifier correctly compared the supplied installer digest, but the test fixture ignored its `installerSha256` override, so the mismatch case accidentally passed the original matching digest. This was a test-fixture defect, not a production validation bypass. The fixture now applies `installerSha256` and `assetSizes` overrides (`055b9cd97dc5211f412cd2e1855da7b1bedbd96e`). Exact-head CI and Windows package validation must be rerun before this work is counted as complete.
+
+
+## M. Pages deployment failure audit and safety correction — 10 December 2026
+
+After the owner merged PR #4, the repository's existing Pages workflow ran automatically on the resulting docs push. The workflow's configuration and site-validation steps passed, but the deploy step failed with: `Multiple artifacts named "github-pages" were unexpectedly found for this workflow run. Artifact count is 2.` The run was on attempt 2; the first attempt's artifact remained alongside the retry artifact.
+
+This exposed a genuine workflow robustness and approval-policy problem. The Pages workflow also had a `push` trigger for `docs/**`, which could deploy the website without the explicit owner approval required by the Developer 3 assignment. I am fixing both within release engineering: Pages is now manual-dispatch only, and `upload-pages-artifact` plus `deploy-pages` use the same `fartclock-pages-${{ github.run_id }}-${{ github.run_attempt }}` name. `scripts/check-release-workflow.mjs` now asserts the manual-only trigger and matching per-attempt artifact name. The setup/release docs explain the approval requirement and retry behaviour.
+
+The failed automatic deployment was not manually initiated by Developer 3. No additional Pages deployment has been run. The fix must be verified by static/CI tests; a real Pages deployment remains an owner-approved action.
