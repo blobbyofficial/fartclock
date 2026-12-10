@@ -2,7 +2,7 @@
 
 **Owner:** Chat 2  
 **Branch:** `work/chat-2-network-dashboard`  
-**Checklist status:** In progress — automated CI and Windows package gates pass on `3ccdf0ab1b7e0b95c18642bb21012f955d1fce6c`; HTTPS trust, playback API integration and physical-device validation remain open  
+**Checklist status:** In progress — CI and Windows package workflows pass on source head `66148a8875a056b90f8cbe660146f70d04a494a5`; playback API integration, HTTPS trust and physical-device validation remain open
 **Primary scope:** `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, canonical dashboard `web/`, generated dashboard `internal/server/web/` and tests in those packages.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **SECURITY.md** before starting.
@@ -120,10 +120,10 @@ The canonical dashboard is **web/**. The copy at **internal/server/web/** is emb
 - [ ] Add tests for pairing creation, approval, denial, expiry, single-use, revocation and every protected endpoint.
 - [ ] Add discovery tests for malformed and out-of-network advertisements.
 - [ ] Add API regression tests for settings, commands, sound upload/deletion and update routes.
-- [ ] Run `go test ./...`.
-- [ ] Run the Windows-aware static analysis and Windows x64 build checks.
+- [x] Run `go test ./...` (verified on the latest source head by GitHub Actions CI).
+- [x] Run the Windows-aware static analysis and Windows x64 build checks (verified on the latest source head by GitHub Actions CI).
 - [ ] After changing `web/`, run **scripts/sync-dashboard.ps1**.
-- [ ] Verify `web/` and `internal/server/web/` are byte-identical after synchronising.
+- [x] Verify `web/` and `internal/server/web/` are byte-identical after synchronising (verified by the Windows package workflow on the latest source head).
 - [ ] Test on physical Windows hardware and at least one second device on a separate network interface.
 - [ ] Test a paired and an unpaired phone/browser separately.
 - [ ] Update this checklist honestly and open a PR against main.
@@ -140,15 +140,16 @@ The following records only work verified for this development round. The broader
 
 - [x] Replace the brittle session-role CSS substring assertion with a selector-rule declaration check that is independent of declaration order and insignificant whitespace. The test still requires the `.session-role` border declaration.
 - [x] Add host-only route classification regression coverage for loopback + `localhost`, loopback + advertised `.local`, LAN + `localhost`, and LAN + advertised `.local`. Only the loopback + `localhost` case is accepted.
-- [x] Latest-head CI passed on commit `3ccdf0ab1b7e0b95c18642bb21012f955d1fce6c`: [run 48619665098](https://github.com/blobbyofficial/fartclock/actions/runs/48619665098). Unit tests, `go vet ./...`, Windows x64 compile and `go vet -unsafeptr=false ./...` passed.
-- [x] Latest-head Windows package workflow passed on the same commit: [run 48619665132](https://github.com/blobbyofficial/fartclock/actions/runs/48619665132). Dashboard/embedded asset verification, tests and Windows-aware static analysis, application and Finder builds, Inno Setup, Setup.exe generation, installer verification and artifact upload passed.
+- [x] Make loopback/localhost dashboard sessions land directly on the host-only Devices view; LAN sessions continue to Overview/pairing. Canonical and embedded JavaScript copies match. Commits: [9344b34](https://github.com/blobbyofficial/fartclock/commit/9344b34ee3b54f729cd3eb50bce77acc5eb0c2d6), [2ebd677](https://github.com/blobbyofficial/fartclock/commit/2ebd6772b37feeed0e88647aaa9c9ed45a815965), [66148a8](https://github.com/blobbyofficial/fartclock/commit/66148a8875a056b90f8cbe660146f70d04a494a5).
+- [x] Latest-head CI passed on commit `66148a8875a056b90f8cbe660146f70d04a494a5`: [run 48620724082](https://github.com/blobbyofficial/fartclock/actions/runs/48620724082). Unit tests, `go vet ./...`, Windows x64 compile and `go vet -unsafeptr=false ./...` passed.
+- [x] Latest-head Windows package workflow passed on the same commit: [run 48620724140](https://github.com/blobbyofficial/fartclock/actions/runs/48620724140). Dashboard/embedded asset verification, tests and Windows-aware static analysis, application and Finder builds, Inno Setup, Setup.exe generation, installer verification and artifact upload passed.
 - [x] Post the proposed playback-busy HTTP contract on [PR #3](https://github.com/blobbyofficial/fartclock/pull/3) for Developer 1 confirmation.
 - [x] Post a LAN HTTPS/certificate-trust options analysis on [PR #5](https://github.com/blobbyofficial/fartclock/pull/5) for owner review.
 
 ### Still outstanding
 
 - [ ] Do not add a dependency on `core.ErrPlaybackBusy` until the symbol is merged to `main` or a reviewed cross-branch dependency is agreed. Then implement HTTP 409 + `code: "playback_busy"` for play and preview, with a dashboard-specific message and regression tests.
-- [ ] Confirm the host tray's separate Manage devices action is merged and opens the host dashboard at `http://localhost:<configured-port>/`; preserve the LAN/mDNS URL for Finder and remote clients.
+- [ ] Merge PR #5 before PR #6 (or update PR #6 to include PR #5's dashboard landing change), then test the Manage devices tray action on a physical Windows host. PR #6 already contains the localhost command, but it is not merged or physically tested.
 - [ ] Obtain owner approval for a TLS/trust design. No TLS implementation is included; current dashboard traffic is still plain HTTP and is not secure against on-path LAN interception.
 - [ ] Prove the selected certificate/trust flow on Windows, Android Chrome/Samsung Internet and iOS Safari before enabling remote sessions over HTTPS by default.
 - [ ] Verify Windows trust-store ACLs and pairing, revocation and reset on physical Windows hardware.
