@@ -243,3 +243,17 @@ The final PR #9 code head `a611856a577650b124b14279c2668b33f7ae153d` passed both
 ## R. Owner environment approval remains an external gate — 10 December 2026
 
 PR #9 removes automatic deployment and makes the workflows manual-dispatch only. That is necessary but not sufficient to guarantee owner-only approval if other maintainers can dispatch workflows. The `github-pages` deployment environment should also require the repository owner as a reviewer (with self-review prevention enabled where available). This is a repository setting, not a workflow-file setting; it cannot be verified or changed through the available repository file operations. The owner must confirm the environment protection rule before any future deployment. No Pages deployment was initiated while recording this requirement.
+
+
+## S. Reduced-motion accessibility coverage and updated completion — 10 December 2026
+
+Added a Playwright real-browser test that creates a Chromium context with `reducedMotion: 'reduce'` and verifies the document's computed scroll behaviour is `auto`. This exercises the existing CSS accessibility accommodation rather than merely searching for a media-query string.
+
+Exact code head `7a9b26290de6302986eba9dbd668768591587eb7` passed:
+
+- Linux CI [run 48640560392](https://github.com/blobbyofficial/fartclock/actions/runs/48640560392) — **success**, including Chromium release-state, responsive, keyboard and reduced-motion tests plus release workflow checks.
+- Windows package CI [run 48640560725](https://github.com/blobbyofficial/fartclock/actions/runs/48640560725) — **success**, including Windows build, Inno Setup compilation, installer lifecycle smoke test and package validation.
+
+Developer 3 engineering completion is now **82%**, up from 80%. This increase reflects the tested Pages deployment safety fix and the added real-browser reduced-motion regression. It does not count the automatic Pages deployment as approved or the manual review/device gates as complete.
+
+The remaining 18% is primarily: owner confirmation of the already deployed site and `github-pages` environment reviewer protection; physical Windows 11 install/upgrade/update/uninstall; second-device Finder discovery-only testing; manual visual/assistive-technology review; final creator assets and provenance; code signing and Defender/SmartScreen; and integrated runtime evidence that remote control is disabled and fails closed in the host-only alpha. PR #9 remains open and unmerged.

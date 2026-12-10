@@ -270,3 +270,5 @@ The raw checkbox count is a separate measure: the checklist includes numerous ph
 - [x] Record that Pages run `48637686681` automatically succeeded after a docs push on main, without a manual dispatch.
 - [x] Keep the follow-up deployment workflow manual-only and require explicit owner approval for future deployments.
 - [ ] Owner to decide whether the already deployed site should remain live; Developer 3 has not attempted to roll it back or redeploy it.
+
+- [x] Add a real-browser reduced-motion regression test verifying that the website disables smooth scrolling when `prefers-reduced-motion: reduce` is active.
