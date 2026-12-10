@@ -1,6 +1,6 @@
 # FartClock
 
-FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and a local dashboard. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
+FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and local-network control. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
 
 > **Development status:** public source project in active development. There is no published alpha yet. Do not install or distribute development builds as a validated release; complete the release checklist and physical Windows test plan first.
 
@@ -17,20 +17,6 @@ See [`docs/DEVELOPMENT-STATUS.md`](docs/DEVELOPMENT-STATUS.md) for the exact che
 ## Release readiness
 
 The end-to-end public-alpha checklist is maintained in [docs/PROJECT-READINESS-CHECKLIST.md](docs/PROJECT-READINESS-CHECKLIST.md). It separates implemented source features from Windows hardware/network verification and release blockers.
-
-## Intended download roles
-
-The two Windows downloads have separate purposes:
-
-- **Victim — `FartClock-Setup.exe`:** installs the host tray application, local dashboard and required host assets. It does not install Finder.
-- **Villain — `FartClock-Finder.zip`:** contains the standalone Finder executable, its icon and a `VERSION.txt` matching the release version. It does not install or start the host application.
-
-To run Finder, extract the **entire** ZIP into one folder and launch `FartClock-Finder.exe` from there. Keep the included `assets` folder beside the executable; moving the EXE on its own breaks the relative icon asset path.
-
-The Windows build workflow produces these files as CI artifacts for validation. CI artifacts are not public releases. The website keeps both downloads disabled until an approved GitHub release contains the two expected packages and `SHA256SUMS.txt`. There is currently no public alpha.
-
-Finder is discovery-only in the first alpha. It may identify a host, but discovery does not pair a controller or enable remote dashboard control. Remote LAN control and pairing are deferred; the first alpha must keep those endpoints disabled and fail closed. The current development dashboard remains unauthenticated on the local subnet, so do not expose development builds to untrusted networks.
-
 
 ## Project layout
 
@@ -59,15 +45,6 @@ $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock.exe ./cmd/fartclock
 go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
-```
-
-Validate the public website and update manifests before building or changing release metadata:
-
-```powershell
-node scripts/check-website.mjs
-node scripts/check-release-workflow.mjs
-node --test scripts/test-site-release-loader.mjs
-node --test scripts/test-release-manifest.cjs
 ```
 
 Before building after editing the dashboard, synchronize and verify its embedded copy:
@@ -122,18 +99,16 @@ The bundled sound and icon are provisional project assets. Replace them with the
 Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the installer and uninstaller on clean Windows 11 x64 devices, verify tray restart behaviour, check muted-volume restoration, validate mDNS and Finder across multiple networks, test monitor overlays and input triggers, and review Defender/SmartScreen results on a clean machine.
 
 
-## Multi-chat development
+## Integrated multi-developer development
 
-Development is split into three independent workstreams so runtime, security/dashboard and release work can progress without overlapping edits:
+The complete project is maintained together on the canonical `main` branch. Developer branches are short-lived work-in-progress branches; they are not separate project copies. All new pull requests target `main` and must be updated against its latest commit before merge.
 
-- [Three-chat developer plan](docs/MULTI-CHAT-DEVELOPMENT-PLAN.md)
+- [Integrated development workflow and five developer ownership boundaries](docs/DEVELOPMENT-WORKFLOW.md)
 - [Developer 1 — Runtime & Windows checklist](docs/CHAT-1-RUNTIME-CHECKLIST.md)
 - [Developer 2 — Security, networking & dashboard checklist](docs/CHAT-2-NETWORK-DASHBOARD-CHECKLIST.md)
 - [Developer 3 — Website, installer & release checklist](docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md)
+- [Developer 4 — Visual UI & UX checklist](docs/CHAT-4-UI-UX-CHECKLIST.md)
+- [Developer 5 — Website structure & content checklist](docs/CHAT-5-WEBSITE-STRUCTURE-CHECKLIST.md)
+- [Next development round](docs/NEXT-DEVELOPMENT-ROUND.md)
 
-Each chat has a dedicated branch, explicit path ownership, a copy-ready starter prompt and a pull-request handoff. These checklists do not replace the project-wide release gates.
-
-
-## Next developer assignments
-
-The current, evidence-based assignments for the four developer chats are in [docs/NEXT-DEVELOPMENT-ROUND.md](docs/NEXT-DEVELOPMENT-ROUND.md). Each developer should read only the section matching their number.
+Read the integrated workflow before starting or resuming work. Do not base new work on an old developer branch, assume an open PR is already integrated, merge your own PR, or publish a release. The project owner coordinates merges and release approval.

@@ -4,6 +4,7 @@ package windows
 
 import (
 	"errors"
+	"fmt"
 	"runtime"
 	"syscall"
 	"unsafe"
@@ -38,64 +39,99 @@ const (
 	sndSync      = 0
 	sndFilename  = 0x00020000
 	sndNoDefault = 0x00000002
+	sndNoStop    = 0x00000010
 )
+
+func playSoundFile(path *uint16, flags uintptr) error {
+	ok, _, callErr := procPlaySound.Call(uintptr(unsafe.Pointer(path)), 0, flags)
+	if ok != 0 {
+		return nil
+	}
+	if callErr != syscall.Errno(0) {
+		return callErr
+	}
+	return errors.New("Windows could not play this WAV file")
+}
 
 // PlayWAV only changes the Windows master endpoint when it was muted. The
 // original scalar volume and mute state are restored after synchronous playback.
 func PlayWAV(path string, volumeProtection bool) error {
+	return playWAV(path, volumeProtection, playSoundFile)
+}
+
+// playWAV accepts the native playback function as a dependency so the Windows
+// flag and error handling can be tested without mutating package-global state.
+func playWAV(path string, volumeProtection bool, playSound func(*uint16, uintptr) error) error {
+	return playWAVWithEndpoint(path, volumeProtection, playSound, getEndpointState, setEndpointVolume, setEndpointMute)
+}
+
+// playWAVWithEndpoint keeps endpoint operations injectable so restoration and
+// failure paths can be tested without changing the machine's real audio state.
+func playWAVWithEndpoint(
+	path string,
+	volumeProtection bool,
+	playSound func(*uint16, uintptr) error,
+	getState func() (muted bool, volume float32, endpoint uintptr, release func(), ready bool),
+	setVolume func(uintptr, float32) error,
+	setMute func(uintptr, bool) error,
+) error {
+	if playSound == nil {
+		return errors.New("Windows audio playback is unavailable")
+	}
+	if volumeProtection && (getState == nil || setVolume == nil || setMute == nil) {
+		return errors.New("Windows mute protection is unavailable")
+	}
 	p, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		return err
 	}
+	play := func() error {
+		err := playSound(p, sndFilename|sndNoDefault|sndNoStop|sndSync)
+		runtime.KeepAlive(p)
+		return err
+	}
+	if !volumeProtection {
+		return play()
+	}
 
-	muted := false
-	var volume float32
-	var endpoint uintptr
-	if volumeProtection {
-		// Skip COM entirely when volume protection is disabled. When enabled,
-		// fail closed if mute state cannot be inspected: playing blindly could
-		// violate the user's mute setting or make the sound unexpectedly silent.
-		runtime.LockOSThread()
-		defer runtime.UnlockOSThread()
-		var release func()
-		var comReady bool
-		muted, volume, endpoint, release, comReady = getEndpointState()
-		if !comReady {
-			return errors.New("could not inspect the default Windows playback device; audio was not played because mute protection could not be verified")
-		}
+	// COM interfaces must be used and released on the same OS thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+
+	muted, volume, endpoint, release, ready := getState()
+	if release != nil {
 		defer release()
-		if muted {
-			if err := setEndpointVolume(endpoint, 0.5); err != nil {
-				return err
-			}
-			if err := setEndpointMute(endpoint, false); err != nil {
-				_ = setEndpointVolume(endpoint, volume)
-				return err
-			}
-		}
+	}
+	if !ready || endpoint == 0 {
+		return errors.New("could not inspect the default Windows playback device; audio was not played because mute protection could not be verified")
+	}
+	if !muted {
+		// Do not touch volume or mute state when the device was not muted.
+		return play()
 	}
 
-	ok, _, callErr := procPlaySound.Call(uintptr(unsafe.Pointer(p)), 0, sndFilename|sndNoDefault|sndSync)
-	runtime.KeepAlive(p)
-	var playErr error
-	if ok == 0 {
-		playErr = errors.New("Windows could not play this WAV file")
-		if callErr != syscall.Errno(0) {
-			playErr = callErr
-		}
+	// Always attempt both parts of restoration. A failed volume call must not
+	// prevent the mute state being restored, and vice versa.
+	restore := func() error {
+		return errors.Join(
+			setVolume(endpoint, volume),
+			setMute(endpoint, muted),
+		)
 	}
-	if volumeProtection && muted {
-		// Restore both values even when Windows reports a playback error.
-		volErr := setEndpointVolume(endpoint, volume)
-		muteErr := setEndpointMute(endpoint, true)
-		if playErr == nil && volErr != nil {
-			playErr = volErr
-		}
-		if playErr == nil && muteErr != nil {
-			playErr = muteErr
-		}
+
+	if err := setVolume(endpoint, 0.5); err != nil {
+		return errors.Join(fmt.Errorf("temporarily set playback volume: %w", err), restore())
 	}
-	return playErr
+	if err := setMute(endpoint, false); err != nil {
+		return errors.Join(fmt.Errorf("temporarily unmute playback device: %w", err), restore())
+	}
+
+	playErr := play()
+	restoreErr := restore()
+	if restoreErr != nil {
+		restoreErr = fmt.Errorf("restore original Windows audio state: %w", restoreErr)
+	}
+	return errors.Join(playErr, restoreErr)
 }
 
 func getEndpointState() (muted bool, volume float32, endpoint uintptr, release func(), ready bool) {

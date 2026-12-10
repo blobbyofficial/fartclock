@@ -1,7 +1,6 @@
 package config
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -61,9 +60,12 @@ func TestLoadRecoversBackupAfterInterruptedReplacement(t *testing.T) {
 	if err := Save(backup, settings); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Load(path)
+	got, recovered, err := LoadWithRecovery(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !recovered {
+		t.Fatal("loading the backup did not report settings recovery")
 	}
 	if got.CooldownSeconds != 77 {
 		t.Fatalf("recovered cooldown=%d want 77", got.CooldownSeconds)
@@ -84,15 +86,22 @@ func TestLoadRecoversBackupWhenPrimaryIsCorrupt(t *testing.T) {
 	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := Load(path)
+	got, recovered, err := LoadWithRecovery(path)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !recovered {
+		t.Fatal("loading the backup did not report settings recovery")
 	}
 	if got.CooldownSeconds != 91 {
 		t.Fatalf("recovered cooldown=%d want 91", got.CooldownSeconds)
 	}
-	if _, err := os.Stat(path + ".corrupt"); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("corrupt copy should be removed after successful recovery: %v", err)
+	corrupt, err := os.ReadFile(path + ".corrupt")
+	if err != nil {
+		t.Fatalf("original corrupt settings were not preserved for inspection: %v", err)
+	}
+	if string(corrupt) != "{broken" {
+		t.Fatalf("preserved corrupt settings = %q, want original malformed contents", corrupt)
 	}
 }
 
@@ -186,5 +195,192 @@ func TestLegacyMinuteIntervalsMigrateToMilliseconds(t *testing.T) {
 	}
 	if got.IntervalMinutes != 0 || got.IntervalMinMinutes != 0 || got.IntervalMaxMinutes != 0 {
 		t.Fatalf("legacy fields should be cleared after migration: %+v", got)
+	}
+}
+
+
+func TestIntervalValidationCoversDocumentedDurationBoundaries(t *testing.T) {
+	tests := []struct {
+		name string
+		ms   int64
+		ok   bool
+	}{
+		{name: "minimum", ms: 1, ok: true},
+		{name: "one second", ms: 1_000, ok: true},
+		{name: "one minute", ms: 60_000, ok: true},
+		{name: "one day", ms: 24 * 60 * 60 * 1_000, ok: true},
+		{name: "one year", ms: 365 * 24 * 60 * 60 * 1_000, ok: true},
+		{name: "maximum duration", ms: MaxIntervalMilliseconds, ok: true},
+		{name: "zero", ms: 0, ok: false},
+		{name: "above maximum", ms: MaxIntervalMilliseconds + 1, ok: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Defaults()
+			s.IntervalMilliseconds = tt.ms
+			s.IntervalMinMilliseconds = tt.ms
+			s.IntervalMaxMilliseconds = tt.ms
+			err := s.Validate()
+			if tt.ok && err != nil {
+				t.Fatalf("interval %dms should validate: %v", tt.ms, err)
+			}
+			if !tt.ok && err == nil {
+				t.Fatalf("interval %dms should be rejected", tt.ms)
+			}
+		})
+	}
+}
+
+func TestRandomIntervalValidationRejectsInvalidBounds(t *testing.T) {
+	tests := []struct {
+		name string
+		min  int64
+		max  int64
+	}{
+		{name: "zero minimum", min: 0, max: 1},
+		{name: "reversed", min: 2, max: 1},
+		{name: "maximum above duration", min: 1, max: MaxIntervalMilliseconds + 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := Defaults()
+			s.RandomInterval = true
+			s.IntervalMinMilliseconds = tt.min
+			s.IntervalMaxMilliseconds = tt.max
+			if err := s.Validate(); err == nil {
+				t.Fatalf("invalid random interval [%d,%d]ms was accepted", tt.min, tt.max)
+			}
+		})
+	}
+}
+
+
+func TestLoadWithRecoveryDoesNotReportRecoveryOnFirstRun(t *testing.T) {
+	got, recovered, err := LoadWithRecovery(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovered {
+		t.Fatal("first-run defaults should not be reported as backup recovery")
+	}
+	if err := got.Validate(); err != nil {
+		t.Fatalf("first-run defaults are invalid: %v", err)
+	}
+}
+
+
+func TestLoadWithRecoveryPreservesCorruptSettingsWhenNoBackupExists(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	original := []byte("{broken settings")
+	if err := os.WriteFile(path, original, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, recovered, err := LoadWithRecovery(path); err == nil {
+		t.Fatal("malformed settings without a backup should return an error")
+	} else if recovered {
+		t.Fatal("malformed settings without a backup should not report successful backup recovery")
+	}
+	preserved, err := os.ReadFile(path + ".corrupt")
+	if err != nil {
+		t.Fatalf("corrupt settings were not preserved: %v", err)
+	}
+	if string(preserved) != string(original) {
+		t.Fatalf("preserved contents = %q, want %q", preserved, original)
+	}
+
+	// The caller can now safely create a fresh primary file without deleting
+	// the original diagnostic copy.
+	if err := Save(path, Defaults()); err != nil {
+		t.Fatalf("save fresh settings after preserving corrupt file: %v", err)
+	}
+	if _, err := Load(path); err != nil {
+		t.Fatalf("fresh settings file is not loadable: %v", err)
+	}
+	if preserved, err := os.ReadFile(path + ".corrupt"); err != nil || string(preserved) != string(original) {
+		t.Fatalf("corrupt diagnostic copy changed after saving defaults: %q, %v", preserved, err)
+	}
+}
+
+func TestPreserveCorruptSettingsDoesNotOverwriteExistingDiagnosticCopy(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(path, []byte("new corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".corrupt", []byte("older corrupt"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	preservedPath, err := preserveCorruptSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preservedPath != path+".corrupt.1" {
+		t.Fatalf("preserved path = %q, want %q", preservedPath, path+".corrupt.1")
+	}
+	newCopy, err := os.ReadFile(preservedPath)
+	if err != nil || string(newCopy) != "new corrupt" {
+		t.Fatalf("new diagnostic copy = %q, %v", newCopy, err)
+	}
+	oldCopy, err := os.ReadFile(path + ".corrupt")
+	if err != nil || string(oldCopy) != "older corrupt" {
+		t.Fatalf("existing diagnostic copy was overwritten: %q, %v", oldCopy, err)
+	}
+}
+
+
+func TestSaveTempWriteFailureDoesNotReplaceExistingSettings(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	original := Defaults()
+	original.CooldownSeconds = 47
+	if err := Save(path, original); err != nil {
+		t.Fatal(err)
+	}
+
+	// A directory at the temporary-file path forces the next write to fail
+	// before replaceFile is allowed to touch the existing primary settings.
+	if err := os.Mkdir(path+".tmp", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	updated := original
+	updated.CooldownSeconds = 99
+	if err := Save(path, updated); err == nil {
+		t.Fatal("Save unexpectedly succeeded with a directory blocking the temporary file")
+	}
+
+	got, err := Load(path)
+	if err != nil {
+		t.Fatalf("existing settings became unreadable after failed save: %v", err)
+	}
+	if got.CooldownSeconds != original.CooldownSeconds {
+		t.Fatalf("existing cooldown changed to %d after failed save; want %d", got.CooldownSeconds, original.CooldownSeconds)
+	}
+}
+
+
+func TestLoadWithRecoveryPreservesPrimaryAndBackupWhenBothAreCorrupt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	primary := []byte("{primary is broken")
+	backup := []byte("{backup is broken")
+	if err := os.WriteFile(path, primary, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".bak", backup, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, recovered, err := LoadWithRecovery(path); err == nil {
+		t.Fatal("corrupt primary and backup should not be reported as successfully recovered")
+	} else if recovered {
+		t.Fatal("corrupt backup should not be reported as a successful recovery")
+	}
+	gotPrimary, err := os.ReadFile(path + ".corrupt")
+	if err != nil || string(gotPrimary) != string(primary) {
+		t.Fatalf("primary diagnostic copy = %q, %v; want %q", gotPrimary, err, primary)
+	}
+	gotBackup, err := os.ReadFile(path + ".bak")
+	if err != nil || string(gotBackup) != string(backup) {
+		t.Fatalf("backup diagnostic copy = %q, %v; want %q", gotBackup, err, backup)
 	}
 }

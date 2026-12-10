@@ -41,6 +41,11 @@ type State struct {
 }
 
 type Player func(path string, volumeProtection bool) error
+
+// ErrPlaybackBusy means a playback request was rejected because another sound
+// is already active. Requests are deliberately not queued or allowed to replace it.
+var ErrPlaybackBusy = errors.New("a sound is already playing; this request was not started")
+
 type VisualEffect func(config.Settings)
 
 // Manager owns all application state. A single timer drives scheduled playback;
@@ -56,6 +61,7 @@ type Manager struct {
 	effect          VisualEffect
 	playing         bool
 	playingSound    string
+	scheduledSkipLoggedForCurrentPlayback bool
 	closed          bool
 	playbackWG      sync.WaitGroup
 	lastPlayed      time.Time
@@ -69,6 +75,7 @@ type Manager struct {
 	wake            chan struct{}
 	stop            chan struct{}
 	stopped         chan struct{}
+	playbackDone    chan struct{}
 }
 
 func New(settingsPath, soundDir, version string, initial config.Settings, player Player, effect VisualEffect) (*Manager, error) {
@@ -82,7 +89,7 @@ func New(settingsPath, soundDir, version string, initial config.Settings, player
 		player = func(string, bool) error { return errors.New("audio playback is unavailable on this platform") }
 	}
 	m := &Manager{settings: initial, settingsPath: settingsPath, soundDir: soundDir, version: version,
-		player: player, effect: effect, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{})}
+		player: player, effect: effect, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{}), playbackDone: make(chan struct{}, 1)}
 	m.addEventLocked("system", "FartClock started")
 	go m.scheduler()
 	return m, nil
@@ -164,12 +171,20 @@ func (m *Manager) Pause(d time.Duration) {
 		d = 0
 	}
 	m.mu.Lock()
+	if m.closed {
+		m.mu.Unlock()
+		return
+	}
 	m.pauseUntil = time.Now().Add(d)
 	if d == 0 {
 		m.pauseUntil = time.Time{}
 	}
 	m.addEventLocked("status", pauseMessage(d))
 	m.mu.Unlock()
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
 }
 
 func pauseMessage(d time.Duration) string {
@@ -182,29 +197,89 @@ func pauseMessage(d time.Duration) string {
 func (m *Manager) Play(reason string) error { return m.play(reason, false, false) }
 
 func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error {
+	return m.playWithPolicy(reason, bypassMaster, bypassRateLimits, false)
+}
+
+func (m *Manager) playScheduled() error {
+	return m.playWithPolicy("scheduled", false, true, true)
+}
+
+// runVisualEffect isolates optional desktop effects from the audio lifecycle.
+// A panic in tint/display code must not leave the playback reservation active or
+// prevent the sound from reaching the audio worker.
+// invokePlayer converts a backend panic into a playback error. A panic in a
+// platform audio wrapper must not crash the process or leave Manager.playing
+// stuck forever.
+func invokePlayer(player Player, path string, volumeProtection bool) (playErr error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			playErr = fmt.Errorf("audio player panicked: %v", recovered)
+		}
+	}()
+	return player(path, volumeProtection)
+}
+
+func (m *Manager) runVisualEffect(settings config.Settings) {
+	if m.effect == nil {
+		return
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			m.mu.Lock()
+			if !m.closed {
+				m.addEventLocked("warning", fmt.Sprintf("Visual effect failed; continuing audio playback: %v", recovered))
+			}
+			m.mu.Unlock()
+		}
+	}()
+	m.effect(settings)
+}
+
+func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, scheduled bool) error {
 	now := time.Now()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return errors.New("FartClock is shutting down")
 	}
-	if !m.settings.Enabled && !bypassMaster {
-		m.addEventLocked("blocked", "Playback blocked: farting is disabled")
-		m.mu.Unlock()
-		return errors.New("farting is disabled")
-	}
-	if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
-		m.mu.Unlock()
-		return errors.New("farting is temporarily paused")
-	}
-	if m.isQuietLocked(now) {
-		m.addEventLocked("blocked", "Playback blocked by quiet hours")
-		m.mu.Unlock()
-		return errors.New("quiet hours are active")
-	}
-	if m.playing {
-		m.mu.Unlock()
-		return errors.New("a sound is already playing")
+	if scheduled {
+		// A scheduled tick is a one-shot opportunity. Skip it while the
+		// scheduler, master switch, pause or quiet hours block playback.
+		if !m.settings.HourlyEnabled || !m.settings.Enabled ||
+			(!m.pauseUntil.IsZero() && now.Before(m.pauseUntil)) || m.isQuietLocked(now) {
+			m.mu.Unlock()
+			return nil
+		}
+		if m.playing {
+			// Retain a useful activity record without generating one event for
+			// every tick when the configured interval is very short.
+			if !m.scheduledSkipLoggedForCurrentPlayback {
+				m.addEventLocked("blocked", "Scheduled playback skipped because a sound is already playing")
+				m.scheduledSkipLoggedForCurrentPlayback = true
+			}
+			m.mu.Unlock()
+			return nil
+		}
+	} else {
+		if !m.settings.Enabled && !bypassMaster {
+			m.addEventLocked("blocked", "Playback blocked: farting is disabled")
+			m.mu.Unlock()
+			return errors.New("farting is disabled")
+		}
+		if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
+			m.mu.Unlock()
+			return errors.New("farting is temporarily paused")
+		}
+		if m.isQuietLocked(now) {
+			m.addEventLocked("blocked", "Playback blocked by quiet hours")
+			m.mu.Unlock()
+			return errors.New("quiet hours are active")
+		}
+		if m.playing {
+			m.addEventLocked("blocked", "Playback request rejected: a sound is already playing")
+			m.mu.Unlock()
+			return ErrPlaybackBusy
+		}
 	}
 	m.trimPlayedLocked(now)
 	// These two controls intentionally govern manual and input-triggered
@@ -229,17 +304,16 @@ func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error
 	}
 	m.playing = true
 	m.playingSound = name
+	m.scheduledSkipLoggedForCurrentPlayback = false
 	m.playbackWG.Add(1)
 	m.addEventLocked("play", "Fart playback started: "+reason)
 	settings := m.settings
 	m.mu.Unlock()
 
-	if m.effect != nil {
-		m.effect(settings)
-	}
+	m.runVisualEffect(settings)
 	go func() {
 		defer m.playbackWG.Done()
-		err := m.player(path, settings.VolumeProtection)
+		err := invokePlayer(m.player, path, settings.VolumeProtection)
 		m.mu.Lock()
 		m.playing = false
 		m.playingSound = ""
@@ -255,6 +329,7 @@ func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error
 			m.addEventLocked("play", "Fart played: "+reason)
 		}
 		m.mu.Unlock()
+		m.notifyPlaybackDone()
 	}()
 	return nil
 }
@@ -290,8 +365,9 @@ func (m *Manager) PreviewSound(name string) error {
 		return errors.New("quiet hours are active")
 	}
 	if m.playing {
+		m.addEventLocked("blocked", "Sound preview rejected: a sound is already playing")
 		m.mu.Unlock()
-		return errors.New("a sound is already playing")
+		return ErrPlaybackBusy
 	}
 	if !m.lastPreview.IsZero() && now.Sub(m.lastPreview) < 2*time.Second {
 		m.mu.Unlock()
@@ -300,16 +376,15 @@ func (m *Manager) PreviewSound(name string) error {
 	m.lastPreview = now
 	m.playing = true
 	m.playingSound = name
+	m.scheduledSkipLoggedForCurrentPlayback = false
 	m.playbackWG.Add(1)
 	settings := m.settings
 	m.addEventLocked("preview", "Sound preview: "+name)
 	m.mu.Unlock()
-	if m.effect != nil {
-		m.effect(settings)
-	}
+	m.runVisualEffect(settings)
 	go func() {
 		defer m.playbackWG.Done()
-		err := m.player(path, settings.VolumeProtection)
+		err := invokePlayer(m.player, path, settings.VolumeProtection)
 		m.mu.Lock()
 		m.playing = false
 		m.playingSound = ""
@@ -317,6 +392,7 @@ func (m *Manager) PreviewSound(name string) error {
 			m.addEventLocked("error", "Audio preview failed: "+err.Error())
 		}
 		m.mu.Unlock()
+		m.notifyPlaybackDone()
 	}()
 	return nil
 }
@@ -522,16 +598,121 @@ func (m *Manager) isQuietLocked(now time.Time) bool {
 	return cur >= a || cur < b
 }
 
+func (m *Manager) quietHoursEndLocked(now time.Time) time.Time {
+	end, err := time.Parse("15:04", m.settings.QuietEnd)
+	if err != nil {
+		return now.Add(time.Minute)
+	}
+	endToday := time.Date(now.Year(), now.Month(), now.Day(), end.Hour(), end.Minute(), 0, 0, now.Location())
+	if endToday.After(now) {
+		return endToday
+	}
+	nextDay := now.AddDate(0, 0, 1)
+	return time.Date(nextDay.Year(), nextDay.Month(), nextDay.Day(), end.Hour(), end.Minute(), 0, 0, now.Location())
+}
+
 func (m *Manager) scheduler() {
 	defer close(m.stopped)
 	var timer *time.Timer
-	for {
-		m.mu.Lock()
-		delay := m.nextIntervalLocked()
-		m.nextFart = time.Now().Add(delay)
-		m.mu.Unlock()
+	var interval time.Duration
+	intervalSet := false
+
+	stopTimer := func() {
 		if timer == nil {
-			timer = time.NewTimer(delay)
+			return
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timer = nil
+	}
+
+	for {
+		now := time.Now()
+		m.mu.Lock()
+		scheduleEnabled := !m.closed && m.settings.HourlyEnabled && m.settings.Enabled
+		playing := m.playing
+		blockedUntil := time.Time{}
+		if scheduleEnabled {
+			if m.pauseUntil.After(now) {
+				blockedUntil = m.pauseUntil
+			} else if m.isQuietLocked(now) {
+				blockedUntil = m.quietHoursEndLocked(now)
+			}
+		}
+		if !scheduleEnabled {
+			m.nextFart = time.Time{}
+		} else {
+			if !intervalSet {
+				interval = m.nextIntervalLocked()
+				intervalSet = true
+			}
+			switch {
+			case !blockedUntil.IsZero():
+				m.nextFart = blockedUntil.Add(interval)
+			default:
+				m.nextFart = now.Add(interval)
+			}
+		}
+		m.mu.Unlock()
+
+		if !scheduleEnabled {
+			// A disabled schedule or master switch should not wake a 1 ms
+			// timer thousands of times per second. Settings/enabling changes
+			// signal wake and restart scheduling.
+			stopTimer()
+			intervalSet = false
+			select {
+			case <-m.wake:
+				continue
+			case <-m.stop:
+				return
+			}
+		}
+
+		if playing {
+			// A due tick during playback is skipped. Wait for the audio worker
+			// rather than repeatedly waking at the configured interval.
+			stopTimer()
+			intervalSet = false
+			select {
+			case <-m.playbackDone:
+				continue
+			case <-m.wake:
+				continue
+			case <-m.stop:
+				return
+			}
+		}
+
+		if !blockedUntil.IsZero() {
+			// Wait until pause/quiet-hours ends, or until settings change.
+			// The configured schedule interval starts after the override ends.
+			stopTimer()
+			wait := time.Until(blockedUntil)
+			if wait < time.Millisecond {
+				wait = time.Millisecond
+			}
+			timer = time.NewTimer(wait)
+			select {
+			case <-timer.C:
+				timer = nil
+				continue
+			case <-m.wake:
+				stopTimer()
+				intervalSet = false
+				continue
+			case <-m.stop:
+				stopTimer()
+				return
+			}
+		}
+
+		if timer == nil {
+			timer = time.NewTimer(interval)
 		} else {
 			if !timer.Stop() {
 				select {
@@ -539,27 +720,29 @@ func (m *Manager) scheduler() {
 				default:
 				}
 			}
-			timer.Reset(delay)
+			timer.Reset(interval)
 		}
 		select {
 		case <-timer.C:
-			m.mu.RLock()
-			enabled := m.settings.HourlyEnabled
-			m.mu.RUnlock()
-			if enabled {
-				// Scheduled ticks ignore manual/input cooldown and hourly caps.
-				// Playback remains single-instance: a tick that occurs while a
-				// WAV is already playing is skipped rather than cutting it off.
-				_ = m.play("scheduled", false, true)
-			}
+			timer = nil
+			intervalSet = false
+			// Eligibility and playback reservation share the same mutex, so
+			// a concurrent manual request cannot create overlapping audio.
+			_ = m.playScheduled()
 		case <-m.wake:
+			intervalSet = false
 			continue
 		case <-m.stop:
-			if timer != nil {
-				timer.Stop()
-			}
+			stopTimer()
 			return
 		}
+	}
+}
+
+func (m *Manager) notifyPlaybackDone() {
+	select {
+	case m.playbackDone <- struct{}{}:
+	default:
 	}
 }
 
@@ -567,16 +750,19 @@ func (m *Manager) nextIntervalLocked() time.Duration {
 	milliseconds := m.settings.IntervalMilliseconds
 	if m.settings.RandomInterval {
 		lo, hi := m.settings.IntervalMinMilliseconds, m.settings.IntervalMaxMilliseconds
-		if hi < lo {
-			hi = lo
-		}
-		milliseconds = lo
-		if hi > lo {
-			milliseconds += rand.Int64N(hi - lo + 1)
+		// The settings validation boundary should make malformed ranges
+		// unreachable, but keep the scheduler safe if an invalid in-memory
+		// snapshot is ever supplied by a future caller or migration.
+		if lo < 1 || hi < lo || hi > config.MaxIntervalMilliseconds {
+			milliseconds = 0
+		} else {
+			milliseconds = lo
+			if hi > lo {
+				milliseconds += rand.Int64N(hi - lo + 1)
+			}
 		}
 	}
-	// Valid settings are checked before they reach the manager. Keep a
-	// defensive one-minute fallback for malformed in-memory state.
+	// Keep a defensive one-minute fallback for malformed in-memory state.
 	if milliseconds < 1 || milliseconds > config.MaxIntervalMilliseconds {
 		milliseconds = 60_000
 	}
