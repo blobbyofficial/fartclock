@@ -127,3 +127,33 @@ The independent assigned work is complete: the brittle CSS test is corrected, la
 3. Complete physical Windows tray/host approval/trust-store checks, paired and unpaired mobile browser tests, and the real LAN network matrix. These are not evidenced by GitHub Actions.
 
 **Security status remains unchanged:** dashboard traffic is plain HTTP. The LAN interception risk remains a release blocker; this 85% assignment estimate must not be used as a security-readiness percentage.
+
+## J. Final source review and additional fix — 10 December 2026
+
+### Review finding fixed
+
+During a final pass over the server/update coordination code, I found a race in `settings`: it checked `updateStatus.Installing` under `s.mu`, released the mutex, and only then persisted settings. An installer could start between the check and the settings write, allowing a settings change during installation despite the intended 409 guard.
+
+Fixed in [f07e433](https://github.com/blobbyofficial/fartclock/commit/f07e43381b246d79f98127ef7addba351a9d2f4e): the settings handler now holds the same server mutex from the install-state check through `Manager.UpdateSettings` and update-state invalidation. This serializes the settings write against `startPendingUpdate` without changing Developer 1's runtime code.
+
+Added a regression case in [93cd7b6](https://github.com/blobbyofficial/fartclock/commit/93cd7b603d3d986fbdb7114cc192f8f5cce8c4ac) to the concurrent-installer test. While the installer callback is held active, a settings update must return HTTP 409 and the update channel must remain unchanged.
+
+### Other code areas reviewed
+
+- **Pairing/authentication:** checked request IP binding, expiry, one-time completion, credential hashing/comparison, revocation, master disable, reset, capacity reservation and trust-store rollback paths. No additional confirmed defect was identified in this pass. HTTP interception and Windows ACL concerns remain real unresolved security risks, not code-review sign-offs.
+- **Host-only route boundary:** checked server loopback + Host classification against browser hostname classification and the four route regression cases. Remote LAN requests cannot use host-management routes merely by sending `Host: localhost`.
+- **Dashboard rendering:** reviewed dynamic text/HTML insertion paths. User/device-controlled strings used in generated HTML pass through `esc`; ordinary state/error labels use `textContent`. No confirmed injection defect was identified in this pass.
+- **WAV upload and discovery:** reviewed bounded upload parsing, PCM chunk validation, filename handling, temporary-file finalisation, source-address validation and DNS question parsing. Existing tests cover the principal malformed-input and boundary cases. This is a source review, not a fuzzing or live-network certification.
+- **Update coordination:** in addition to the settings/install race above, checked update-check cooldown, concurrent check/install exclusion and stale-check invalidation when settings change.
+
+### Verification of the review fix
+
+- [CI run 48632283434](https://github.com/blobbyofficial/fartclock/actions/runs/48632283434), source/test head `93cd7b603d3d986fbdb7114cc192f8f5cce8c4ac`: **passed** (`go test ./...`, `go vet ./...`, Windows x64 compile and Windows-target vet).
+- Windows package run [48632283530](https://github.com/blobbyofficial/fartclock/actions/runs/48632283530) was still running when this section was prepared; update this result only after its final conclusion is available.
+- No local Go commands or physical-device tests were run in this review session.
+
+### Still not complete
+
+The new `docs/NEXT-DEVELOPMENT-ROUND.md` assignment on main explicitly requires the playback-busy HTTP 409/dashboard contract once Developer 1's sentinel is available on the base branch. At the time of this review, main still has only the generic `errors.New("a sound is already playing")`; `core.ErrPlaybackBusy` exists only on `work/chat-1-runtime`, and PR #3 is still open. I did not add a brittle string comparison or an unreviewed dependency.
+
+HTTPS implementation is also not complete and remains owner-decision-dependent. Physical Windows trust-store ACL, host approval/tray, mobile browser and real network validation remain outstanding. Therefore PR #5 stays draft and the workstream is not release-ready.
