@@ -109,3 +109,11 @@ Checked GitHub PR metadata on 10 December 2026:
 - Rechecked actual selectors in the canonical dashboard CSS on `main`. `.stat-card small`, `.quick-tile small`, `.hint`, `.sound-meta small`, `.event-time` and `.footer` use `--dim`; the documented token measurements put these uses below 4.5:1 for normal-size text on the relevant page/panel surfaces.
 - The defect is now identified at selector level. The fix is queued for the first permitted dashboard CSS change after PR #5 merges: use a measured passing token for essential secondary copy and verify rendered pairings. Neither canonical nor embedded dashboard CSS was edited because the merge gate is still closed.
 - Improved the keyboard SVG's internal key details from hairline dots to filled keycaps for clearer small-size rendering. Rendered locally at 16, 20, 24, 32 and 48 px with CairoSVG; fetched all three copies back from the branch and confirmed identical content/blob SHA. This is a local rendering check, not a browser integration test.
+
+
+## SVG visual review
+
+- Rendered all eight icons locally in a contact sheet at 16, 24 and 32 px using CairoSVG.
+- The keyboard key details and settings gear were visually weak at 16 px. Simplified both icons and re-rendered each at 16, 20, 24, 32 and 48 px.
+- Re-fetched all three keyboard copies and all three settings copies; each set is byte-identical by content and blob SHA.
+- Remaining limitation: local SVG rasterization does not verify browser CSS `currentColor` inheritance, integration sizing or final in-product alignment. HTML integration remains outside Developer 4 ownership.
