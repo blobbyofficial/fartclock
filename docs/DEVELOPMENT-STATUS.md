@@ -61,3 +61,6 @@ Do not publish alpha until the Windows runtime/installer tests, second-device Fi
 ## Pages deployment regression found after PR #4 merge
 
 The automatic Pages workflow was triggered by a documentation push after the owner merged PR #4. Its deploy job failed because a rerun left two artifacts named `github-pages` in the same workflow run; `actions/deploy-pages` refused to choose between them. This exposed two workflow weaknesses: the Pages workflow deployed automatically on docs pushes despite the explicit-approval policy, and the default artifact name was not unique across reruns. The follow-up removes the push trigger and pairs a run-attempt-specific upload/deploy artifact name. No deployment was manually triggered by Developer 3.
+
+
+**External approval configuration still to verify:** the `github-pages` environment must require owner review before deployment. Manual dispatch is now the only workflow trigger, but the environment's required-reviewer setting is a GitHub repository setting and is not checked by CI.

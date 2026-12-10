@@ -238,3 +238,8 @@ The final PR #9 code head `a611856a577650b124b14279c2668b33f7ae153d` passed both
 - Linux CI [run 48639716660](https://github.com/blobbyofficial/fartclock/actions/runs/48639716660) — **success**. The release workflow checker validates manual-only Pages dispatch, matching run-attempt artifact names in both Pages deployment paths, exact name occurrence counts, no default artifact names on upload steps, and the post-upload Actions API visibility wait.
 - Windows package CI [run 48639716668](https://github.com/blobbyofficial/fartclock/actions/runs/48639716668) — **success**, including the same static checks, Node tests, Windows Go tests/vet, builds, Inno Setup compile, installer smoke test and package validation.
 - A documentation-only commit follows the tested code head. PR #9 remains open and unmerged. No Pages workflow was manually dispatched by Developer 3.
+
+
+## R. Owner environment approval remains an external gate — 10 December 2026
+
+PR #9 removes automatic deployment and makes the workflows manual-dispatch only. That is necessary but not sufficient to guarantee owner-only approval if other maintainers can dispatch workflows. The `github-pages` deployment environment should also require the repository owner as a reviewer (with self-review prevention enabled where available). This is a repository setting, not a workflow-file setting; it cannot be verified or changed through the available repository file operations. The owner must confirm the environment protection rule before any future deployment. No Pages deployment was initiated while recording this requirement.

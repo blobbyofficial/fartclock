@@ -47,3 +47,8 @@ Do not provide the release acknowledgements until the release checklist is genui
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) before publishing alpha.
 - Replace the provisional sound and icon in `assets/` with the final user-supplied assets before release, then run `scripts/check-assets.ps1`.
 - Configure a legitimate Authenticode signing certificate when one is available. Do not pack or obfuscate the executables to try to evade antivirus detection.
+
+
+## Required approval protection
+
+Before the first manually dispatched deployment, open **Settings → Environments → github-pages** and configure the repository owner as a required reviewer. Enable the environment's self-review restriction where available. Manual dispatch prevents automatic docs-push deployment; the protected environment is the separate approval gate that prevents another maintainer from deploying without owner review. Confirm the protection rule in repository settings before dispatching. This setting is external to the workflow files and is not verified by CI.

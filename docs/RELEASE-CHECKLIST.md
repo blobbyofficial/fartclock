@@ -92,3 +92,5 @@ Do not ship any deferred feature in a partially enabled or insecure state. Never
 - [ ] Upload and deploy use the same artifact name, unique to `github.run_id` and `github.run_attempt`, so reruns cannot select multiple stale artifacts with the default name.
 - [ ] Both Pages and release deployment jobs wait until exactly one matching artifact is visible through the Actions API before calling deploy-pages.
 - [ ] Validate workflow gates and package manifests without running the deploy job during routine PR validation.
+
+- [ ] Configure and verify the `github-pages` environment with the repository owner as a required reviewer (and self-review prevention where available); manual dispatch alone is not an owner-approval gate.
