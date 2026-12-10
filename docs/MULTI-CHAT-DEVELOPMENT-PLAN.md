@@ -46,9 +46,9 @@ This is an execution plan, not a claim that tasks are complete. Each chat has a 
 11. Do not merge another chat's PR, force-push over another chat's branch, change repository secrets, or trigger a public release.
 12. Update the appropriate checklist honestly. A source implementation, passing CI, and successful real-device verification are different kinds of evidence.
 
-## Dependencies and recommended order
+## Independent execution and integration order
 
-The runtime and security/dashboard streams can make progress in parallel, but pairing approval may need a small bridge between the Windows tray process and the dashboard server:
+The developers should make progress independently. Use the committed source, current PRs and checklists as the integration contract. Do not establish routine dependencies between chats or start cross-chat discussions:
 
 - Developers should not wait for another chat or seek direct input. Work from committed code, PR diffs, the checklists and reports.
 - If a source-level dependency between Developers 1 and 2 genuinely blocks progress, each should first implement independent portions. Only if unavoidable, create one narrowly scoped repository handoff note under `docs/developer-handoffs/`; do not start a back-and-forth discussion.
