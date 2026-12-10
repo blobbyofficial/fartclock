@@ -3,7 +3,7 @@
 **Owner:** Chat 3  
 **Branch:** `work/chat-3-release-website`  
 **Checklist status:** Not started as a dedicated workstream  
-**Primary scope:** `.github/workflows/`, `docs/`, `installer/`, `scripts/`, `assets/`, root `README.md` and `SECURITY.md`.
+**Primary scope:** `.github/workflows/`, website content/logic and docs in `docs/` (excluding Developer 4's `site.css`, `docs/assets/ui/` and design docs), installer logic in `installer/` (excluding `installer/ui/`), `scripts/`, `assets/`, root `README.md` and `SECURITY.md`.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **docs/RELEASE-CHECKLIST.md** before starting.
 
@@ -53,7 +53,7 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 - [ ] Verify interrupted installation and recovery behaviour.
 
 ### Villain package — Finder
-- [ ] Coordinate the Finder executable name and build output with Developer 2.
+- [ ] Use the committed Finder executable name and build output already defined in the repository; do not contact Developer 2 directly.
 - [ ] Produce a genuinely separate Finder download, preferably a small ZIP containing the standalone executable and required assets, or a standalone executable if no sidecar files are required.
 - [ ] Ensure the Finder download does not require the full Victim installer.
 - [ ] Verify clean-machine launch and discovery.
