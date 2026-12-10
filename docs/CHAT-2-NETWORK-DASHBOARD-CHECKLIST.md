@@ -52,7 +52,7 @@ The current app intentionally has no account login or cloud service. However, sa
 
 Developer 1 owns the runtime and settings model; Developer 2 owns the server and dashboard.
 
-- [ ] Agree the data/API contract for new Windows triggers with Developer 1 before finalising dashboard controls.
+- [ ] Derive dashboard trigger fields from the committed config/runtime source. Do not contact Developer 1 directly. Do not expose controls for runtime fields that are not implemented; use the last-resort repository handoff process only if an essential contract is genuinely missing.
 - [ ] Agree how playback busy/queued/rejected/completed states are represented, especially for BUG-001.
 - [ ] Do not independently edit `internal/config/` or `internal/core/`. Send the exact field names, validation rules and expected API response to Developer 1.
 - [ ] Ensure the server validates submitted settings through the existing configuration validation path.
@@ -84,7 +84,7 @@ Developer 1 owns the runtime and settings model; Developer 2 owns the server and
 - [ ] Ensure Finder cannot bypass host pairing or authentication.
 - [ ] Ensure Finder does not expose controller credentials in logs or command-line arguments.
 - [ ] Test the standalone Finder executable on clean Windows 11 x64.
-- [ ] Coordinate required Finder output names/locations with Developer 3; Developer 3 owns packaging and installer workflow.
+- [ ] Use the Finder executable names and output paths already committed in the repository and Developer 3's published package workflow. Do not contact Developer 3 directly.
 
 ## 6. Dashboard usability and accessibility
 
@@ -127,7 +127,7 @@ The canonical dashboard is **web/**. The copy at **internal/server/web/** is emb
 - [ ] Test on physical Windows hardware and at least one second device on a separate network interface.
 - [ ] Test a paired and an unpaired phone/browser separately.
 - [ ] Update this checklist honestly and open a PR against main.
-- [ ] Do not edit Developer 1's runtime/config paths or Developer 3's installer/site/workflow paths; coordinate dependencies in the PR.
+- [ ] Do not edit Developer 1's runtime/config paths or Developer 3's installer/site/workflow paths. Do not use PR comments for inter-developer coordination; only a genuinely blocking dependency may use one concise note under docs/developer-handoffs/ as a last resort.
 - [ ] Do not expose the dashboard publicly or publish a release.
 
 ## Completion report required in the PR
