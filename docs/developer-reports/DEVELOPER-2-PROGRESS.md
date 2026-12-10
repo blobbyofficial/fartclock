@@ -72,3 +72,35 @@ No local Go test or build command was run in this assessment session. Test/build
 ## G. Overall assessment
 
 The workstream has substantial source implementation and broad automated regression coverage for pairing/authentication, server hardening, discovery and dashboard device management. The Windows package pipeline currently passes, including Windows-target build/package steps. However, the latest general CI is failing on a dashboard CSS assertion, and no physical Windows, mobile or multi-network validation has been performed. Plain HTTP remains a fundamental credential-security blocker, and Windows trust-store ACL protection is unverified. The workstream is therefore **not complete and not release-ready**. It is ready for focused code review after the latest CI failure is fixed, but security and real-device validation must precede any claim that LAN controller authentication is production-safe.
+
+## H. Next-round update — 10 December 2026
+
+This section supersedes the 7 December CI status above for the current branch head. The original assessment remains as a point-in-time record; its statement that latest CI was failing is no longer current.
+
+**Current implementation head:** `3ccdf0ab1b7e0b95c18642bb21012f955d1fce6c` (automated source/test changes). Documentation updates for this round are committed separately below.
+
+### Changes made
+
+- **CSS regression test fixed** — `internal/server/server_test.go` no longer assumes the `.session-role` border property is the first declaration. It now extracts the selector rule body and checks the `border: 1px solid var(--line)` declaration independently of property order and insignificant whitespace. The requirement was not removed or weakened. Commit: [25bc07b](https://github.com/blobbyofficial/fartclock/commit/25bc07b0948bf3359561fea0dfc74eeefcf5ee7c).
+- **Host-only route boundary covered** — `internal/server/auth_test.go` now tests four combinations: loopback client + `localhost` host (allowed), loopback + advertised `.local` host (denied), LAN client + `localhost` host (denied), and LAN + advertised `.local` host (denied). This aligns the tested server classification with the separate host tray action requested from Developer 1. Commit: [3ccdf0a](https://github.com/blobbyofficial/fartclock/commit/3ccdf0ab1b7e0b95c18642bb21012f955d1fce6c).
+- **Playback-busy interface proposed to Developer 1** — posted a contract comment on [PR #3](https://github.com/blobbyofficial/fartclock/pull/3): map `errors.Is(err, core.ErrPlaybackBusy)` to HTTP 409 and JSON `{\"ok\":false,\"code\":\"playback_busy\",\"error\":\"a sound is already playing; this request was not started\"}` for both play and preview, then display that explicit message in the dashboard. The runtime symbol currently exists on Developer 1's unmerged branch, not `main`. No server dependency was added and no Developer 1 files were changed. The contract still needs Developer 1 confirmation or the runtime PR merge before implementation.
+- **HTTPS/trust options posted for owner review** — added a proposal comment to [PR #5](https://github.com/blobbyofficial/fartclock/pull/5). It compares public-CA DNS infrastructure, per-install private CA trust onboarding, and remaining HTTP-only. It recommends investigating a per-install CA only as a proof-of-concept, with host-side key protection, out-of-band fingerprint verification, leaf renewal and explicit root rotation. It requires actual Windows, Android Chrome/Samsung Internet and iOS Safari validation; no TLS code or transport change was shipped. Remote-control HTTP interception remains a security blocker.
+
+### Verification on the exact source head
+
+- [CI run 48619665098](https://github.com/blobbyofficial/fartclock/actions/runs/48619665098), head `3ccdf0ab1b7e0b95c18642bb21012f955d1fce6c`: **passed**. GitHub Actions completed `go test ./...`, `go vet ./...`, Windows x64 compile and Windows-target `go vet -unsafeptr=false ./...` successfully.
+- [Windows package run 48619665132](https://github.com/blobbyofficial/fartclock/actions/runs/48619665132), same head: **passed**. Embedded dashboard asset verification, tests and Windows-aware static analysis, host and Finder builds, Inno Setup installation, Setup.exe build, installer verification, packaging and artifact upload all completed successfully.
+- [Earlier exact-head CI run 48618865440](https://github.com/blobbyofficial/fartclock/actions/runs/48618865440) and [package run 48618865271](https://github.com/blobbyofficial/fartclock/actions/runs/48618865271) also passed at the CSS-fix-only commit `25bc07b0948bf3359561fea0dfc74eeefcf5ee7c`; they are superseded by the later runs above.
+- No local Go command was run in this session because the repository could not be cloned in the available runtime. All passing command results above are from GitHub Actions.
+
+### Remaining blockers and boundaries
+
+1. **Playback feedback integration is not yet implemented.** Wait for `core.ErrPlaybackBusy` to land on `main` or an explicitly reviewed dependency; then add HTTP 409, stable `playback_busy` code, dashboard message and endpoint/UI tests. Do not edit `internal/core/` or Windows runtime paths.
+2. **TLS is not implemented.** Cookies and all dashboard traffic are still plain HTTP. HttpOnly/SameSite do not prevent LAN on-path interception. Do not claim LAN controller security is complete; do not silently fall back to HTTP or enable public port forwarding.
+3. **Certificate usability is unproven.** Manual CA installation and browser trust must be validated on supported Android and iOS devices. iOS requires explicit full SSL trust for a manually installed root profile; Android installation steps are also manual. No claim is made that the proposed CA onboarding works in all target browsers.
+4. **Windows trust-store security is unverified.** Physical ACL and private-key protection tests are still required, alongside host approval, revocation and reset on a real Windows installation.
+5. **Physical network and mobile tests are outstanding.** Wi-Fi/Ethernet combinations, mDNS blocking, DHCP changes, guest/client isolation, Android/iOS pairing and responsive/landscape browser checks have not been performed.
+6. **Tray handoff depends on Developer 1.** The server continues to restrict host-management endpoints to loopback + loopback Host. Developer 1's separate Manage devices tray action remains a separate change and has not been verified on physical Windows hardware.
+7. **Branch update status:** `main` contains one documentation-only next-round assignment commit beyond the current branch's merge base. No conflicting implementation file was identified, but the branch still reports one commit behind `main`; no force-push or rebase was attempted.
+
+**Current assessment:** the originally failing general CI gate is fixed and both required workflows are green at the latest source head. The PR is still draft, the playback-feedback contract awaits the runtime dependency/confirmation, HTTPS remains unresolved, and physical validation is still outstanding. This is not a release-ready security state.
