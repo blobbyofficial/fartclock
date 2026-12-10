@@ -244,3 +244,12 @@ The raw checkbox count is a separate measure: the checklist includes numerous ph
 
 - [x] Preserve pre-existing `%APPDATA%\\FartClock` and `sounds` directories during the hosted lifecycle smoke test. The test now records whether each directory existed before setup and only removes empty directories it created itself.
 - [x] Add static regression assertions so cleanup cannot silently regress into deleting pre-existing user directories.
+
+
+### Release publication verification extraction — 10 December 2026
+
+- [x] Extracted post-publication release/manifest verification into `scripts/release-publication.cjs` so it can be tested without publishing a real GitHub release.
+- [x] The verifier checks the exact tag, draft/prerelease channel, publication timestamp, exact three uploaded assets, asset state, URL, size, unpublished candidate fields, installer URL and installer SHA-256.
+- [x] The release workflow calls the verifier after retrieving the release by tag and before writing the update manifest.
+- [x] Added mocked preview/stable success cases and negative cases for bad tag, draft, channel, timestamp, missing/extra/duplicate assets, bad upload state, URL/size mismatch and manifest/hash mismatch.
+- [ ] Confirm the new verifier and tests pass on the current exact PR head in Linux CI and Windows package CI.

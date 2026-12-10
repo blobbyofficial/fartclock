@@ -160,3 +160,15 @@ The first implementation commit was `5f559ede2d59daef6073d301bf4cd6a392bcb4cf`; 
 ### Additional installer-test audit fix — 10 December 2026
 
 The smoke-test cleanup previously removed empty `%APPDATA%\\FartClock` and `sounds` directories without recording whether they pre-dated the test. This was a genuine isolation flaw: a developer or non-clean runner with an existing empty FartClock data directory could lose that directory. The test now records pre-existing directory state and removes only empty directories created by the test. `scripts/check-release-workflow.mjs` asserts both the pre-existence checks and guarded cleanup conditions. This is a source/test improvement, not physical installer validation.
+
+
+## K. Release publication verification made independently testable — 10 December 2026
+
+The handoff asked whether the release workflow's post-publication API path could be tested safely without creating a real release. It could, so I implemented that improvement rather than leaving it as a recommendation.
+
+- Added `scripts/release-publication.cjs` with a pure `finalizePublishedManifest` function. It validates the retrieved GitHub release's tag, draft/prerelease state and publication timestamp; requires exactly Setup.exe, Finder.zip and SHA256SUMS.txt; checks every asset is uploaded with the expected repository/tag URL and exact built size; checks the unpublished manifest candidate and exact installer hash; then returns a separately validated published manifest.
+- Refactored `.github/workflows/release.yml` to call the helper after `getReleaseByTag` and before writing the updater manifest. No release workflow was run.
+- Added mocked Node tests for successful preview/stable finalization, canonical timestamp normalization, malformed metadata, missing/extra/duplicate assets, bad asset state/URL/size and manifest/hash mismatches. These are included in the existing `node --test scripts/test-release-manifest.cjs` path used by CI, Windows packaging, Pages validation and the manual release workflow.
+- Updated `scripts/check-release-workflow.mjs` to verify that the production workflow uses the independently tested helper and that the helper's key release/asset invariants have regression coverage.
+
+Current code commit for this work is `ff56a4ee78fadbcd33bc72567e70ff5e3cc26e9a`, with a follow-up static-checker correction at `41236febb1b88e4616229588fbf2bac18add2e6a`. A same-tree commit was then used to prompt a fresh validation cycle; no new workflow results were yet associated with the current code at the time of this report update. Treat the publication verifier as implemented but unvalidated until exact-head CI and Windows package runs complete.
