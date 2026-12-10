@@ -1072,12 +1072,57 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		".text-input,.select-input,.textarea-input,.colour-input{min-height:44px}",
 		".topbar{height:auto;min-height:83px;flex-wrap:wrap;gap:10px;padding:12px 0}",
 		".top-actions{gap:7px;flex-wrap:wrap;justify-content:flex-end}",
-		".session-role{border:1px solid var(--line)",
+		
 	} {
 		if !strings.Contains(string(css), rule) {
 			t.Errorf("dashboard stylesheet is missing accessibility rule %q", rule)
 		}
 	}
+	if !cssRuleHasDeclaration(string(css), ".session-role", "border", "1px solid var(--line)") {
+		t.Error("dashboard .session-role rule is missing its visible border declaration")
+	}
+}
+
+// cssRuleHasDeclaration checks a CSS declaration inside the body of a specific
+// selector. It deliberately ignores declaration order and insignificant
+// whitespace so the test protects the styling rather than a minifier's output.
+func cssRuleHasDeclaration(css, selector, property, expectedValue string) bool {
+	remaining := css
+	for {
+		selectorIndex := strings.Index(remaining, selector)
+		if selectorIndex < 0 {
+			return false
+		}
+
+		afterSelector := strings.TrimLeft(remaining[selectorIndex+len(selector):], " 	\r\n")
+		if len(afterSelector) == 0 || afterSelector[0] != '{' {
+			remaining = remaining[selectorIndex+len(selector):]
+			continue
+		}
+
+		body := afterSelector[1:]
+		closingBrace := strings.IndexByte(body, '}')
+		if closingBrace < 0 {
+			return false
+		}
+		for _, declaration := range strings.Split(body[:closingBrace], ";") {
+			parts := strings.SplitN(declaration, ":", 2)
+			if len(parts) != 2 || strings.TrimSpace(parts[0]) != property {
+				continue
+			}
+			if normalizeCSSValue(parts[1]) == normalizeCSSValue(expectedValue) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func normalizeCSSValue(value string) string {
+	value = strings.Join(strings.Fields(value), " ")
+	value = strings.ReplaceAll(value, "( ", "(")
+	value = strings.ReplaceAll(value, " )", ")")
+	return value
 }
 
 
