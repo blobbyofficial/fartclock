@@ -25,7 +25,7 @@ The intended FartClock product framing is two distinct roles. The language can b
 - [ ] Present two distinct, equally understandable choices:
   - [ ] **Victim — FartClock Setup:** installs the Windows tray host and local dashboard.
   - [ ] **Villain — FartClock Finder:** discovers a FartClock host and opens its dashboard.
-- [ ] Explain in plain language that Finder discovery does not grant control; the host must approve pairing.
+- [ ] Explain in plain language that Finder discovery does not grant control; remote pairing/control is not available in the host-only alpha.
 - [ ] Explain Windows compatibility and local-network requirements.
 - [ ] Keep the design clean, readable, fast and mobile friendly.
 - [ ] Avoid unnecessary animation, fake buttons, clutter and claims unsupported by the actual implementation.
