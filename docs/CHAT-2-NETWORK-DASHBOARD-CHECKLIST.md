@@ -171,3 +171,13 @@ The following records only work verified for this development round. The broader
 - [ ] Complete physical Windows host/tray/trust-store validation, paired/unpaired phone tests and the real network matrix when suitable hardware is available.
 
 **Why this is 85%, not 100%:** the independent code/test work, host-route handoff and transport proposal are complete. The remaining 15% is the blocked runtime integration plus owner/device verification. This percentage does not mean the LAN security gate is closed; plain HTTP remains a security blocker.
+
+## 11. Final source review — 10 December 2026
+
+- [x] Review pairing/authentication, host-only route classification, dashboard dynamic rendering, WAV upload validation, discovery/DNS parsing and update coordination. No further confirmed defects were found in those reviewed paths; physical testing and fuzzing remain separate requirements.
+- [x] Fix a settings/update-install race: serialize the install-state check and settings persistence under the same server mutex used by update start. Commit: [f07e433](https://github.com/blobbyofficial/fartclock/commit/f07e43381b246d79f98127ef7addba351a9d2f4e).
+- [x] Add regression coverage that settings changes return HTTP 409 and leave the update channel unchanged while the installer is active. Commit: [93cd7b6](https://github.com/blobbyofficial/fartclock/commit/93cd7b603d3d986fbdb7114cc192f8f5cce8c4ac).
+- [x] Verify the review fix with [CI run 48632283434](https://github.com/blobbyofficial/fartclock/actions/runs/48632283434) and [Windows package run 48632283530](https://github.com/blobbyofficial/fartclock/actions/runs/48632283530); both passed on source/test head `93cd7b603d3d986fbdb7114cc192f8f5cce8c4ac`.
+- [ ] Implement playback-busy HTTP 409/dashboard feedback after `core.ErrPlaybackBusy` is available on main or an explicitly reviewed dependency. At this checkpoint it remains only on Developer 1's unmerged branch.
+- [ ] Implement an owner-approved HTTPS/certificate-trust design and validate it on supported Windows/Android/iOS devices.
+- [ ] Complete physical Windows ACL/tray/approval checks and real mobile/LAN network testing.
