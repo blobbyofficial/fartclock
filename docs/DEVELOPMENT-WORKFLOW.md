@@ -59,7 +59,7 @@ After merging:
 - Verify the merge commit and new `main` head.
 - Confirm the expected files and tests are present.
 - Check the post-merge workflows.
-- Close/delete obsolete feature branches only after their changes are confirmed in `main`.
+- Treat branch cleanup as a separate owner-approved operation. Before deleting any branch, compare its full commit/file history with `main`, verify every unique change is present in `main` (or explicitly documented as intentionally abandoned), confirm no open PR or developer still depends on it, and verify the integrated `main` checks. Never delete a branch merely because its PR is mergeable or closed. The owner must obtain explicit agreement before deleting any non-`main` branch.
 - Keep one canonical project history on `main`; do not maintain long-lived developer branches as parallel project copies.
 
 ## Communication
