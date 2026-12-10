@@ -26,13 +26,14 @@
 - PR #4 and PR #5 are still open and marked mergeable, not merged.
 - PR #4 head checks `test` and `build` completed successfully.
 - PR #5 head checks `build` and `test` completed successfully.
-- PR #8 remains open; its latest observed `test` check was queued. It has not been represented as passing.
+- PR #8 remains open. Its latest documentation-only head currently has no reported GitHub status checks; do not treat that as a pass.
 - The CSS ownership gates therefore remain in force: do not edit `docs/site.css` before PR #4 merges and do not edit either dashboard CSS copy before PR #5 merges.
 
 ## Tests and checks performed
 
 - Fetched all 24 SVG assets (eight icons in three directories) from the working branch.
 - Confirmed each file has an SVG root wrapper and matching closing tag.
+- Optical rendering at 16/20/24/32 px has not yet been visually verified.
 - Confirmed all eight three-way icon groups are byte-identical by matching blob SHA.
 - Inspected current canonical and embedded dashboard CSS; their source blob SHAs match on `main`.
 - Source-reviewed Finder, dashboard CSS and public-site CSS for visual UX concerns; findings are documented in the checklist.
@@ -43,7 +44,8 @@
 - Finder uses a fixed-size window; improve resize/DPI handling, list labelling, multiple-host selection clarity, progress/error guidance and keyboard/accessibility verification.
 - Dashboard stylesheet has responsive breakpoints but no `:focus-visible` rule and no reduced-motion handling. Some essential secondary text uses a dim colour token; actual contrast must be measured.
 - Website stylesheet includes reduced-motion handling but lacks an explicit `:focus-visible` rule. It uses remote Google Fonts and hides primary navigation at narrow widths; resilience and keyboard discoverability should be checked.
-- Tray and overlay appearance still require review against a current Windows build/screenshots.
+- Tray source review is recorded in the checklist; actual Windows appearance, DPI, keyboard and accessibility behaviour still require a current build/screenshots.
+- No distinct screen-effects presentation source was identified; a visual review remains unsubstantiated without a build/screenshot.
 
 ## Manual and automated testing still required
 
@@ -57,7 +59,7 @@
 - Wait for PR #5 to merge before dashboard CSS implementation.
 - Wait for PR #4 to merge before public website CSS implementation.
 - Integrate icons only through an approved HTML integration path; do not modify HTML.
-- Measure contrast and verify icon rendering at 16/20/24/32 px.
+- Audit actual rendered foreground/background pairs and verify icon rendering at 16/20/24/32 px.
 - Review tray and screen-effect UX using real Windows evidence.
 - Prepare isolated installer presentation resources if useful and independent of installation logic.
 - Run responsive, keyboard and reduced-motion tests after CSS changes.
@@ -83,7 +85,7 @@ Checked GitHub PR metadata on 10 December 2026:
 
 - PR #4: open, not merged, mergeable.
 - PR #5: open, not merged, mergeable.
-- PR #8: open, not merged, mergeable; current head before this documentation-only commit was `ebfe69d77266d909d2cf9e444df64e6e4b967e45`.
+- PR #8: open, not merged, mergeable. Its head has since advanced through documentation-only updates; see the current PR head for the exact SHA.
 - Dashboard and website CSS gates remain closed. No CSS changes were made.
 - No independent browser, DPI, contrast, keyboard, reduced-motion or physical Windows test was run in this review.
 
@@ -93,3 +95,10 @@ Checked GitHub PR metadata on 10 December 2026:
 - Calculated WCAG relative-luminance contrast for the seven documented foreground tokens against page, panel and panel2 backgrounds.
 - Found `--dim` is 3.73:1 on `--panel` and 3.49:1 on `--panel2`, below the 4.5:1 normal-text target. Documented a recommendation to use `--muted` for essential panel copy and recorded the full table in the design system.
 - This is a token-pair calculation only, not a rendered-site audit. Focus rings, borders, icon strokes, opacity and every actual component pairing still need testing.
+
+
+## Documentation accuracy pass
+
+- Removed a duplicated icon inventory section from the checklist.
+- Corrected the checklist to distinguish SVG source/mirror validation from visual rendering at 16/20/24/32 px; the latter has not yet been performed.
+- Updated PR #8 status wording: the latest documentation-only commit has no reported status checks, which is not a passing result.
