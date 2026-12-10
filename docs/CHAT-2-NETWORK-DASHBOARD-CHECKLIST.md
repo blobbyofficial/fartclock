@@ -133,3 +133,16 @@ The canonical dashboard is **web/**. The copy at **internal/server/web/** is emb
 ## Completion report required in the PR
 
 State: threat model; pairing and approval flow; routes protected; credential storage and revocation behaviour; negative security tests; network/device tests; mobile dashboard tests; Windows host-approval validation; API changes needed from Developer 1; package outputs needed by Developer 3; remaining blockers.
+
+## Release scope and blocker handling
+
+**First alpha:** host-only dashboard on the FartClock computer. The first alpha does not offer phone-as-controller or remote LAN control.
+
+- [ ] Ensure remote pairing and every remote control/API route are disabled or fail-closed in the alpha build.
+- [ ] Do not treat HttpOnly/SameSite cookies as a substitute for HTTPS; do not ship remote control over plain HTTP.
+- [ ] Keep local Host/Origin/subnet protections, request validation, upload safety and discovery hardening in scope.
+- [ ] Keep Finder discovery-only. Discovery must never imply permission or grant control.
+- [ ] Complete the local dashboard's busy-playback feedback and other core usability/error states.
+- [ ] Keep the HTTPS/certificate-trust proposal as **DEFERRED — FUTURE UPDATE**. Do not let cross-platform certificate UX block unrelated host-only work.
+- [ ] Defer remote pairing, remote sessions, mobile browser control and their full network/device QA until secure transport is available.
+- [ ] Do not defer vulnerabilities, unauthorised local access, credential leakage, unsafe uploads or other critical security defects.
