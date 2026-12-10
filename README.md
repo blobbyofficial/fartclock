@@ -1,8 +1,14 @@
 # FartClock
 
-FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and local-network control. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
+FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and a local dashboard. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
 
 > **Development status:** public source project in active development. There is no published alpha yet. Do not install or distribute development builds as a validated release; complete the release checklist and physical Windows test plan first.
+
+## First alpha scope
+
+The intended first alpha is a **host-only Windows tray application with a dashboard on the host computer**. Remote LAN dashboard control, pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only in this release; finding a host does not grant access or control. Remote-control endpoints must be disabled and fail closed in the alpha.
+
+Current development builds are not equivalent to that intended alpha: the dashboard does not authenticate individual controllers, and a device on an allowed local subnet may be able to control the host. Keep development builds on a trusted private network, do not forward their ports, and do not treat Finder discovery as a security boundary.
 
 ## Current verification status
 
@@ -23,7 +29,7 @@ To run Finder, extract the **entire** ZIP into one folder and launch `FartClock-
 
 The Windows build workflow produces these files as CI artifacts for validation. CI artifacts are not public releases. The website keeps both downloads disabled until an approved GitHub release contains the two expected packages and `SHA256SUMS.txt`. There is currently no public alpha.
 
-Finder discovery only locates a host and opens its dashboard; discovery is not authentication or host approval. The current development dashboard does not yet authenticate individual controllers, so only use it on a trusted private network and never forward its ports. Host-approved pairing remains a release blocker.
+Finder is discovery-only in the first alpha. It may identify a host, but discovery does not pair a controller or enable remote dashboard control. Remote LAN control and pairing are deferred; the first alpha must keep those endpoints disabled and fail closed. The current development dashboard remains unauthenticated on the local subnet, so do not expose development builds to untrusted networks.
 
 
 ## Project layout

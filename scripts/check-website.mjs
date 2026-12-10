@@ -10,8 +10,10 @@ for (const text of [
   'Victim — FartClock Setup',
   'Villain — FartClock Finder',
   'Checking official releases',
-  'does not yet have individual controller authentication',
-  'Finder discovery is not an authentication or approval step',
+  'the first alpha is host-only',
+  'Finder is discovery-only and does not enable remote dashboard control',
+  'remote-control endpoints must be disabled and fail closed',
+  'current development builds do not authenticate individual controllers',
   'Extract the complete ZIP; keep <code>assets/icon.ico</code> beside the executable',
   'Extract the entire ZIP into one folder'
 ]) {
@@ -58,6 +60,10 @@ for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
 }
 
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
+assert.doesNotMatch(html, /Host-approved pairing and controller authentication are still release blockers/i,
+  'Website must not present remote pairing as a first-alpha requirement after the owner deferred remote control');
+assert.match(js, /remote dashboard control is unavailable/i,
+  'Every release state must retain the host-only alpha limitation in dynamic release copy');
 const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || '';
 for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self'", 'connect-src https://api.github.com', "base-uri 'none'", "object-src 'none'", "form-action 'none'"]) {
   assert.ok(csp.includes(directive), 'The website CSP is missing required directive: ' + directive);

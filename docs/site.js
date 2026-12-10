@@ -81,9 +81,9 @@
         byId('releaseState').textContent = 'No public downloads available';
         byId('releaseVersion').textContent = 'The app and its packages are still being validated.';
         setReleaseContext(
-          'FartClock is a local-first Windows tray utility with separate host and Finder packages. No public download release is currently available.',
-          'There is no public download release yet. Development source and CI artifacts are not validated public downloads; this page will activate downloads only after a complete official release is available.',
-          'No public download release is available yet. Development builds are not public downloads.'
+          'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only; remote control is not available in the first alpha. No public download release is currently available.',
+          'There is no public download release yet. Development source and CI artifacts are not validated public downloads. The first alpha is host-only; Finder is discovery-only and remote control is unavailable.',
+          'No public download release is available yet. The first alpha is host-only; remote control is unavailable.'
         );
         setUnavailable(installerLink, 'No public alpha available yet');
         setUnavailable(finderLink, 'No public alpha available yet');
@@ -102,8 +102,8 @@
         byId('releaseState').textContent = 'Release packages are incomplete';
         byId('releaseVersion').textContent = (release.tag_name || 'A release') + ' is missing a required package or checksum.';
         setReleaseContext(
-          'FartClock is a local-first Windows tray utility. A release is listed, but its required download packages have not all passed the website checks.',
-          'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available.',
+          'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. A release is listed, but its packages have not all passed the website checks.',
+          'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
           'A release is listed, but its packages are incomplete. Downloads remain disabled.'
         );
         setUnavailable(installerLink, 'Packages not ready');
@@ -117,9 +117,9 @@
       byId('releaseState').textContent = channel + ' release available';
       byId('releaseVersion').textContent = tag + ' · checksums included';
       setReleaseContext(
-        'FartClock is a local-first Windows tray utility. ' + tag + ' (' + channel.toLowerCase() + ') is available with separate host and Finder packages.',
-        tag + ' is available as a ' + channel.toLowerCase() + ' release. Use the download links above and verify the packages with the published SHA-256 checksum file.',
-        tag + ' ' + channel.toLowerCase() + ' release available. SHA-256 checksums are published.'
+        'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
+        tag + ' is available as a ' + channel.toLowerCase() + ' release. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable. Verify packages with the published SHA-256 checksum file.',
+        tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
       );
       setAvailable(installerLink, installer, 'Download FartClock Setup.exe', 'installerMeta');
       setAvailable(finderLink, finder, 'Download FartClock Finder.zip', 'finderMeta');
@@ -128,9 +128,9 @@
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
       setReleaseContext(
-        'FartClock is a local-first Windows tray utility with separate host and Finder packages. Official release availability is currently being verified.',
-        'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified.',
-        'Release information could not be verified. Downloads remain disabled.'
+        'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. Official release availability is being verified.',
+        'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified. Remote dashboard control is not part of the first alpha.',
+        'Release information could not be verified. Downloads remain disabled. The first alpha is host-only.'
       );
       setUnavailable(installerLink, 'Release check unavailable');
       setUnavailable(finderLink, 'Release check unavailable');

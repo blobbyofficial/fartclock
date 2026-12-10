@@ -4,11 +4,15 @@
 
 FartClock is still in active development and has no public alpha release. Do not treat source code or CI workflow artifacts as validated public downloads.
 
-The application is intended for a trusted private local network. The current dashboard does not provide individual controller authentication or host-approved pairing. It checks the request host, browser origin and local peer network, but those checks do not establish which person or device is authorised. A device on an allowed local subnet may be able to issue playback commands, change settings or upload WAV files.
+The current development dashboard does not provide individual controller authentication or host-approved pairing. It checks the request host, browser origin and local peer network, but those checks do not establish which person or device is authorised. A device on an allowed local subnet may be able to issue playback commands, change settings or upload WAV files.
 
-**Do not expose the dashboard to an untrusted network.** Do not forward TCP `47821`, UDP `47822` or mDNS UDP `5353` to the internet, and do not assume that discovering a host with Finder grants or limits access.
+**Do not expose development builds to an untrusted network.** Do not forward TCP `47821`, UDP `47822` or mDNS UDP `5353` to the internet, and do not assume that discovering a host with Finder grants or limits access.
 
-Host-approved pairing, authentication of every state-changing endpoint and immediate revocation are release blockers. The public alpha must remain blocked until that design is implemented and tested.
+### First alpha transport boundary
+
+The intended first alpha is host-only: the dashboard is for use on the Windows host computer. Remote LAN dashboard control, remote pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only and discovery must not grant control. Before alpha publication, remote-control routes must be demonstrably disabled and fail closed for non-loopback clients; hiding remote controls in the interface is not sufficient. This is a release gate, not a claim that the current development branch already enforces it.
+
+Do not defer security vulnerabilities, unauthorised access, credential exposure or data-loss defects.
 
 ## Reporting issues
 
