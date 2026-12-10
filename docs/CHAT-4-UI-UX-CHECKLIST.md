@@ -141,3 +141,20 @@ Before closing this assignment, record:
 - Manual viewport, keyboard, reduced-motion and contrast checks actually performed.
 - Outstanding physical Windows/manual checks.
 - Genuine blockers and deferred items.
+
+
+### Windows tray
+
+Source review performed against `main` on 10 December 2026. This is a presentation-only review; no tray implementation was changed.
+
+- The menu is a single flat list with clear action verbs for playback, pause/resume, dashboard and exit. The functional grouping is already partly communicated through separators; preserve that grouping rather than adding decorative submenus.
+- “Enable / disable farting” is ambiguous because it does not state the current mode or the result of the next click. If the existing event/state contract can expose it safely in a later UI-owned integration, prefer a state-aware label such as “Disable farting” or “Enable farting”. Do not infer state from the menu text or change event handling.
+- “Resume” is always appended to the menu even when no pause is active. If existing state can support it, show a disabled/current-state treatment; otherwise retain the simple command and avoid implying that pause state is known.
+- There is no visible status summary in the menu (for example enabled/paused). A concise status line could help, but only if the runtime exposes authoritative state; do not create a parallel state cache in the presentation layer.
+- Tray tooltip is only “FartClock”. Consider a short, useful state-aware tooltip only after a trustworthy state source exists. Keep the product name and avoid noisy notifications for routine state changes.
+- The context menu is keyboard-operable through native Windows menu behaviour. Verify access keys, keyboard dismissal, high-contrast mode, scaling and screen-reader announcements on a real Windows machine.
+
+### Screen/audio effects
+
+- A repository tree review did not identify a distinct overlay/effects presentation module or source file under the expected internal paths. The current source evidence is insufficient to make reliable visual claims about overlay layout, animation or control hierarchy.
+- Do not invent a mock visual review or change runtime effect behaviour. Revisit this area when an actual build/screenshot or clearly owned presentation surface is available.
