@@ -61,12 +61,11 @@ assert.match(manifestTests, /rejects altered package URL, channel, digest, times
 assert.match(manifestTests, /only with a publication timestamp/, 'A candidate must only become a published manifest after a publication timestamp exists');
 assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
 assert.match(releaseWorkflow, /getReleaseByTag/, 'Updater manifest must be tied to the release actually published by GitHub');
-assert.match(releaseWorkflow, /getReleaseByTag/, 'Updater manifest must be tied to the release actually published by GitHub');
 assert.match(releaseWorkflow, /finalizePublishedManifest/, 'Release workflow must use the independently tested publication verifier');
 assert.match(publicationHelper, /uploadedAssets.length === expectedAssets.size/, 'Publication verifier must reject missing or unexpected uploaded assets');
 assert.match(publicationHelper, /browser_download_url/, 'Publication verifier must check exact GitHub download URLs');
 assert.match(publicationHelper, /release.published_at/, 'Publication verifier must use the GitHub release timestamp');
-assert.match(publicationHelper, /release.prerelease === \\(channel === 'preview'\\)/, 'Publication verifier must match the release prerelease flag to the channel');
+assert.match(publicationHelper, /release\\.prerelease === \\(channel === 'preview'\\)/, 'Publication verifier must match the release prerelease flag to the channel');
 assert.match(publicationHelper, /manifest.published === false/, 'Publication verifier must start from an unpublished manifest candidate');
 assert.match(publicationHelper, /validatePublishedManifest/, 'Publication verifier must validate the final published manifest');
 assert.match(manifestTests, /finalizes a preview release only after exact assets and manifest match/, 'Post-publication validation must have a mocked success regression test');
