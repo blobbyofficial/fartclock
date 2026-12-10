@@ -107,3 +107,20 @@ Developer 4 owns presentation-only CSS and UI icon files listed in `docs/CHAT-4-
 ## Verification standard
 
 Record automated checks separately from manual visual checks. At minimum verify viewport widths, keyboard focus, reduced motion, text/control contrast, icon loading, console errors and canonical/embedded CSS equality. A source-level check is not proof of physical Windows behaviour. Never claim a manual check that was not performed.
+
+
+## Initial palette contrast measurements
+
+WCAG relative-luminance contrast ratios were calculated from the documented hex tokens (rounded to two decimals). These are token-pair measurements, not a complete audit of every rendered component or opacity/overlay combination.
+
+| Foreground | On page `#11110f` | On panel `#1a1a17` | On panel2 `#20201c` |
+|---|---:|---:|---:|
+| Text `#f5f1e6` | 16.75:1 | 15.45:1 | 14.48:1 |
+| Muted `#a5a093` | 7.25:1 | 6.69:1 | 6.27:1 |
+| Dim `#777469` | 4.04:1 | 3.73:1 | 3.49:1 |
+| Accent `#e8b84f` | 10.26:1 | 9.47:1 | 8.87:1 |
+| Accent light `#f2cf7b` | 12.59:1 | 11.62:1 | 10.89:1 |
+| Green `#82c79a` | 9.53:1 | 8.79:1 | 8.24:1 |
+| Red `#df8276` | 6.83:1 | 6.31:1 | 5.91:1 |
+
+**Finding:** the dim token passes the 4.5:1 normal-text threshold on the page background only, and falls below it on both panel surfaces. Do not use `--dim` for essential small/normal-size text on panels. Prefer `--muted` for essential secondary copy; reserve `--dim` for non-essential decoration or large text only after checking its actual background. This does not establish that all other component combinations pass; measure focus rings, borders, disabled controls, icon strokes and translucent states separately.
