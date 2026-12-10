@@ -193,10 +193,12 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Settings.MigrateLegacyIntervals()
+	// Keep the install-state check and settings write under the same lock used
+	// by startPendingUpdate. Otherwise an installer can start after the check
+	// but before UpdateSettings writes to disk.
 	s.mu.Lock()
-	busy := s.updateStatus.Installing
-	s.mu.Unlock()
-	if busy {
+	if s.updateStatus.Installing {
+		s.mu.Unlock()
 		writeError(w, http.StatusConflict, "settings cannot be changed while an update is installing")
 		return
 	}
@@ -204,10 +206,10 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	// Fixed runtime ports and startup behaviour are not remotely configurable.
 	req.Settings.HTTPPort = current.HTTPPort
 	if err := s.manager.UpdateSettings(req.Settings); err != nil {
+		s.mu.Unlock()
 		writeError(w, 400, err.Error())
 		return
 	}
-	s.mu.Lock()
 	s.pending = nil
 	s.updateStatus = UpdateStatus{}
 	s.checkID++ // Ignore any older in-flight check started with prior settings.
