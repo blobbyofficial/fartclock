@@ -229,3 +229,12 @@ The follow-up audit of main-branch Actions history found a second Pages run afte
 - Developer 3 did not initiate either deployment. The successful run means the current Pages site was deployed automatically, contrary to the explicit-approval policy. No rollback or additional deployment was attempted. PR #9 removes the push trigger and adds run-attempt artifact names plus an API-visibility wait to both Pages deployment paths.
 
 The owner should decide whether the already deployed site remains live. Future deployment must be explicitly owner-approved and manually dispatched.
+
+
+## Q. PR #9 validation complete — 10 December 2026
+
+The final PR #9 code head `a611856a577650b124b14279c2668b33f7ae153d` passed both required workflows:
+
+- Linux CI [run 48639716660](https://github.com/blobbyofficial/fartclock/actions/runs/48639716660) — **success**. The release workflow checker validates manual-only Pages dispatch, matching run-attempt artifact names in both Pages deployment paths, exact name occurrence counts, no default artifact names on upload steps, and the post-upload Actions API visibility wait.
+- Windows package CI [run 48639716668](https://github.com/blobbyofficial/fartclock/actions/runs/48639716668) — **success**, including the same static checks, Node tests, Windows Go tests/vet, builds, Inno Setup compile, installer smoke test and package validation.
+- A documentation-only commit follows the tested code head. PR #9 remains open and unmerged. No Pages workflow was manually dispatched by Developer 3.

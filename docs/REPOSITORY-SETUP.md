@@ -12,7 +12,7 @@ The public source repository is [blobbyofficial/fartclock](https://github.com/bl
 6. Select **Deploy FartClock website**, choose `main`, then select **Run workflow**.
 7. Confirm the deployment job succeeds and visit [https://blobbyofficial.github.io/fartclock/](https://blobbyofficial.github.io/fartclock/).
 
-The workflow is **manual-dispatch only**. Documentation pushes and PR merges do not deploy Pages automatically; obtain explicit owner approval before selecting Run workflow. The upload artifact name includes the workflow run ID and attempt number so reruns cannot collide with an artifact left by an earlier attempt. The workflow checks the Pages setting before uploading and stops with an explicit message if Pages is not configured.
+The workflow is **manual-dispatch only**. Documentation pushes and PR merges do not deploy Pages automatically; obtain explicit owner approval before selecting Run workflow. The upload artifact name includes the workflow run ID and attempt number so reruns cannot collide with an artifact left by an earlier attempt. A post-upload Actions API check waits for exactly one matching artifact to become visible before deploy-pages runs. The workflow checks the Pages setting before uploading and stops with an explicit message if Pages is not configured.
 
 The website is intentionally different from the README. It contains its own product introduction, feature explanations, installation overview and dynamic download cards. Download links remain disabled until a public GitHub release contains the expected assets.
 

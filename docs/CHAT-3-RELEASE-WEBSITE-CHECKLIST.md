@@ -261,7 +261,7 @@ The raw checkbox count is a separate measure: the checklist includes numerous ph
 - [x] Remove automatic Pages deployment on documentation pushes; require manual dispatch and explicit owner approval.
 - [x] Use run-attempt-specific artifact names for the Pages workflow and the release workflow's Pages deployment job.
 - [x] Extend `scripts/check-release-workflow.mjs` to verify the manual-only trigger and matching upload/deploy artifact names.
-- [ ] Confirm exact-head Linux CI and Windows package CI pass with the release-workflow artifact naming assertions.
+- [x] Confirm exact-head Linux CI [run 48639716660](https://github.com/blobbyofficial/fartclock/actions/runs/48639716660) and Windows package CI [run 48639716668](https://github.com/blobbyofficial/fartclock/actions/runs/48639716668) pass with the release-workflow artifact naming and visibility-wait assertions on code head `a611856a577650b124b14279c2668b33f7ae153d`.
 - [ ] Do not run a real Pages deployment without explicit owner approval.
 
 

@@ -90,4 +90,5 @@ Do not ship any deferred feature in a partially enabled or insecure state. Never
 - [ ] Pages workflow remains manual-dispatch only; a docs push or PR merge must not deploy the site automatically.
 - [ ] Obtain explicit owner approval before dispatching Pages deployment.
 - [ ] Upload and deploy use the same artifact name, unique to `github.run_id` and `github.run_attempt`, so reruns cannot select multiple stale artifacts with the default name.
+- [ ] Both Pages and release deployment jobs wait until exactly one matching artifact is visible through the Actions API before calling deploy-pages.
 - [ ] Validate workflow gates and package manifests without running the deploy job during routine PR validation.
