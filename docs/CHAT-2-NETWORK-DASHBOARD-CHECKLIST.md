@@ -3,7 +3,7 @@
 **Owner:** Chat 2  
 **Branch:** `work/chat-2-network-dashboard`  
 **Checklist status:** Not started as a dedicated workstream  
-**Primary scope:** `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, canonical dashboard `web/`, generated dashboard `internal/server/web/` and tests in those packages.
+**Primary scope:** `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, dashboard structure/JavaScript in `web/` and generated `internal/server/web/` (excluding Developer 4's CSS and UI icon paths), and tests in those packages.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **SECURITY.md** before starting.
 
@@ -16,7 +16,7 @@ The current app intentionally has no account login or cloud service. However, sa
 - [ ] Design a host-approved pairing flow before implementing it. A device must never become trusted simply because it discovered the host or opened the dashboard.
 - [ ] Use cryptographically secure randomness for pairing codes and controller credentials.
 - [ ] Make pairing codes short-lived, single-use, rate-limited and resistant to guessing.
-- [ ] Show the host a meaningful approval action that identifies the requesting controller. Coordinate with Developer 1 if the approval must be surfaced by the Windows tray process or native UI.
+- [ ] Show the host a meaningful approval action that identifies the requesting controller. Do not contact Developer 1 directly; use the last-resort repository handoff process only for a genuine blocking interface dependency. if the approval must be surfaced by the Windows tray process or native UI.
 - [ ] Do not substitute an approval page served to every LAN client for genuine host-side approval.
 - [ ] Issue a separate credential to each approved controller.
 - [ ] Store only the information needed to validate/revoke credentials; protect persisted host secrets appropriately for Windows.
