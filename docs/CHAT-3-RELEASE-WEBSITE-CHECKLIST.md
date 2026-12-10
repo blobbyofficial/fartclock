@@ -1,8 +1,9 @@
 # Developer 3 — Website, installer & release engineering checklist
 
 **Owner:** Chat 3  
-**Branch:** `work/chat-3-release-website`  
-**Checklist status:** In progress — implementation, Linux CI, Windows package CI and artifact inspection passed; physical Windows and browser verification remain  
+**Current follow-up branch:** `work/chat-3-release-hardening-followup` (PR #9)  
+**Original branch:** `work/chat-3-release-website` (PR #4, merged by the owner)  
+**Checklist status:** In progress — implementation and package CI passed; Pages workflow retry/approval hardening is in PR #9; physical Windows, manual browser and accessibility verification remain  
 **Primary scope:** `.github/workflows/`, `docs/`, `installer/`, `scripts/`, `assets/`, root `README.md` and `SECURITY.md`.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **docs/RELEASE-CHECKLIST.md** before starting.
@@ -253,3 +254,12 @@ The raw checkbox count is a separate measure: the checklist includes numerous ph
 - [x] The release workflow calls the verifier after retrieving the release by tag and before writing the update manifest.
 - [x] Added mocked preview/stable success cases and negative cases for bad tag, draft, channel, timestamp, missing/extra/duplicate assets, bad upload state, URL/size mismatch and manifest/hash mismatch.
 - [x] Confirm the publication verifier and tests pass in Linux CI run [48636961243](https://github.com/blobbyofficial/fartclock/actions/runs/48636961243) and Windows package run [48636961090](https://github.com/blobbyofficial/fartclock/actions/runs/48636961090) on code head `055b9cd97dc5211f412cd2e1855da7b1bedbd96e`.
+
+
+## Post-merge follow-up — PR #9
+
+- [x] Remove automatic Pages deployment on documentation pushes; require manual dispatch and explicit owner approval.
+- [x] Use run-attempt-specific artifact names for the Pages workflow and the release workflow's Pages deployment job.
+- [x] Extend `scripts/check-release-workflow.mjs` to verify the manual-only trigger and matching upload/deploy artifact names.
+- [ ] Confirm exact-head Linux CI and Windows package CI pass with the release-workflow artifact naming assertions.
+- [ ] Do not run a real Pages deployment without explicit owner approval.
