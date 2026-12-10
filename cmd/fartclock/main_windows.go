@@ -203,9 +203,11 @@ func run() error {
 			case "resume":
 				manager.Pause(0)
 			case "open":
-				_ = windows.OpenURL(fmt.Sprintf("http://%s:%d", dashboardHost, settings.HTTPPort))
+				_ = windows.OpenURL(advertisedDashboardURL(dashboardHost, settings.HTTPPort))
 			case "copy":
-				_ = windows.CopyText(fmt.Sprintf("http://%s:%d", dashboardHost, settings.HTTPPort))
+				_ = windows.CopyText(advertisedDashboardURL(dashboardHost, settings.HTTPPort))
+			case "manage_devices":
+				_ = windows.OpenURL(hostDevicesURL(settings.HTTPPort))
 			case "exit":
 				cancel()
 				shutdownHTTP(httpServer)
@@ -220,6 +222,17 @@ func run() error {
 			return nil
 		}
 	}
+}
+
+// advertisedDashboardURL is the address shared with remote controllers.
+func advertisedDashboardURL(host string, port int) string {
+	return fmt.Sprintf("http://%s:%d", host, port)
+}
+
+// hostDevicesURL deliberately targets loopback: the Devices management page
+// is host-only and must not be opened through the advertised LAN hostname.
+func hostDevicesURL(port int) string {
+	return fmt.Sprintf("http://localhost:%d/", port)
 }
 
 func shutdownHTTP(s *http.Server) {
