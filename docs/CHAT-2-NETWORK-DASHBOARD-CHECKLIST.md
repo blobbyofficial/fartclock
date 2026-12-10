@@ -16,7 +16,7 @@ The current app intentionally has no account login or cloud service. However, sa
 - [ ] Design a host-approved pairing flow before implementing it. A device must never become trusted simply because it discovered the host or opened the dashboard.
 - [ ] Use cryptographically secure randomness for pairing codes and controller credentials.
 - [ ] Make pairing codes short-lived, single-use, rate-limited and resistant to guessing.
-- [ ] Show the host a meaningful approval action that identifies the requesting controller. Do not contact Developer 1 directly; use the last-resort repository handoff process only for a genuine blocking interface dependency. if the approval must be surfaced by the Windows tray process or native UI.
+- [ ] Show the host a meaningful approval action that identifies the requesting controller. Do not contact Developer 1 directly. If the approval cannot be surfaced without an unavailable runtime interface, use one concise repository handoff note only as a last resort.
 - [ ] Do not substitute an approval page served to every LAN client for genuine host-side approval.
 - [ ] Issue a separate credential to each approved controller.
 - [ ] Store only the information needed to validate/revoke credentials; protect persisted host secrets appropriately for Windows.
@@ -53,8 +53,8 @@ The current app intentionally has no account login or cloud service. However, sa
 Developer 1 owns the runtime and settings model; Developer 2 owns the server and dashboard.
 
 - [ ] Derive dashboard trigger fields from the committed config/runtime source. Do not contact Developer 1 directly. Do not expose controls for runtime fields that are not implemented; use the last-resort repository handoff process only if an essential contract is genuinely missing.
-- [ ] Agree how playback busy/queued/rejected/completed states are represented, especially for BUG-001.
-- [ ] Do not independently edit `internal/config/` or `internal/core/`. Send the exact field names, validation rules and expected API response to Developer 1.
+- [ ] Derive playback busy/rejected/completed states from the committed runtime behaviour, especially for BUG-001. Do not imply requests are queued when the runtime rejects them.
+- [ ] Do not edit `internal/config/` or `internal/core/`. Keep the server's field expectations and validation explicit in your own source/tests. Do not contact Developer 1; use the last-resort handoff note only if an essential interface is genuinely missing.
 - [ ] Ensure the server validates submitted settings through the existing configuration validation path.
 - [ ] Ensure malformed, unknown or out-of-range input returns a clear error without partially applying settings.
 - [ ] Ensure long-running update or file operations cannot be abused to bypass pairing or hold server resources indefinitely.
