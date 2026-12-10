@@ -26,7 +26,7 @@
 - PR #4 and PR #5 are still open and not merged.
 - Latest PR #4 head checks `test` and `build` completed successfully.
 - Latest PR #5 head checks `test` and `build` are in progress.
-- Latest PR #8 head checks `build` and `test` are queued. Do not treat queued/in-progress checks as passes.
+- Latest PR #8 head currently has no reported check runs. Do not treat missing checks as a pass.
 - The CSS ownership gates therefore remain in force: do not edit `docs/site.css` before PR #4 merges and do not edit either dashboard CSS copy before PR #5 merges.
 
 ## Tests and checks performed
@@ -85,7 +85,7 @@ Checked GitHub PR metadata on 10 December 2026:
 
 - PR #4: open, not merged, mergeable; latest `test` and `build` checks succeeded.
 - PR #5: open, not merged, mergeable; latest `test` and `build` checks are in progress.
-- PR #8: open, not merged, mergeable; latest `test` and `build` checks are queued.
+- PR #8: open, not merged, mergeable; latest head has no reported check runs.
 - Dashboard and website CSS gates remain closed. No CSS changes were made.
 - No independent browser, DPI, contrast, keyboard, reduced-motion or physical Windows test was run in this review.
 
