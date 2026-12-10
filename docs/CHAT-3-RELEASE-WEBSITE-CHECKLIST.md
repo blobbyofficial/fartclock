@@ -194,7 +194,7 @@ The Windows artifact (`FartClock-Windows-x64`, ID `16042914446`) was downloaded 
 - [x] Check release link URLs/labels, disabled semantics, version/status/FAQ/footer/social metadata and package-size copy.
 - [x] Check 320 px, 390 px, 768 px and 1280 px layouts for horizontal overflow, visible role cards and expected one-/two-column behaviour.
 - [x] Check the skip link, keyboard tab order, visible focus outline and that unavailable downloads are not active links.
-- [x] Fail on uncaught page exceptions and browser console errors, including CSP violations.
+- [x] Fail on uncaught page exceptions and unexpected browser console errors, including CSP violations; allow only the expected console resource error from the mocked HTTP 503 case.
 - [ ] Confirm the current PR-head Linux CI run passes with the new browser suite.
 - [ ] Complete the separate manual desktop/mobile visual and assistive-technology review; CI layout checks do not replace human review.
 - [ ] Verify real GitHub Pages configuration/deployment and eventual links to an owner-approved release.
