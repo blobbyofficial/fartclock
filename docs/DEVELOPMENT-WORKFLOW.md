@@ -66,6 +66,10 @@ After merging:
 
 Developers work independently and must not routinely message, tag or coordinate directly with one another. The project owner coordinates integration. If an actual blocking interface dependency cannot be resolved by the owner from existing code/docs, create one short Markdown handoff under `docs/developer-handoffs/` as a last resort. Do not use handoff documents for routine status updates.
 
+## Temporary integration assistance
+
+For the current consolidation of existing branches, read [`docs/INTEGRATION-ASSISTANCE-PLAN.md`](INTEGRATION-ASSISTANCE-PLAN.md). It gives each of the five developers a bounded support task, explicit dependencies and deliverables. These temporary assignments do not change the normal ownership boundaries or grant merge, release or branch-deletion authority.
+
 ## Current integration transition
 
 Some existing PRs were created from older `main` commits. They must be brought forward carefully before merging. Do not force-merge stale branches or assume that a PR's earlier green CI still validates its current combined state.
