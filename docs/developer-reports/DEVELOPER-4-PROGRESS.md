@@ -68,3 +68,21 @@
 - Website CSS is blocked by open PR #4.
 - No dependency currently blocks independent visual documentation and asset work.
 - Elaborate animation and non-essential installer decoration remain deferred for a future update. HTTPS/certificate work and new Windows triggers do not block this visual workstream.
+
+
+## Additional independent review — tray and effects
+
+- Reviewed `internal/platform/windows/tray_windows.go` and `cmd/fartclock-finder/main_windows.go` from `main` for presentation-only UX observations.
+- Tray menu is a flat native menu with existing separators. “Enable / disable farting” does not communicate current state; “Resume” is always present; tooltip is only “FartClock”. Recommendations are recorded in the checklist. No tray events, state or runtime code were changed.
+- A recursive source-tree review did not identify a distinct overlay/effects presentation module under the expected internal paths. No unsupported visual claims were made; screenshot/build evidence is still required.
+- Reviewed the current `installer/FartClock.iss` on `main`: its wizard is configured with Inno Setup's modern style and there is no safe standalone visual resource integration point in the current script. No unused installer artwork was added, and no installer script was touched.
+
+## Latest PR gate recheck
+
+Checked GitHub PR metadata on 10 December 2026:
+
+- PR #4: open, not merged, mergeable.
+- PR #5: open, not merged, mergeable.
+- PR #8: open, not merged, mergeable; current head before this documentation-only commit was `ebfe69d77266d909d2cf9e444df64e6e4b967e45`.
+- Dashboard and website CSS gates remain closed. No CSS changes were made.
+- No independent browser, DPI, contrast, keyboard, reduced-motion or physical Windows test was run in this review.
