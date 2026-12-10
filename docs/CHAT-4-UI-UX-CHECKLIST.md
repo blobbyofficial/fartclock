@@ -94,13 +94,45 @@ Do not message, tag, DM, request review from or leave coordination comments for 
 
 ## 5. Native UX review notes
 
-Pending review against final source/screenshots after the active functional PRs settle. No native Go implementation is owned by Developer 4.
+Source review performed against `main` on 10 December 2026. These are presentation recommendations only; no native Go, HTML or JavaScript files were changed.
+
+### Finder
+
+- The current window is created at a fixed 580×410 size and does not handle resize/DPI layout. Recommendation: support resizing or use a deliberate minimum-size layout; verify 100%, 150% and 200% Windows scaling.
+- The host list is populated with name, host, HTTP port and version in a single list-box row. Recommendation: keep identity details readable without truncation and consider a clearer two-line or column layout when multiple hosts are found.
+- The introductory static text does not explicitly label the list control. Recommendation: provide an accessible control label/name and verify Narrator/UI Automation can identify the host list and its selected item.
+- The status line communicates scan, empty and failure states. Recommendation: distinguish scan-in-progress, zero results, discovery error and stale results with concise next steps; avoid exposing raw low-level error strings as the only user guidance.
+- The Open button is disabled before results and the first result is selected automatically. Recommendation: visually distinguish selected host and require deliberate selection when multiple hosts exist; do not silently carry a prior selection across a fresh scan.
+- Scan is asynchronous and disables the rescan button while active. Recommendation: retain this behaviour, add a clear progress affordance and verify closing the window during a scan is safe.
+- Keyboard tab stops exist on the list and buttons. Recommendation: verify logical Tab/Shift+Tab order, arrow-key selection, Enter/double-click equivalence, focus visibility and high-contrast mode on Windows.
+
+### Dashboard
+
+- The current canonical stylesheet has responsive breakpoints at 1120, 820 and 480 px, but no explicit `:focus-visible` treatment. Some form fields use a focus style, while buttons/navigation do not have a shared visible keyboard-focus rule. Recommendation: introduce a consistent high-contrast focus-visible ring and test all interactive control types.
+- The current dashboard stylesheet has no `prefers-reduced-motion` handling. Recommendation: disable non-essential transitions and transforms under reduced motion.
+- Several secondary text styles use the dim token (`#777469`) on dark panels. Recommendation: calculate actual rendered contrast for every use; promote essential labels/help text to a passing token rather than assuming the token is safe.
+- Dashboard navigation and feature icons currently use Unicode glyphs. Recommendation: integrate the supplied local SVG set only through an approved HTML integration by the dashboard owner; keep text labels and accessible names.
+
+### Public website
+
+- The public-site stylesheet already includes a reduced-motion media query, but no explicit `:focus-visible` rule was found. Recommendation: add a consistent focus indicator for links and controls.
+- The site imports Google Fonts remotely. Recommendation: assess whether system-font fallback or locally hosted font files better satisfy privacy, resilience and Content Security Policy goals; do not silently change typography before visual comparison.
+- The hero ticker has a continuous marquee animation. The reduced-motion query covers animation, which is good; also manually verify that pausing/reduced-motion does not leave duplicated content confusing to screen readers.
+- The narrow header hides the primary navigation at 680 px. Recommendation: verify that the remaining page anchors and download choices are still reachable without relying on hidden navigation.
+
+### Tray and screen effects
+
+- Not yet reviewed against a current Windows screenshot or running build. These remain manual Windows review items; no claims are made about actual tray menu or overlay appearance.
+
+## 6. Initial asset inventory
+
+Eight original, self-contained outline SVGs are present in `web/icons/`, `internal/server/web/assets/icons/` and `docs/assets/ui/`: activity, clock, keyboard, mouse, audio, monitor, settings and network. All three copies of each icon were fetched back from the branch and verified byte-identical. They have not been integrated into HTML because HTML ownership remains with Developers 2 and 3.
 
 ## 6. Initial asset inventory
 
 Eight original, self-contained outline SVGs have been added to both `web/icons/` and `docs/assets/ui/`: activity, clock, keyboard, mouse, audio, monitor, settings and network. The paired files were fetched back from the branch and verified byte-identical. They have not yet been integrated into HTML because HTML ownership remains with Developers 2 and 3.
 
-## 6. Completion evidence
+## 7. Completion evidence
 
 Before closing this assignment, record:
 - Implemented changes and exact files.
