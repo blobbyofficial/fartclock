@@ -22,13 +22,13 @@ assert.doesNotMatch(pagesWorkflow, /^  push:/m, 'Pages must not deploy automatic
 const pagesArtifactName = 'fartclock-pages-${{ github.run_id }}-${{ github.run_attempt }}';
 assert.ok(pagesWorkflow.includes('name: ' + pagesArtifactName), 'Pages upload artifact must be unique to the workflow run attempt');
 assert.ok(pagesWorkflow.includes('artifact_name: ' + pagesArtifactName), 'Pages deploy must select the exact artifact for the current run attempt');
-assert.equal(pagesWorkflow.split(pagesArtifactName).length - 1, 2, 'Pages run-attempt artifact name must appear exactly once in upload and once in deploy');
+assert.equal(pagesWorkflow.split(pagesArtifactName).length - 1, 3, 'Pages run-attempt artifact name must appear in the environment, upload and deploy settings');
 assert.match(pagesWorkflow, /Wait for Pages artifact registration[\s\S]*?listWorkflowRunArtifacts/, 'Pages deployment must wait until the exact artifact is visible to the deploy API');
 assert.doesNotMatch(pagesWorkflow, /uses: actions\/upload-pages-artifact@[^\n]*\n\s+with:\n\s+name:\s*github-pages(?:\r?\n|$)/, 'Pages upload must not use the shared default artifact name');
 const releasePagesArtifactName = 'fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}';
 assert.ok(releaseWorkflow.includes('name: ' + releasePagesArtifactName), 'Release workflow upload artifact must be unique to the run attempt');
 assert.ok(releaseWorkflow.includes('artifact_name: ' + releasePagesArtifactName), 'Release workflow deploy must select its exact run-attempt artifact');
-assert.equal(releaseWorkflow.split(releasePagesArtifactName).length - 1, 2, 'Release run-attempt artifact name must appear exactly once in upload and once in deploy');
+assert.equal(releaseWorkflow.split(releasePagesArtifactName).length - 1, 3, 'Release run-attempt artifact name must appear in the environment, upload and deploy settings');
 assert.match(releaseWorkflow, /Wait for release Pages artifact registration[\s\S]*?listWorkflowRunArtifacts/, 'Release deployment must wait until its exact artifact is visible to the deploy API');
 assert.doesNotMatch(releaseWorkflow, /uses: actions\/upload-pages-artifact@[^\n]*\n\s+with:\n\s+name:\s*github-pages(?:\r?\n|$)/, 'Release upload must not use the shared default artifact name');
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
