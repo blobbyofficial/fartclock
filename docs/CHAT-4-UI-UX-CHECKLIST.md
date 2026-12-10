@@ -168,3 +168,14 @@ Only propose a native implementation when the current path owner can take it as 
 ## Definition of done
 
 The work must include a reviewable visual change (not just a list of suggestions), coherent design-system documentation, automated checks appropriate to the changed assets/styles, honest manual-test status and a focused PR. Native Go UI, installer integration and release changes remain out of scope unless separately reassigned.
+
+## Release scope and blocker handling
+
+**First alpha:** polish the host application, local dashboard, website and installer for the functionality actually available.
+
+- [ ] Prioritise layout, typography, accessible focus, contrast, responsive behaviour, clear disabled/loading/error states and original local UI icons.
+- [ ] Ensure visual states do not imply that remote pairing or mobile control is available in the host-only alpha.
+- [ ] Continue independent design-system and icon work while dashboard/site CSS is waiting for stable merged markup.
+- [ ] Treat elaborate animation, advanced effects and non-essential installer decoration as **DEFERRED — FUTURE UPDATE** if they threaten core usability work.
+- [ ] Do not wait for HTTPS/certificate work or the eight proposed triggers.
+- [ ] Do not defer accessibility defects, unreadable text, unusable controls or misleading security/status presentation.
