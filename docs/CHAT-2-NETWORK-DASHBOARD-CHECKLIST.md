@@ -7,32 +7,17 @@
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **SECURITY.md** before starting.
 
-## 1. Critical security gap — pairing and controller authentication
+## 1. Host-only alpha security boundary
 
-The current app intentionally has no account login or cloud service. However, same-subnet access currently allows a device to issue commands and change settings. Local-network-only checks are useful defence in depth; they are not user consent or controller authentication. This is a critical public-alpha blocker.
+The first alpha is host-only. The local dashboard is used on the FartClock computer. Remote pairing, remote API control and phone-as-controller are deferred until a workable HTTPS/certificate-trust model is implemented and tested. Plain HTTP is not an acceptable temporary transport for reusable controller credentials.
 
-- [ ] Map every route and classify it as public read-only, pairing, authenticated read or authenticated state-changing action.
-- [ ] Threat-model a hostile or compromised device on the same Wi-Fi, a guest network peer, DNS rebinding, a stale controller, a replayed pairing request and a brute-force pairing attempt.
-- [ ] Design a host-approved pairing flow before implementing it. A device must never become trusted simply because it discovered the host or opened the dashboard.
-- [ ] Use cryptographically secure randomness for pairing codes and controller credentials.
-- [ ] Make pairing codes short-lived, single-use, rate-limited and resistant to guessing.
-- [ ] Show the host a meaningful approval action that identifies the requesting controller. Do not contact Developer 1 directly. If the approval cannot be surfaced without an unavailable runtime interface, use one concise repository handoff note only as a last resort.
-- [ ] Do not substitute an approval page served to every LAN client for genuine host-side approval.
-- [ ] Issue a separate credential to each approved controller.
-- [ ] Store only the information needed to validate/revoke credentials; protect persisted host secrets appropriately for Windows.
-- [ ] Do not put bearer tokens, pairing codes or reusable credentials in URLs, query strings, browser history, ordinary logs or error messages.
-- [ ] Authenticate every state-changing route, including play/preview commands, settings changes, sound upload/deletion and update installation.
-- [ ] Protect read routes that expose sensitive device details or configuration where appropriate.
-- [ ] Preserve same-origin/Origin checks and other existing local-only protections as defence in depth.
-- [ ] Add a clear remote-control master switch on the host; when off, remote controllers must not be able to act.
-- [ ] Support revoking one controller and revoking all controllers, with immediate invalidation.
-- [ ] Support safe credential rotation/reset and clear the trust list when the host owner requests a full reset.
-- [ ] Rate-limit failed pairing attempts and avoid revealing whether a guessed code or device identity was nearly correct.
-- [ ] Choose safe browser credential storage and cookie/session protections. Explicitly assess CSRF, XSS, SameSite, HttpOnly and the fact that the dashboard uses local HTTP rather than assuming HTTPS.
-- [ ] Ensure an unpaired device cannot trigger a sound, alter settings or upload/delete files.
-- [ ] Add negative tests for expired, reused, malformed, revoked, guessed and missing credentials.
-- [ ] Add concurrency tests for simultaneous pairing approvals and revocations.
-- [ ] Do not mark the security gate complete until the host-approval path has been exercised on physical Windows hardware.
+- [ ] Ensure remote pairing and every remote control/API route are disabled or fail-closed in the alpha build.
+- [ ] Preserve local Host/Origin validation, DNS-rebinding protections, local-peer restrictions, request validation and safe upload handling.
+- [ ] Keep local dashboard operations reliable and ensure busy playback/error responses are clear.
+- [ ] Keep Finder discovery-only; discovery must never grant control.
+- [ ] Document current local-only security boundaries accurately.
+- [ ] Keep the HTTPS/certificate proposal and remote pairing design as **DEFERRED — FUTURE UPDATE**. Continue unrelated alpha work rather than waiting for certificate UX.
+- [ ] Do not defer security vulnerabilities, unauthorised local access, credential leakage or unsafe file operations.
 
 ## 2. Host/device management experience
 
