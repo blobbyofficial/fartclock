@@ -2,7 +2,10 @@
 
 **Branch:** `work/chat-4-visual-ux`  
 **Report date:** 10 December 2026  
-**Status:** Initial independent deliverables implemented; dashboard/site CSS intentionally waiting for their functional PRs to merge.
+**Status:** Initial independent deliverables implemented; PR #8 is open. Dashboard/site CSS intentionally waiting for their functional PRs to merge.
+
+**Pull request:** https://github.com/blobbyofficial/fartclock/pull/8  
+**Implementation snapshot commit:** `42c96860fd463b11d339896e83a709a7ed4ca161`
 
 ## Implemented
 
