@@ -13,11 +13,11 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strconv"
 	"os"
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,10 +34,28 @@ const (
 	maxSoundBytes      = 10 << 20
 	maxTotalSoundBytes = 100 << 20
 	maxSoundCount      = 64
+	updateCheckCooldown = 30 * time.Second
 )
 
 type UpdateCheck func(context.Context, string, string) (update.Result, error)
 type UpdateInstaller func(context.Context, update.Manifest) error
+
+var (
+	errUpdateCheckInProgress = errors.New("an update check is already in progress")
+	errUpdateInstalling      = errors.New("an update is already installing")
+)
+
+type updateCheckRateLimitError struct {
+	retryAfter time.Duration
+}
+
+func (e *updateCheckRateLimitError) Error() string {
+	seconds := int((e.retryAfter + time.Second - 1) / time.Second)
+	if seconds < 1 {
+		seconds = 1
+	}
+	return fmt.Sprintf("update check is temporarily rate limited: try again in %ds", seconds)
+}
 
 type Server struct {
 	manager         *core.Manager
@@ -51,7 +69,9 @@ type Server struct {
 	pending         *update.Manifest
 	updateStatus    UpdateStatus
 	checkID         uint64
+	lastUpdateCheckAt time.Time
 	settingsChanged func(config.Settings)
+	auth            *controllerAuth
 }
 
 type UpdateStatus struct {
@@ -63,7 +83,7 @@ type UpdateStatus struct {
 }
 
 func New(manager *core.Manager, soundDir, version string, install UpdateInstaller) *Server {
-	return &Server{manager: manager, soundDir: soundDir, version: version, hostname: config.MDNSHostname, checkUpdate: update.Check, installUpdate: install}
+	return &Server{manager: manager, soundDir: soundDir, version: version, hostname: config.MDNSHostname, checkUpdate: update.Check, installUpdate: install, auth: newControllerAuth(filepath.Join(filepath.Dir(soundDir), "controllers.json"))}
 }
 
 func (s *Server) SetHostname(hostname string) {
@@ -89,7 +109,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/update/status", s.updateStatusHandler)
 	mux.HandleFunc("/api/update/install", s.updateInstall)
 	mux.HandleFunc("/api/connect", s.connect)
-	return s.localOnly(securityHeaders(mux))
+	mux.HandleFunc("/api/pair/request", s.pairRequest)
+	mux.HandleFunc("/api/pair/complete", s.pairComplete)
+	mux.HandleFunc("/api/logout", s.logout)
+	mux.HandleFunc("/api/host/devices", s.hostDevices)
+	mux.HandleFunc("/api/host/remote-control", s.hostRemoteControl)
+	mux.HandleFunc("/api/host/pairings/approve", s.hostApprovePairing)
+	mux.HandleFunc("/api/host/pairings/deny", s.hostDenyPairing)
+	mux.HandleFunc("/api/host/devices/revoke", s.hostRevokeController)
+	mux.HandleFunc("/api/host/devices/revoke-all", s.hostRevokeAll)
+	mux.HandleFunc("/api/host/reset", s.hostResetTrustStore)
+	return securityHeaders(s.localOnly(s.authenticationRequired(mux)))
 }
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request) {
@@ -163,10 +193,12 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Settings.MigrateLegacyIntervals()
+	// Keep the install-state check and settings write under the same lock used
+	// by startPendingUpdate. Otherwise an installer can start after the check
+	// but before UpdateSettings writes to disk.
 	s.mu.Lock()
-	busy := s.updateStatus.Installing
-	s.mu.Unlock()
-	if busy {
+	if s.updateStatus.Installing {
+		s.mu.Unlock()
 		writeError(w, http.StatusConflict, "settings cannot be changed while an update is installing")
 		return
 	}
@@ -174,13 +206,16 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	// Fixed runtime ports and startup behaviour are not remotely configurable.
 	req.Settings.HTTPPort = current.HTTPPort
 	if err := s.manager.UpdateSettings(req.Settings); err != nil {
+		s.mu.Unlock()
 		writeError(w, 400, err.Error())
 		return
 	}
-	s.mu.Lock()
 	s.pending = nil
 	s.updateStatus = UpdateStatus{}
 	s.checkID++ // Ignore any older in-flight check started with prior settings.
+	if current.UpdateChannel != req.Settings.UpdateChannel {
+		s.lastUpdateCheckAt = time.Time{}
+	}
 	s.mu.Unlock()
 	if s.settingsChanged != nil {
 		s.settingsChanged(s.manager.Settings())
@@ -258,6 +293,11 @@ func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
 	if r.MultipartForm != nil {
 		defer r.MultipartForm.RemoveAll()
 	}
+	if r.MultipartForm == nil || len(r.MultipartForm.File) != 1 ||
+		len(r.MultipartForm.File["file"]) != 1 || len(r.MultipartForm.Value) != 0 {
+		writeError(w, http.StatusBadRequest, "upload must contain exactly one WAV file and no extra fields")
+		return
+	}
 	file, header, err := r.FormFile("file")
 	if err != nil {
 		writeError(w, 400, "select a WAV file to upload")
@@ -268,14 +308,18 @@ func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 413, "each sound must be 10 MB or smaller")
 		return
 	}
-	name := safeName.ReplaceAllString(filepath.Base(header.Filename), "_")
-	name = strings.Trim(name, "._-")
-	if name == "" {
-		name = "custom-sound"
+	originalName := filepath.Base(header.Filename)
+	base := strings.TrimSuffix(originalName, filepath.Ext(originalName))
+	base = safeName.ReplaceAllString(base, "_")
+	base = strings.Trim(base, "._-")
+	if base == "" {
+		base = "custom-sound"
 	}
-	if !strings.HasSuffix(strings.ToLower(name), ".wav") {
-		name += ".wav"
+	// Keep filenames short enough for Windows filesystems and error messages.
+	if len(base) > 96 {
+		base = base[:96]
 	}
+	name := base + ".wav"
 	data, err := io.ReadAll(io.LimitReader(file, maxSoundBytes+1))
 	if err != nil {
 		writeError(w, 400, "could not read upload")
@@ -289,18 +333,24 @@ func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, err.Error())
 		return
 	}
-	entries, _ := os.ReadDir(s.soundDir)
+	entries, err := os.ReadDir(s.soundDir)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not inspect the sound library")
+		return
+	}
 	total := int64(0)
 	count := 0
-	for _, e := range entries {
-		if e.IsDir() || !strings.EqualFold(filepath.Ext(e.Name()), ".wav") {
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".wav") {
 			continue
 		}
-		info, er := e.Info()
-		if er == nil {
-			total += info.Size()
-			count++
+		count++
+		info, infoErr := entry.Info()
+		if infoErr != nil {
+			writeError(w, http.StatusInternalServerError, "could not inspect an existing sound")
+			return
 		}
+		total += info.Size()
 	}
 	if count >= maxSoundCount {
 		writeError(w, 400, "sound library is full (64 sounds maximum)")
@@ -310,29 +360,65 @@ func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 400, "sound library would exceed 100 MB")
 		return
 	}
-	path := filepath.Join(s.soundDir, name)
-	if _, err := os.Stat(path); err == nil {
-		base := strings.TrimSuffix(name, filepath.Ext(name))
-		for i := 2; i < 1000; i++ {
+	target := filepath.Join(s.soundDir, name)
+	if _, err := os.Stat(target); err == nil {
+		for i := 2; i < maxSoundCount+2; i++ {
 			candidate := fmt.Sprintf("%s-%d.wav", base, i)
-			if _, er := os.Stat(filepath.Join(s.soundDir, candidate)); os.IsNotExist(er) {
+			candidatePath := filepath.Join(s.soundDir, candidate)
+			_, statErr := os.Stat(candidatePath)
+			if os.IsNotExist(statErr) {
 				name = candidate
-				path = filepath.Join(s.soundDir, name)
+				target = candidatePath
 				break
 			}
+			if statErr != nil {
+				writeError(w, http.StatusInternalServerError, "could not check sound filename availability")
+				return
+			}
 		}
-	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		writeError(w, 500, "could not save sound")
+		if name == base+".wav" {
+			writeError(w, http.StatusConflict, "could not allocate a unique sound filename")
+			return
+		}
+	} else if !os.IsNotExist(err) {
+		writeError(w, http.StatusInternalServerError, "could not check sound filename availability")
 		return
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
-		writeError(w, 500, "could not finalise sound")
+	if err := saveSoundAtomically(s.soundDir, target, data); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save sound")
 		return
 	}
 	writeJSON(w, 201, map[string]any{"ok": true, "name": name, "state": s.manager.State()})
+}
+
+func saveSoundAtomically(soundDir, target string, data []byte) error {
+	if filepath.Clean(filepath.Dir(target)) != filepath.Clean(soundDir) || filepath.Base(target) == "." || filepath.Base(target) == "" {
+		return errors.New("invalid sound destination")
+	}
+	file, err := os.CreateTemp(soundDir, ".fartclock-sound-*.tmp")
+	if err != nil {
+		return err
+	}
+	tempPath := file.Name()
+	defer os.Remove(tempPath)
+	if err := file.Chmod(0o600); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if _, err := file.Write(data); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	// The temporary file is created in the destination directory, keeping the
+	// replacement on the same volume and preventing readers seeing partial WAVs.
+	return os.Rename(tempPath, target)
 }
 
 func validatePCMWave(data []byte) error {
@@ -340,14 +426,15 @@ func validatePCMWave(data []byte) error {
 		return errors.New("file is not a valid WAV audio file")
 	}
 	declared := int64(binary.LittleEndian.Uint32(data[4:8])) + 8
-	if declared > int64(len(data)) || declared < 44 {
+	if declared != int64(len(data)) || declared < 44 {
 		return errors.New("WAV file has an invalid RIFF size")
 	}
 	var format, channels, bits, blockAlign uint16
 	var rate, byteRate uint32
 	var dataBytes int64
 	hasFmt, hasData := false, false
-	for pos := int64(12); pos+8 <= declared; {
+	pos := int64(12)
+	for pos+8 <= declared {
 		chunkSize := int64(binary.LittleEndian.Uint32(data[pos+4 : pos+8]))
 		chunkStart := pos + 8
 		chunkEnd := chunkStart + chunkSize
@@ -379,6 +466,9 @@ func validatePCMWave(data []byte) error {
 			return errors.New("WAV chunk padding is incomplete")
 		}
 	}
+	if pos != declared {
+		return errors.New("WAV file contains an incomplete trailing chunk header")
+	}
 	if !hasFmt || !hasData {
 		return errors.New("WAV file must contain format and audio data chunks")
 	}
@@ -398,6 +488,10 @@ func validatePCMWave(data []byte) error {
 func (s *Server) soundItem(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodDelete {
 		methodNotAllowed(w)
+		return
+	}
+	if err := requireEmptyBody(w, r, 4<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "sound deletion does not accept a request body")
 		return
 	}
 	s.uploadMu.Lock()
@@ -425,7 +519,20 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	if hostname == "" {
 		hostname = config.MDNSHostname
 	}
-	writeJSON(w, 200, map[string]string{"url": fmt.Sprintf("http://%s:%d", hostname, s.manager.Settings().HTTPPort), "hostname": hostname})
+	// A remote browser may have connected through Finder using the validated
+	// numeric LAN address because mDNS is unavailable on its network. Keep that
+	// working host in the returned URL. The local host dashboard instead gets
+	// the stable installation hostname to share with other devices.
+	if !s.isHostLoopbackRequest(r) {
+		if requestHost, _, err := net.SplitHostPort(r.Host); err == nil && requestHost != "" {
+			hostname = requestHost
+		}
+	}
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
+	}
+	writeJSON(w, 200, map[string]string{"url": fmt.Sprintf("%s://%s:%d", scheme, hostname, s.manager.Settings().HTTPPort), "hostname": hostname})
 }
 
 func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
@@ -433,10 +540,28 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
+	if err := requireEmptyBody(w, r, 4<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "update check does not accept a request body")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	result, err := s.performUpdateCheck(ctx)
 	if err != nil {
+		var rateLimitErr *updateCheckRateLimitError
+		if errors.As(err, &rateLimitErr) {
+			retryAfter := int((rateLimitErr.retryAfter + time.Second - 1) / time.Second)
+			if retryAfter < 1 {
+				retryAfter = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
+			writeError(w, http.StatusTooManyRequests, err.Error())
+			return
+		}
+		if errors.Is(err, errUpdateCheckInProgress) || errors.Is(err, errUpdateInstalling) {
+			writeError(w, http.StatusConflict, err.Error())
+			return
+		}
 		writeError(w, 502, err.Error())
 		return
 	}
@@ -444,18 +569,31 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) performUpdateCheck(ctx context.Context) (update.Result, error) {
+	return s.performUpdateCheckWithCooldown(ctx, true)
+}
+
+func (s *Server) performUpdateCheckWithCooldown(ctx context.Context, enforceCooldown bool) (update.Result, error) {
 	settings := s.manager.Settings()
 	s.mu.Lock()
 	if s.updateStatus.Checking {
 		s.mu.Unlock()
-		return update.Result{}, errors.New("an update check is already in progress")
+		return update.Result{}, errUpdateCheckInProgress
 	}
 	if s.updateStatus.Installing {
 		s.mu.Unlock()
-		return update.Result{}, errors.New("an update is already installing")
+		return update.Result{}, errUpdateInstalling
+	}
+	now := time.Now()
+	if enforceCooldown && !s.lastUpdateCheckAt.IsZero() && now.Sub(s.lastUpdateCheckAt) < updateCheckCooldown {
+		wait := updateCheckCooldown - now.Sub(s.lastUpdateCheckAt)
+		s.mu.Unlock()
+		return update.Result{}, &updateCheckRateLimitError{retryAfter: wait}
 	}
 	s.checkID++
 	checkID := s.checkID
+	if enforceCooldown {
+		s.lastUpdateCheckAt = now
+	}
 	s.updateStatus = UpdateStatus{Checking: true}
 	s.mu.Unlock()
 	result, err := s.checkUpdate(ctx, s.version, settings.UpdateChannel)
@@ -488,7 +626,7 @@ func (s *Server) performUpdateCheck(ctx context.Context) (update.Result, error) 
 func (s *Server) CheckOnStartup(ctx context.Context) {
 	go func() {
 		checkCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		result, err := s.performUpdateCheck(checkCtx)
+		result, err := s.performUpdateCheckWithCooldown(checkCtx, false)
 		cancel()
 		if err != nil || !result.Available || s.manager.Settings().UpdateMode != "auto" {
 			return
@@ -517,6 +655,10 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
+	if err := requireEmptyBody(w, r, 4<<10); err != nil {
+		writeError(w, http.StatusBadRequest, "update installation does not accept a request body")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Minute)
 	defer cancel()
 	started, err := s.startPendingUpdate(ctx)
@@ -536,9 +678,13 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 func (s *Server) startPendingUpdate(ctx context.Context) (bool, error) {
 	s.mu.Lock()
 	manifest := s.pending
+	if s.updateStatus.Checking {
+		s.mu.Unlock()
+		return false, errUpdateCheckInProgress
+	}
 	if s.updateStatus.Installing {
 		s.mu.Unlock()
-		return false, errors.New("an update is already installing")
+		return false, errUpdateInstalling
 	}
 	if manifest == nil {
 		s.mu.Unlock()
@@ -591,7 +737,11 @@ func (s *Server) localOnly(next http.Handler) http.Handler {
 			}
 		} else {
 			u, parseErr := neturl(origin)
-			if parseErr != nil || u.Scheme != "http" || u.User != nil || u.Path != "" ||
+			expectedScheme := "http"
+			if r.TLS != nil {
+				expectedScheme = "https"
+			}
+			if parseErr != nil || u.Scheme != expectedScheme || u.User != nil || u.Path != "" ||
 				u.RawQuery != "" || u.Fragment != "" || !sameHost(u, r.Host) {
 				http.Error(w, "cross-origin request blocked", http.StatusForbidden)
 				return
@@ -675,9 +825,33 @@ func securityHeaders(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")
+		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'; frame-ancestors 'none'")
+		if r.TLS != nil {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
+		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") ||
+			strings.HasPrefix(r.URL.Path, "/api/") {
+			// The dashboard assets are intentionally unversioned, and API
+			// responses may contain controller/device state. Do not let browsers
+			// keep stale UI files or cache local control data between sessions.
+			w.Header().Set("Cache-Control", "no-store")
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func requireEmptyBody(w http.ResponseWriter, r *http.Request, max int64) error {
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, max))
+	if err != nil {
+		return err
+	}
+	if len(bytes.TrimSpace(body)) != 0 {
+		return errors.New("request body must be empty")
+	}
+	return nil
 }
 
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any, max int64) error {
