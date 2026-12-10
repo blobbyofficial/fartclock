@@ -1,3 +1,5 @@
+> **First-alpha scope:** host-only local dashboard. Remote pairing, LAN control and phone-as-controller are deferred until HTTPS/certificate trust is validated. Remote control must remain disabled/fail-closed; Finder is discovery-only. The eight proposed extra triggers are deferred. See the master plan and next development round.
+
 # FartClock development status
 
 This document separates implementation present in the repository from behaviour that has actually been verified on Windows hardware. A successful compile is not evidence that Windows audio, tray, installer or networking behaviour works correctly at runtime.
