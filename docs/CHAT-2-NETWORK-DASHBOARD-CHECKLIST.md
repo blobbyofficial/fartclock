@@ -19,7 +19,9 @@ The first alpha is host-only. The local dashboard is used on the FartClock compu
 - [ ] Keep the HTTPS/certificate proposal and remote pairing design as **DEFERRED — FUTURE UPDATE**. Continue unrelated alpha work rather than waiting for certificate UX.
 - [ ] Do not defer security vulnerabilities, unauthorised local access, credential leakage or unsafe file operations.
 
-## 2. Host/device management experience
+## 2. Host/device management experience — future update except local diagnostics
+
+Remote device pairing, approvals, controller listing and revocation are not part of the host-only alpha. Do not expose these controls as active alpha functionality. Preserve only local host diagnostics or settings that are independently useful and safe.
 
 - [ ] Add a Devices or Connections page/section to the dashboard.
 - [ ] Show the host identity and whether remote control is enabled.
@@ -110,14 +112,14 @@ The canonical dashboard is **web/**. The copy at **internal/server/web/** is emb
 - [ ] After changing `web/`, run **scripts/sync-dashboard.ps1**.
 - [ ] Verify `web/` and `internal/server/web/` are byte-identical after synchronising.
 - [ ] Test on physical Windows hardware and at least one second device on a separate network interface.
-- [ ] Test a paired and an unpaired phone/browser separately.
+- [ ] Defer paired/unpaired phone-browser tests until the HTTPS/certificate-trust future update. For alpha, verify remote controller access is disabled/fail-closed.
 - [ ] Update this checklist honestly and open a PR against main.
 - [ ] Do not edit Developer 1's runtime/config paths or Developer 3's installer/site/workflow paths. Do not use PR comments for inter-developer coordination; only a genuinely blocking dependency may use one concise note under docs/developer-handoffs/ as a last resort.
 - [ ] Do not expose the dashboard publicly or publish a release.
 
 ## Completion report required in the PR
 
-State: threat model; pairing and approval flow; routes protected; credential storage and revocation behaviour; negative security tests; network/device tests; mobile dashboard tests; Windows host-approval validation; API changes needed from Developer 1; package outputs needed by Developer 3; remaining blockers.
+State: host-only security boundary; routes and local-peer protections; upload/request safety tests; discovery-only behaviour; local dashboard tests; Windows/network tests completed/not completed; confirmation that remote control is disabled/fail-closed; deferred HTTPS/pairing/mobile-control items; remaining blockers.
 
 ## Release scope and blocker handling
 
