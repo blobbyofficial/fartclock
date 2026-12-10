@@ -84,7 +84,7 @@ Do not start implementing the eight new Windows triggers yet. Do not change inte
 
 **Current PR:** #5  
 **Branch:** continue work/chat-2-network-dashboard  
-**Owned source paths:** internal/server/, internal/discovery/, cmd/fartclock-finder/, web/, internal/server/web/ and tests in those packages.
+**Owned source paths:** internal/server/, internal/discovery/, cmd/fartclock-finder/, dashboard HTML/JavaScript in web/ and generated internal/server/web/ (excluding Developer 4's CSS and UI icon paths), and tests in those packages.
 
 ### Required work, in order
 
