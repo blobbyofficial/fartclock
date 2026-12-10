@@ -127,7 +127,7 @@ Source review performed against `main` on 10 December 2026. These are presentati
 
 ## 6. Initial asset inventory
 
-Eight original, self-contained outline SVGs are present in `web/icons/`, `internal/server/web/assets/icons/` and `docs/assets/ui/`: activity, clock, keyboard, mouse, audio, monitor, settings and network. All three copies of each icon were fetched back from the branch and verified byte-identical. Source structure and mirror consistency are checked; optical rendering at 16/20/24/32 px remains outstanding. They have not been integrated into HTML because HTML ownership remains with Developers 2 and 3.
+Eight original, self-contained outline SVGs are present in `web/icons/`, `internal/server/web/assets/icons/` and `docs/assets/ui/`: activity, clock, keyboard, mouse, audio, monitor, settings and network. All three copies of each icon were fetched back from the branch and verified byte-identical. Source structure and mirror consistency are checked. All eight icons have been locally rendered at representative sizes; keyboard and settings were additionally checked at 16/20/24/32/48 px. Browser integration and currentColor inheritance remain outstanding. They have not been integrated into HTML because HTML ownership remains with Developers 2 and 3.
 
 
 ## 7. Completion evidence
@@ -163,8 +163,9 @@ Source review performed against `main` on 10 December 2026. This is a presentati
 - [x] Calculate WCAG contrast ratios for the documented base text/status tokens against page, panel and panel2 backgrounds.
 - [ ] Audit every actual rendered text, border, icon and control-state pairing after CSS ownership gates open.
 - [x] Identify concrete dashboard selectors that currently use the failing `--dim` token from source.
-- [x] Render-check the revised keyboard icon at 16, 20, 24, 32 and 48 px with a local SVG renderer.
-- [ ] Render-check the remaining seven icons at those sizes.
+- [x] Render-check keyboard and settings icons at 16, 20, 24, 32 and 48 px with a local SVG renderer.
+- [x] Render-check the other six icons at 16, 24 and 32 px in a local contact sheet.
+- [ ] Inspect final browser rendering, currentColor inheritance and actual in-product icon sizing after approved HTML integration.
 - The measured `--dim` token (`#777469`) gives 3.73:1 on `--panel` and 3.49:1 on `--panel2`, below the 4.5:1 normal-text target. Essential panel copy should use `--muted` (`#a5a093`) or another measured passing colour. Full measurements are in `docs/UI-UX-DESIGN-SYSTEM.md`.
 
 
