@@ -188,7 +188,7 @@ The Windows artifact (`FartClock-Windows-x64`, ID `16042914446`) was downloaded 
 ## Next development round — real-browser website regression coverage (10 December 2026)
 
 - [x] Keep the existing Node mocked-DOM release-loader tests; the browser suite supplements rather than replaces them.
-- [x] Add a reproducible Chromium harness using the exact Playwright dependency version `1.56.1`; CI installs the matching Chromium build through Playwright.
+- [x] Add a reproducible Chromium harness using the exact Playwright dependency version `1.56.1`; CI pins Ubuntu 24.04 and installs the matching Chromium build through Playwright.
 - [x] Serve `docs/` locally in the browser test and intercept the GitHub Releases API so the suite never depends on a live public release.
 - [x] Exercise no-release, complete preview, complete stable, incomplete-latest-with-older-complete, untrusted asset hostname and API-failure states.
 - [x] Check release link URLs/labels, disabled semantics, version/status/FAQ/footer/social metadata and package-size copy.
