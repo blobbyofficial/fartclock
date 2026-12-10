@@ -1,3 +1,5 @@
+> **Integration notice — 10 December 2026:** This document contains historical assignments and branch assumptions from an earlier development round. Do not use its old branch names, dependency status or PR state as current instructions. The authoritative developer roles, ownership boundaries, branch workflow and merge policy are now in [DEVELOPMENT-WORKFLOW.md](DEVELOPMENT-WORKFLOW.md). All work returns to `main`; fetch the latest `main` before continuing. The project owner controls integration.
+
 # FartClock — next development round
 
 **Assessment date:** 7 December 2026  
