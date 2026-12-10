@@ -95,16 +95,18 @@ Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the insta
 
 ## Multi-chat development
 
-Development is split into three independent workstreams so runtime, security/dashboard and release work can progress without overlapping edits:
+Development is split into four independent workstreams so runtime, security/dashboard, release engineering and visual UX can progress without overlapping functional edits:
 
-- [Three-chat developer plan](docs/MULTI-CHAT-DEVELOPMENT-PLAN.md)
+- [Four-chat developer plan](docs/MULTI-CHAT-DEVELOPMENT-PLAN.md)
 - [Developer 1 — Runtime & Windows checklist](docs/CHAT-1-RUNTIME-CHECKLIST.md)
 - [Developer 2 — Security, networking & dashboard checklist](docs/CHAT-2-NETWORK-DASHBOARD-CHECKLIST.md)
 - [Developer 3 — Website, installer & release checklist](docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md)
+- [Developer 4 — Visual UI, icons & UX checklist](docs/CHAT-4-UI-UX-CHECKLIST.md)
+- [FartClock UI/UX design system](docs/UI-UX-DESIGN-SYSTEM.md)
 
-Each chat has a dedicated branch, explicit path ownership, a copy-ready starter prompt and a pull-request handoff. These checklists do not replace the project-wide release gates.
+Each chat has a dedicated branch, explicit path ownership, a copy-ready starter prompt and a pull-request handoff. Developers work independently and must not communicate directly; a repository handoff note is allowed only for a genuinely blocking dependency and as a last resort. These checklists do not replace the project-wide release gates.
 
 
 ## Next developer assignments
 
-The current, evidence-based assignments for the three developer chats are in [docs/NEXT-DEVELOPMENT-ROUND.md](docs/NEXT-DEVELOPMENT-ROUND.md). Each developer should read only the section matching their number.
+The current, evidence-based assignments for the four developer chats are in [docs/NEXT-DEVELOPMENT-ROUND.md](docs/NEXT-DEVELOPMENT-ROUND.md). Each developer should read only the section matching their number.
