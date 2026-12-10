@@ -40,7 +40,7 @@ const (
 	cmdResume       = 1005
 	cmdOpen         = 1006
 	cmdCopy         = 1007
-	cmdExit          = 1008
+	cmdExit         = 1008
 	cmdManageDevices = 1009
 )
 
