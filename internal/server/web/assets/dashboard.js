@@ -7,8 +7,24 @@
   let dashboardAddress = 'discovering…';
   let dashboardURL = '';
   let toastTimer = null;
-  const views = ['overview','triggers','schedule','sounds','effects','updates','activity'];
-  const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',updates:'Updates',activity:'Activity'};
+  let pairingRequestID = '';
+  let deviceRefreshTimer = null;
+  let savedRemoteControlEnabled = false;
+  let hostDeviceRefreshSequence = 0;
+  function isLoopbackHostname(hostname) {
+    const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host === '::1') return true;
+    const octets = host.split('.');
+    if (octets.length !== 4 || octets[0] !== '127') return false;
+    return octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+  }
+  const isHostBrowser = isLoopbackHostname(location.hostname);
+  $('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller';
+  $('sessionRole').classList.toggle('remote', !isHostBrowser);
+  const views = ['overview','triggers','schedule','sounds','effects','updates','activity','devices'];
+  const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
+  $('devicesNav').hidden = !isHostBrowser;
+  $('logoutButton').hidden = isHostBrowser;
 
   function toast(message, error=false) {
     toastEl.textContent = message;
@@ -21,7 +37,15 @@
     const response = await fetch(path, {cache:'no-store', ...options});
     let data;
     try { data = await response.json(); } catch { throw new Error(`Unexpected response (${response.status})`); }
-    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    if (!response.ok) {
+      if (!isHostBrowser && (response.status === 401 || response.status === 403) &&
+          !path.startsWith('/api/pair/')) {
+        showPairingGate(data.error || 'This controller is no longer authorised. Pair it again with the host.');
+      }
+      const error = new Error(data.error || `Request failed (${response.status})`);
+      error.status = response.status;
+      throw error;
+    }
     return data;
   }
   function switchView(name) {
@@ -30,6 +54,14 @@
     document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === name));
     $('pageTitle').textContent = pageNames[name];
     if (name === 'activity') renderEvents('allEvents', state?.events || []);
+    if (deviceRefreshTimer !== null) {
+      clearTimeout(deviceRefreshTimer);
+      deviceRefreshTimer = null;
+    }
+    if (name === 'devices' && isHostBrowser) {
+      refreshHostDevices();
+      scheduleHostDeviceRefresh();
+    }
   }
   const durationUnitMilliseconds = {
     ms: 1,
@@ -122,7 +154,7 @@
     if (!state) return;
     $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
     $('statusPill').classList.toggle('off',!state.enabled);
-    $('statusPill').innerHTML=`<i></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
+    $('statusPill').innerHTML=`<i aria-hidden="true"></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
     $('heroStatus').textContent=state.enabled?'Farting enabled':'Farting disabled';
     $('toggleButton').textContent=state.enabled?'Disable farting':'Enable farting';
     $('statTotal').textContent=state.totalFarts.toLocaleString(); $('statHour').textContent=state.fartsThisHour;
@@ -147,6 +179,87 @@
     $('installUpdate').disabled=!pendingUpdate;
     $('updateStatus').textContent=result.available?`Version ${result.latest} is available. ${result.notes||''}`:`You're up to date (${result.current||state?.version||''}).`;
   }
+  function showPairingGate(message='Pair this browser with the FartClock host to continue.') {
+    $('appShell').hidden = true;
+    $('pairingGate').hidden = false;
+    $('pairStatus').textContent = message;
+    $('pairButton').disabled = false;
+  }
+  async function requestPairing() {
+    const button = $('pairButton');
+    button.disabled = true;
+    $('pairStatus').textContent = 'Sending a pairing request to the host…';
+    try {
+      const request = await api('/api/pair/request', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('deviceName').value.trim() || 'Remote device'})});
+      pairingRequestID = request.requestId;
+      const expiresInMs = Number(request.expiresInMs);
+      if (!Number.isFinite(expiresInMs) || expiresInMs <= 0 || expiresInMs > 120000) {
+        throw new Error('The host returned an invalid pairing expiry duration.');
+      }
+      const expiresAt = Date.now() + expiresInMs;
+      $('pairStatus').textContent = 'Request sent. Keep this page open while the person at the host approves it.';
+      while (Date.now() < expiresAt) {
+        const remaining = expiresAt - Date.now();
+        await new Promise(resolve => window.setTimeout(resolve, Math.min(1500, Math.max(100, remaining))));
+        const completion = await api('/api/pair/complete', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:pairingRequestID})});
+        if (completion.ok) {
+          pairingRequestID = '';
+          $('pairingGate').hidden = true;
+          $('appShell').hidden = false;
+          $('logoutButton').hidden = false;
+          toast('This browser is now paired with the host.');
+          await refresh();
+          return;
+        }
+        if (completion.status !== 'pending') throw new Error('The host did not approve this pairing request.');
+      }
+      throw new Error('This pairing request expired. Submit a new request and ask the host to keep Devices open.');
+    } catch (error) {
+      pairingRequestID = '';
+      $('pairStatus').textContent = error.message;
+      button.disabled = false;
+    }
+  }
+  function formatLastSeen(value) {
+    if (!value) return 'Not seen since pairing';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Last seen time unavailable' : `Last seen ${date.toLocaleString()}`;
+  }
+  function scheduleHostDeviceRefresh() {
+    if (!isHostBrowser || !$('view-devices').classList.contains('active')) return;
+    deviceRefreshTimer = window.setTimeout(async () => {
+      await refreshHostDevices(true);
+      deviceRefreshTimer = null;
+      scheduleHostDeviceRefresh();
+    }, 5000);
+  }
+  async function refreshHostDevices(silent=false) {
+    if (!isHostBrowser) return;
+    const refreshSequence = ++hostDeviceRefreshSequence;
+    try {
+      const data = await api('/api/host/devices');
+      if (refreshSequence !== hostDeviceRefreshSequence) return;
+      const confirmedRemoteControl = !!data.remoteControlEnabled;
+      const hasUnsavedRemoteControlChange = $('remoteControlEnabled').checked !== savedRemoteControlEnabled;
+      savedRemoteControlEnabled = confirmedRemoteControl;
+      if (!hasUnsavedRemoteControlChange) {
+        $('remoteControlEnabled').checked = confirmedRemoteControl;
+      }
+      const storageWarning = data.storageError || data.storageWarning;
+      $('trustStoreWarning').hidden = !storageWarning;
+      $('resetTrustStore').hidden = !data.storageError;
+      if (storageWarning) $('trustStoreWarning').textContent = storageWarning;
+      const pending = data.pending || [];
+      $('pendingPairings').innerHTML = pending.length ? pending.map(item => {
+        const status = item.status === 'approved'
+          ? `<div class="device-actions"><span class="device-approved">Approved · waiting for device</span><button class="mini-button" data-deny-pair="${esc(item.id)}">Cancel</button></div>`
+          : `<div class="device-actions"><button class="mini-button" data-approve-pair="${esc(item.id)}">Approve</button><button class="mini-button" data-deny-pair="${esc(item.id)}">Deny</button></div>`;
+        return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${esc(item.remoteIP)} · Expires ${new Date(item.expiresAt).toLocaleTimeString()}</small></div>${status}</div>`;
+      }).join('') : '<div class="empty-state">No pending requests.</div>';
+      const controllers = data.controllers || [];
+      $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
+    } catch (error) { if (!silent) toast(error.message, true); }
+  }
   async function refresh() {
     try {
       state=await api('/api/state');
@@ -154,8 +267,15 @@
         const connection = await api('/api/connect');
         dashboardAddress = connection.url ? connection.url.replace(/^https?:\/\//, '') : (connection.hostname || 'LAN address unavailable');
         dashboardURL = connection.url || '';
-      } catch { dashboardAddress = 'LAN address unavailable'; dashboardURL = ''; }
+        if ($('hostIdentity')) $('hostIdentity').textContent = connection.hostname || dashboardAddress;
+      } catch {
+        dashboardAddress = 'LAN address unavailable';
+        dashboardURL = '';
+        if ($('hostIdentity')) $('hostIdentity').textContent = 'Installation identity unavailable';
+      }
       render();
+      $('logoutButton').hidden = isHostBrowser;
+      if (isHostBrowser) await refreshHostDevices();
       try {
         const updateStatus = await api('/api/update/status');
         renderUpdateStatus(updateStatus);
@@ -164,7 +284,10 @@
         if (updateStatus.checking || updateStatus.installing) scheduleUpdateStatusRefresh(0);
       } catch { /* older builds do not expose update status */ }
     }
-    catch (error) { toast(error.message,true); $('statusPill').classList.add('off'); $('statusPill').innerHTML='<i></i> Disconnected'; }
+    catch (error) {
+      if (!isHostBrowser && (error.status === 401 || error.status === 403)) { showPairingGate(error.message); return; }
+      toast(error.message,true); $('statusPill').classList.add('off'); $('statusPill').innerHTML='<i aria-hidden="true"></i> Disconnected';
+    }
   }
   function scheduleUpdateStatusRefresh(attempt) {
     if (attempt >= 8) return;
@@ -195,7 +318,26 @@
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
-  $('copyAddress').addEventListener('click',async()=>{if(!dashboardURL)return;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(dashboardURL);}else{const input=document.createElement('textarea');input.value=dashboardURL;input.setAttribute('readonly','');input.style.position='fixed';input.style.opacity='0';document.body.appendChild(input);input.select();const copied=document.execCommand('copy');input.remove();if(!copied)throw new Error('copy unavailable');}toast('Dashboard address copied.');}catch{toast('Copy failed. Use the address shown here.',true);}}); $('refreshActivity').addEventListener('click',refresh);
+  $('pairButton').addEventListener('click',requestPairing);
+  $('logoutButton').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'});$('logoutButton').hidden=true;showPairingGate('This browser has been signed out. Pair it again to regain access.');}catch(error){toast(error.message,true);}});
+  $('saveRemoteControl').addEventListener('click',async()=>{
+    const requested = $('remoteControlEnabled').checked;
+    try {
+      await api('/api/host/remote-control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:requested})});
+      savedRemoteControlEnabled = requested;
+      await refreshHostDevices();
+      toast('Remote-control setting saved.');
+    } catch(error) {
+      $('remoteControlEnabled').checked = savedRemoteControlEnabled;
+      toast(error.message,true);
+    }
+  });
+  $('refreshDevices').addEventListener('click',refreshHostDevices);
+  $('pendingPairings').addEventListener('click',async event=>{const approve=event.target.closest('[data-approve-pair]');const deny=event.target.closest('[data-deny-pair]');if(!approve&&!deny)return;const requestId=(approve||deny).dataset.approvePair||(approve||deny).dataset.denyPair;const route=approve?'/api/host/pairings/approve':'/api/host/pairings/deny';try{await api(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId})});await refreshHostDevices();toast(approve?'Device approved.':'Pairing request cancelled or denied.');}catch(error){toast(error.message,true);}});
+  $('controllerList').addEventListener('click',async event=>{const button=event.target.closest('[data-revoke-controller]');if(!button)return;if(!confirm('Revoke this device? Its current session will stop working immediately.'))return;try{await api('/api/host/devices/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({controllerId:button.dataset.revokeController})});await refreshHostDevices();toast('Device access revoked.');}catch(error){toast(error.message,true);}});
+  $('revokeAllDevices').addEventListener('click',async()=>{if(!confirm('Revoke every paired device? All remote sessions will stop working immediately.'))return;try{await api('/api/host/devices/revoke-all',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('All remote devices have been revoked.');}catch(error){toast(error.message,true);}});
+  $('resetTrustStore').addEventListener('click',async()=>{if(!confirm('Reset the trust store? This removes all paired devices and leaves remote control disabled.'))return;try{await api('/api/host/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('Trust store reset.');}catch(error){toast(error.message,true);}});
+  $('copyAddress').addEventListener('click',async()=>{if(!dashboardURL)return;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(dashboardURL);}else{const input=document.createElement('textarea');input.value=dashboardURL;input.setAttribute('readonly','');input.className='copy-fallback-input';document.body.appendChild(input);input.select();const copied=document.execCommand('copy');input.remove();if(!copied)throw new Error('copy unavailable');}toast('Dashboard address copied.');}catch{toast('Copy failed. Use the address shown here.',true);}}); $('refreshActivity').addEventListener('click',refresh);
   $('playButton').addEventListener('click',()=>command('play'));
   $('toggleButton').addEventListener('click',()=>command(state?.enabled?'disable':'enable'));
   document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>{const map={pause15:['pause',{minutes:15}],pause60:['pause',{minutes:60}],resume:['resume',{}]};const [action,extra]=map[el.dataset.action];command(action,extra);}));
@@ -205,5 +347,8 @@
   $('soundList').addEventListener('click',async event=>{const preview=event.target.closest('[data-preview-sound]');const select=event.target.closest('[data-select-sound]');const del=event.target.closest('[data-delete-sound]');if(preview)await command('previewSound',{name:preview.dataset.previewSound});if(select)await command('selectSound',{name:select.dataset.selectSound});if(del){if(!confirm(`Delete ${del.dataset.deleteSound}?`))return;try{await api(`/api/sounds/${encodeURIComponent(del.dataset.deleteSound)}`,{method:'DELETE'});await refresh();toast('Sound deleted.');}catch(error){toast(error.message,true);}}});
   $('checkUpdates').addEventListener('click',async()=>{pendingUpdate=false;$('installUpdate').disabled=true;$('updateStatus').textContent='Checking the update feed…';try{const result=await api('/api/update/check',{method:'POST'});renderUpdateStatus({checked:true,result});toast(result.available?'An update is available.':'FartClock is up to date.');}catch(error){$('updateStatus').textContent=error.message;toast(error.message,true);}});
   $('installUpdate').addEventListener('click',async()=>{if(!pendingUpdate)return;if(!confirm('Download, verify and launch the update installer? FartClock will close during the update.'))return;try{const result=await api('/api/update/install',{method:'POST'});$('updateStatus').textContent=result.message;toast('Verified update installer launched.');}catch(error){pendingUpdate=false;$('installUpdate').disabled=true;$('updateStatus').textContent=error.message;toast(error.message,true);}});
+  // The tray's Manage devices action opens loopback. Land host-local sessions
+  // directly on Devices; LAN sessions continue through the normal overview and pairing gate.
+  switchView(isHostBrowser ? 'devices' : 'overview');
   refresh();
 })();
