@@ -111,7 +111,7 @@ Do not claim the LAN security gate is complete while dashboard traffic is plain 
 
 **Current PR:** #4  
 **Branch:** continue work/chat-3-release-website  
-**Owned paths:** .github/workflows/, docs/, scripts/, installer/, root README and SECURITY documentation.
+**Owned paths:** .github/workflows/, docs/ excluding Developer 4's visual styles/assets/design docs, scripts/, installer/ excluding installer/ui/, root README and SECURITY documentation.
 
 The existing Node tests are useful for release-loader logic, but they use a mocked DOM. They do not prove that the actual page renders correctly, that CSS behaves at small widths, or that keyboard focus and disabled download links work in a real browser.
 
