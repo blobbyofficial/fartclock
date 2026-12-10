@@ -1,7 +1,7 @@
 name: Deploy FartClock website
 
+# Deployment is deliberately manual; merging docs must never publish the site implicitly.
 on:
-  # Deployment is deliberately manual; merging docs must never publish the site implicitly.
   workflow_dispatch:
 
 permissions:
