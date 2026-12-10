@@ -85,7 +85,7 @@ Checked GitHub PR metadata on 10 December 2026:
 
 - PR #4: open, not merged, mergeable; latest `test` and `build` checks succeeded.
 - PR #5: open, not merged, mergeable; latest `test` succeeded and `build` is in progress.
-- PR #8: open, not merged, mergeable; latest head has no reported check runs.
+- PR #8: open, not merged; latest head has no reported check runs and GitHub has not yet recalculated mergeability for that head.
 - Dashboard and website CSS gates remain closed. No CSS changes were made.
 - No independent browser, DPI, contrast, keyboard, reduced-motion or physical Windows test was run in this review.
 
