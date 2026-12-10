@@ -53,7 +53,7 @@ Do not modify dashboard or website HTML/JavaScript, Go source, server/API/auth/n
 
 ### Phase B — dashboard presentation
 
-<badge_placeholder/>
+**Gate:** do not edit dashboard CSS until PR #5 has merged.
 
 **Gate:** do not edit either dashboard CSS file until PR #5 has merged and its final dashboard markup/state is on `main`.
 
