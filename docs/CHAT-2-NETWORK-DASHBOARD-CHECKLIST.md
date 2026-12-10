@@ -48,7 +48,7 @@ The current app intentionally has no account login or cloud service. However, sa
 - [ ] Provide a visible route to disable all remote control quickly.
 - [ ] Do not collect more client data than needed to show and manage trusted devices.
 
-## 3. API and dashboard contract with Developer 1
+## 3. API and dashboard contract — derive from committed runtime source
 
 Developer 1 owns the runtime and settings model; Developer 2 owns the server and dashboard.
 
