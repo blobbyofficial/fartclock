@@ -166,6 +166,28 @@ func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	if secondRes.Code != 409 {
 		t.Fatalf("second install returned %d, wanted 409", secondRes.Code)
 	}
+
+	// Settings writes must be rejected while the installer is active. This
+	// guards the same server mutex boundary used to start an installation.
+	beforeSettings := manager.Settings()
+	changedSettings := beforeSettings
+	changedSettings.UpdateChannel = "beta"
+	settingsBody, err := json.Marshal(map[string]any{"settings": changedSettings})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settingsReq := httptest.NewRequest("POST", "http://127.0.0.1:47821/api/settings", bytes.NewReader(settingsBody))
+	settingsReq.RemoteAddr = "127.0.0.1:12345"
+	settingsReq.Header.Set("Origin", "http://127.0.0.1:47821")
+	settingsReq.Header.Set("Content-Type", "application/json")
+	settingsRes := httptest.NewRecorder()
+	api.Handler().ServeHTTP(settingsRes, settingsReq)
+	if settingsRes.Code != http.StatusConflict {
+		t.Fatalf("settings update during install returned %d, wanted 409: %s", settingsRes.Code, settingsRes.Body.String())
+	}
+	if got := manager.Settings().UpdateChannel; got != beforeSettings.UpdateChannel {
+		t.Fatalf("settings changed during installation: update channel=%q, want %q", got, beforeSettings.UpdateChannel)
+	}
 	close(finish)
 	select {
 	case code := <-firstDone:
