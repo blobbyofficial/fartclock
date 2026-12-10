@@ -1226,3 +1226,51 @@ func TestPairingResponseIncludesRelativeExpiryForRemoteClockSkew(t *testing.T) {
 		t.Fatalf("relative expiry disagrees with absolute expiry by %d ms", delta)
 	}
 }
+
+func TestHostManagementRequiresLocalhostURLAndLoopbackClient(t *testing.T) {
+	api := newPairingTestServer(t)
+
+	tests := []struct {
+		name       string
+		host       string
+		remoteAddr string
+		wantStatus int
+	}{
+		{
+			name:       "host tray opens localhost",
+			host:       "localhost:47821",
+			remoteAddr: "127.0.0.1:45678",
+			wantStatus: http.StatusOK,
+		},
+		{
+			name:       "loopback client using advertised hostname is remote",
+			host:       "fartclock-0123456789ab.local:47821",
+			remoteAddr: "127.0.0.1:45678",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "LAN client cannot claim localhost host header",
+			host:       "localhost:47821",
+			remoteAddr: "192.0.2.25:45678",
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "LAN client using advertised hostname is remote",
+			host:       "fartclock-0123456789ab.local:47821",
+			remoteAddr: "192.0.2.25:45678",
+			wantStatus: http.StatusForbidden,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://"+test.host+"/api/host/devices", nil)
+			req.RemoteAddr = test.remoteAddr
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, req)
+			if res.Code != test.wantStatus {
+				t.Fatalf("host-management request returned %d, wanted %d: %s", res.Code, test.wantStatus, res.Body.String())
+			}
+		})
+	}
+}
