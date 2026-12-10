@@ -126,3 +126,15 @@ WCAG relative-luminance contrast ratios were calculated from the documented hex 
 **Confirmed dashboard source uses:** the canonical dashboard stylesheet currently applies `--dim` to `.stat-card small`, `.quick-tile small`, `.hint`, `.sound-meta small` and `.event-time`. Several of these are rendered inside panel/card surfaces, where the measured token is below 4.5:1. The footer also uses `--dim` on the page background (4.04:1), which is still below 4.5:1 for normal-size text. These are concrete source-level findings, not a claim about every runtime state. Dashboard CSS cannot be edited until PR #5 merges; the planned fix is to replace essential small-copy uses with a measured passing token such as `--muted`, then verify the actual rendered surfaces.
 
 **Finding:** the dim token passes the 4.5:1 normal-text threshold on the page background only, and falls below it on both panel surfaces. Do not use `--dim` for essential small/normal-size text on panels. Prefer `--muted` for essential secondary copy; reserve `--dim` for non-essential decoration or large text only after checking its actual background. This does not establish that all other component combinations pass; measure focus rings, borders, disabled controls, icon strokes and translucent states separately.
+
+
+### SVG colour integration caveat
+
+The supplied SVG files use `stroke="currentColor"` (and selected filled details use `fill="currentColor"`). This inherits the surrounding text colour when SVG markup is inlined in the document, but an SVG loaded as an external image through `<img src="…">` does **not** inherit the host element's CSS `color`. Do not assume that setting `color` on an image's parent will recolour the file.
+
+When the owning HTML developer integrates the artwork, use either:
+
+1. Inline the SVG markup so `currentColor` inherits naturally, retaining an accessible label on the control and `aria-hidden="true"` on decorative artwork; or
+2. Use the external SVG as a CSS mask and set the mask element's `background-color: currentColor` (including the `-webkit-mask` equivalent where needed). A mask uses the SVG's alpha silhouette rather than relying on inherited SVG stroke colour.
+
+Do not change SVG strokes to hard-coded colours merely to make an `img` appear correctly. Verify actual browser support and contrast after integration.
