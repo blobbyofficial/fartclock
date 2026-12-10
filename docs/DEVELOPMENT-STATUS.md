@@ -1,3 +1,5 @@
+> **First-alpha scope decision (10 December 2026):** the first release is host-only, with a local dashboard on the Windows host. Remote LAN control, pairing and phone-as-controller are deferred until HTTPS/certificate trust is implemented and tested. Remote-control endpoints must be disabled and fail closed; Finder is discovery-only. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
+
 # FartClock development status
 
 This document separates implementation present in the repository from behaviour that has actually been verified on Windows hardware. A successful compile is not evidence that Windows audio, tray, installer or networking behaviour works correctly at runtime.
@@ -10,8 +12,8 @@ This document separates implementation present in the repository from behaviour 
 - Windows WAV playback and Core Audio mute/volume restoration integration.
 - Configurable function-key hotkey using `RegisterHotKey`; optional mouse click trigger; foreground application allow-list and exclusions.
 - Click-through monitor tint overlay with colour, opacity, fade timing and monitor targeting.
-- Embedded LAN-only dashboard, local PCM WAV upload/management and settings persistence.
-- UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback.
+- Embedded local dashboard, local PCM WAV upload/management and settings persistence. The current development server may be reachable from the allowed local subnet; this is not the intended first-alpha boundary.
+- UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback. Finder is discovery-only in the first alpha.
 - Update channels, semantic-version checks, trusted release-URL validation, bounded download and SHA-256 verification, manual/startup/automatic modes.
 - Inno Setup installer source, separate Victim Setup and Villain Finder ZIP package definitions (including a release-matched `VERSION.txt`), Windows CI/package workflow, product website and manually gated release workflow.
 - Public site download roles, disabled pre-release states, explicit local-network authentication warnings and package checksum links.
@@ -37,7 +39,7 @@ The GitHub Actions workflows are the source of truth for current build status:
 - Verify tray double-click, right-click menu, Explorer restart recovery and user startup behaviour.
 - Verify registered hotkeys, mouse triggers and foreground application filtering. FartClock now restricts global hotkeys to F1–F11 and F13–F24; legacy unsafe hotkeys are disabled on load without discarding other settings.
 - Verify tint overlay click-through behaviour, fade timing, DPI scaling, multi-monitor layout and display wake/sleep.
-- Test UDP Finder discovery and the installation-specific `fartclock-<id>.local` hostname across Wi-Fi, Ethernet, iOS and Android. Some routers block client isolation or multicast.
+- Test UDP Finder discovery and the installation-specific `fartclock-<id>.local` hostname on a second Windows device across Wi-Fi/Ethernet. Mobile-controller tests are deferred with remote control.
 - Review Windows Defender and SmartScreen reputation on a clean machine. Binaries are unsigned; a clean verdict cannot be guaranteed. Legitimate code signing is recommended when a suitable certificate is available.
 - Replace the provisional bundled sound and icon in `assets/` with the final supplied versions before alpha.
 - Preliminary provisional-asset inspection found `assets/default.wav` is PCM mono 44.1 kHz 16-bit with about 2.15 seconds of sample data, but the file includes 3,162 bytes beyond the RIFF-declared container length. The provisional 16–256 px ICO and SVG share a palette but are not visually identical; final asset consistency and actual Windows playback remain unverified. No substitute assets were invented or changed.
@@ -47,7 +49,7 @@ The GitHub Actions workflows are the source of truth for current build status:
 
 ## Security model
 
-The dashboard intentionally has no user account or cloud login. It is restricted to the host's local network, validates its expected Host value, and requires same-origin browser requests for state changes. Anyone on the same local subnet who can reach the dashboard can still control the application. Do not forward its port or expose it to the public internet.
+The current development dashboard has no individual controller authentication. A device on an allowed local subnet may be able to issue commands or change settings. Do not expose development builds to untrusted networks or forward their ports. For the first alpha, remote dashboard access and remote-control routes must be disabled and fail closed; the dashboard is intended for the Windows host computer only. This must be verified in the integrated application before publication. Finder discovery must never grant control. HTTPS/certificate trust, pairing and phone-as-controller are deferred future-update work.
 
 The updater accepts only this project's HTTPS GitHub release installer, validates the version and URL, limits download size and checks SHA-256 before launching Setup.exe. Update signature authenticity currently relies on the HTTPS GitHub release path plus the repository-managed manifest and checksum; Authenticode signing should be added when a legitimate certificate is available.
 

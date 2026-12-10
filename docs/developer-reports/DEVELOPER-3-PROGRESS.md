@@ -123,3 +123,35 @@ The current PR head is `bada906431054dd9e4bee8983d22fa10a79c00c6`. The exact-hea
 **Estimated Developer 3 engineering completion: 85%.** This is a workstream estimate, not a project release-readiness score. The remaining work is primarily real-device/owner/cross-developer validation: physical Windows 11 installer/update/uninstall and Finder tests; manual visual and assistive-technology review; GitHub Pages configuration; final supplied assets and provenance; Defender/SmartScreen and code-signing review; real approved-release/feed verification; and runtime/security handoffs from Developers 1 and 2. The checklist's unchecked items remain open rather than being marked complete on the strength of mock data or hosted CI.
 
 The assignment brief is now copied into this branch at `docs/NEXT-DEVELOPMENT-ROUND.md` so the PR contains the exact task being accepted. No release, deployment or merge was performed.
+
+## J. Replacement-chat independent audit — 10 December 2026
+
+The replacement chat independently rechecked the repository, PR #4, the latest `main` branch, PR #7 and the actual Developer 3 implementation rather than carrying forward the earlier 85% estimate.
+
+### Repository and integration state
+
+- PR #4 remains open and unmerged. Its branch was at `9ba11e37fb3209b86e2947aa325e37b2b4d76c2e` at the start of this audit; the branch was 154 commits ahead of `main` and one commit behind it. The latest main commit adds next-round links to README and the multi-chat plan. Safe integration with latest main is still required.
+- PR #7 remains open and unmerged. Its host-only alpha scope changes are consistent with the owner's explicit replacement-chat instructions and have been applied to Developer 3's public-facing copy and release documentation.
+- Exact-head CI and Windows package workflows passed on the handoff head `9ba11e37fb3209b86e2947aa325e37b2b4d76c2e`: CI run `48633018597` and Windows package run `48633018518`. These results do not cover subsequent replacement-chat commits.
+
+### Code audit findings
+
+- Reviewed the website release loader: downloads are disabled on no-release/API-failure/incomplete-release states; an incomplete latest non-draft release does not fall back to an older release; asset URLs are constrained to HTTPS `github.com` paths for this repository, tag and exact filename.
+- Reviewed release manifest validation and tests: version/channel checks, repository-bound installer URL, exact installer-byte SHA-256, unpublished candidate state and canonical publication timestamp validation are present.
+- Reviewed release workflow gates and static checks: manual confirmation, Windows validation acknowledgement, default-branch guard, narrow write permission and release/tag/asset verification are present. The real post-publication API path remains unverified because no release is approved.
+- Reviewed Inno Setup source and its Windows smoke test: host-only package inputs, legacy Finder cleanup, per-user startup, update-only relaunch and a named-mutex uninstall guard are present. Hosted smoke tests do not prove live tray shutdown/update behaviour or a physical Windows 11 install.
+- No source-level defect was established in these reviewed paths during this pass. The material issue found was documentation/product-scope drift: the site and README described remote dashboard access and pairing as an alpha blocker even though the owner's latest decision defers remote control and requires a host-only alpha.
+
+### Implemented in the replacement chat
+
+- Updated README and SECURITY.md to distinguish the current unauthenticated development build from the intended host-only alpha.
+- Updated public website role/how-it-works/safety/FAQ copy and all dynamic release-state descriptions: Finder is discovery-only, remote dashboard control is unavailable in the first alpha, and current development builds remain unsafe for untrusted networks.
+- Strengthened `scripts/check-website.mjs` so the host-only alpha boundary and fail-closed requirement are checked automatically and stale pairing-as-alpha-blocker wording is rejected.
+- Updated the project readiness, release and development-status documents to use the host-only alpha gates and explicitly defer HTTPS, pairing, remote API control and mobile-controller QA.
+- Updated the Developer 3 checklist to distinguish the required first-alpha fail-closed verification from future remote-control work.
+
+The first implementation commit was `5f559ede2d59daef6073d301bf4cd6a392bcb4cf`; it updates README, SECURITY, the website HTML/JS and the website checker. The documentation reconciliation is included in the current commit. Do not treat the changes as tested until exact-head CI completes.
+
+### Recalculated progress
+
+**Developer 3 engineering completion remains provisionally 75% pending successful CI on the replacement-chat changes.** The earlier 85% was too optimistic because it treated external/manual validation and the outdated host/remote-control scope as if they were already resolved. The following remain open: physical Windows 11 install/upgrade/update/uninstall; Finder launch and second-machine discovery; manual visual/accessibility review; Pages configuration/deployment; final creator-supplied assets and provenance; signing and Defender/SmartScreen review; real approved-release/feed verification; integrated remote-control fail-closed evidence from the runtime/security workstream; and safe integration with latest main.

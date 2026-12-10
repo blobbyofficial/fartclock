@@ -11,9 +11,9 @@ Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST
 
 ## Progress on this branch — 6 December 2026
 
-The first implementation pass is on `work/chat-3-release-website`. The public site now presents separate Victim (host) and Villain (Finder) roles, shows the current authentication limitation clearly, and keeps all downloads disabled unless an official non-draft release contains the expected Setup, Finder ZIP and checksum assets. The Inno Setup package is host-only. CI builds the Finder ZIP separately and validates its contents and SHA-256 checksums. Linux CI and the Windows-native package workflow both passed on PR #4 (commit `925aa6c736ee20bc260353609e6b9d36d087175f`). The manual release gate has been retained; no release has been created.
+The first implementation pass is on `work/chat-3-release-website`. The public site now presents separate Victim (host) and Villain (Finder) roles, explains the host-only alpha boundary, discovery-only Finder and the current development-build security limitation, and keeps all downloads disabled unless an official non-draft release contains the expected Setup, Finder ZIP and checksum assets. The Inno Setup package is host-only. CI builds the Finder ZIP separately and validates its contents and SHA-256 checksums. Linux CI and the Windows-native package workflow both passed on PR #4 (commit `925aa6c736ee20bc260353609e6b9d36d087175f`). The manual release gate has been retained; no release has been created.
 
-Automated website checks and release-loader regression tests have been added and wired into CI, Windows package validation, Pages validation and the manual release workflow. These checks do not replace browser-based visual testing or clean-machine Windows installation tests. The final supplied sound and icon are still required, and the pairing/authentication blocker remains owned by Developer 2.
+Automated website checks and release-loader regression tests have been added and wired into CI, Windows package validation, Pages validation and the manual release workflow. These checks do not replace browser-based visual testing or clean-machine Windows installation tests. The final supplied sound and icon are still required, and the remote pairing and controller authentication are deferred; the first-alpha release gate is proving that remote control is disabled and fails closed.
 
 ## Continuation — 7 December 2026
 
@@ -144,7 +144,7 @@ The original installer on `main` bundled both FartClock.exe and FartClock-Finder
 - [x] Update README build instructions with the Node site validation command, release-loader tests and manifest-generation tests, and retain the existing reproducible Windows build steps.
 - [x] Document Victim and Villain package contents and their different purposes in the website and root README.
 - [x] Document TCP 47821, UDP 47822 and mDNS UDP 5353, and clearly warn that the current dashboard is not authenticated.
-- [ ] Document pairing and remote-control limits only after Developer 2 confirms the implemented design.
+- [ ] Document the host-only alpha boundary accurately; keep remote pairing/control described as deferred until HTTPS/certificate trust is delivered.
 - [ ] Document Windows trigger and playback limitations only after Developer 1 confirms actual behaviour.
 - [x] Update SECURITY.md to state explicitly that controller authentication and host-approved pairing are not yet implemented.
 - [x] Align Setup.exe, Finder.zip, stable/preview channel and checksum naming across the site, workflows and README.
@@ -229,3 +229,12 @@ The Developer 3 section of `docs/NEXT-DEVELOPMENT-ROUND.md` is complete on this 
 **Progress estimate:** 85% of Developer 3's assigned engineering work is complete. The remaining 15% is concentrated in evidence that cannot honestly be manufactured by source changes or hosted CI: physical Windows 11 installation/update/Finder tests, manual assistive-technology review, real Pages configuration, final owner-supplied assets/provenance, Defender/SmartScreen checks, real approved-release verification and Developer 1/2 handoffs. This is not an 85% claim for overall FartClock release readiness.
 
 The raw checkbox count is a separate measure: the checklist includes numerous physical, owner and cross-developer gates, which remain open until the corresponding evidence exists.
+
+## First-alpha scope reconciliation — 10 December 2026
+
+- [ ] Keep the first alpha host-only, with the dashboard available on the Windows host computer.
+- [ ] State clearly that Finder is discovery-only and does not grant pairing, dashboard access or control.
+- [ ] Verify remote-control routes are disabled and fail closed for non-loopback clients before any release claim or publication.
+- [ ] Keep HTTPS/certificate trust, remote pairing and phone-as-controller in the future-update backlog.
+- [ ] Do not imply that current development builds are safe for untrusted LANs; they remain unauthenticated until the runtime/security work is integrated.
+- [ ] Do not defer installer integrity, data preservation, security vulnerabilities, core host reliability or honest release claims.

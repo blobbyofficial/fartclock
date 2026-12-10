@@ -1,3 +1,5 @@
+> **First-alpha scope decision (10 December 2026):** the first release is host-only, with a local dashboard on the Windows host. Remote LAN control, pairing and phone-as-controller are deferred until HTTPS/certificate trust is implemented and tested. Remote-control endpoints must be disabled and fail closed; Finder is discovery-only. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
+
 # FartClock — project readiness and public alpha checklist
 
 **Last reviewed:** 6 December 2026  
@@ -10,51 +12,38 @@ This is a working checklist, not a claim that every test has passed. A feature b
 
 Do not publish a public alpha until all Critical items below are complete, the clean-machine and second-device tests have passed, the website points at the exact release assets, and the repository owner has explicitly approved publication.
 
-- [ ] **Gate A — security:** no unpaired device can control a FartClock host; host approval and revocation work.
+- [ ] **Gate A — security:** the dashboard is available only on the host computer; all remote-control routes are disabled and fail closed; Finder discovery grants no control.
 - [ ] **Gate B — application:** playback, schedule, input triggers, audio protection, tray lifecycle and settings recovery pass their tests.
-- [ ] **Gate C — connectivity:** discovery and authenticated dashboard access work across supported Windows, iOS and Android devices on ordinary home networks.
+- [ ] **Gate C — connectivity:** Finder discovery works on supported private Windows networks without granting dashboard access. Remote pairing, remote API control and phone-as-controller are deferred.
 - [ ] **Gate D — distribution:** separate, correctly labelled Victim and Villain downloads install/run/uninstall as documented.
 - [ ] **Gate E — validation:** clean Windows 11 x64 and second-device test plans are completed and recorded.
 - [ ] **Gate F — publication:** release assets, checksums, update manifests, privacy/security copy and website links all agree with the published version.
 
 ---
 
-## 1. Security, pairing and user consent
+## 1. Host-only alpha security boundary
 
-**Priority: Critical — release blocker**
+**Priority: Critical — release gate**
 
-The current design is local-network-only and has request-host, same-origin and peer-network checks, but the dashboard currently has no individual controller authentication. Anyone who can reach the host dashboard from the permitted local network can potentially control it. This is not an adequate public-distribution permission model.
+The first alpha does not expose remote controller access. Remote pairing, remote API control and phone-as-controller are deferred until HTTPS/certificate trust can be implemented and tested. Do not use plain HTTP for reusable controller credentials.
 
-### Pairing and authentication
-- [ ] Add an explicit host-side pairing approval flow.
-- [ ] Require a one-time pairing code or equivalent short-lived approval step before a controller is trusted.
-- [ ] Generate pairing secrets with a cryptographically secure random source.
-- [ ] Make pairing codes expire and prevent reuse.
-- [ ] Show a clear approval prompt on the host, including the controller/device name.
-- [ ] Store only what is needed to validate trusted devices; protect local secrets using an appropriate Windows-protected storage mechanism.
-- [ ] Authenticate every state-changing API request, including commands, settings, sound uploads/deletions and update installation.
-- [ ] Do not put bearer tokens or pairing secrets in URLs, browser history, ordinary logs or error messages.
-- [ ] Make revocation take effect immediately.
-- [ ] Support revoking one controller and revoking all controllers.
-- [ ] Rotate/reissue credentials safely after a reset or suspected compromise.
-- [ ] Add sensible limits to repeated failed pairing attempts.
-- [ ] Make the current pairing and trust state visible in the host dashboard.
-- [ ] Make the host's remote-control permission switch obvious and easy to use.
-- [ ] Ensure remote control remains limited to the intended local network; do not create a public internet control endpoint.
-- [ ] Keep Host validation, Origin validation, DNS-rebinding protection and non-local peer rejection when adding authentication.
-- [ ] Verify unauthorised requests fail closed, including requests with missing, malformed, expired or revoked credentials.
+- [ ] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build.
+- [ ] Keep the dashboard restricted to the host computer for the first alpha; verify remote peers cannot invoke dashboard actions.
+- [ ] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions as defence in depth.
+- [ ] Ensure Finder discovery does not grant permission or control.
+- [ ] Keep security/privacy claims accurate for the host-only alpha.
+- [ ] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog.
 
 ### Consent, privacy and safety
-- [ ] Make every trigger explicitly opt-in.
-- [ ] Make the master enable/disable switch available from the tray and dashboard.
+- [ ] Make every enabled trigger explicitly opt-in.
+- [ ] Make the master enable/disable switch available from the tray and local dashboard.
 - [ ] Preserve pause and quiet-hours controls as higher-priority overrides.
 - [ ] Never hide the application, its tray presence, its startup entry or its network listener.
 - [ ] Do not add keylogging, typed-text capture, microphone access, webcam access or screen recording.
-- [ ] Do not collect more device information than required to identify and pair a controller.
-- [ ] Make it clear which device requested a remote action.
+- [ ] Do not collect more device information than required for current local functionality.
 - [ ] Explain that shutdown/logoff playback is best-effort and may be cut short by Windows.
 - [ ] Add plain-language privacy and security explanations to the website and README.
-- [ ] Document how to disable remote control, remove paired devices and uninstall the application.
+- [ ] Document the host-only control boundary and how to uninstall the application.
 - [ ] Test that uninstalling removes the startup entry and program files without deleting the user's sounds/settings unless they explicitly choose to remove them.
 
 ---
