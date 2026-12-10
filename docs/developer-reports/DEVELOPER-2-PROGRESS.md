@@ -105,3 +105,25 @@ This section supersedes the 7 December CI status above for the current branch he
 7. **Branch update status:** `main` contains one documentation-only next-round assignment commit beyond the current branch's merge base. No conflicting implementation file was identified, but the branch still reports one commit behind `main`; no force-push or rebase was attempted.
 
 **Current assessment:** the originally failing general CI gate is fixed, the host/remote landing integration is tested, and both required workflows are green at the latest source head.
+
+## I. Assignment progress checkpoint — 10 December 2026
+
+**Estimated completion of the current Developer 2 assignment: 85%.** This is a workstream implementation estimate only; it is not a claim that the product is secure or release-ready.
+
+The independent assigned work is complete: the brittle CSS test is corrected, latest source/test CI and Windows package workflows pass, host-only route classification is tested, localhost dashboard sessions land on Trusted devices, and the LAN HTTPS/certificate options have been posted for owner review. The proposed BUG-001 response contract (HTTP 409, `code: "playback_busy"`, explicit not-started message) is documented on PR #3.
+
+### Verified dependency state
+
+- Current `main` at this checkpoint: `4bd505b11a058dc4d0376ddf8396f1f027b30919`.
+- `internal/core/core.go` on `main` does **not** export `ErrPlaybackBusy`; the current main implementation returns a plain `errors.New("a sound is already playing")`.
+- `work/chat-1-runtime` does export `core.ErrPlaybackBusy` with the intended explicit message, but [PR #3](https://github.com/blobbyofficial/fartclock/pull/3) remains open and unmerged.
+- Therefore the final HTTP/dashboard mapping is intentionally not implemented yet. It will use `errors.Is(err, core.ErrPlaybackBusy)` after the symbol is available on main or an explicitly reviewed dependency is agreed. I will not use brittle string matching or introduce a hidden dependency that makes PR #5 fail against main.
+- [PR #5](https://github.com/blobbyofficial/fartclock/pull/5) remains open and draft. Its latest source/test head `66148a8875a056b90f8cbe660146f70d04a494a5` passed [CI](https://github.com/blobbyofficial/fartclock/actions/runs/48620724082) and [Windows packaging](https://github.com/blobbyofficial/fartclock/actions/runs/48620724140); subsequent PR-head commits were documentation-only.
+
+### Remaining 15%
+
+1. Integrate the playback-busy HTTP 409 + stable JSON code and dashboard handling after the runtime sentinel is available on the base branch; add server tests for both play and preview and dashboard regression coverage.
+2. Obtain the owner's transport/trust decision and implement only an approved TLS design after its Windows, Android and iOS trust path is demonstrated.
+3. Complete physical Windows tray/host approval/trust-store checks, paired and unpaired mobile browser tests, and the real LAN network matrix. These are not evidenced by GitHub Actions.
+
+**Security status remains unchanged:** dashboard traffic is plain HTTP. The LAN interception risk remains a release blocker; this 85% assignment estimate must not be used as a security-readiness percentage.
