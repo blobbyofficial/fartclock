@@ -1028,6 +1028,9 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller'`) {
 		t.Fatal("dashboard does not distinguish host-computer and remote-controller sessions")
 	}
+	if !strings.Contains(string(js), "switchView(isHostBrowser ? 'devices' : 'overview')") {
+		t.Fatal("host-local dashboard sessions do not open the host-only Devices view")
+	}
 	if !strings.Contains(string(js), "function isLoopbackHostname(hostname)") ||
 		!strings.Contains(string(js), "octets[0] !== '127'") {
 		t.Fatal("dashboard host detection does not match the server's full IPv4 loopback range")
