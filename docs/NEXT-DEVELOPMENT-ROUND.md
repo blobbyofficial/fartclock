@@ -1,163 +1,101 @@
-> **Integration notice — 10 December 2026:** This document contains historical assignments and branch assumptions from an earlier development round. Do not use its old branch names, dependency status or PR state as current instructions. The authoritative developer roles, ownership boundaries, branch workflow and merge policy are now in [DEVELOPMENT-WORKFLOW.md](DEVELOPMENT-WORKFLOW.md). All work returns to `main`; fetch the latest `main` before continuing. The project owner controls integration.
+# FartClock — next development round (release-scope reset)
 
-# FartClock — next development round
+**Assessment date:** 10 December 2026  
+**Purpose:** keep all four developers productive while defining a smaller, safe first public alpha. This assignment supersedes earlier tasks that treated HTTPS remote control or the eight proposed triggers as first-release blockers.
 
-**Assessment date:** 7 December 2026  
-**Repository:** https://github.com/blobbyofficial/fartclock  
-**Purpose:** give each developer one concrete next assignment based on the current implementation, open pull requests, progress reports and CI evidence. This document supplements the three workstream checklists for the next round.
+## Release decision
 
-Each developer must read their own assignment below, alongside the master plan, assigned checklist and progress report. The three assignments are deliberately different and coordinated.
+The first alpha is **host-only**. It includes the Windows tray host and its locally hosted dashboard. Remote pairing, remote API control and phone-as-controller are deferred until a workable HTTPS/certificate-trust design can be implemented and tested. Plain HTTP remote control must remain disabled/fail-closed; do not ship it as a temporary workaround.
 
-## 1. Current project snapshot
+The eight proposed additional Windows/application triggers are also deferred. Existing implemented features, reliable playback, settings, installer, Finder discovery-only utility, website and core QA remain in scope.
 
-The latest reviewed main commit before this document is 1163e4555615abc7363255e209f0256a4eacf185. The three developers have made substantive work on separate branches. None of their current pull requests is merged.
+When any developer encounters a major blocker:
+1. Confirm it is not a safety, data-loss, core functionality or release-integrity issue.
+2. Record it as **DEFERRED — FUTURE UPDATE**, including why and what remains safe/available now.
+3. Stop spending alpha time on that blocked feature.
+4. Move to the next independent alpha task.
+5. Do not leave partial functionality enabled or make misleading claims.
 
-| Developer | Current PR | Current state | Latest automated evidence checked |
-|---|---|---|---|
-| **1 — Runtime & Windows** | [#3 — Fix rapid repeated playback interruption (BUG-001)](https://github.com/blobbyofficial/fartclock/pull/3) | Open, not merged | [CI passed](https://github.com/blobbyofficial/fartclock/actions/runs/47892043612); [Windows package build passed](https://github.com/blobbyofficial/fartclock/actions/runs/47892043703) |
-| **2 — Security, networking & dashboard** | [#5 — Secure LAN controllers and harden discovery](https://github.com/blobbyofficial/fartclock/pull/5) | Open, draft | [CI failed](https://github.com/blobbyofficial/fartclock/actions/runs/47894566655); [Windows package build passed](https://github.com/blobbyofficial/fartclock/actions/runs/47894566679) |
-| **3 — Website, installer & release engineering** | [#4 — Split Victim and Villain packages](https://github.com/blobbyofficial/fartclock/pull/4) | Open, not merged | [CI passed](https://github.com/blobbyofficial/fartclock/actions/runs/47891972843); [Windows package build passed](https://github.com/blobbyofficial/fartclock/actions/runs/47891972935) |
+Never defer unsafe access, credential exposure, data loss, broken install/uninstall, critical defects or false security claims.
 
-Progress reports are already included in the respective PR branches:
+## Current PR snapshot
 
-- [Developer 1 progress report](https://github.com/blobbyofficial/fartclock/blob/work/chat-1-runtime/docs/developer-reports/DEVELOPER-1-PROGRESS.md)
-- [Developer 2 progress report](https://github.com/blobbyofficial/fartclock/blob/work/chat-2-network-dashboard/docs/developer-reports/DEVELOPER-2-PROGRESS.md)
-- [Developer 3 progress report](https://github.com/blobbyofficial/fartclock/blob/work/chat-3-release-website/docs/developer-reports/DEVELOPER-3-PROGRESS.md)
+| PR | Workstream | Current status |
+|---|---|---|
+| [#3](https://github.com/blobbyofficial/fartclock/pull/3) | Developer 1 runtime reliability | Open; CI and Windows package checks passed on latest checked head |
+| [#4](https://github.com/blobbyofficial/fartclock/pull/4) | Developer 3 website/installer | Open; CI and Windows package checks passed on latest checked head |
+| [#5](https://github.com/blobbyofficial/fartclock/pull/5) | Developer 2 pairing/discovery | Open; CI and Windows package checks passed on latest checked head; remote-control portion must remain deferred/disabled for alpha until HTTPS exists |
+| [#6](https://github.com/blobbyofficial/fartclock/pull/6) | Developer 1 Manage devices shortcut | Open; CI and Windows package checks passed on latest checked head; reassess whether host-only Devices UI is needed while remote pairing is deferred |
+| [#7](https://github.com/blobbyofficial/fartclock/pull/7) | Developer 4 plan | Open; documentation-only plan |
 
-### Confirmed work already present
+Passing CI is not physical Windows validation. Review and merge PRs deliberately; do not assume this document means they have been merged.
 
-**Developer 1**
-- Implemented a deliberate single-playback policy for BUG-001: requests received while a sound is active are rejected, and Windows WinMM playback uses SND_NOSTOP as an additional interruption safeguard.
-- Added automated coverage for concurrent playback requests, previews while busy, scheduler timer changes/boundaries, settings-file recovery, Windows audio restoration, input-event shutdown and tint lifecycle.
-- This does not yet prove the original rapid-click problem is fixed in a real dashboard/tray session on Windows. The server currently turns the busy error into a generic bad-request response; a clear HTTP 409/dashboard message still needs integration.
-- The eight proposed new Windows/application triggers remain unimplemented.
-- Developer 1 has not yet added a tray shortcut to the new host-only Devices page.
+## Developer 1 — Runtime & Windows
 
-**Developer 2**
-- Implemented host-approved controller pairing, per-controller credentials, protected remote API routes, revocation, a remote-control master switch, a host-only Devices page, trust-store persistence and discovery hardening.
-- Remote control is disabled by default. Host approval currently requires opening http://localhost:47821 on the FartClock computer.
-- The latest general CI failure is specific and reproducible: TestDashboardSwitchesAndUploadControlAreKeyboardAccessible expects the literal substring .session-role{border:1px solid var(--line). The actual .session-role CSS rule contains the border declaration, but other declarations come before it. This is a brittle assertion, not evidence that the border styling is absent.
-- The Windows package workflow passes, but general CI must be green before the PR is review-ready.
-- Plain HTTP remains a serious security blocker: HttpOnly/SameSite cookies do not protect credentials from an on-path LAN observer. Pairing must not be described as secure against local-network interception until a viable transport/trust design is implemented and tested.
-- Physical Windows trust-store ACL behaviour, host approval, paired/unpaired mobile clients and actual LAN scenarios remain unverified.
+**Alpha priorities**
+- Finish review/integration of BUG-001 reject-while-busy behaviour.
+- Ensure busy playback is communicated clearly by the local dashboard (use the documented API contract; avoid cross-owner edits).
+- Perform or prepare physical Windows checks for playback, mute/volume restoration, settings recovery, tray lifecycle, keyboard/mouse triggers and tint.
+- Review PR #6's Manage devices shortcut against the host-only alpha. If the Devices page is not part of alpha, document the shortcut as deferred or keep it harmless; do not invent a fake management workflow.
+- Fix any core reliability defects found by tests.
 
-**Developer 3**
-- Implemented the Victim host installer and a separate Villain Finder ZIP, a truthful no-release website state, exact release asset validation, manual release gates, immutable workflow action pins, release/manifest checks and a Windows-hosted installer lifecycle smoke test.
-- The latest CI and Windows package workflows pass. The package artifact and included checksums were inspected in the report.
-- The earlier P2 review finding about stale FAQ/release metadata was fixed and its review thread is resolved/outdated. Do not repeat that task.
-- The website tests currently exercise release-loader logic with a mocked DOM in Node. They are not a real-browser visual/layout test.
-- Physical Windows install/update/uninstall testing, Finder/network testing, manual browser/mobile review, Pages verification, final creator-supplied assets and Defender/SmartScreen checks remain outstanding.
-- No release has been published. Keep it that way.
+**Deferred:** all eight proposed new Windows/application triggers, unless the owner explicitly promotes a specific trigger.
 
-## 2. Developer 1 — next assignment: host-side Devices shortcut in the Windows tray
+**Do not wait for:** HTTPS/certificate work, mobile controller support, optional visual polish or future triggers. Continue independent runtime QA and fixes.
 
-**Current PR:** #3  
-**New task branch:** work/chat-1-host-device-menu (create from latest main; keep PR #3 focused on its current runtime reliability scope)  
-**Owned source paths:** cmd/fartclock/ and internal/platform/windows/, with tests in those packages.
+## Developer 2 — Security, networking & dashboard
 
-Developer 2's pairing implementation deliberately makes host-management endpoints available only to loopback requests. The Devices page therefore needs a convenient way for the person sitting at the FartClock computer to open the dashboard locally.
+**Alpha priorities**
+- Make the host dashboard safe for local host use.
+- Ensure remote pairing and remote API control cannot be used over plain HTTP. Keep remote access disabled/fail-closed for alpha; do not rely on HttpOnly/SameSite cookies as transport security.
+- Preserve and test local Host/Origin/subnet protections, request validation, upload safety and discovery hardening.
+- Keep Finder discovery-only in the first alpha and ensure discovery never grants control.
+- Integrate the local dashboard's playback-busy response and useful error states if not already present.
+- Update public-facing security claims to describe the host-only alpha accurately.
 
-### Required work
+**Deferred:** HTTPS/certificate trust, remote pairing, remote controller sessions, mobile control, and their full network threat model/device QA. Keep the existing proposal/documentation as future-update work; do not let it block unrelated alpha work.
 
-1. Add a distinct **Manage devices** item to the Windows tray context menu.
-2. Selecting it must open the host dashboard through loopback, using the configured dashboard port (currently http://localhost:47821/). Do not hard-code a second port or build a remote hostname URL for this action.
-3. Preserve the existing **Open dashboard** and **Copy dashboard address** behaviour for the normal advertised LAN/mDNS dashboard address. Do not silently change those actions to localhost; remote browsers still need to reach the host via its LAN address or stable .local name.
-4. Give the new action its own event/command path so it cannot be confused with normal dashboard opening.
-5. Add a small testable URL/action helper or equivalent focused test coverage. Avoid requiring a real Windows shell window just to test URL construction and event mapping.
-6. Keep the change within Developer 1's owned paths. Do not modify the server routes, dashboard, auth implementation or pairing UI; those belong to Developer 2.
-7. Add a concise handoff comment to PR #5 explaining that the tray shortcut will open its host-only Devices page at localhost.
-8. Run Go tests, static analysis and Windows x64 compile/package checks. Record that actual tray interaction still needs a physical Windows test.
+**Do not wait for:** a complete cross-platform certificate UX. Do not ship remote control insecurely as a shortcut.
 
-### Acceptance criteria
+## Developer 3 — Website, installer & release engineering
 
-- The tray menu contains a clearly labelled separate Manage devices action.
-- The action opens http://localhost:<configured-port>/ on the host computer.
-- Existing Open dashboard and Copy dashboard address still use the normal advertised address.
-- Host-only approval is not made available through the remote LAN URL.
-- Tests cover the URL and action distinction.
-- A follow-up PR is opened against main; do not merge it.
+**Alpha priorities**
+- Finish and validate the separate host Setup package and Finder discovery-only package.
+- Ensure installer fresh install, upgrade, uninstall, settings preservation and checksums are tested.
+- Keep website download states fail-closed until real approved release assets exist.
+- Make the website and documentation explicit that alpha is host-only and Finder discovery does not grant control.
+- Remove or clearly mark phone-controller/pairing claims as future-update functionality.
+- Verify Pages setup/deployment and manual release workflow without publishing prematurely.
+- Keep CI/package workflows reliable and release publication explicitly gated.
 
-### Explicitly not in this task
+**Deferred:** public messaging and download promises for remote phone control until secure transport is complete.
 
-Do not start implementing the eight new Windows triggers yet. Do not change internal/server/, web/, or internal/server/web/. Do not claim physical Windows validation is complete.
+**Do not wait for:** HTTPS implementation or Developer 4 polish. Build the safe host-only release path now.
 
-## 3. Developer 2 — next assignment: restore green CI and close the playback-feedback contract
+## Developer 4 — Visual UI, icons & UX
 
-**Current PR:** #5  
-**Branch:** continue work/chat-2-network-dashboard  
-**Owned source paths:** internal/server/, internal/discovery/, cmd/fartclock-finder/, web/, internal/server/web/ and tests in those packages.
+**Alpha priorities**
+- Finish design tokens and original local UI icon set.
+- Improve dashboard CSS once the current dashboard markup/styles are stable.
+- Improve website CSS without changing content/release logic.
+- Improve responsive layout, keyboard focus, contrast, reduced motion, disabled/loading/error states.
+- Prepare isolated installer presentation resources only if they can be validated without changing installer mechanics.
+- Keep the visual language accurate for a host-only alpha; do not style or imply unavailable remote-control features as active.
 
-### Required work, in order
+**Deferred:** optional decorative animation, advanced effects and installer embellishments that do not materially improve usability.
 
-1. **Fix the current CI failure.** Inspect TestDashboardSwitchesAndUploadControlAreKeyboardAccessible and the .session-role CSS rule. The CSS already includes border:1px solid var(--line); the test incorrectly assumes that declaration immediately follows the opening brace. Change the test to inspect the selector's rule body and required declaration independent of property order/formatting. Do not weaken the accessibility test or add a fake CSS comment just to satisfy a substring check.
-2. Run go test ./..., go vet ./..., Windows x64 compile checks and go vet -unsafeptr=false ./.... Re-run the Windows package workflow. The goal is a fully green current PR head, not a report that an earlier commit passed.
-3. **Complete the BUG-001 API feedback contract with Developer 1.** The core now exposes core.ErrPlaybackBusy. Coordinate the exact response contract with Developer 1. Once that symbol is available on the base branch (or safely included through a reviewed dependency), map it to HTTP 409 Conflict with a stable machine-readable error code. Update the dashboard to show a clear “a sound is already playing; this request was not started” message, rather than a generic request failure. Add server and dashboard tests. Do not modify Developer 1's core or Windows files.
-4. **Keep the host-only pairing route coherent with Developer 1's tray shortcut.** The tray action should open localhost; remote Finder/dashboard sessions should continue through the LAN/mDNS address and pairing gate. Test both host and remote request classifications.
-5. **Prepare a concrete secure-transport proposal before implementing TLS.** The current controller cookie is exposed over plain HTTP to an on-path local-network observer. Compare realistic certificate/trust options for a Windows host and ordinary Android/iOS browsers, describe the provisioning and renewal experience, and recommend one approach with explicit usability and security trade-offs. Do not ship a self-signed certificate scheme or claim the issue is solved unless the browser trust path is genuinely workable and tested. Put the proposal in the PR discussion for owner review before making a transport-breaking change.
+**Do not wait for:** HTTPS, mobile controller implementation or the eight new triggers. Use stable existing surfaces and independent icon/design tasks.
 
-### Acceptance criteria
+## Owner integration order
 
-- The latest CI run passes all unit tests, static analysis and Windows compile checks.
-- The Windows package workflow passes.
-- The dashboard busy state is communicated distinctly and tested once the core error contract is available.
-- Host-local and remote pairing routes remain correctly separated.
-- The HTTPS/certificate proposal explains a feasible trust story, not merely “enable TLS”.
-- The PR stays draft until CI is green and transport/security limitations are clearly recorded.
+1. Review PRs #3/#6 and #4/#5; check scope and safety before merging.
+2. Ensure remote control is disabled/fail-closed in the alpha build. If this cannot be demonstrated, do not release that build.
+3. Merge the Developer 4 plan, then allow its implementation PR to target stable stylesheet surfaces.
+4. Run the full CI and Windows package workflow on integrated main.
+5. Complete physical Windows QA and final asset replacement.
+6. Verify the website and packages describe only what the alpha actually supports.
+7. Publish only after the repository owner explicitly approves all required release gates.
 
-### Explicitly not in this task
+## Definition of done for this round
 
-Do not claim the LAN security gate is complete while dashboard traffic is plain HTTP. Do not expose ports to the public internet. Do not modify Developer 1 runtime code or Developer 3 website/installer/workflow files. Do not publish a release.
-
-## 4. Developer 3 — next assignment: add real-browser website regression coverage
-
-**Current PR:** #4  
-**Branch:** continue work/chat-3-release-website  
-**Owned paths:** .github/workflows/, docs/, scripts/, installer/, root README and SECURITY documentation.
-
-The existing Node tests are useful for release-loader logic, but they use a mocked DOM. They do not prove that the actual page renders correctly, that CSS behaves at small widths, or that keyboard focus and disabled download links work in a real browser.
-
-### Required work
-
-1. Review the current PR #4 head and confirm the stale FAQ/metadata/footer finding remains fixed. Its old review thread is already resolved/outdated; do not reintroduce or repeat that change.
-2. Add a reproducible real-browser test harness for the static website. Use a pinned browser automation dependency and ensure CI installs the browser deterministically.
-3. Serve the website locally during the test and intercept/mock the GitHub Releases API. Tests must not depend on a live public release existing.
-4. Cover at least these states:
-   - No public releases: all downloads stay disabled and no stale version is shown.
-   - A complete preview release: both separate packages and the checksum link become available with the correct labels/status.
-   - A complete stable release: the page and all release-related copy reflect the stable state.
-   - Latest release incomplete: all downloads fail closed; do not fall back to an older complete release.
-   - Malformed or untrusted asset URLs / API failure: downloads remain disabled and errors are understandable.
-5. Exercise desktop and mobile-sized viewports (at minimum 320 px, 390 px, tablet width and desktop width). Detect horizontal overflow and ensure the Victim/Villain content remains usable.
-6. Add keyboard checks for navigation, focus visibility and disabled download semantics. Check for uncaught browser errors and relevant console/CSP violations.
-7. Wire the new browser tests into CI without removing the existing lightweight Node release-loader tests.
-8. Keep the site truthful: no public alpha, no fake links, no assertion that authentication or secure HTTPS is complete. Do not change security claims until Developer 2's transport proposal and implementation are reviewed.
-9. Update the Developer 3 checklist with exactly what the browser suite verifies. Keep actual physical Windows, real Pages configuration, final assets, SmartScreen and approved-release tests marked as outstanding.
-
-### Acceptance criteria
-
-- The website is exercised in a real browser in CI, not only through the mocked DOM.
-- Release state handling is covered without relying on GitHub's live release feed.
-- Mobile and desktop viewport checks pass.
-- Keyboard/focus and fail-closed link behaviour are covered.
-- Existing release safety tests and manual publication gates remain in place.
-- A PR is opened against main; no release or publication workflow is run.
-
-## 5. Integration sequence and shared boundaries
-
-1. Developer 1 adds the host-only Manage devices tray action.
-2. Developer 2 fixes its red CI, then maps core.ErrPlaybackBusy to a distinct server/dashboard response once the runtime error is available on main. Developer 2 owns that HTTP/UI mapping.
-3. Developer 3 adds real-browser tests while keeping the website's security claims conservative.
-4. Once PR #3 is integrated, Developer 2 can take the runtime busy sentinel from main without cherry-picking another chat's branch. If PR #3 is not yet merged, agree the API contract first and avoid building a branch that compiles only by silently depending on an unmerged branch.
-5. Review PRs independently. Do not merge a PR just because CI passes. Do not force-push over another chat's work.
-6. Update each developer's assigned checklist and progress report after their task, with links to exact commits and current workflow results.
-
-## 6. Rules for this round
-
-- Work only on the task for your developer number.
-- Read the master plan, your own checklist, your own progress report and this next-round document before changing code.
-- Start from the latest main; inspect whether your existing branch/PR needs updating before continuing.
-- Keep the assigned ownership boundaries. Coordinate interfaces instead of editing another developer's area.
-- Implement and test; do not stop at a plan or audit.
-- Do not claim physical Windows, mobile, network or browser validation unless it was genuinely performed.
-- Do not merge pull requests, publish tags/releases, update production manifests or bypass owner approval.
-- At the end, report the commit SHA, PR link, tests and exact remaining blockers.
+Each developer delivers a focused PR with tests and an updated checklist/report. A blocked future-update feature is documented and skipped, not left half-working. The owner retains merge/release authority. Developers must not message, tag or coordinate directly; a single concise repository handoff note is permitted only for a genuine blocking interface issue as a last resort.

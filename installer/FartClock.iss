@@ -43,14 +43,19 @@ DisableReadyPage=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
+[InstallDelete]
+; Remove the legacy Finder files and shortcut left by an upgrade from older combined installers.
+Type: files; Name: "{app}\FartClock-Finder.exe"
+Type: files; Name: "{group}\FartClock Finder.lnk"
+
 [Files]
+; Victim package: host executable and its installer icon only.
+; Finder is distributed separately as FartClock-Finder.zip.
 Source: "..\build\FartClock.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\build\FartClock-Finder.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\icon.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\FartClock"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--background"; IconFilename: "{app}\assets\icon.ico"
-Name: "{group}\FartClock Finder"; Filename: "{app}\FartClock-Finder.exe"; IconFilename: "{app}\assets\icon.ico"
 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "FartClock"; ValueData: """{app}\{#MyAppExeName}"" --background"; Flags: uninsdeletevalue
@@ -85,5 +90,5 @@ begin
     For uninstall, stop rather than deleting files while the tray app is open. }
   Result := not CheckForMutexes('FartClock.SingleInstance');
   if not Result then
-    MsgBox('FartClock is still running. Exit it from the notification area, then run the uninstaller again.', mbError, MB_OK);
+    SuppressibleMsgBox('FartClock is still running. Exit it from the notification area, then run the uninstaller again.', mbError, MB_OK, IDOK);
 end;

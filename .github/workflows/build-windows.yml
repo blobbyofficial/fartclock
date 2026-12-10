@@ -27,24 +27,37 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.27.x'
           cache: true
           cache-dependency-path: go.mod
-      - name: Verify dashboard and bundled assets
+      - name: Validate website, release loader and workflow gates
         shell: pwsh
         run: |
-          ./scripts/check-assets.ps1
+          node scripts/check-website.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Website validation failed.' }
+          node --test scripts/test-site-release-loader.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Website release-loader tests failed.' }
+          node --test scripts/test-release-manifest.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Release manifest tests failed.' }
+          node scripts/check-release-workflow.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Release workflow validation failed.' }
+      - name: Verify dashboard and bundled assets
+        shell: pwsh
+        run: ./scripts/check-assets.ps1
       - name: Run tests and Windows-aware static analysis
         shell: pwsh
         run: |
           go test ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed.' }
           # The Windows COM integration necessarily converts OS-owned pointers.
           # Keep vet enabled while excluding only its generic unsafe.Pointer heuristic.
           go vet -unsafeptr=false ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Windows-aware go vet failed.' }
       - name: Build application and Finder
         shell: pwsh
         run: |
@@ -52,11 +65,15 @@ jobs:
           New-Item -ItemType Directory -Force build/installer | Out-Null
           # Keep normal PE/debug metadata; the binaries are not packed or obfuscated.
           go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock.exe ./cmd/fartclock
+          if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
           go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
+          if ($LASTEXITCODE -ne 0) { throw 'FartClock Finder build failed.' }
       - name: Install Inno Setup
         shell: pwsh
-        run: choco install innosetup --no-progress -y
-      - name: Build Setup.exe
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+      - name: Build Victim Setup.exe
         shell: pwsh
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
@@ -68,28 +85,34 @@ jobs:
         run: |
           ./scripts/check-installer.ps1
           if (!(Test-Path build/installer/FartClock-Setup.exe)) { throw 'Setup.exe was not produced in build/installer.' }
-      - name: Package outputs
+      - name: Smoke-test fresh install, legacy cleanup and uninstall
+        shell: pwsh
+        run: ./scripts/test-installer-smoke.ps1 -SetupPath 'build/installer/FartClock-Setup.exe'
+      - name: Create separate release packages and checksums
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force build/release,build/finder-package/assets | Out-Null
+          New-Item -ItemType Directory -Force build/finder-package/assets | Out-Null
           Copy-Item build/installer/FartClock-Setup.exe build/FartClock-Setup.exe
           Copy-Item assets/icon.ico build/finder-package/assets/icon.ico
           Copy-Item build/FartClock-Finder.exe build/finder-package/FartClock-Finder.exe
+          '0.0.0-dev' | Set-Content build/finder-package/VERSION.txt -NoNewline -Encoding ascii
           Compress-Archive -Path build/finder-package/* -DestinationPath build/FartClock-Finder.zip -Force
-          $files = @('build/FartClock-Setup.exe','build/FartClock-Finder.exe','build/FartClock-Finder.zip')
+          $files = @('build/FartClock-Setup.exe','build/FartClock-Finder.zip')
           $lines = foreach ($file in $files) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $file -Leaf)"
           }
           $lines | Set-Content build/SHA256SUMS.txt -Encoding ascii
-          Compress-Archive -Path build/FartClock-Setup.exe,build/FartClock-Finder.exe,build/FartClock-Finder.zip,build/SHA256SUMS.txt -DestinationPath build/FartClock-Windows.zip -Force
-      - uses: actions/upload-artifact@v7
+          ./scripts/check-release-packages.ps1 -Version '0.0.0-dev'
+          node scripts/release-manifest.cjs create --version 0.0.0-dev --channel preview --repository $env:GITHUB_REPOSITORY --installer build/FartClock-Setup.exe --output build/preview-manifest-candidate.json
+          if ($LASTEXITCODE -ne 0) { throw 'Preview manifest candidate generation failed.' }
+          node scripts/release-manifest.cjs validate-candidate --manifest build/preview-manifest-candidate.json --repository $env:GITHUB_REPOSITORY --channel preview
+          if ($LASTEXITCODE -ne 0) { throw 'Preview manifest candidate validation failed.' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: FartClock-Windows-x64
           path: |
             build/FartClock-Setup.exe
-            build/FartClock-Finder.exe
             build/FartClock-Finder.zip
-            build/FartClock-Windows.zip
             build/SHA256SUMS.txt
           if-no-files-found: error

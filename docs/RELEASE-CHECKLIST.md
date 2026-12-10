@@ -1,9 +1,27 @@
 # FartClock public alpha release gate
 
-No alpha release should be published until each required item is checked and the build is tested on physical Windows 11 hardware.
+> **Host-only alpha scope:** the first alpha ships the Windows host and its local dashboard. LAN remote control, pairing and phone-as-controller are deferred until a tested HTTPS/certificate-trust solution exists. Remote control must be disabled/fail-closed; plain HTTP is not an acceptable temporary substitute. Finder is discovery-only in this release. The eight proposed extra triggers are deferred.
+
+No alpha release should be published until every required host-only gate below is checked and the build is tested on physical Windows 11 hardware. Future-update items are not alpha blockers, but must not be partially enabled or advertised.
+
+## Existing CI evidence — PR #4
+
+The following items are already demonstrated by the latest successful PR checks, but they do not waive the physical Windows 11 or owner release gates below:
+
+- Windows CI builds a host-only Setup.exe and a separate Finder ZIP with a matching VERSION.txt.
+- The Windows-hosted installer smoke test performs a fresh install, same-AppId reinstall/upgrade, legacy Finder cleanup, startup/shortcut checks and uninstall; settings/sounds sentinel files survive ordinary uninstall.
+- The smoke test also verifies uninstall is refused while a separate process holds the `FartClock.SingleInstance` named mutex, preserving host files, shortcut and startup registration. It releases the mutex and then completes normal uninstall; a physical test with the actual tray process is still required.
+- The latest Windows workflow artifact was downloaded and inspected. Setup.exe and Finder.zip hashes match SHA256SUMS.txt; Finder.zip contains only the Finder executable, icon and VERSION.txt.
+- CI tests exercise stable and preview manifest generation, exact package-byte hashing and rejection of malformed/tampered manifest values. The Windows package workflow generates and validates a preview manifest candidate from the actual Setup.exe without publishing a release or update feed. Before a future manifest commit, the release workflow checks GitHub's published release tag/channel and confirms exactly the expected three uploaded assets, URLs and byte sizes. This does not replace verification against a real approved release.
+
+The actual public release must still be revalidated after its final version/assets are chosen. Clean-machine and standard-user testing remains mandatory.
 
 ## Build and installer
 
+- [ ] Victim Setup contains only the FartClock host executable and required host icon/assets; it does not bundle Finder.
+- [ ] Villain Finder ZIP contains only the standalone Finder executable, required icon and a `VERSION.txt` matching the release version; it does not contain the host executable or require Setup.
+- [ ] `SHA256SUMS.txt` contains matching SHA-256 values for Setup.exe and Finder.zip, verified against the exact release files.
+- [ ] Release workflow rejects dispatches from non-default branches and grants content-write permission only to the release job.
 - [ ] Windows x64 CI passes tests, Windows-aware `go vet` and native build.
 - [ ] Inno Setup produces `FartClock-Setup.exe` with the correct version and icon.
 - [ ] Fresh install works as a standard user without elevation.
@@ -30,16 +48,18 @@ No alpha release should be published until each required item is checked and the
 ## Local network and dashboard
 
 - [ ] UDP Finder discovery works on Wi-Fi and Ethernet private networks.
-- [ ] The installation-specific `fartclock-<id>.local` hostname resolves on supported Windows, iOS and Android clients, including after restarts and DHCP address changes.
-- [ ] Dashboard opens by stable `.local` URL after reboot and DHCP address changes.
-- [ ] Finder remains responsive during a scan and opens the selected host.
-- [ ] Dashboard settings save and persist across restarts.
-- [ ] Upload and delete operations are safe under concurrent requests.
-- [ ] Dashboard rejects unexpected Host headers (including DNS-rebinding hostnames), non-local peers and cross-origin or Origin-less state-changing requests.
+- [ ] Finder remains responsive during a scan and clearly identifies the selected host.
+- [ ] Finder discovery does not grant permission, pairing or remote control.
+- [ ] The local dashboard remains usable on the Windows host computer.
+- [ ] Remote pairing and remote API control are demonstrably disabled/fail-closed for non-loopback clients in the host-only alpha.
+- [ ] State-changing dashboard routes reject unauthorised remote requests, including unexpected Host headers, DNS-rebinding hostnames, non-local peers and cross-origin or Origin-less requests.
 - [ ] Dashboard is not reachable from a different routed subnet or the public internet.
+- [ ] Settings save and persist across restarts; upload/delete operations remain safe under concurrent requests.
 
 ## Updates and public website
 
+- [ ] Before any release, website downloads remain disabled; after approval, both links point only to the matching release's Setup.exe and Finder.zip and the published checksum file.
+- [ ] Website release-loader tests cover no release, incomplete releases, wrong-repository/wrong-tag assets and API errors.
 - [ ] Stable and preview manifests return the correct channel, version, HTTPS URL and checksum.
 - [ ] Updater correctly distinguishes prerelease versions and stable versions.
 - [ ] Wrong hash, wrong host, malformed manifest and oversized downloads are rejected.
@@ -52,6 +72,14 @@ No alpha release should be published until each required item is checked and the
 ## Sign-off
 
 - [ ] Clean Windows 11 x64 machine test completed.
-- [ ] Second machine test completed.
+- [ ] Second-machine discovery-only test completed; remote pairing/controller tests are deferred until the secure-transport future update.
 - [ ] Defender/SmartScreen status reviewed; no attempt is made to bypass security tools. Any false positive is submitted to Microsoft/vendor for review, and the released binaries are code-signed when a legitimate signing certificate is available.
 - [ ] Repository owner explicitly approves public alpha publication.
+
+## Deferred to a future update — not alpha release blockers
+
+- HTTPS/certificate trust, remote pairing, remote API control and Android/iOS controller workflows.
+- The eight proposed additional Windows/application triggers.
+- Optional decorative motion and advanced installer presentation that do not affect usability.
+
+Do not ship any deferred feature in a partially enabled or insecure state. Never defer security vulnerabilities, data loss, broken installation/uninstallation or inaccurate release claims.

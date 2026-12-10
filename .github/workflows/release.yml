@@ -23,25 +23,31 @@ on:
         type: string
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 jobs:
   release:
+    permissions:
+      contents: write
     if: inputs.confirmation == 'PUBLISH' && inputs.windows_validation == 'WINDOWS-TESTED'
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.27.x'
           cache: true
           cache-dependency-path: go.mod
       - name: Verify publication gate
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
+            const expectedRef = 'refs/heads/' + context.payload.repository.default_branch;
+            if (context.ref !== expectedRef) {
+              core.setFailed('Releases must be dispatched from the default branch (' + context.payload.repository.default_branch + '), not an unmerged feature branch.');
+              return;
+            }
             const repo = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
             if (repo.data.visibility !== 'public') core.setFailed('The repository must be public before publishing a public alpha/release.');
             try {
@@ -68,15 +74,27 @@ jobs:
             } catch (error) {
               if (error.status !== 404) throw error;
             }
-      - name: Verify dashboard and bundled assets
+      - name: Validate website, release loader and workflow gates
         shell: pwsh
         run: |
-          ./scripts/check-assets.ps1
+          node scripts/check-website.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Website validation failed.' }
+          node --test scripts/test-site-release-loader.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Website release-loader tests failed.' }
+          node --test scripts/test-release-manifest.cjs
+          if ($LASTEXITCODE -ne 0) { throw 'Release manifest tests failed.' }
+          node scripts/check-release-workflow.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Release workflow validation failed.' }
+      - name: Verify dashboard and bundled assets
+        shell: pwsh
+        run: ./scripts/check-assets.ps1
       - name: Run tests
         shell: pwsh
         run: |
           go test ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed.' }
           go vet -unsafeptr=false ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Windows-aware go vet failed.' }
       - name: Build application and Finder
         shell: pwsh
         env:
@@ -86,11 +104,15 @@ jobs:
           New-Item -ItemType Directory -Force build/installer | Out-Null
           # Keep normal PE/debug metadata; do not pack or obfuscate the apps.
           go build -trimpath -ldflags="-H=windowsgui -X main.version=$env:RELEASE_VERSION" -o build/FartClock.exe ./cmd/fartclock
+          if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
           go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
+          if ($LASTEXITCODE -ne 0) { throw 'FartClock Finder build failed.' }
       - name: Install Inno Setup
         shell: pwsh
-        run: choco install innosetup --no-progress -y
-      - name: Build Setup.exe
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+      - name: Build Victim Setup.exe
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
@@ -104,24 +126,39 @@ jobs:
         run: |
           ./scripts/check-installer.ps1
           if (!(Test-Path build/installer/FartClock-Setup.exe)) { throw 'Setup.exe was not produced in build/installer.' }
-      - name: Create release checksums
+      - name: Smoke-test fresh install, legacy cleanup and uninstall
         shell: pwsh
+        run: ./scripts/test-installer-smoke.ps1 -SetupPath 'build/installer/FartClock-Setup.exe'
+      - name: Package separate Victim and Villain downloads
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          New-Item -ItemType Directory -Force build/release | Out-Null
+          New-Item -ItemType Directory -Force build/release,build/finder-package/assets | Out-Null
           Copy-Item build/installer/FartClock-Setup.exe build/release/FartClock-Setup.exe
-          Copy-Item build/FartClock-Finder.exe build/release/FartClock-Finder.exe
-          New-Item -ItemType Directory -Force build/finder-package/assets | Out-Null
           Copy-Item build/FartClock-Finder.exe build/finder-package/FartClock-Finder.exe
           Copy-Item assets/icon.ico build/finder-package/assets/icon.ico
+          $env:RELEASE_VERSION | Set-Content build/finder-package/VERSION.txt -NoNewline -Encoding ascii
           Compress-Archive -Path build/finder-package/* -DestinationPath build/release/FartClock-Finder.zip -Force
-          $files = @('build/release/FartClock-Setup.exe','build/release/FartClock-Finder.exe','build/release/FartClock-Finder.zip')
+          $files = @('build/release/FartClock-Setup.exe','build/release/FartClock-Finder.zip')
           $lines = foreach ($file in $files) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $file -Leaf)"
           }
           $lines | Set-Content build/release/SHA256SUMS.txt -Encoding ascii
+          ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -FinderPackagePath 'build/release/FartClock-Finder.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt' -Version $env:RELEASE_VERSION
+      - name: Generate and validate updater manifest candidate (no publication)
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+        run: |
+          node scripts/release-manifest.cjs create --version "$env:RELEASE_VERSION" --channel "$env:RELEASE_CHANNEL" --repository "$env:GITHUB_REPOSITORY" --installer 'build/release/FartClock-Setup.exe' --output 'build/release/updater-manifest.json'
+          if ($LASTEXITCODE -ne 0) { throw 'Updater manifest candidate generation failed.' }
+          node scripts/release-manifest.cjs validate-candidate --manifest 'build/release/updater-manifest.json' --repository "$env:GITHUB_REPOSITORY" --channel "$env:RELEASE_CHANNEL"
+          if ($LASTEXITCODE -ne 0) { throw 'Updater manifest candidate validation failed.' }
       - name: Publish GitHub release assets
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
         with:
           tag_name: v${{ inputs.version }}
           name: FartClock v${{ inputs.version }}
@@ -129,13 +166,12 @@ jobs:
           generate_release_notes: true
           files: |
             build/release/FartClock-Setup.exe
-            build/release/FartClock-Finder.exe
             build/release/FartClock-Finder.zip
             build/release/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Update verified updater manifest
-        uses: actions/github-script@v9
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_CHANNEL: ${{ inputs.channel }}
@@ -146,17 +182,28 @@ jobs:
             const version = process.env.RELEASE_VERSION;
             const channel = process.env.RELEASE_CHANNEL;
             const installerPath = 'build/release/FartClock-Setup.exe';
+            const manifest = JSON.parse(fs.readFileSync('build/release/updater-manifest.json', 'utf8'));
             const sha256 = crypto.createHash('sha256').update(fs.readFileSync(installerPath)).digest('hex');
             const tag = `v${version}`;
-            const manifest = {
+            const release = await github.rest.repos.getReleaseByTag({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              tag
+            });
+            const { finalizePublishedManifest } = require(process.env.GITHUB_WORKSPACE + '/scripts/release-publication.cjs');
+            const publishedManifest = finalizePublishedManifest({
+              release: release.data,
+              manifest,
               version,
               channel,
-              published: true,
-              installerUrl: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/FartClock-Setup.exe`,
-              sha256,
-              notes: `FartClock ${version}. See the GitHub release notes for details.`,
-              publishedAt: new Date().toISOString()
-            };
+              repository: context.repo.owner + '/' + context.repo.repo,
+              installerSha256: sha256,
+              assetSizes: {
+                installer: fs.statSync(installerPath).size,
+                finder: fs.statSync('build/release/FartClock-Finder.zip').size,
+                checksums: fs.statSync('build/release/SHA256SUMS.txt').size
+              }
+            });
             const path = `docs/updates/${channel}.json`;
             let sha;
             try {
@@ -170,7 +217,7 @@ jobs:
               repo: context.repo.repo,
               path,
               message: `chore: publish ${channel} update manifest for ${version}`,
-              content: Buffer.from(JSON.stringify(manifest, null, 2) + '\n').toString('base64'),
+              content: Buffer.from(JSON.stringify(publishedManifest, null, 2) + '\n').toString('base64'),
               sha,
               branch: context.payload.repository.default_branch
             });
@@ -190,15 +237,16 @@ jobs:
       # The release job updates the preview/stable manifest using GITHUB_TOKEN.
       # Those commits do not start a second workflow, so deploy the latest main
       # tree here as an explicit dependent job.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
-      - name: Configure Pages
-        uses: actions/configure-pages@v6
+      - name: Validate updated website links and manifest
+        run: node scripts/check-website.mjs
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
       - name: Upload website with the new updater manifest
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: docs
       - name: Deploy website
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5

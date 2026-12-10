@@ -4,6 +4,12 @@ FartClock is a small Windows tray utility for scheduled WAV playback, user-defin
 
 > **Development status:** public source project in active development. There is no published alpha yet. Do not install or distribute development builds as a validated release; complete the release checklist and physical Windows test plan first.
 
+## First alpha scope
+
+The intended first alpha is a **host-only Windows tray application with a dashboard on the host computer**. Remote LAN dashboard control, pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only in this release; finding a host does not grant access or control. Remote-control endpoints must be disabled and fail closed in the alpha.
+
+Current development builds are not equivalent to that intended alpha: the dashboard does not authenticate individual controllers, and a device on an allowed local subnet may be able to control the host. Keep development builds on a trusted private network, do not forward their ports, and do not treat Finder discovery as a security boundary.
+
 ## Current verification status
 
 See [`docs/DEVELOPMENT-STATUS.md`](docs/DEVELOPMENT-STATUS.md) for the exact checks completed in the current build environment and the remaining Windows/GitHub release blockers.

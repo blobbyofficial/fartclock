@@ -1,3 +1,5 @@
+> **First-alpha scope decision (10 December 2026):** the first release is host-only, with a local dashboard on the Windows host. Remote LAN control, pairing and phone-as-controller are deferred until HTTPS/certificate trust is implemented and tested. Remote-control endpoints must be disabled and fail closed; Finder is discovery-only. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
+
 # FartClock development status
 
 This document separates implementation present in the repository from behaviour that has actually been verified on Windows hardware. A successful compile is not evidence that Windows audio, tray, installer or networking behaviour works correctly at runtime.
@@ -10,36 +12,44 @@ This document separates implementation present in the repository from behaviour 
 - Windows WAV playback and Core Audio mute/volume restoration integration.
 - Configurable function-key hotkey using `RegisterHotKey`; optional mouse click trigger; foreground application allow-list and exclusions.
 - Click-through monitor tint overlay with colour, opacity, fade timing and monitor targeting.
-- Embedded LAN-only dashboard, local PCM WAV upload/management and settings persistence.
-- UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback.
+- Embedded local dashboard, local PCM WAV upload/management and settings persistence. The current development server may be reachable from the allowed local subnet; this is not the intended first-alpha boundary.
+- UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback. Finder is discovery-only in the first alpha.
 - Update channels, semantic-version checks, trusted release-URL validation, bounded download and SHA-256 verification, manual/startup/automatic modes.
-- Inno Setup installer source, Windows CI/package workflow, product website and manually gated release workflow.
+- Inno Setup installer source, separate Victim Setup and Villain Finder ZIP package definitions (including a release-matched `VERSION.txt`), Windows CI/package workflow, product website and manually gated release workflow.
+- Public site download roles, disabled pre-release states, explicit local-network authentication warnings and package checksum links.
 
 ## Automated verification
 
 The GitHub Actions workflows are the source of truth for current build status:
 
-- **CI** runs Go tests, static analysis and Windows x64 compile checks.
-- **Build Windows packages** runs the Windows-specific test/static-analysis path, builds both GUI applications, compiles the Inno Setup installer, verifies packaging inputs and uploads the installer/Finder/checksum artifacts.
-- **Deploy FartClock website** publishes the static site from `/docs` through GitHub Pages after Pages is configured to use GitHub Actions.
-- **Publish FartClock release** is manual-only and gated by repository visibility, Pages configuration, physical Windows validation acknowledgement and explicit publication confirmation.
+- **CI** runs website/update-manifest checks, the restrictive site CSP and local-asset checks, browser-managed release-feed caching tests, release-workflow permission/branch/immutable-action-pin checks, release-loader regression tests, shared stable/preview manifest-generation tests, Go tests, static analysis and Windows x64 compile checks.
+- **Build Windows packages** runs the Windows-specific test/static-analysis path, validates the website, release gate and manifests, builds both GUI applications, compiles a host-only Inno Setup installer, validates the separate Finder ZIP contents/version file and SHA-256 hashes, then uploads Setup.exe, Finder.zip and SHA256SUMS.txt as CI-only artifacts.
+- Its installer smoke test now creates a second process holding the exact `FartClock.SingleInstance` named mutex, attempts silent uninstall, confirms the host executable/shortcut/startup registration survive, releases the mutex and proves ordinary uninstall then succeeds. The installer uses `SuppressibleMsgBox` so the warning is suppressed in automated silent mode without allowing uninstall to continue.
+- The PR #4 Windows workflow artifact was downloaded and inspected after a successful build: its artifact digest matched GitHub's reported digest, its three top-level files were exactly Setup.exe, Finder.zip and SHA256SUMS.txt, the two package hashes matched the checksum file, and Finder.zip contained only the Finder executable, icon and release-matched VERSION.txt.
+- On branch head `ce6bf193c0295e3f9f41cab70cdd63aa872a1cc0`, Linux CI run `47772904955` and Windows package run `47772904957` both passed. The Windows workflow ran the two-pass installer lifecycle smoke test covering fresh install, AppId-preserving reinstall, host shortcut/startup registration, seeded legacy Finder cleanup, uninstall and user-data sentinel preservation. The test does not simulate uninstall while the live tray process is running; that remains a physical Windows check.
+- The artifact from that exact Windows run (artifact ID `16039565639`) was downloaded and inspected. Its SHA-256 `d736feac61ac9cadd85efd5af0dc994a612c7c0c8ed0459157ea3f896cdebef9` matched GitHub's artifact digest; it contained exactly Setup.exe, Finder.zip and SHA256SUMS.txt; package hashes `71e2e6fd915a206ce43ab9faa9e187f71ea82e85337a7a05838ba2f8de5a8d46` and `429878fd53a6a3edae299c06d933eb8e8fb0a168bff5d892c03e1603e4fe6593` matched the checksum file; Finder.zip contained only FartClock-Finder.exe, assets/icon.ico and VERSION.txt (`0.0.0-dev`). This is hosted-runner smoke/artifact verification, not a clean physical Windows 11 validation.
+- On commit `63474de3e2e5d0d881562be037765ae2b1ddb464`, Linux CI run `47782557424` and Windows package run `47782557500` both passed. The Windows workflow built both executables, compiled Inno Setup, ran the expanded installer lifecycle smoke test (including a separate process holding `FartClock.SingleInstance` while a silent uninstall was attempted), validated the preview manifest candidate and uploaded the package artifact. Artifact ID `16042914446` was downloaded and inspected: outer SHA-256 `545afe5e9cfe48ace07b0bb67a4a76fb7cca71e3e368a67b956b5906dd63981a` matched GitHub's digest; Setup SHA-256 `cb22f91556f814f73a6f7f352efae79d5445aaffcefaf177534f76ff5ef924a7` and Finder ZIP SHA-256 `ff4e3821d3e3d8aa7611b73b5db3b1d830e702863cbc1da1e449d13ecdc51c79` matched `SHA256SUMS.txt`; Finder ZIP contained only the Finder executable, icon and `VERSION.txt` (`0.0.0-dev`).
+- **Deploy FartClock website** validates site links and update manifests before publishing the static site from `/docs` through GitHub Pages after Pages is configured to use GitHub Actions.
+- **Publish FartClock release** is manual-only, must be dispatched from the default branch, and is gated by repository visibility, Pages configuration, physical Windows validation acknowledgement and explicit publication confirmation. Write permission is scoped to the release job; Pages permissions are scoped to the deployment job.
 
 ## Still requiring Windows hardware or repository-owner action
 
-- Test fresh install, upgrade, silent update, rollback/interrupted install and uninstall on clean Windows 11 x64 machines.
+- Test fresh install, upgrade, silent update, rollback/interrupted install and uninstall on clean Windows 11 x64 machines. Confirm Setup contains only the host app and Finder runs independently from its ZIP.
 - Exercise Core Audio mute detection and restoration with muted and unmuted playback devices, including device changes and COM failures.
 - Verify tray double-click, right-click menu, Explorer restart recovery and user startup behaviour.
 - Verify registered hotkeys, mouse triggers and foreground application filtering. FartClock now restricts global hotkeys to F1–F11 and F13–F24; legacy unsafe hotkeys are disabled on load without discarding other settings.
 - Verify tint overlay click-through behaviour, fade timing, DPI scaling, multi-monitor layout and display wake/sleep.
-- Test UDP Finder discovery and the installation-specific `fartclock-<id>.local` hostname across Wi-Fi, Ethernet, iOS and Android. Some routers block client isolation or multicast.
+- Test UDP Finder discovery and the installation-specific `fartclock-<id>.local` hostname on a second Windows device across Wi-Fi/Ethernet. Mobile-controller tests are deferred with remote control.
 - Review Windows Defender and SmartScreen reputation on a clean machine. Binaries are unsigned; a clean verdict cannot be guaranteed. Legitimate code signing is recommended when a suitable certificate is available.
 - Replace the provisional bundled sound and icon in `assets/` with the final supplied versions before alpha.
+- Preliminary provisional-asset inspection found `assets/default.wav` is PCM mono 44.1 kHz 16-bit with about 2.15 seconds of sample data, but the file includes 3,162 bytes beyond the RIFF-declared container length. The provisional 16–256 px ICO and SVG share a palette but are not visually identical; final asset consistency and actual Windows playback remain unverified. No substitute assets were invented or changed.
+- Manually inspect the public site at desktop and mobile widths after GitHub Pages is configured; the automated check validates local links, disabled download states and manifest structure but is not a browser/device visual test.
 - Enable GitHub Pages once in **Settings → Pages → Source → GitHub Actions**. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) and obtain explicit owner approval before publishing alpha.
 
 ## Security model
 
-The dashboard intentionally has no user account or cloud login. It is restricted to the host's local network, validates its expected Host value, and requires same-origin browser requests for state changes. Anyone on the same local subnet who can reach the dashboard can still control the application. Do not forward its port or expose it to the public internet.
+The current development dashboard has no individual controller authentication. A device on an allowed local subnet may be able to issue commands or change settings. Do not expose development builds to untrusted networks or forward their ports. For the first alpha, remote dashboard access and remote-control routes must be disabled and fail closed; the dashboard is intended for the Windows host computer only. This must be verified in the integrated application before publication. Finder discovery must never grant control. HTTPS/certificate trust, pairing and phone-as-controller are deferred future-update work.
 
 The updater accepts only this project's HTTPS GitHub release installer, validates the version and URL, limits download size and checks SHA-256 before launching Setup.exe. Update signature authenticity currently relies on the HTTPS GitHub release path plus the repository-managed manifest and checksum; Authenticode signing should be added when a legitimate certificate is available.
 
