@@ -53,6 +53,20 @@ async function runSite(releases, fetchError = null) {
   return elements;
 }
 
+function assertHostOnlyAlphaCopy(elements, label) {
+  const copy = [
+    elements.pageDescription.content,
+    elements.socialDescription.content,
+    elements.releaseFaqAnswer.textContent,
+    elements.footerReleaseState.textContent
+  ].join(' ');
+  assert.match(copy, /host-only/i, label + ' copy must retain the host-only alpha scope');
+  assert.match(copy, /Finder is discovery-only|Finder discovery-only/i,
+    label + ' copy must explain Finder is discovery-only');
+  assert.match(copy, /remote (?:dashboard )?control (?:is )?(?:unavailable|not available|not part|does not include)/i,
+    label + ' copy must say remote control is unavailable');
+}
+
 function makeRelease(overrides = {}) {
   const tag = 'v0.1.0-alpha.1';
   const base = 'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/';
@@ -88,6 +102,7 @@ test('keeps all downloads disabled when there is no public release', async () =>
   assert.match(elements.footerReleaseState.textContent, /No public download release is available yet/);
   assert.match(elements.pageDescription.content, /no public download release is currently available/i);
   assert.match(elements.socialDescription.content, /no public download release is currently available/i);
+  assertHostOnlyAlphaCopy(elements, 'No-release');
 });
 
 test('enables only the two separate packages and checksum file from the selected release', async () => {
@@ -105,6 +120,7 @@ test('enables only the two separate packages and checksum file from the selected
   assert.match(elements.footerReleaseState.textContent, /v0.1.0-alpha.1 preview release available/);
   assert.match(elements.pageDescription.content, /v0.1.0-alpha.1/);
   assert.match(elements.socialDescription.content, /v0.1.0-alpha.1/);
+  assertHostOnlyAlphaCopy(elements, 'Preview-release');
 });
 
 test('labels a complete stable release and updates all release copy', async () => {
@@ -120,6 +136,7 @@ test('labels a complete stable release and updates all release copy', async () =
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'false');
   assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'false');
   assert.equal(elements.checksumsDownload.getAttribute('aria-disabled'), 'false');
+  assertHostOnlyAlphaCopy(elements, 'Stable-release');
 });
 
 test('fails closed when one required release asset is missing', async () => {
@@ -132,6 +149,7 @@ test('fails closed when one required release asset is missing', async () => {
   assert.equal(elements.releaseState.textContent, 'Release packages are incomplete');
   assert.match(elements.releaseFaqAnswer.textContent, /Downloads remain disabled/);
   assert.match(elements.footerReleaseState.textContent, /packages are incomplete/);
+  assertHostOnlyAlphaCopy(elements, 'Incomplete-release');
 });
 
 test('rejects assets served from another repository', async () => {
@@ -193,4 +211,5 @@ test('keeps downloads disabled when the release feed cannot be checked', async (
   assert.equal(elements.releaseState.textContent, 'Release feed unavailable');
   assert.match(elements.releaseFaqAnswer.textContent, /could not be checked/);
   assert.match(elements.footerReleaseState.textContent, /could not be verified/);
+  assertHostOnlyAlphaCopy(elements, 'Feed-error');
 });
