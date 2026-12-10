@@ -227,6 +227,8 @@ func refreshServers() {
 		return
 	}
 	procEnableWindow.Call(rescanButton, 0)
+	procEnableWindow.Call(openButton, 0)
+	servers = nil
 	setControlText(statusWindow, "Scanning the local network…")
 	procSendMessage.Call(listWindow, lbResetContent, 0, 0)
 	go func() {

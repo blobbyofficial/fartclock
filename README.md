@@ -102,7 +102,6 @@ The complete project is maintained together on the canonical `main` branch. Deve
 - [Developer 2 — Security, networking & dashboard checklist](docs/CHAT-2-NETWORK-DASHBOARD-CHECKLIST.md)
 - [Developer 3 — Website, installer & release checklist](docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md)
 - [Developer 4 — Visual UI & UX checklist](docs/CHAT-4-UI-UX-CHECKLIST.md)
-- [Developer 5 — Website structure & content checklist](docs/CHAT-5-WEBSITE-STRUCTURE-CHECKLIST.md)
 - [Next development round](docs/NEXT-DEVELOPMENT-ROUND.md)
 
 Read the integrated workflow before starting or resuming work. Do not base new work on an old developer branch, assume an open PR is already integrated, merge your own PR, or publish a release. The project owner coordinates merges and release approval.
