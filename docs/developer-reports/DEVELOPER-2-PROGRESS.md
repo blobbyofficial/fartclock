@@ -149,7 +149,7 @@ Added a regression case in [93cd7b6](https://github.com/blobbyofficial/fartclock
 ### Verification of the review fix
 
 - [CI run 48632283434](https://github.com/blobbyofficial/fartclock/actions/runs/48632283434), source/test head `93cd7b603d3d986fbdb7114cc192f8f5cce8c4ac`: **passed** (`go test ./...`, `go vet ./...`, Windows x64 compile and Windows-target vet).
-- Windows package run [48632283530](https://github.com/blobbyofficial/fartclock/actions/runs/48632283530) was still running when this section was prepared; update this result only after its final conclusion is available.
+- [Windows package run 48632283530](https://github.com/blobbyofficial/fartclock/actions/runs/48632283530), same source/test head: **passed**. Embedded dashboard verification, tests/static analysis, Windows host and Finder builds, installer generation/verification and package artifact upload completed successfully.
 - No local Go commands or physical-device tests were run in this review session.
 
 ### Still not complete
