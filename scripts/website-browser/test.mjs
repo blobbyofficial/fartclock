@@ -235,6 +235,19 @@ async function testReleaseStates(browser, baseUrl) {
   }
 
   {
+    const release = makeRelease('v0.3.1-alpha.1', true);
+    release.assets[1].browser_download_url = 'not a valid URL';
+    const site = await openSite(browser, baseUrl, [release]);
+    try {
+      assert.equal(await site.page.locator('#releaseState').textContent(), 'Release packages are incomplete');
+      await assertUnavailable(site.page, /Packages not ready|Checksums not ready/);
+    } finally {
+      await closeSite(site);
+    }
+    console.log('PASS: a malformed asset URL cannot activate any download link.');
+  }
+
+  {
     const site = await openSite(browser, baseUrl, [], { apiStatus: 503 });
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'Release feed unavailable');
