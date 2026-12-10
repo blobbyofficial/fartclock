@@ -263,3 +263,10 @@ The raw checkbox count is a separate measure: the checklist includes numerous ph
 - [x] Extend `scripts/check-release-workflow.mjs` to verify the manual-only trigger and matching upload/deploy artifact names.
 - [ ] Confirm exact-head Linux CI and Windows package CI pass with the release-workflow artifact naming assertions.
 - [ ] Do not run a real Pages deployment without explicit owner approval.
+
+
+### Automatic Pages deployment incident
+
+- [x] Record that Pages run `48637686681` automatically succeeded after a docs push on main, without a manual dispatch.
+- [x] Keep the follow-up deployment workflow manual-only and require explicit owner approval for future deployments.
+- [ ] Owner to decide whether the already deployed site should remain live; Developer 3 has not attempted to roll it back or redeploy it.

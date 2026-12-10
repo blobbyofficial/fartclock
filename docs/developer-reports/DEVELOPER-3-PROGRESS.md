@@ -218,3 +218,14 @@ This is Developer 3 workstream completion only. It is not project-wide release r
 - Windows package workflow [run 48638379290](https://github.com/blobbyofficial/fartclock/actions/runs/48638379290) passed on the same head, including website/release validation, Windows-aware Go checks, build, Inno Setup compilation, installer smoke test and package validation.
 - After those exact-head runs, the manually approved release workflow was also updated to use a matching per-attempt artifact name (`20d3fbe3bd40c8db7adac80f7fa0b3b9e5b587a9`). That change still needs a fresh exact-head CI run; the two successful runs above do not cover that later release.yml change.
 - PR #9 is open and unmerged. No Pages deployment or release was triggered by Developer 3.
+
+
+## P. Automatic Pages deployment confirmed — 10 December 2026
+
+The follow-up audit of main-branch Actions history found a second Pages run after the PR #4 merge:
+
+- Run `48637475044` on merge commit `97269522d37b96c4d2723850ecaa300bc3ce9846` failed on both attempts. Attempt 1 uploaded an artifact but deploy-pages immediately saw zero artifacts; attempt 2 then saw two default-named artifacts and failed as ambiguous.
+- Owner documentation commit `a83f8430c02cfca669c1ce9fa316d565e29a30a6` triggered Pages run [48637686681](https://github.com/blobbyofficial/fartclock/actions/runs/48637686681), which completed successfully. It was triggered automatically by the existing `push` path filter; no manual workflow dispatch was used.
+- Developer 3 did not initiate either deployment. The successful run means the current Pages site was deployed automatically, contrary to the explicit-approval policy. No rollback or additional deployment was attempted. PR #9 removes the push trigger and adds run-attempt artifact names plus an API-visibility wait to both Pages deployment paths.
+
+The owner should decide whether the already deployed site remains live. Future deployment must be explicitly owner-approved and manually dispatched.
