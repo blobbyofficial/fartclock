@@ -23,10 +23,12 @@ const pagesArtifactName = 'fartclock-pages-${{ github.run_id }}-${{ github.run_a
 assert.ok(pagesWorkflow.includes('name: ' + pagesArtifactName), 'Pages upload artifact must be unique to the workflow run attempt');
 assert.ok(pagesWorkflow.includes('artifact_name: ' + pagesArtifactName), 'Pages deploy must select the exact artifact for the current run attempt');
 assert.equal(pagesWorkflow.split(pagesArtifactName).length - 1, 2, 'Pages run-attempt artifact name must appear exactly once in upload and once in deploy');
+assert.doesNotMatch(pagesWorkflow, /^\s+name:\s*github-pages\s*$/m, 'Pages workflow must not use the shared default artifact name');
 const releasePagesArtifactName = 'fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}';
 assert.ok(releaseWorkflow.includes('name: ' + releasePagesArtifactName), 'Release workflow upload artifact must be unique to the run attempt');
 assert.ok(releaseWorkflow.includes('artifact_name: ' + releasePagesArtifactName), 'Release workflow deploy must select its exact run-attempt artifact');
 assert.equal(releaseWorkflow.split(releasePagesArtifactName).length - 1, 2, 'Release run-attempt artifact name must appear exactly once in upload and once in deploy');
+assert.doesNotMatch(releaseWorkflow, /^\s+name:\s*github-pages\s*$/m, 'Release workflow must not use the shared default artifact name');
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
 assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
 assert.match(releaseWorkflow, /windows_validation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit Windows validation input is required');
