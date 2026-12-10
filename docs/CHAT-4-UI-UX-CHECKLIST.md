@@ -37,7 +37,8 @@ Do not message, tag, DM, request review from or leave coordination comments for 
 - [ ] Verify contrast ratios for the actual foreground/background pairs used by each surface.
 - [x] Create original local SVG UI icons with consistent viewBox, stroke and optical size.
 - [x] Mirror dashboard icon assets into the embedded asset directory when they are ready for integration.
-- [x] Validate SVG syntax and check 16, 20, 24 and 32 px rendering.
+- [x] Validate SVG source structure and verify the three stored copies of each icon are byte-identical.
+- [ ] Render-check optical consistency and legibility at 16, 20, 24 and 32 px.
 
 ### Phase B — dashboard presentation (blocked until PR #5 merges)
 
@@ -126,11 +127,8 @@ Source review performed against `main` on 10 December 2026. These are presentati
 
 ## 6. Initial asset inventory
 
-Eight original, self-contained outline SVGs are present in `web/icons/`, `internal/server/web/assets/icons/` and `docs/assets/ui/`: activity, clock, keyboard, mouse, audio, monitor, settings and network. All three copies of each icon were fetched back from the branch and verified byte-identical. They have not been integrated into HTML because HTML ownership remains with Developers 2 and 3.
+Eight original, self-contained outline SVGs are present in `web/icons/`, `internal/server/web/assets/icons/` and `docs/assets/ui/`: activity, clock, keyboard, mouse, audio, monitor, settings and network. All three copies of each icon were fetched back from the branch and verified byte-identical. Source structure and mirror consistency are checked; optical rendering at 16/20/24/32 px remains outstanding. They have not been integrated into HTML because HTML ownership remains with Developers 2 and 3.
 
-## 6. Initial asset inventory
-
-Eight original, self-contained outline SVGs have been added to both `web/icons/` and `docs/assets/ui/`: activity, clock, keyboard, mouse, audio, monitor, settings and network. The paired files were fetched back from the branch and verified byte-identical. They have not yet been integrated into HTML because HTML ownership remains with Developers 2 and 3.
 
 ## 7. Completion evidence
 
