@@ -384,7 +384,7 @@ func (m *Manager) PreviewSound(name string) error {
 	m.runVisualEffect(settings)
 	go func() {
 		defer m.playbackWG.Done()
-		err := m.player(path, settings.VolumeProtection)
+		err := invokePlayer(m.player, path, settings.VolumeProtection)
 		m.mu.Lock()
 		m.playing = false
 		m.playingSound = ""
