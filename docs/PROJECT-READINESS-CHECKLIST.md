@@ -1,3 +1,5 @@
+> **First-alpha scope decision (10 December 2026):** this is a host-only alpha. Remote pairing, remote API control and phone-as-controller are deferred until HTTPS/certificate trust is implemented and validated. The alpha must keep remote control disabled/fail-closed; do not weaken security to make the feature appear complete. The eight proposed extra Windows/application triggers are also deferred. Core safety, install/uninstall, data integrity and honest release claims are never deferrable.
+
 # FartClock — project readiness and public alpha checklist
 
 **Last reviewed:** 6 December 2026  
@@ -448,7 +450,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Mute/volume protection.
 - [ ] Tint overlay and multiple monitors.
 - [ ] Settings persistence and recovery.
-- [ ] Dashboard pairing and revocation.
+- [ ] Confirm remote pairing/control is disabled or fail-closed in the host-only alpha. Full pairing/revocation QA is deferred to the secure-transport future update.
 - [ ] Update check and update installation.
 - [ ] Upgrade and uninstall.
 - [ ] Windows Defender/SmartScreen review.
@@ -457,12 +459,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Install FartClock on a second Windows 11 x64 machine.
 - [ ] Discover both hosts independently.
 - [ ] Connect to the intended host from Finder.
-- [ ] Approve pairing on the host.
-- [ ] Trigger a test sound from the paired controller.
-- [ ] Verify an unpaired controller is denied.
-- [ ] Revoke a controller and verify it immediately loses access.
-- [ ] Test Android browser control.
-- [ ] Test iOS browser control.
+- [ ] Verify Finder discovery does not grant remote control. Remote pairing, revocation and Android/iOS controller tests are deferred until HTTPS/certificate trust is delivered in a future update.
 - [ ] Test reconnection after host restart and IP change.
 - [ ] Test with mDNS unavailable and Finder fallback.
 - [ ] Record the tested network layout, Windows build and result.
@@ -537,3 +534,11 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - Every trigger remains opt-in and visible.
 - The scheduler supports millisecond precision and long intervals; operating-system timer accuracy and the single-playback audio path remain real-world constraints.
 - No public alpha is published just because CI compiles. Physical Windows, network, security and installer tests are required.
+
+## Deferred future-update scope
+
+- HTTPS/certificate trust and all remote controller/pairing/mobile-control functionality.
+- Eight proposed additional Windows/application triggers.
+- Optional visual effects and decorative installer enhancements that do not affect usability.
+
+These items do not block the host-only alpha. They must remain disabled/unadvertised where relevant. Reassess them after alpha feedback. Do not defer security vulnerabilities, data-loss defects, broken core functionality or installer integrity.
