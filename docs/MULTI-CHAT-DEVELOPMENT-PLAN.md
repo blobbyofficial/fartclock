@@ -1,3 +1,5 @@
+> **Current workflow — supersedes the historical branch instructions below:** The integrated project lives on `main`. All five developers use short-lived feature branches created from the latest `main`, open PRs back to `main`, and must integrate new `main` changes before their PR can be merged. The project owner performs all merges and release actions. The current role boundaries, path ownership and integration rules are in [DEVELOPMENT-WORKFLOW.md](DEVELOPMENT-WORKFLOW.md). The three-chat plan below is historical context for the original workstreams; do not follow its old "three-chat" branch instructions where they conflict with the current workflow.
+
 # FartClock — three-chat developer plan
 
 **Last reviewed:** 6 December 2026  
