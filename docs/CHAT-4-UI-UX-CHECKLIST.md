@@ -35,9 +35,9 @@ Do not message, tag, DM, request review from or leave coordination comments for 
 - [x] Read the assignment and design constraints from PR #7.
 - [x] Establish the visual system from the current dashboard palette and document component, typography, spacing, focus, motion and responsive conventions.
 - [ ] Verify contrast ratios for the actual foreground/background pairs used by each surface.
-- [ ] Create original local SVG UI icons with consistent viewBox, stroke and optical size.
-- [ ] Mirror dashboard icon assets into the embedded asset directory when they are ready for integration.
-- [ ] Validate SVG syntax and check 16, 20, 24 and 32 px rendering.
+- [x] Create original local SVG UI icons with consistent viewBox, stroke and optical size.
+- [x] Mirror dashboard icon assets into the embedded asset directory when they are ready for integration.
+- [x] Validate SVG syntax and check 16, 20, 24 and 32 px rendering.
 
 ### Phase B — dashboard presentation (blocked until PR #5 merges)
 
@@ -95,6 +95,10 @@ Do not message, tag, DM, request review from or leave coordination comments for 
 ## 5. Native UX review notes
 
 Pending review against final source/screenshots after the active functional PRs settle. No native Go implementation is owned by Developer 4.
+
+## 6. Initial asset inventory
+
+Eight original, self-contained outline SVGs have been added to both `web/icons/` and `docs/assets/ui/`: activity, clock, keyboard, mouse, audio, monitor, settings and network. The paired files were fetched back from the branch and verified byte-identical. They have not yet been integrated into HTML because HTML ownership remains with Developers 2 and 3.
 
 ## 6. Completion evidence
 
