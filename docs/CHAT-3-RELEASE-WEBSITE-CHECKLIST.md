@@ -134,3 +134,16 @@ The current Inno Setup installer includes both FartClock.exe and FartClock-Finde
 ## Completion report required in the PR
 
 State: site changes; Victim and Villain package contents; installer behaviour tested; workflow changes; generated artifacts and checksums; website link behaviour; documentation updated; security/runtime claims awaiting Developers 1 and 2; Windows hardware validation; whether any genuine release was created (normally no); remaining owner actions.
+
+## Release scope and blocker handling
+
+**First alpha:** host Setup package plus optional Finder discovery-only package. Do not promise remote phone control.
+
+- [ ] Ensure site copy describes a host-only alpha accurately.
+- [ ] Explain that Finder discovers a host but remote control/pairing is not available in this alpha.
+- [ ] Keep release downloads disabled until real approved assets exist.
+- [ ] Finish installer fresh-install, upgrade, uninstall, settings preservation and checksum verification.
+- [ ] Verify Pages deployment and release workflow without publishing a release.
+- [ ] Treat remote-control launch copy, pairing instructions and phone-control claims as **DEFERRED — FUTURE UPDATE** until HTTPS/certificate trust is complete.
+- [ ] Do not wait for HTTPS implementation or optional Developer 4 styling to finish independent packaging, documentation and CI work.
+- [ ] Never defer broken installation, data loss, misleading claims, unsafe release workflows or missing integrity checks.
