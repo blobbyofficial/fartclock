@@ -64,10 +64,16 @@ func run() error {
 		log.SetOutput(logFile)
 	}
 	settingsPath := filepath.Join(dataDir, "settings.json")
-	settings, err := config.Load(settingsPath)
+	var startupWarnings []string
+	settings, settingsRecovered, err := config.LoadWithRecovery(settingsPath)
 	if err != nil {
 		log.Printf("settings ignored: %v", err)
 		settings = config.Defaults()
+		startupWarnings = append(startupWarnings, "Settings could not be loaded; FartClock is using defaults. See fartclock.log for details.")
+	} else if settingsRecovered {
+		warning := "FartClock recovered your settings from its backup. Please review your saved preferences."
+		log.Print(warning)
+		startupWarnings = append(startupWarnings, warning)
 	}
 	settings.HTTPPort = config.DefaultHTTPPort
 	if err := config.Save(settingsPath, settings); err != nil {
@@ -83,10 +89,10 @@ func run() error {
 			return err
 		}
 	}
-	var startupWarning string
 	if err := windows.EnsureStartup(); err != nil {
-		startupWarning = "Windows startup registration failed: " + err.Error()
-		log.Print(startupWarning)
+		warning := "Windows startup registration failed: " + err.Error()
+		log.Print(warning)
+		startupWarnings = append(startupWarnings, warning)
 	}
 	instanceID, err := loadOrCreateID(filepath.Join(dataDir, "instance.id"))
 	if err != nil {
@@ -97,8 +103,9 @@ func run() error {
 		return err
 	}
 	defer manager.Close()
-	if startupWarning != "" {
-		manager.RecordEvent("warning", startupWarning)
+	windows.UpdateTintSettings(settings)
+	for _, warning := range startupWarnings {
+		manager.RecordEvent("warning", warning)
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -160,7 +167,10 @@ func run() error {
 	}
 	api := server.New(manager, soundDir, version, installUpdate)
 	api.SetHostname(dashboardHost)
-	api.SetSettingsChanged(windows.UpdateInputSettings)
+	api.SetSettingsChanged(func(s config.Settings) {
+		windows.UpdateInputSettings(s)
+		windows.UpdateTintSettings(s)
+	})
 	if settings.UpdateMode == "startup" || settings.UpdateMode == "auto" {
 		api.CheckOnStartup(ctx)
 	}
@@ -195,6 +205,9 @@ func run() error {
 			case "toggle":
 				if err := manager.SetEnabled(!manager.Settings().Enabled); err != nil {
 					log.Printf("toggle: %v", err)
+				} else {
+					// Release/re-register OS input hooks with the master state.
+					windows.UpdateInputSettings(manager.Settings())
 				}
 			case "pause15":
 				manager.Pause(15 * time.Minute)

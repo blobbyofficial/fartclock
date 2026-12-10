@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"unsafe"
@@ -62,6 +63,7 @@ const (
 )
 
 var (
+	inputEventsMu sync.RWMutex
 	inputEvents   chan InputEvent
 	inputSettings atomic.Value // config.Settings
 	inputThreadID atomic.Uint32
@@ -71,12 +73,14 @@ var (
 // arbitrary keystrokes) and installs a mouse hook only while mouse triggers are enabled.
 func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEvent {
 	ch := make(chan InputEvent, 32)
+	inputEventsMu.Lock()
 	inputEvents = ch
+	inputEventsMu.Unlock()
 	inputSettings.Store(initial)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
-		defer close(ch)
+		defer closeInputEvents(ch)
 		thread, _, _ := syscall.NewLazyDLL("kernel32.dll").NewProc("GetCurrentThreadId").Call()
 		var msg message
 		// Force creation of this thread's message queue before publishing its ID.
@@ -84,36 +88,47 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 		inputThreadID.Store(uint32(thread))
 		var mouseHook uintptr
 		var hotkeyRegistered bool
+		mouseCallback := syscall.NewCallback(mouseHookProc)
+		registeredHotkey := ""
 		applySettings := func(s config.Settings) {
-			if hotkeyRegistered {
-				procUnregisterHotKey.Call(0, keyboardHotkeyID)
-				hotkeyRegistered = false
+			desiredHotkey := ""
+			if s.Enabled && s.KeyboardEnabled {
+				desiredHotkey = strings.ToUpper(strings.TrimSpace(s.KeyboardKey))
 			}
-			if s.KeyboardEnabled {
-				if vk := virtualKeyCode(s.KeyboardKey); vk != 0 {
-					if ok, _, callErr := procRegisterHotKey.Call(0, keyboardHotkeyID, modNoRepeat, uintptr(vk)); ok != 0 {
-						hotkeyRegistered = true
+			if desiredHotkey != registeredHotkey {
+				if hotkeyRegistered {
+					procUnregisterHotKey.Call(0, keyboardHotkeyID)
+					hotkeyRegistered = false
+					registeredHotkey = ""
+				}
+				if desiredHotkey != "" {
+					if vk := virtualKeyCode(desiredHotkey); vk != 0 {
+						if ok, _, callErr := procRegisterHotKey.Call(0, keyboardHotkeyID, modNoRepeat, uintptr(vk)); ok != 0 {
+							hotkeyRegistered = true
+							registeredHotkey = desiredHotkey
+						} else {
+							sendInputStatus(fmt.Sprintf("Keyboard trigger could not register %s; another app may already use it (%v).", desiredHotkey, callErr))
+						}
 					} else {
-						sendInputStatus(fmt.Sprintf("Keyboard trigger could not register %s; another app may already use it (%v).", s.KeyboardKey, callErr))
+						sendInputStatus("Keyboard trigger uses an unsupported key. Choose F1–F11 or F13–F24.")
 					}
-				} else {
-					sendInputStatus("Keyboard trigger uses an unsupported key. Choose F1–F24 or a supported named key.")
 				}
 			}
-			if s.MouseEnabled && mouseHook == 0 {
-				callback := syscall.NewCallback(mouseHookProc)
-				if hook, _, callErr := procSetWindowsHookEx.Call(whMouseLL, callback, 0, 0); hook != 0 {
+			if s.Enabled && s.MouseEnabled && mouseHook == 0 {
+				if hook, _, callErr := procSetWindowsHookEx.Call(whMouseLL, mouseCallback, 0, 0); hook != 0 {
 					mouseHook = hook
 				} else {
 					sendInputStatus(fmt.Sprintf("Mouse trigger could not install its Windows input hook (%v).", callErr))
 				}
 			}
-			if !s.MouseEnabled && mouseHook != 0 {
+			if (!s.Enabled || !s.MouseEnabled) && mouseHook != 0 {
 				procUnhookWindowsHookEx.Call(mouseHook)
 				mouseHook = 0
 			}
 		}
-		applySettings(initial)
+		// Use the latest atomic snapshot rather than the initial argument: a
+		// settings update can arrive before this thread publishes its message ID.
+		applySettings(inputSettings.Load().(config.Settings))
 		done := make(chan struct{})
 		go func() {
 			select {
@@ -129,10 +144,13 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 			}
 			switch msg.Message {
 			case wmHotKey:
-				if int(msg.WParam) == keyboardHotkeyID && hotkeyRegistered {
-					s := inputSettings.Load().(config.Settings)
+				current := inputSettings.Load().(config.Settings)
+				if int(msg.WParam) == keyboardHotkeyID && hotkeyRegistered && keyboardInputEnabled(current, registeredHotkey) {
+					// Use the key actually registered when Windows generated
+					// this message, but also honour a newer disable/key change
+					// that arrived while the message was waiting in the queue.
 					select {
-					case ch <- InputEvent{Kind: "keyboard", Key: s.KeyboardKey}:
+					case ch <- InputEvent{Kind: "keyboard", Key: registeredHotkey}:
 					default:
 					}
 				}
@@ -164,68 +182,57 @@ func UpdateInputSettings(s config.Settings) {
 }
 
 func mouseHookProc(code int32, wparam, lparam uintptr) uintptr {
-	if code >= 0 && inputEvents != nil {
+	if code >= 0 {
 		s := inputSettings.Load().(config.Settings)
-		if s.MouseEnabled {
-			button := ""
-			switch wparam {
-			case wmLButtonDown:
-				button = "left"
-			case wmRButtonDown:
-				button = "right"
-			case wmMButtonDown:
-				button = "middle"
-			}
-			if button != "" && strings.EqualFold(button, s.MouseButton) {
-				select {
-				case inputEvents <- InputEvent{Kind: "mouse", Key: button}:
-				default:
-				}
-			}
+		button := mouseButtonForMessage(wparam)
+		if button != "" && mouseInputEnabled(s, button) {
+			emitInputEvent(InputEvent{Kind: "mouse", Key: button})
 		}
 	}
 	r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wparam, lparam)
 	return r
 }
 
+// keyboardInputEnabled and mouseInputEnabled re-check the latest settings at
+// event delivery time, closing the small window between a settings update and
+// the hook thread processing its unregister/reconfigure message.
+func mouseButtonForMessage(message uintptr) string {
+	switch message {
+	case wmLButtonDown:
+		return "left"
+	case wmRButtonDown:
+		return "right"
+	case wmMButtonDown:
+		return "middle"
+	default:
+		return ""
+	}
+}
+
+func keyboardInputEnabled(s config.Settings, registeredKey string) bool {
+	return s.Enabled && s.KeyboardEnabled && strings.EqualFold(s.KeyboardKey, registeredKey)
+}
+
+func mouseInputEnabled(s config.Settings, button string) bool {
+	return s.Enabled && s.MouseEnabled && strings.EqualFold(s.MouseButton, button)
+}
+
 func virtualKeyCode(key string) uint32 {
 	key = strings.ToUpper(strings.TrimSpace(key))
-	if len(key) == 1 && key[0] >= 'A' && key[0] <= 'Z' {
-		return uint32(key[0])
+	if (len(key) != 2 && len(key) != 3) || !strings.HasPrefix(key, "F") {
+		return 0
 	}
-	if strings.HasPrefix(key, "F") {
-		n := 0
-		for _, c := range key[1:] {
-			if c < '0' || c > '9' {
-				return 0
-			}
-			n = n*10 + int(c-'0')
+	n := 0
+	for _, c := range key[1:] {
+		if c < '0' || c > '9' {
+			return 0
 		}
-		if n >= 1 && n <= 24 {
-			return uint32(0x70 + n - 1)
-		}
+		n = n*10 + int(c-'0')
 	}
-	switch key {
-	case "SPACE":
-		return 0x20
-	case "ENTER":
-		return 0x0d
-	case "TAB":
-		return 0x09
-	case "ESC":
-		return 0x1b
-	case "BACKSPACE":
-		return 0x08
-	case "DELETE":
-		return 0x2e
-	case "LEFT":
-		return 0x25
-	case "UP":
-		return 0x26
-	case "RIGHT":
-		return 0x27
-	case "DOWN":
-		return 0x28
+	// Keep this mapping aligned with config validation. F12 is reserved by
+	// Windows and all non-function keys are intentionally unsupported.
+	if n >= 1 && n <= 24 && n != 12 {
+		return uint32(0x70 + n - 1)
 	}
 	return 0
 }
@@ -258,12 +265,31 @@ func ForegroundExecutable() string {
 	return path
 }
 
-func sendInputStatus(message string) {
+// emitInputEvent synchronizes non-blocking hook/status sends with channel
+// closure. A low-level mouse callback can still be in flight as shutdown
+// removes the hook, so reading the global channel without this lock can panic
+// by sending to a channel that has just been closed.
+func emitInputEvent(event InputEvent) {
+	inputEventsMu.RLock()
+	defer inputEventsMu.RUnlock()
 	if inputEvents == nil {
 		return
 	}
 	select {
-	case inputEvents <- InputEvent{Kind: "status", Key: message}:
+	case inputEvents <- event:
 	default:
 	}
+}
+
+func closeInputEvents(ch chan InputEvent) {
+	inputEventsMu.Lock()
+	if inputEvents == ch {
+		inputEvents = nil
+	}
+	close(ch)
+	inputEventsMu.Unlock()
+}
+
+func sendInputStatus(message string) {
+	emitInputEvent(InputEvent{Kind: "status", Key: message})
 }

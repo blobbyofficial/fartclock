@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -51,8 +52,19 @@ func TestCooldownPreventsBurst(t *testing.T) {
 	if err := m.Play("one"); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Play("two"); err == nil {
-		t.Fatal("expected cooldown")
+	deadline := time.Now().Add(time.Second)
+	for {
+		state := m.State()
+		if !state.Playing && state.TotalFarts == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("first playback did not complete before cooldown assertion")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err := m.Play("two"); err == nil || err.Error() != "playback cooldown is active" {
+		t.Fatalf("second playback error = %v, want playback cooldown rejection", err)
 	}
 }
 
@@ -409,5 +421,847 @@ func TestScheduledPlaybackIgnoresManualCooldownAndHourlyCap(t *testing.T) {
 	}
 	if got := calls.Load(); got != 3 {
 		t.Fatalf("player was called %d times, want 3", got)
+	}
+}
+
+
+func TestRapidPlayRequestsDoNotRestartActivePlayback(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finishPlayer := func() { releaseOnce.Do(func() { close(release) }) }
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		if calls.Add(1) == 1 {
+			close(started)
+		}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		finishPlayer()
+		m.Close()
+	})
+
+	if err := m.Play("first click"); err != nil {
+		t.Fatalf("first playback was rejected: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("first playback did not reach the player")
+	}
+
+	const rapidClicks = 32
+	var wg sync.WaitGroup
+	errs := make(chan error, rapidClicks)
+	for i := 0; i < rapidClicks; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- m.Play("rapid dashboard click")
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		if !errors.Is(err, ErrPlaybackBusy) {
+			t.Errorf("rapid request error = %v, want ErrPlaybackBusy", err)
+		}
+	}
+	if err := m.PreviewSound("default.wav"); !errors.Is(err, ErrPlaybackBusy) {
+		t.Errorf("preview during playback error = %v, want ErrPlaybackBusy", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player was called %d times while the first sound was active, want exactly 1", got)
+	}
+	if !m.State().Playing {
+		t.Fatal("active playback was unexpectedly cleared by rejected requests")
+	}
+
+	finishPlayer()
+	deadline := time.Now().Add(time.Second)
+	for m.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().Playing {
+		t.Fatal("playback did not finish after the player was released")
+	}
+	state := m.State()
+	if state.TotalFarts != 1 {
+		t.Fatalf("completed playback count = %d, want 1", state.TotalFarts)
+	}
+}
+
+
+func TestSchedulerSkipsBusyTicksAndResumesAfterPlayback(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := config.Defaults()
+	settings.IntervalMilliseconds = time.Hour.Milliseconds()
+	settings.MaxPerHour = 0
+	settings.CooldownSeconds = 0
+
+	firstRelease := make(chan struct{})
+	secondRelease := make(chan struct{})
+	var firstReleaseOnce, secondReleaseOnce sync.Once
+	releaseFirst := func() { firstReleaseOnce.Do(func() { close(firstRelease) }) }
+	releaseSecond := func() { secondReleaseOnce.Do(func() { close(secondRelease) }) }
+	releaseBoth := func() {
+		releaseFirst()
+		releaseSecond()
+	}
+	started := make(chan int, 4)
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		call := int(calls.Add(1))
+		started <- call
+		switch call {
+		case 1:
+			<-firstRelease
+		case 2:
+			<-secondRelease
+		}
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		releaseBoth()
+		m.Close()
+	})
+
+	if err := m.Play("manual playback"); err != nil {
+		t.Fatalf("manual playback was rejected: %v", err)
+	}
+	select {
+	case call := <-started:
+		if call != 1 {
+			t.Fatalf("manual playback call = %d, want 1", call)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("manual playback did not start")
+	}
+
+	// Exercise the exact scheduler entry point repeatedly while audio is
+	// active. The scheduler policy rejects the tick once and records one
+	// useful activity event, not one event per attempted interval.
+	for i := 0; i < 32; i++ {
+		if err := m.playScheduled(); err != nil {
+			t.Fatalf("scheduled tick %d returned an error: %v", i+1, err)
+		}
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player called %d times while the manual sound was active, want 1", got)
+	}
+	blockedEvents := 0
+	for _, event := range m.State().Events {
+		if event.Kind == "blocked" {
+			blockedEvents++
+			if event.Message != "Scheduled playback skipped because a sound is already playing" {
+				t.Fatalf("unexpected blocked event while scheduler skipped a tick: %+v", event)
+			}
+		}
+	}
+	if blockedEvents != 1 {
+		t.Fatalf("scheduler recorded %d blocked events while one sound was active, want exactly 1", blockedEvents)
+	}
+
+	// Reconfigure the interval while playback is still active. The scheduler
+	// must wait for this audio worker, then arm the new 5 ms interval.
+	next := m.Settings()
+	next.IntervalMilliseconds = 5
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatalf("update interval during playback: %v", err)
+	}
+	releaseFirst()
+	select {
+	case call := <-started:
+		if call != 2 {
+			t.Fatalf("next scheduled playback call = %d, want 2", call)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not resume using the updated interval after playback completed")
+	}
+
+	// Stop future timer attempts while the second playback remains in flight.
+	next = m.Settings()
+	next.HourlyEnabled = false
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatalf("disable schedule after second playback started: %v", err)
+	}
+	releaseSecond()
+	m.Close()
+
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("player called %d times, want exactly 2 scheduled playbacks", got)
+	}
+	if got := m.State().TotalFarts; got != 2 {
+		t.Fatalf("completed playback count = %d, want 2", got)
+	}
+}
+
+func TestScheduledPlaybackSilentlySkipsWhenSchedulingIsOverridden(t *testing.T) {
+	tests := []struct {
+		name       string
+		pause      time.Duration
+		adjust     func(*config.Settings)
+	}{
+		{
+			name: "schedule disabled",
+			adjust: func(settings *config.Settings) { settings.HourlyEnabled = false },
+		},
+		{
+			name: "master disabled",
+			adjust: func(settings *config.Settings) { settings.Enabled = false },
+		},
+		{
+			name:  "pause active",
+			pause: time.Minute,
+		},
+		{
+			name: "quiet hours active",
+			adjust: func(settings *config.Settings) {
+				now := time.Now()
+				settings.QuietHoursEnabled = true
+				settings.QuietStart = now.Add(-time.Minute).Format("15:04")
+				settings.QuietEnd = now.Add(time.Minute).Format("15:04")
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			sounds := filepath.Join(dir, "sounds")
+			if err := os.MkdirAll(sounds, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			settings := config.Defaults()
+			settings.IntervalMilliseconds = time.Hour.Milliseconds()
+			calls := atomic.Int32{}
+			m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+				calls.Add(1)
+				return nil
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+
+			if tt.adjust != nil {
+				tt.adjust(&settings)
+				if err := m.UpdateSettings(settings); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tt.pause > 0 {
+				m.Pause(tt.pause)
+			}
+			if err := m.playScheduled(); err != nil {
+				t.Fatalf("blocked scheduled request returned an error: %v", err)
+			}
+			if got := calls.Load(); got != 0 {
+				t.Fatalf("player called %d times while scheduling was overridden, want 0", got)
+			}
+			for _, event := range m.State().Events {
+				if event.Kind == "blocked" {
+					t.Fatalf("scheduled skip should not create a blocked activity event: %+v", event)
+				}
+			}
+		})
+	}
+}
+
+
+func TestSchedulerWaitsWhileMasterDisabledAndResumesWithUpdatedInterval(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := config.Defaults()
+	settings.IntervalMilliseconds = time.Hour.Milliseconds()
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releasePlayback := func() { releaseOnce.Do(func() { close(release) }) }
+	started := make(chan struct{}, 1)
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		started <- struct{}{}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		releasePlayback()
+		m.Close()
+	})
+
+	// Wait until the initial timer is visible before disabling the master
+	// switch, so the test verifies an existing timer is actually stopped.
+	deadline := time.Now().Add(time.Second)
+	for m.State().NextFart == "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().NextFart == "" {
+		t.Fatal("scheduler did not publish its initial next-playback time")
+	}
+	if err := m.SetEnabled(false); err != nil {
+		t.Fatal(err)
+	}
+	deadline = time.Now().Add(time.Second)
+	for m.State().NextFart != "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().NextFart != "" {
+		t.Fatal("next playback time remained set after the master switch was disabled")
+	}
+
+	next := m.Settings()
+	next.IntervalMilliseconds = 5
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatalf("update interval while disabled: %v", err)
+	}
+	time.Sleep(30 * time.Millisecond)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("player called %d times while master switch was disabled, want 0", got)
+	}
+
+	if err := m.SetEnabled(true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not resume using the updated interval after re-enabling")
+	}
+
+	next = m.Settings()
+	next.HourlyEnabled = false
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatal(err)
+	}
+	releasePlayback()
+	m.Close()
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player called %d times after re-enabling, want 1", got)
+	}
+	if got := m.State().TotalFarts; got != 1 {
+		t.Fatalf("completed playback count = %d, want 1", got)
+	}
+}
+
+func TestQuietHoursEndHandlesOvernightLocalTimes(t *testing.T) {
+	location := time.FixedZone("test", 2*60*60)
+	tests := []struct {
+		name string
+		now  time.Time
+		end  string
+		want time.Time
+	}{
+		{
+			name: "before same-day end",
+			now:  time.Date(2026, time.January, 2, 7, 30, 0, 0, location),
+			end:  "08:00",
+			want: time.Date(2026, time.January, 2, 8, 0, 0, 0, location),
+		},
+		{
+			name: "after midnight before end",
+			now:  time.Date(2026, time.January, 2, 2, 30, 0, 0, location),
+			end:  "08:00",
+			want: time.Date(2026, time.January, 2, 8, 0, 0, 0, location),
+		},
+		{
+			name: "after evening start before midnight",
+			now:  time.Date(2026, time.January, 2, 23, 30, 0, 0, location),
+			end:  "08:00",
+			want: time.Date(2026, time.January, 3, 8, 0, 0, 0, location),
+		},
+	}
+
+	m := &Manager{settings: config.Defaults()}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m.settings.QuietEnd = tt.end
+			if got := m.quietHoursEndLocked(tt.now); !got.Equal(tt.want) {
+				t.Fatalf("quiet-hours end = %s, want %s", got, tt.want)
+			}
+		})
+	}
+}
+
+
+func TestSchedulerIntervalConversionAtDocumentedBoundaries(t *testing.T) {
+	tests := []struct {
+		name string
+		ms   int64
+	}{
+		{name: "one millisecond", ms: 1},
+		{name: "one second", ms: 1_000},
+		{name: "one minute", ms: 60_000},
+		{name: "one day", ms: 24 * 60 * 60 * 1_000},
+		{name: "one year", ms: 365 * 24 * 60 * 60 * 1_000},
+		{name: "maximum supported duration", ms: config.MaxIntervalMilliseconds},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := &Manager{settings: config.Defaults()}
+			m.settings.IntervalMilliseconds = tt.ms
+			got := m.nextIntervalLocked()
+			want := time.Duration(tt.ms) * time.Millisecond
+			if got != want {
+				t.Fatalf("next interval = %s, want %s for %dms", got, want, tt.ms)
+			}
+		})
+	}
+}
+
+func TestRandomSchedulerIntervalStaysWithinInclusiveBounds(t *testing.T) {
+	m := &Manager{settings: config.Defaults()}
+	m.settings.RandomInterval = true
+	m.settings.IntervalMinMilliseconds = 17
+	m.settings.IntervalMaxMilliseconds = 29
+
+	const samples = 10_000
+	for i := 0; i < samples; i++ {
+		got := m.nextIntervalLocked()
+		ms := int64(got / time.Millisecond)
+		if got%time.Millisecond != 0 {
+			t.Fatalf("random interval %s is not a whole millisecond", got)
+		}
+		if ms < 17 || ms > 29 {
+			t.Fatalf("random interval %dms fell outside inclusive range [17,29]", ms)
+		}
+	}
+
+	// Equal endpoints are a valid deterministic random interval and must not
+	// be passed to rand.Int64N with a zero bound.
+	m.settings.IntervalMinMilliseconds = 23
+	m.settings.IntervalMaxMilliseconds = 23
+	for i := 0; i < 10; i++ {
+		if got := m.nextIntervalLocked(); got != 23*time.Millisecond {
+			t.Fatalf("equal-bound random interval = %s, want 23ms", got)
+		}
+	}
+}
+
+func TestRandomSchedulerIntervalSupportsMaximumDurationRange(t *testing.T) {
+	m := &Manager{settings: config.Defaults()}
+	m.settings.RandomInterval = true
+	m.settings.IntervalMinMilliseconds = config.MaxIntervalMilliseconds - 10
+	m.settings.IntervalMaxMilliseconds = config.MaxIntervalMilliseconds
+
+	for i := 0; i < 100; i++ {
+		got := m.nextIntervalLocked()
+		ms := int64(got / time.Millisecond)
+		if ms < config.MaxIntervalMilliseconds-10 || ms > config.MaxIntervalMilliseconds {
+			t.Fatalf("random interval %dms fell outside maximum-duration range", ms)
+		}
+	}
+}
+
+func TestSchedulerInvalidInMemoryIntervalUsesDefensiveFallback(t *testing.T) {
+	m := &Manager{settings: config.Defaults()}
+	for _, invalid := range []int64{0, -1, config.MaxIntervalMilliseconds + 1} {
+		m.settings.IntervalMilliseconds = invalid
+		if got := m.nextIntervalLocked(); got != time.Minute {
+			t.Errorf("invalid interval %dms produced %s, want defensive 1m fallback", invalid, got)
+		}
+	}
+}
+
+
+// BUG-006: changing the configured interval must cancel the pending timer and
+// start a fresh interval from the settings update, rather than firing on the
+// old timer's deadline.
+func TestSchedulerIntervalChangeResetsPendingTimer(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	settings := config.Defaults()
+	settings.IntervalMilliseconds = 250
+	settings.MaxPerHour = 0
+	settings.CooldownSeconds = 0
+	started := make(chan struct{}, 2)
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		started <- struct{}{}
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	deadline := time.Now().Add(time.Second)
+	for m.State().NextFart == "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().NextFart == "" {
+		t.Fatal("scheduler did not publish its initial pending timer")
+	}
+
+	// Make the settings change well before the original 250ms deadline.
+	time.Sleep(40 * time.Millisecond)
+	next := m.Settings()
+	next.IntervalMilliseconds = 600
+	updatedAt := time.Now()
+	if err := m.UpdateSettings(next); err != nil {
+		t.Fatalf("update scheduler interval: %v", err)
+	}
+
+	select {
+	case <-started:
+		elapsed := time.Since(updatedAt)
+		if elapsed < 500*time.Millisecond {
+			t.Fatalf("scheduled playback started after %s; want a fresh 600ms interval after the update", elapsed)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("scheduler did not fire after the updated interval")
+	}
+
+	// The player returns immediately; ensure the old timer did not survive as
+	// a second pending event during the remainder of the test window.
+	select {
+	case <-started:
+		t.Fatal("scheduler fired twice after a single pending-timer interval change")
+	case <-time.After(100 * time.Millisecond):
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player called %d times, want exactly one call", got)
+	}
+}
+
+
+func TestSchedulerInvalidRandomIntervalUsesDefensiveFallback(t *testing.T) {
+	invalidRanges := [][2]int64{
+		{0, 10},
+		{-1, 10},
+		{10, 9},
+		{1, config.MaxIntervalMilliseconds + 1},
+	}
+	m := &Manager{settings: config.Defaults()}
+	m.settings.RandomInterval = true
+	for _, bounds := range invalidRanges {
+		m.settings.IntervalMinMilliseconds = bounds[0]
+		m.settings.IntervalMaxMilliseconds = bounds[1]
+		if got := m.nextIntervalLocked(); got != time.Minute {
+			t.Errorf("invalid random interval [%d,%d] produced %s, want defensive 1m fallback", bounds[0], bounds[1], got)
+		}
+	}
+}
+
+
+// A desktop tint/display panic is an optional-effect failure, not an audio
+// failure. Both regular playback and preview must still reach the player and
+// release the manager's busy reservation.
+func TestVisualEffectPanicDoesNotPreventPlaybackOrPreview(t *testing.T) {
+	for _, preview := range []bool{false, true} {
+		name := "playback"
+		if preview {
+			name = "preview"
+		}
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			sounds := filepath.Join(dir, "sounds")
+			if err := os.MkdirAll(sounds, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+
+			playerStarted := make(chan struct{}, 1)
+			var calls atomic.Int32
+			m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+				calls.Add(1)
+				playerStarted <- struct{}{}
+				return nil
+			}, func(config.Settings) {
+				panic("simulated tint failure")
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer m.Close()
+
+			if preview {
+				err = m.PreviewSound("default.wav")
+			} else {
+				err = m.Play("visual-effect recovery test")
+			}
+			if err != nil {
+				t.Fatalf("play request returned an error after optional effect panic: %v", err)
+			}
+			select {
+			case <-playerStarted:
+			case <-time.After(time.Second):
+				t.Fatal("audio player was not started after visual effect panic")
+			}
+
+			deadline := time.Now().Add(time.Second)
+			for m.State().Playing && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			state := m.State()
+			if state.Playing {
+				t.Fatal("manager remained busy after audio playback completed")
+			}
+			if calls.Load() != 1 {
+				t.Fatalf("audio player called %d times, want one", calls.Load())
+			}
+			if preview && state.TotalFarts != 0 {
+				t.Fatalf("preview incremented completed playback count to %d", state.TotalFarts)
+			}
+			if !preview && state.TotalFarts != 1 {
+				t.Fatalf("successful playback count = %d, want one", state.TotalFarts)
+			}
+			foundWarning := false
+			for _, event := range state.Events {
+				if event.Kind == "warning" && strings.Contains(event.Message, "Visual effect failed; continuing audio playback") {
+					foundWarning = true
+					break
+				}
+			}
+			if !foundWarning {
+				t.Fatal("visual effect panic was not recorded as a warning")
+			}
+		})
+	}
+}
+
+
+// Preview uses the same panic boundary as scheduled and manual playback.
+// A faulty native backend must not crash the process or leave the manager busy.
+func TestPreviewPlayerPanicReleasesBusyState(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := New(
+		filepath.Join(dir, "settings.json"),
+		sounds,
+		"test",
+		config.Defaults(),
+		func(string, bool) error { panic("simulated audio backend panic") },
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	if err := m.PreviewSound("default.wav"); err != nil {
+		t.Fatalf("PreviewSound() returned an unexpected error: %v", err)
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for m.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	state := m.State()
+	if state.Playing {
+		t.Fatal("manager remained busy after preview backend panic")
+	}
+	foundError := false
+	for _, event := range state.Events {
+		if event.Kind == "error" && strings.Contains(event.Message, "audio player panicked: simulated audio backend panic") {
+			foundError = true
+			break
+		}
+	}
+	if !foundError {
+		t.Fatal("preview backend panic was not recorded as an audio error")
+	}
+	if state.TotalFarts != 0 {
+		t.Fatalf("failed preview incremented completed playback count to %d", state.TotalFarts)
+	}
+}
+
+
+func TestPauseAfterCloseDoesNotMutateManager(t *testing.T) {
+	dir := t.TempDir()
+	m, err := New(
+		filepath.Join(dir, "settings.json"),
+		filepath.Join(dir, "sounds"),
+		"test",
+		config.Defaults(),
+		func(string, bool) error { return nil },
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Close()
+	before := m.State()
+
+	m.Pause(time.Hour)
+	after := m.State()
+	if after.PauseUntil != "" {
+		t.Fatalf("pause after shutdown set PauseUntil to %q", after.PauseUntil)
+	}
+	if len(after.Events) != len(before.Events) {
+		t.Fatalf("pause after shutdown added an activity event: before=%d after=%d", len(before.Events), len(after.Events))
+	}
+}
+
+
+func TestInputMatchesAndHandlingRequireCurrentEnabledSettings(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.KeyboardEnabled = true
+	settings.KeyboardKey = "F8"
+	settings.MouseEnabled = true
+	settings.MouseButton = "left"
+	var playerCalls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		playerCalls.Add(1)
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	if !m.InputMatches("keyboard", "F8") || !m.InputMatches("mouse", "left") {
+		t.Fatal("enabled configured keyboard and mouse triggers should match")
+	}
+	if m.InputMatches("keyboard", "F9") || m.InputMatches("mouse", "right") {
+		t.Fatal("unconfigured key or button unexpectedly matched")
+	}
+
+	disabledTriggers := m.Settings()
+	disabledTriggers.KeyboardEnabled = false
+	disabledTriggers.MouseEnabled = false
+	if err := m.UpdateSettings(disabledTriggers); err != nil {
+		t.Fatal(err)
+	}
+	if m.InputMatches("keyboard", "F8") || m.InputMatches("mouse", "left") {
+		t.Fatal("disabled individual triggers still matched input")
+	}
+	m.HandleInput("keyboard", "F8", "")
+	m.HandleInput("mouse", "left", "")
+
+	masterDisabled := m.Settings()
+	masterDisabled.Enabled = false
+	masterDisabled.KeyboardEnabled = true
+	masterDisabled.MouseEnabled = true
+	if err := m.UpdateSettings(masterDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if m.InputMatches("keyboard", "F8") || m.InputMatches("mouse", "left") {
+		t.Fatal("master-disabled settings still matched input")
+	}
+	m.HandleInput("keyboard", "F8", "")
+	m.HandleInput("mouse", "left", "")
+	if got := m.State().TotalFarts; got != 0 {
+		t.Fatalf("disabled input events completed %d playback(s), want 0", got)
+	}
+	if got := playerCalls.Load(); got != 0 {
+		t.Fatalf("disabled input events called the audio player %d times, want 0", got)
+	}
+}
+
+
+func TestInputTriggerDebouncesDuplicateHookEvents(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.KeyboardEnabled = true
+	settings.KeyboardKey = "F8"
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	var calls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	m.HandleInput("keyboard", "F8", "")
+	deadline := time.Now().Add(time.Second)
+	for calls.Load() != 1 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("first input event called player %d times, want 1", calls.Load())
+	}
+
+	// A duplicate hook event inside the debounce window must be discarded.
+	m.HandleInput("keyboard", "F8", "")
+	time.Sleep(25 * time.Millisecond)
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("duplicate input inside debounce window called player %d times, want 1", got)
+	}
+
+	// Once the debounce window expires, a new input event is eligible again.
+	time.Sleep(700 * time.Millisecond)
+	m.HandleInput("keyboard", "F8", "")
+	deadline = time.Now().Add(time.Second)
+	for calls.Load() != 2 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("input after debounce window called player %d times, want 2", got)
 	}
 }
