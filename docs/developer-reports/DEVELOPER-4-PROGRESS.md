@@ -86,3 +86,10 @@ Checked GitHub PR metadata on 10 December 2026:
 - PR #8: open, not merged, mergeable; current head before this documentation-only commit was `ebfe69d77266d909d2cf9e444df64e6e4b967e45`.
 - Dashboard and website CSS gates remain closed. No CSS changes were made.
 - No independent browser, DPI, contrast, keyboard, reduced-motion or physical Windows test was run in this review.
+
+
+## Accessibility contrast calculation
+
+- Calculated WCAG relative-luminance contrast for the seven documented foreground tokens against page, panel and panel2 backgrounds.
+- Found `--dim` is 3.73:1 on `--panel` and 3.49:1 on `--panel2`, below the 4.5:1 normal-text target. Documented a recommendation to use `--muted` for essential panel copy and recorded the full table in the design system.
+- This is a token-pair calculation only, not a rendered-site audit. Focus rings, borders, icon strokes, opacity and every actual component pairing still need testing.
