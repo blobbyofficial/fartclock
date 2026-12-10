@@ -157,3 +157,17 @@ The following records only work verified for this development round. The broader
 - [ ] Keep PR #5 in draft and do not publish a release until its security and physical validation gates are complete.
 
 **Verification limitation:** the commands above were run by GitHub Actions, not in a local checkout in this session. Passing automated builds do not demonstrate physical Windows, Android, iOS or network behaviour.
+
+## 10. Current assignment progress — 10 December 2026
+
+**Developer 2 next-round implementation progress: 85% complete.** This is an estimate of the assigned implementation, automated regression and proposal work, not a security-readiness or release-readiness score.
+
+- [x] CSS regression test repaired without weakening its accessibility assertion; latest CI and Windows package workflows passed on source/test head `66148a8875a056b90f8cbe660146f70d04a494a5`.
+- [x] Host-only Devices route and dashboard landing are aligned with Developer 1's tray action: loopback + `localhost` opens Devices; LAN/mDNS sessions remain remote and use the pairing gate. Four route-classification combinations are covered.
+- [x] HTTPS/trust options compared and posted for owner review on PR #5. No unapproved TLS scheme has been shipped.
+- [x] BUG-001 HTTP response contract proposed on PR #3: HTTP 409, stable `playback_busy` code and explicit not-started message for both play and preview.
+- [ ] Implement and test the BUG-001 server/dashboard response. **Blocked on the runtime dependency:** current `main` (`4bd505b11a058dc4d0376ddf8396f1f027b30919`) does not export `core.ErrPlaybackBusy`; the symbol exists on `work/chat-1-runtime`, but PR #3 remains open and unmerged. Do not use brittle error-string matching or create an unreviewed branch dependency. Implement with `errors.Is(err, core.ErrPlaybackBusy)` once the symbol is on `main` or an explicitly reviewed dependency is agreed.
+- [ ] Obtain owner decision on the HTTPS/trust proposal, then implement only an approved design with a demonstrated Windows + Android + iOS trust flow.
+- [ ] Complete physical Windows host/tray/trust-store validation, paired/unpaired phone tests and the real network matrix when suitable hardware is available.
+
+**Why this is 85%, not 100%:** the independent code/test work, host-route handoff and transport proposal are complete. The remaining 15% is the blocked runtime integration plus owner/device verification. This percentage does not mean the LAN security gate is closed; plain HTTP remains a security blocker.
