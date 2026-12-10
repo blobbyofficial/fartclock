@@ -170,3 +170,9 @@ Source review performed against `main` on 10 December 2026. This is a presentati
 
 
 **Confirmed dashboard source-level contrast defects (CSS fix gated by PR #5):** `.stat-card small`, `.quick-tile small`, `.hint`, `.sound-meta small`, `.event-time` and `.footer` use `--dim`. Panel/card copy measures 3.49–3.73:1 depending on surface; footer text on the page background measures 4.04:1. These are below 4.5:1 for normal-size text. Replace essential copy with a passing token when dashboard CSS ownership opens; then validate rendered backgrounds and states. Do not change either dashboard CSS file before PR #5 merges.
+
+
+### SVG integration requirement
+
+- [x] Identify and document the external-image `currentColor` inheritance limitation.
+- [ ] During approved HTML integration, use inline SVG or CSS masking for theme-coloured artwork; verify in the target browsers. An external SVG loaded with `img` does not inherit the host element's CSS `color`.
