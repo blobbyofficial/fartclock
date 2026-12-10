@@ -186,3 +186,27 @@ After the owner merged PR #4, the repository's existing Pages workflow ran autom
 This exposed a genuine workflow robustness and approval-policy problem. The Pages workflow also had a `push` trigger for `docs/**`, which could deploy the website without the explicit owner approval required by the Developer 3 assignment. I am fixing both within release engineering: Pages is now manual-dispatch only, and `upload-pages-artifact` plus `deploy-pages` use the same `fartclock-pages-${{ github.run_id }}-${{ github.run_attempt }}` name. `scripts/check-release-workflow.mjs` now asserts the manual-only trigger and matching per-attempt artifact name. The setup/release docs explain the approval requirement and retry behaviour.
 
 The failed automatic deployment was not manually initiated by Developer 3. No additional Pages deployment has been run. The fix must be verified by static/CI tests; a real Pages deployment remains an owner-approved action.
+
+
+## L. Verified PR #4 merge, exact package checks and progress recalculation — 10 December 2026
+
+### Integration state
+
+- The owner merged PR #4 on 10 December at 20:13:48 UTC. The squash merge commit is `97269522d37b96c4d2723850ecaa300bc3ce9846`. Developer 3 did not merge the PR.
+- PR #4 contained the host-only alpha copy, the release publication verifier and mocked tests, installer smoke-test cleanup fix, website copy tests, and latest-main integration as of code head `4d4311723e3472df0f415f0f32c0019c880d4c1c`.
+- Main subsequently advanced to `a83f8430c02cfca669c1ce9fa316d565e29a30a6`. The follow-up work is isolated on `work/chat-3-release-hardening-followup`, based on that latest main commit. PR #7 remains open and unmerged.
+
+### Exact-head verification
+
+The publication-verifier fixture correction was tested on code head `055b9cd97dc5211f412cd2e1855da7b1bedbd96e`:
+
+- Linux CI [run 48636961243](https://github.com/blobbyofficial/fartclock/actions/runs/48636961243) — **success**. This includes website static checks, release-loader tests, real Chromium website regression tests, the release workflow checker, mocked manifest/publication-verifier tests, Go tests, vet and Windows cross-compilation.
+- Windows package workflow [run 48636961090](https://github.com/blobbyofficial/fartclock/actions/runs/48636961090) — **success**. This includes Windows-aware Go tests/vet, host and Finder builds, Inno Setup compilation, installer input validation, installer lifecycle smoke test, package ZIP/checksum validation and artifact upload.
+- Artifact ID `16450854101` (`FartClock-Windows-x64`) was downloaded and inspected. Its SHA-256 `41da89d4c5c5b8c9349ab10d89e9c0da7991fe23b03e232feb440d3e71e32a42` matched GitHub's artifact digest. It contained exactly Setup.exe, Finder.zip and SHA256SUMS.txt. The inner Finder ZIP contained only `assets/icon.ico`, `FartClock-Finder.exe` and `VERSION.txt` (`0.0.0-dev`). The Setup and Finder ZIP hashes matched both entries in SHA256SUMS.txt byte-for-byte.
+- These are hosted-runner and artifact checks, not a physical Windows 11 installation or real second-device discovery test.
+
+### Progress percentage update
+
+Developer 3 engineering completion: **80%** (up from the independently reassessed 75%). The increase is supported by concrete, committed and CI-verified work: host-only alpha copy and documentation reconciliation; automated coverage for dynamic release-state copy; installer smoke-test cleanup that preserves pre-existing user-data directories; an independently testable post-publication release verifier with mocked preview/stable and failure cases; successful Linux and Windows workflows; and direct inspection of the produced package artifact and checksums.
+
+This is Developer 3 workstream completion only. It is not project-wide release readiness. The remaining 20% is dominated by evidence and release gates that cannot be honestly simulated: physical Windows 11 install/upgrade/update/uninstall and live-tray checks; real Finder launch and second-Windows-device discovery; manual website/accessibility review; GitHub Pages configuration and owner-approved deployment verification; final creator-supplied sound/icon assets and provenance; code signing and Defender/SmartScreen review; and integrated proof that the host-only runtime disables remote control and fails closed.

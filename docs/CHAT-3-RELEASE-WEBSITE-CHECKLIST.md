@@ -252,4 +252,4 @@ The raw checkbox count is a separate measure: the checklist includes numerous ph
 - [x] The verifier checks the exact tag, draft/prerelease channel, publication timestamp, exact three uploaded assets, asset state, URL, size, unpublished candidate fields, installer URL and installer SHA-256.
 - [x] The release workflow calls the verifier after retrieving the release by tag and before writing the update manifest.
 - [x] Added mocked preview/stable success cases and negative cases for bad tag, draft, channel, timestamp, missing/extra/duplicate assets, bad upload state, URL/size mismatch and manifest/hash mismatch.
-- [ ] Confirm the new verifier and tests pass on the current exact PR head in Linux CI and Windows package CI.
+- [x] Confirm the publication verifier and tests pass in Linux CI run [48636961243](https://github.com/blobbyofficial/fartclock/actions/runs/48636961243) and Windows package run [48636961090](https://github.com/blobbyofficial/fartclock/actions/runs/48636961090) on code head `055b9cd97dc5211f412cd2e1855da7b1bedbd96e`.
