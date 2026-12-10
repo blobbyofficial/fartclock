@@ -123,3 +123,10 @@ Checked GitHub PR metadata on 10 December 2026:
 
 - Identified that the icon files' `currentColor` strokes will not inherit the host element's CSS colour when loaded as external `img` resources. Documented two safe integration patterns in the design system: inline SVG or a CSS mask coloured by the host's `currentColor`.
 - This avoids a likely black/default-colour icon defect when the other owners integrate markup. No HTML was changed.
+
+
+## Full SVG source audit
+
+- Re-fetched all 24 icon files (8 names × 3 asset directories) from the current branch.
+- Checked every file for an SVG root/closing tag, the expected 24×24 viewBox, no script elements, no external/data href references, no `foreignObject`, and `currentColor` usage.
+- Confirmed each icon's three stored copies are byte-identical. All checks passed; this is a source audit, not a security certification or browser integration test.
