@@ -2,7 +2,7 @@
 
 **Owner:** Chat 2  
 **Branch:** `work/chat-2-network-dashboard`  
-**Checklist status:** Not started as a dedicated workstream  
+**Checklist status:** In progress — automated CI and Windows package gates pass on `3ccdf0ab1b7e0b95c18642bb21012f955d1fce6c`; HTTPS trust, playback API integration and physical-device validation remain open  
 **Primary scope:** `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, canonical dashboard `web/`, generated dashboard `internal/server/web/` and tests in those packages.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **SECURITY.md** before starting.
@@ -133,3 +133,26 @@ The canonical dashboard is **web/**. The copy at **internal/server/web/** is emb
 ## Completion report required in the PR
 
 State: threat model; pairing and approval flow; routes protected; credential storage and revocation behaviour; negative security tests; network/device tests; mobile dashboard tests; Windows host-approval validation; API changes needed from Developer 1; package outputs needed by Developer 3; remaining blockers.
+
+## 9. Next-round execution record — 10 December 2026
+
+The following records only work verified for this development round. The broader checklist above remains intentionally incomplete where physical validation, cross-developer integration or transport design is outstanding.
+
+- [x] Replace the brittle session-role CSS substring assertion with a selector-rule declaration check that is independent of declaration order and insignificant whitespace. The test still requires the `.session-role` border declaration.
+- [x] Add host-only route classification regression coverage for loopback + `localhost`, loopback + advertised `.local`, LAN + `localhost`, and LAN + advertised `.local`. Only the loopback + `localhost` case is accepted.
+- [x] Latest-head CI passed on commit `3ccdf0ab1b7e0b95c18642bb21012f955d1fce6c`: [run 48619665098](https://github.com/blobbyofficial/fartclock/actions/runs/48619665098). Unit tests, `go vet ./...`, Windows x64 compile and `go vet -unsafeptr=false ./...` passed.
+- [x] Latest-head Windows package workflow passed on the same commit: [run 48619665132](https://github.com/blobbyofficial/fartclock/actions/runs/48619665132). Dashboard/embedded asset verification, tests and Windows-aware static analysis, application and Finder builds, Inno Setup, Setup.exe generation, installer verification and artifact upload passed.
+- [x] Post the proposed playback-busy HTTP contract on [PR #3](https://github.com/blobbyofficial/fartclock/pull/3) for Developer 1 confirmation.
+- [x] Post a LAN HTTPS/certificate-trust options analysis on [PR #5](https://github.com/blobbyofficial/fartclock/pull/5) for owner review.
+
+### Still outstanding
+
+- [ ] Do not add a dependency on `core.ErrPlaybackBusy` until the symbol is merged to `main` or a reviewed cross-branch dependency is agreed. Then implement HTTP 409 + `code: "playback_busy"` for play and preview, with a dashboard-specific message and regression tests.
+- [ ] Confirm the host tray's separate Manage devices action is merged and opens the host dashboard at `http://localhost:<configured-port>/`; preserve the LAN/mDNS URL for Finder and remote clients.
+- [ ] Obtain owner approval for a TLS/trust design. No TLS implementation is included; current dashboard traffic is still plain HTTP and is not secure against on-path LAN interception.
+- [ ] Prove the selected certificate/trust flow on Windows, Android Chrome/Samsung Internet and iOS Safari before enabling remote sessions over HTTPS by default.
+- [ ] Verify Windows trust-store ACLs and pairing, revocation and reset on physical Windows hardware.
+- [ ] Run the real network matrix (Wi-Fi/Ethernet, multiple hosts, mDNS blocked, DHCP changes, guest/client isolation) and real mobile viewport/browser tests.
+- [ ] Keep PR #5 in draft and do not publish a release until its security and physical validation gates are complete.
+
+**Verification limitation:** the commands above were run by GitHub Actions, not in a local checkout in this session. Passing automated builds do not demonstrate physical Windows, Android, iOS or network behaviour.
