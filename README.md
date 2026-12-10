@@ -93,18 +93,15 @@ The bundled sound and icon are provisional project assets. Replace them with the
 Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the installer and uninstaller on clean Windows 11 x64 devices, verify tray restart behaviour, check muted-volume restoration, validate mDNS and Finder across multiple networks, test monitor overlays and input triggers, and review Defender/SmartScreen results on a clean machine.
 
 
-## Multi-chat development
+## Integrated multi-developer development
 
-Development is split into three independent workstreams so runtime, security/dashboard and release work can progress without overlapping edits:
+The complete project is maintained together on the canonical `main` branch. Developer branches are short-lived work-in-progress branches; they are not separate project copies. All new pull requests target `main` and must be updated against its latest commit before merge.
 
-- [Three-chat developer plan](docs/MULTI-CHAT-DEVELOPMENT-PLAN.md)
+- [Integrated development workflow and five developer ownership boundaries](docs/DEVELOPMENT-WORKFLOW.md)
 - [Developer 1 — Runtime & Windows checklist](docs/CHAT-1-RUNTIME-CHECKLIST.md)
 - [Developer 2 — Security, networking & dashboard checklist](docs/CHAT-2-NETWORK-DASHBOARD-CHECKLIST.md)
 - [Developer 3 — Website, installer & release checklist](docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md)
+- [Developer 4 — Visual UI & UX checklist](docs/CHAT-4-UI-UX-CHECKLIST.md)
+- [Next development round](docs/NEXT-DEVELOPMENT-ROUND.md)
 
-Each chat has a dedicated branch, explicit path ownership, a copy-ready starter prompt and a pull-request handoff. These checklists do not replace the project-wide release gates.
-
-
-## Next developer assignments
-
-The current, evidence-based assignments for the three developer chats are in [docs/NEXT-DEVELOPMENT-ROUND.md](docs/NEXT-DEVELOPMENT-ROUND.md). Each developer should read only the section matching their number.
+Read the integrated workflow before starting or resuming work. Do not base new work on an old developer branch, assume an open PR is already integrated, merge your own PR, or publish a release. The project owner coordinates merges and release approval.
