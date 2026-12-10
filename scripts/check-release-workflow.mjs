@@ -37,6 +37,10 @@ assert.match(buildWorkflow, /test-installer-smoke\.ps1/, 'Windows package workfl
 assert.match(installerSmoke, /\[guid\]::NewGuid\(\)/, 'Installer smoke test must use a unique temporary installation');
 assert.match(installerSmoke, /existing startup entry/i, 'Installer smoke test must refuse to overwrite an existing startup entry');
 assert.match(installerSmoke, /existing Start Menu group/i, 'Installer smoke test must refuse to overwrite an existing Start Menu group');
+assert.match(installerSmoke, /\$appDataDirectoryExisted = Test-Path[^\n]*\$appDataPath/, 'Installer smoke test must remember whether the user data directory existed before the test');
+assert.match(installerSmoke, /\$soundsDirectoryExisted = Test-Path[^\n]*\$soundsDir/, 'Installer smoke test must remember whether the sounds directory existed before the test');
+assert.match(installerSmoke, /if \(-not \$soundsDirectoryExisted -and \(Test-Path -LiteralPath \$soundsDir\)/, 'Installer smoke cleanup must not remove a pre-existing sounds directory');
+assert.match(installerSmoke, /if \(-not \$appDataDirectoryExisted -and \(Test-Path -LiteralPath \$appDataPath\)/, 'Installer smoke cleanup must not remove a pre-existing user data directory');
 assert.match(installerSmoke, /Start-Process -FilePath \$resolvedSetup[\s\S]*?Start-Process -FilePath \$resolvedSetup/, 'Installer smoke test must run both a fresh install and a second install/upgrade');
 assert.match(installerSmoke, /legacy Finder executable placeholder[\s\S]*?legacy Finder shortcut placeholder/, 'Installer smoke test must seed both legacy Finder leftovers before upgrade');
 assert.match(installerSmoke, /Upgrade did not remove the legacy bundled Finder executable/, 'Installer smoke test must assert legacy Finder executable cleanup');

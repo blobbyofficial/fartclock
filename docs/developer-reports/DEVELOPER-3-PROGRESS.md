@@ -155,3 +155,8 @@ The first implementation commit was `5f559ede2d59daef6073d301bf4cd6a392bcb4cf`; 
 ### Recalculated progress
 
 **Developer 3 engineering completion remains provisionally 75% pending successful CI on the replacement-chat changes.** The earlier 85% was too optimistic because it treated external/manual validation and the outdated host/remote-control scope as if they were already resolved. The following remain open: physical Windows 11 install/upgrade/update/uninstall; Finder launch and second-machine discovery; manual visual/accessibility review; Pages configuration/deployment; final creator-supplied assets and provenance; signing and Defender/SmartScreen review; real approved-release/feed verification; integrated remote-control fail-closed evidence from the runtime/security workstream; and safe integration with latest main.
+
+
+### Additional installer-test audit fix — 10 December 2026
+
+The smoke-test cleanup previously removed empty `%APPDATA%\\FartClock` and `sounds` directories without recording whether they pre-dated the test. This was a genuine isolation flaw: a developer or non-clean runner with an existing empty FartClock data directory could lose that directory. The test now records pre-existing directory state and removes only empty directories created by the test. `scripts/check-release-workflow.mjs` asserts both the pre-existence checks and guarded cleanup conditions. This is a source/test improvement, not physical installer validation.

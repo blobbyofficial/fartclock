@@ -238,3 +238,9 @@ The raw checkbox count is a separate measure: the checklist includes numerous ph
 - [ ] Keep HTTPS/certificate trust, remote pairing and phone-as-controller in the future-update backlog.
 - [ ] Do not imply that current development builds are safe for untrusted LANs; they remain unauthenticated until the runtime/security work is integrated.
 - [ ] Do not defer installer integrity, data preservation, security vulnerabilities, core host reliability or honest release claims.
+
+
+### Installer smoke-test cleanup hardening — 10 December 2026
+
+- [x] Preserve pre-existing `%APPDATA%\\FartClock` and `sounds` directories during the hosted lifecycle smoke test. The test now records whether each directory existed before setup and only removes empty directories it created itself.
+- [x] Add static regression assertions so cleanup cannot silently regress into deleting pre-existing user directories.

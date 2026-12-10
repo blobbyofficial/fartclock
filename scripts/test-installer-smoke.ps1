@@ -23,6 +23,8 @@ $runValueName = 'FartClock'
 $uninstaller = Join-Path $installDir 'unins000.exe'
 $sentinelName = 'installer-smoke-' + $testId + '.txt'
 $soundsDir = Join-Path $appDataPath 'sounds'
+$appDataDirectoryExisted = Test-Path -LiteralPath $appDataPath -PathType Container
+$soundsDirectoryExisted = Test-Path -LiteralPath $soundsDir -PathType Container
 $settingsSentinel = Join-Path $appDataPath $sentinelName
 $soundSentinel = Join-Path $soundsDir $sentinelName
 $uninstallStarted = $false
@@ -237,11 +239,11 @@ finally {
     Remove-Item -LiteralPath $settingsSentinel -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $soundSentinel -Force -ErrorAction SilentlyContinue
 
-    if ((Test-Path -LiteralPath $soundsDir) -and
+    if (-not $soundsDirectoryExisted -and (Test-Path -LiteralPath $soundsDir) -and
         -not (Get-ChildItem -LiteralPath $soundsDir -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
         Remove-Item -LiteralPath $soundsDir -Force -ErrorAction SilentlyContinue
     }
-    if ((Test-Path -LiteralPath $appDataPath) -and
+    if (-not $appDataDirectoryExisted -and (Test-Path -LiteralPath $appDataPath) -and
         -not (Get-ChildItem -LiteralPath $appDataPath -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
         Remove-Item -LiteralPath $appDataPath -Force -ErrorAction SilentlyContinue
     }
