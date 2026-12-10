@@ -173,7 +173,9 @@ function makePublicationFixture(overrides = {}) {
     ]
   };
   return {
-    version, channel, repository, tag, assetSizes, installerSha256,
+    version, channel, repository, tag,
+    assetSizes: overrides.assetSizes || assetSizes,
+    installerSha256: overrides.installerSha256 || installerSha256,
     manifest: { ...manifest, ...(overrides.manifest || {}) },
     release: { ...release, ...(overrides.release || {}) }
   };
