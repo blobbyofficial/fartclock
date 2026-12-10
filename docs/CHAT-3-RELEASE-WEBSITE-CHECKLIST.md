@@ -64,7 +64,7 @@ The intended FartClock product framing is two distinct roles. The language can b
 - [x] Add concise How it Works, FAQ, privacy/security, support and release-notes content.
 - [x] Add keyboard skip navigation, meaningful link text, visible focus styles, semantic sections and high-contrast text; manual accessibility review remains open.
 - [x] Add/check page title, description, Open Graph metadata, canonical URL and favicon.
-- [ ] Complete manual browser link/layout testing on mobile and desktop (automated structural and release-loader tests are wired into CI).
+- [x] Exercise public website links, release states and layout in real Chromium at 320 px, 390 px, tablet and desktop widths; automated browser coverage is in CI. Separate manual visual and assistive-technology review remains open below.
 - [x] Ensure page metadata, FAQ and footer status cannot contradict live release downloads; automated tests cover no release, incomplete release, published preview, API failure and draft-only state.
 - [x] Add a restrictive self-only Content Security Policy while explicitly allowing the GitHub release API; automated checks guard the required CSP directives and ensure the page does not add inline scripts or styles.
 - [x] Validate local asset references, image alt attributes and browser-managed HTTP caching in website CI; the release loader no longer forces a fresh API request on every visit.
@@ -209,3 +209,23 @@ node scripts/website-browser/test.mjs
 ```
 
 The browser suite uses mocked release data only. It must not publish a release, update manifests or enable download links outside the mocked browser session.
+
+## Assignment acceptance audit — 10 December 2026
+
+The Developer 3 section of `docs/NEXT-DEVELOPMENT-ROUND.md` is complete on this branch. The task was already implemented in commits preceding this assignment audit; this section records the acceptance mapping rather than duplicating implementation.
+
+| Required acceptance point | Evidence | Status |
+|---|---|---|
+| Re-check the stale FAQ/metadata/footer finding without repeating the old fix | Release-loader tests assert synchronized hero, FAQ, footer and metadata; the original review finding is resolved/outdated | Complete |
+| Pinned real-browser harness and deterministic browser install | `scripts/website-browser/package.json` pins Playwright 1.56.1; CI pins Ubuntu 24.04 and installs Playwright's matching Chromium | Complete |
+| Local static-site server and mocked GitHub Releases API | `scripts/website-browser/test.mjs`; test fixtures intercept the API and do not depend on a public release | Complete |
+| No release, complete preview, complete stable, incomplete latest/no fallback | Chromium release-state scenarios and exact link/status assertions | Complete |
+| Malformed/untrusted assets and API failure remain fail-closed | Chromium scenarios verify all downloads remain disabled | Complete |
+| Mobile, tablet and desktop layout | 320, 390, 768 and 1280 px; no horizontal overflow; both role cards visible; expected column count | Complete |
+| Keyboard navigation, visible focus and disabled download semantics | Skip link first, home/navigation tab order, visible focus outline and unavailable links not navigable | Complete |
+| Keep Node tests and add browser suite to CI | Existing 11 release-loader tests remain; browser suite runs alongside them | Complete |
+| Keep claims conservative and preserve release gates | Mocked-only release data; no real release, deployment, manifest promotion or security claim change | Complete |
+
+**Progress estimate:** 85% of Developer 3's assigned engineering work is complete. The remaining 15% is concentrated in evidence that cannot honestly be manufactured by source changes or hosted CI: physical Windows 11 installation/update/Finder tests, manual assistive-technology review, real Pages configuration, final owner-supplied assets/provenance, Defender/SmartScreen checks, real approved-release verification and Developer 1/2 handoffs. This is not an 85% claim for overall FartClock release readiness.
+
+The raw checkbox count is a separate measure: the checklist includes numerous physical, owner and cross-developer gates, which remain open until the corresponding evidence exists.

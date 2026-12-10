@@ -100,3 +100,26 @@ The new assignment in `docs/NEXT-DEVELOPMENT-ROUND.md` is implemented on this br
 - [Windows package run 48621335246](https://github.com/blobbyofficial/fartclock/actions/runs/48621335246) — passed. Website/release checks, bundled asset checks, Windows tests and vet, host/Finder builds, Inno Setup compilation, installer source validation, lifecycle smoke test, package/checksum validation and artifact upload completed successfully.
 
 This evidence is from a real Chromium process in GitHub Actions using a local static-site server and mocked release API. It is **not** a manual visual or assistive-technology review on a user's desktop/mobile browser. The following remain open: manual desktop/mobile review; actual GitHub Pages configuration/deployment; clean physical Windows 11 installer/update/uninstall and Finder tests; real second-device/network tests; final creator-supplied assets and provenance; Defender/SmartScreen and code-signing review; Developer 1/2 runtime and security handoffs. No release, Pages deployment or merge was performed.
+
+
+## I. Next-round assignment acceptance and current progress — 10 December 2026
+
+Reviewed the current `main` assignment in `docs/NEXT-DEVELOPMENT-ROUND.md` and mapped every Developer 3 requirement to the implementation already present on this branch. No duplicate website/release-loader fix was made; the old FAQ/metadata/footer finding remains fixed and its review thread is resolved/outdated.
+
+The assignment acceptance points are all implemented:
+
+1. Confirmed the stale release-copy fix remains covered by the release-loader tests.
+2. Added a pinned Playwright 1.56.1 Chromium harness and pinned the Linux runner to Ubuntu 24.04 for deterministic browser installation.
+3. Runs the actual static site from a local server and intercepts the GitHub Releases API with deterministic test data.
+4. Tests no release, complete preview, complete stable, incomplete latest release without fallback, malformed/untrusted URLs and API failure.
+5. Tests 320, 390, 768 and 1280 CSS-pixel viewports, horizontal overflow and Victim/Villain card layout.
+6. Tests skip-link and navigation order, visible focus, disabled download semantics, uncaught page errors and unexpected console/CSP errors.
+7. Retains the original Node release-loader suite and runs the browser suite in CI.
+8. Leaves release/security claims conservative; no release or deployment was run.
+9. Updates this checklist and preserves the outstanding physical/owner gates.
+
+The current PR head is `bada906431054dd9e4bee8983d22fa10a79c00c6`. The exact-head CI run [48621893232](https://github.com/blobbyofficial/fartclock/actions/runs/48621893232) and Windows package run [48621893107](https://github.com/blobbyofficial/fartclock/actions/runs/48621893107) both passed.
+
+**Estimated Developer 3 engineering completion: 85%.** This is a workstream estimate, not a project release-readiness score. The remaining work is primarily real-device/owner/cross-developer validation: physical Windows 11 installer/update/uninstall and Finder tests; manual visual and assistive-technology review; GitHub Pages configuration; final supplied assets and provenance; Defender/SmartScreen and code-signing review; real approved-release/feed verification; and runtime/security handoffs from Developers 1 and 2. The checklist's unchecked items remain open rather than being marked complete on the strength of mock data or hosted CI.
+
+The assignment brief is now copied into this branch at `docs/NEXT-DEVELOPMENT-ROUND.md` so the PR contains the exact task being accepted. No release, deployment or merge was performed.
