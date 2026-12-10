@@ -21,45 +21,30 @@ Do not publish a public alpha until all Critical items below are complete, the c
 
 ---
 
-## 1. Security, pairing and user consent
+## 1. Host-only alpha security boundary
 
-**Priority: Critical — release blocker**
+**Priority: Critical — release gate**
 
-The current design is local-network-only and has request-host, same-origin and peer-network checks, but the dashboard currently has no individual controller authentication. Anyone who can reach the host dashboard from the permitted local network can potentially control it. This is not an adequate public-distribution permission model.
+The first alpha does not expose remote controller access. Remote pairing, remote API control and phone-as-controller are deferred until HTTPS/certificate trust can be implemented and tested. Do not use plain HTTP for reusable controller credentials.
 
-### Pairing and authentication
-- [ ] Add an explicit host-side pairing approval flow.
-- [ ] Require a one-time pairing code or equivalent short-lived approval step before a controller is trusted.
-- [ ] Generate pairing secrets with a cryptographically secure random source.
-- [ ] Make pairing codes expire and prevent reuse.
-- [ ] Show a clear approval prompt on the host, including the controller/device name.
-- [ ] Store only what is needed to validate trusted devices; protect local secrets using an appropriate Windows-protected storage mechanism.
-- [ ] Authenticate every state-changing API request, including commands, settings, sound uploads/deletions and update installation.
-- [ ] Do not put bearer tokens or pairing secrets in URLs, browser history, ordinary logs or error messages.
-- [ ] Make revocation take effect immediately.
-- [ ] Support revoking one controller and revoking all controllers.
-- [ ] Rotate/reissue credentials safely after a reset or suspected compromise.
-- [ ] Add sensible limits to repeated failed pairing attempts.
-- [ ] Make the current pairing and trust state visible in the host dashboard.
-- [ ] Make the host's remote-control permission switch obvious and easy to use.
-- [ ] Ensure remote control remains limited to the intended local network; do not create a public internet control endpoint.
-- [ ] Keep Host validation, Origin validation, DNS-rebinding protection and non-local peer rejection when adding authentication.
-- [ ] Verify unauthorised requests fail closed, including requests with missing, malformed, expired or revoked credentials.
+- [ ] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build.
+- [ ] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions.
+- [ ] Verify local host dashboard actions cannot be invoked by an unauthorised remote peer.
+- [ ] Ensure Finder discovery does not grant permission or control.
+- [ ] Keep security/privacy claims accurate for the host-only alpha.
+- [ ] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog.
 
 ### Consent, privacy and safety
-- [ ] Make every trigger explicitly opt-in.
+- [ ] Make every enabled trigger explicitly opt-in.
 - [ ] Make the master enable/disable switch available from the tray and dashboard.
 - [ ] Preserve pause and quiet-hours controls as higher-priority overrides.
 - [ ] Never hide the application, its tray presence, its startup entry or its network listener.
 - [ ] Do not add keylogging, typed-text capture, microphone access, webcam access or screen recording.
-- [ ] Do not collect more device information than required to identify and pair a controller.
-- [ ] Make it clear which device requested a remote action.
+- [ ] Do not collect more device information than required for current local functionality.
 - [ ] Explain that shutdown/logoff playback is best-effort and may be cut short by Windows.
 - [ ] Add plain-language privacy and security explanations to the website and README.
-- [ ] Document how to disable remote control, remove paired devices and uninstall the application.
+- [ ] Document the local-only control boundary and how to uninstall the application.
 - [ ] Test that uninstalling removes the startup entry and program files without deleting the user's sounds/settings unless they explicitly choose to remove them.
-
----
 
 ## 2. Bug fixing and reliability
 
@@ -501,8 +486,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Every known Critical bug is fixed and regression-tested.
 - [ ] The user-reported repeated-click playback bug has a documented resolution.
 - [ ] Windows clean-machine testing is complete.
-- [ ] Second-device and mobile-browser testing is complete.
-- [ ] Pairing and revocation have passed negative tests.
+- [ ] Second-machine discovery-only test is complete; remote pairing/mobile-controller tests are explicitly deferred.
 - [ ] Final sound and icon assets have replaced provisional assets.
 - [ ] Victim and Villain packages are separate and correctly named.
 - [ ] Setup and Finder packages have checksums.
@@ -512,7 +496,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Release notes clearly explain what is alpha and what is not yet supported.
 - [ ] The repository owner has reviewed the final package and explicitly approved publication.
 - [ ] Publish the preview/alpha release only after the manual release gates pass.
-- [ ] Verify a fresh user can download, install, pair, trigger a test sound, update and uninstall using only the public instructions.
+- [ ] Verify a fresh user can download, install, use the local dashboard, trigger a test sound, update and uninstall using only the public instructions.
 
 ### After publication
 - [ ] Monitor issue reports and false-positive antivirus reports.
