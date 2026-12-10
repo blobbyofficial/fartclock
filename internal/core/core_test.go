@@ -1070,6 +1070,59 @@ func TestVisualEffectPanicDoesNotPreventPlaybackOrPreview(t *testing.T) {
 }
 
 
+// Preview uses the same panic boundary as scheduled and manual playback.
+// A faulty native backend must not crash the process or leave the manager busy.
+func TestPreviewPlayerPanicReleasesBusyState(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := New(
+		filepath.Join(dir, "settings.json"),
+		sounds,
+		"test",
+		config.Defaults(),
+		func(string, bool) error { panic("simulated audio backend panic") },
+		nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	if err := m.PreviewSound("default.wav"); err != nil {
+		t.Fatalf("PreviewSound() returned an unexpected error: %v", err)
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for m.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	state := m.State()
+	if state.Playing {
+		t.Fatal("manager remained busy after preview backend panic")
+	}
+	foundError := false
+	for _, event := range state.Events {
+		if event.Kind == "error" && strings.Contains(event.Message, "audio player panicked: simulated audio backend panic") {
+			foundError = true
+			break
+		}
+	}
+	if !foundError {
+		t.Fatal("preview backend panic was not recorded as an audio error")
+	}
+	if state.TotalFarts != 0 {
+		t.Fatalf("failed preview incremented completed playback count to %d", state.TotalFarts)
+	}
+}
+
+
 func TestPauseAfterCloseDoesNotMutateManager(t *testing.T) {
 	dir := t.TempDir()
 	m, err := New(
