@@ -81,3 +81,22 @@ Statuses reflect implementation and evidence, not just checked boxes in the chec
 The Developer 3 workstream has a substantial, CI-validated website, split-package, installer-source and release-engineering implementation. The latest Linux and Windows workflows pass, and the Windows artifact and package checksums were independently inspected. The automated installer smoke test now covers the single-instance uninstall guard as well as fresh install, reinstall, legacy cleanup and user-data preservation.
 
 This workstream is **not complete for release**. Physical Windows 11 and second-device testing, manual browser review, Pages verification, final supplied assets, and Developer 1/2 security/runtime handoffs remain. The actual release workflow has not been exercised against a real release, and no public release has been created. The PR should be treated as an implementation proposal awaiting review and manual validation, not as approval to publish.
+
+
+## H. Next development round — real-browser website regression coverage (10 December 2026)
+
+The new assignment in `docs/NEXT-DEVELOPMENT-ROUND.md` is implemented on this branch. The browser automation does not replace the existing Node mocked-DOM release-loader tests; both run in CI.
+
+- Added `scripts/website-browser/package.json` with an exact `playwright@1.56.1` dependency and `scripts/website-browser/test.mjs`, which serves the static `docs/` site locally and intercepts the GitHub Releases API with deterministic fixtures.
+- Pinned the Linux CI job to Ubuntu 24.04 because the first attempted Playwright 1.56.1 browser install on the moving `ubuntu-latest` image resolved to Ubuntu 26.04, which that Playwright version does not support. CI installs the matching Chromium build through Playwright.
+- Chromium tests cover no releases, complete preview, complete stable, incomplete newest release with an older complete release available (no fallback), untrusted host, malformed asset URL and mocked HTTP 503. They verify exact Setup/Finder ZIP/checksum URLs and labels, release status/version copy, FAQ/footer/SEO metadata, package-size metadata and fail-closed disabled-link semantics.
+- Responsive browser checks run at 320, 390, 768 and 1280 CSS pixels, confirm both role cards remain visible and usable, verify expected one-/two-column layout and assert there is no horizontal page/body overflow.
+- Keyboard checks verify the skip link is first, the home link and primary navigation are reachable, focused skip-link styling is visible and unavailable downloads are not navigable links. The suite fails on uncaught page exceptions and unexpected browser console errors, including CSP violations; it allows only the resource error expected from its deliberately mocked HTTP 503 response.
+- Updated `docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md` with the exact scope, local run commands and remaining manual checks.
+
+**Latest full verification for this round:** commit `313d0dde14080e018c74e03f05e6d01bd31c0775`.
+
+- [Linux CI run 48621334619](https://github.com/blobbyofficial/fartclock/actions/runs/48621334619) — passed. The pre-existing release-loader suite passed (11 tests); the Chromium suite passed (7 top-level tests, including all release-state, viewport and keyboard scenarios); the workflow continued through manifest tests, `go test ./...`, `go vet ./...`, Windows x64 builds and Windows-target `go vet -unsafeptr=false ./...`.
+- [Windows package run 48621335246](https://github.com/blobbyofficial/fartclock/actions/runs/48621335246) — passed. Website/release checks, bundled asset checks, Windows tests and vet, host/Finder builds, Inno Setup compilation, installer source validation, lifecycle smoke test, package/checksum validation and artifact upload completed successfully.
+
+This evidence is from a real Chromium process in GitHub Actions using a local static-site server and mocked release API. It is **not** a manual visual or assistive-technology review on a user's desktop/mobile browser. The following remain open: manual desktop/mobile review; actual GitHub Pages configuration/deployment; clean physical Windows 11 installer/update/uninstall and Finder tests; real second-device/network tests; final creator-supplied assets and provenance; Defender/SmartScreen and code-signing review; Developer 1/2 runtime and security handoffs. No release, Pages deployment or merge was performed.

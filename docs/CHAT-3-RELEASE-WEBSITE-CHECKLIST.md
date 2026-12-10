@@ -195,7 +195,7 @@ The Windows artifact (`FartClock-Windows-x64`, ID `16042914446`) was downloaded 
 - [x] Check 320 px, 390 px, 768 px and 1280 px layouts for horizontal overflow, visible role cards and expected one-/two-column behaviour.
 - [x] Check the skip link, keyboard tab order, visible focus outline and that unavailable downloads are not active links.
 - [x] Fail on uncaught page exceptions and unexpected browser console errors, including CSP violations; allow only the expected console resource error from the mocked HTTP 503 case.
-- [ ] Confirm the current PR-head Linux CI run passes with the new browser suite.
+- [x] Confirm the current PR-head Linux CI run passes with the new browser suite: [CI run 48621334619](https://github.com/blobbyofficial/fartclock/actions/runs/48621334619) passed on commit `313d0dde14080e018c74e03f05e6d01bd31c0775`; [Windows package run 48621335246](https://github.com/blobbyofficial/fartclock/actions/runs/48621335246) also passed.
 - [ ] Complete the separate manual desktop/mobile visual and assistive-technology review; CI layout checks do not replace human review.
 - [ ] Verify real GitHub Pages configuration/deployment and eventual links to an owner-approved release.
 - [ ] Keep physical Windows install/update/uninstall, Finder/network, final owner-supplied assets and Defender/SmartScreen checks outstanding.
