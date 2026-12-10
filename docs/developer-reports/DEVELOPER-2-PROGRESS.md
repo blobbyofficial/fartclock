@@ -89,7 +89,7 @@ This section supersedes the 7 December CI status above for the current branch he
 
 ### Verification on the exact source head
 
-- [CI run 48620724082](https://github.com/blobbyofficial/fartclock/actions/runs/48620724082), head `66148a8875a056b90f8cbe660146f70d04a494a5`: **passed**. GitHub Actions completed `go test ./...`, `go vet ./...`, Windows x64 compile and Windows-target `go vet -unsafeptrptr=false ./...` successfully.
+- [CI run 48620724082](https://github.com/blobbyofficial/fartclock/actions/runs/48620724082), head `66148a8875a056b90f8cbe660146f70d04a494a5`: **passed**. GitHub Actions completed `go test ./...`, `go vet ./...`, Windows x64 compile and Windows-target `go vet -unsafeptr=false ./...` successfully.
 - [Windows package run 48620724140](https://github.com/blobbyofficial/fartclock/actions/runs/48620724140), same head: **passed**. Dashboard/embedded asset verification, tests and Windows-aware static analysis, host and Finder builds, Inno Setup installation, Setup.exe build, installer verification, packaging and artifact upload all completed successfully.
 - [Earlier exact-head CI run 48618865440](https://github.com/blobbyofficial/fartclock/actions/runs/48618865440) and [package run 48618865271](https://github.com/blobbyofficial/fartclock/actions/runs/48618865271) also passed at the CSS-fix-only commit `25bc07b0948bf3359561fea0dfc74eeefcf5ee7c`; they are superseded by the later runs above.
 - No local Go command was run in this session because the repository could not be cloned in the available runtime. All passing command results above are from GitHub Actions.
