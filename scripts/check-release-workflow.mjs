@@ -10,6 +10,7 @@ assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test mu
 assert.match(installerSmoke, /Uninstall removed program files while FartClock\.SingleInstance was held/, 'Windows smoke test must confirm uninstall refusal preserves the installation');
 const manifestBuilder = await readFile('scripts/release-manifest.cjs', 'utf8');
 const manifestTests = await readFile('scripts/test-release-manifest.cjs', 'utf8');
+const publicationHelper = await readFile('scripts/release-publication.cjs', 'utf8');
 
 const normalize = (text) => text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 const [releaseWorkflow, ciWorkflow, buildWorkflow, pagesWorkflow] =
@@ -60,15 +61,17 @@ assert.match(manifestTests, /rejects altered package URL, channel, digest, times
 assert.match(manifestTests, /only with a publication timestamp/, 'A candidate must only become a published manifest after a publication timestamp exists');
 assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
 assert.match(releaseWorkflow, /getReleaseByTag/, 'Updater manifest must be tied to the release actually published by GitHub');
-assert.match(releaseWorkflow, /uploadedAssets\.length !== expectedAssets\.size/, 'Release publishing must reject missing or unexpected uploaded assets');
-assert.match(releaseWorkflow, /browser_download_url/, 'Release publishing must verify the exact GitHub download URLs');
-assert.match(releaseWorkflow, /release\.data\.published_at/, 'Manifest publication time must come from the published GitHub release');
-assert.match(releaseWorkflow, /const publishedAt = Date\.parse\(release\.data\.published_at/, 'GitHub publication date must be parsed before writing the manifest');
-assert.match(releaseWorkflow, /manifest\.publishedAt = new Date\(publishedAt\)\.toISOString\(\)/, 'GitHub publication date must be normalized to canonical ISO format');
-assert.match(releaseWorkflow, /release\.data\.prerelease !== \(channel === 'preview'\)/, 'GitHub prerelease state must match the update channel');
-assert.match(releaseWorkflow, /manifest\.published !== false/, 'Release publishing must start from a manifest candidate still marked unpublished');
-assert.match(releaseWorkflow, /manifest\.published = true/, 'A feed entry may only be marked published after release verification');
-assert.match(releaseWorkflow, /validatePublishedManifest\(manifest/, 'The final feed entry must pass the shared published-manifest validator');
+assert.match(releaseWorkflow, /getReleaseByTag/, 'Updater manifest must be tied to the release actually published by GitHub');
+assert.match(releaseWorkflow, /finalizePublishedManifest/, 'Release workflow must use the independently tested publication verifier');
+assert.match(publicationHelper, /uploadedAssets.length === expectedAssets.size/, 'Publication verifier must reject missing or unexpected uploaded assets');
+assert.match(publicationHelper, /browser_download_url/, 'Publication verifier must check exact GitHub download URLs');
+assert.match(publicationHelper, /release.published_at/, 'Publication verifier must use the GitHub release timestamp');
+assert.match(publicationHelper, /release.prerelease === \\(channel === 'preview'\\)/, 'Publication verifier must match the release prerelease flag to the channel');
+assert.match(publicationHelper, /manifest.published === false/, 'Publication verifier must start from an unpublished manifest candidate');
+assert.match(publicationHelper, /validatePublishedManifest/, 'Publication verifier must validate the final published manifest');
+assert.match(manifestTests, /finalizes a preview release only after exact assets and manifest match/, 'Post-publication validation must have a mocked success regression test');
+assert.match(manifestTests, /rejects malformed published release metadata and assets/, 'Post-publication validation must test malformed release metadata and assets');
+assert.match(manifestTests, /rejects a mismatched manifest or installer digest/, 'Post-publication validation must reject manifest and package digest mismatches');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
 assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
 

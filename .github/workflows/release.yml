@@ -190,46 +190,19 @@ jobs:
               repo: context.repo.repo,
               tag
             });
-            if (release.data.tag_name !== tag || release.data.draft) {
-              throw new Error('The uploaded GitHub release does not match the requested published tag.');
-            }
-            if (release.data.prerelease !== (channel === 'preview')) {
-              throw new Error('The GitHub release prerelease flag does not match the requested update channel.');
-            }
-            const expectedAssets = new Map([
-              ['FartClock-Setup.exe', {url: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/FartClock-Setup.exe`, size: fs.statSync(installerPath).size}],
-              ['FartClock-Finder.zip', {url: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/FartClock-Finder.zip`, size: fs.statSync('build/release/FartClock-Finder.zip').size}],
-              ['SHA256SUMS.txt', {url: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases/download/${tag}/SHA256SUMS.txt`, size: fs.statSync('build/release/SHA256SUMS.txt').size}]
-            ]);
-            const uploadedAssets = release.data.assets || [];
-            if (uploadedAssets.length !== expectedAssets.size) {
-              throw new Error('The GitHub release must contain exactly Setup.exe, Finder.zip and SHA256SUMS.txt.');
-            }
-            for (const [name, expected] of expectedAssets) {
-              const matches = uploadedAssets.filter(asset => asset.name === name);
-              if (matches.length !== 1 || matches[0].state !== 'uploaded' ||
-                  matches[0].browser_download_url !== expected.url || matches[0].size !== expected.size) {
-                throw new Error('GitHub release asset is missing or mismatched: ' + name);
-              }
-            }
-            const expectedUrl = expectedAssets.get('FartClock-Setup.exe').url;
-            if (manifest.version !== version || manifest.channel !== channel || manifest.published !== false) {
-              throw new Error('Generated updater manifest does not match the requested release.');
-            }
-            if (manifest.installerUrl !== expectedUrl || manifest.sha256 !== sha256) {
-              throw new Error('Generated updater manifest URL or installer hash does not match the built package.');
-            }
-            const publishedAt = Date.parse(release.data.published_at || '');
-            if (!Number.isFinite(publishedAt)) {
-              throw new Error('GitHub release does not have a valid publication timestamp.');
-            }
-            // GitHub timestamps may omit milliseconds; normalize to the manifest's canonical ISO form.
-            manifest.published = true;
-            manifest.publishedAt = new Date(publishedAt).toISOString();
-            const { validatePublishedManifest } = require(process.env.GITHUB_WORKSPACE + '/scripts/release-manifest.cjs');
-            validatePublishedManifest(manifest, {
+            const { finalizePublishedManifest } = require(process.env.GITHUB_WORKSPACE + '/scripts/release-publication.cjs');
+            const publishedManifest = finalizePublishedManifest({
+              release: release.data,
+              manifest,
+              version,
+              channel,
               repository: context.repo.owner + '/' + context.repo.repo,
-              channel
+              installerSha256: sha256,
+              assetSizes: {
+                installer: fs.statSync(installerPath).size,
+                finder: fs.statSync('build/release/FartClock-Finder.zip').size,
+                checksums: fs.statSync('build/release/SHA256SUMS.txt').size
+              }
             });
             const path = `docs/updates/${channel}.json`;
             let sha;
@@ -244,7 +217,7 @@ jobs:
               repo: context.repo.repo,
               path,
               message: `chore: publish ${channel} update manifest for ${version}`,
-              content: Buffer.from(JSON.stringify(manifest, null, 2) + '\n').toString('base64'),
+              content: Buffer.from(JSON.stringify(publishedManifest, null, 2) + '\n').toString('base64'),
               sha,
               branch: context.payload.repository.default_branch
             });
