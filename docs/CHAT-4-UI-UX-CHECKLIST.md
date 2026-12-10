@@ -158,3 +158,10 @@ Source review performed against `main` on 10 December 2026. This is a presentati
 
 - A repository tree review did not identify a distinct overlay/effects presentation module or source file under the expected internal paths. The current source evidence is insufficient to make reliable visual claims about overlay layout, animation or control hierarchy.
 - Do not invent a mock visual review or change runtime effect behaviour. Revisit this area when an actual build/screenshot or clearly owned presentation surface is available.
+
+
+### Initial contrast calculation
+
+- [x] Calculate WCAG contrast ratios for the documented base text/status tokens against page, panel and panel2 backgrounds.
+- [ ] Audit every actual rendered text, border, icon and control-state pairing after CSS ownership gates open.
+- The measured `--dim` token (`#777469`) gives 3.73:1 on `--panel` and 3.49:1 on `--panel2`, below the 4.5:1 normal-text target. Essential panel copy should use `--muted` (`#a5a093`) or another measured passing colour. Full measurements are in `docs/UI-UX-DESIGN-SYSTEM.md`.
