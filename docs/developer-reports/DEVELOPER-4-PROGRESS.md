@@ -117,3 +117,9 @@ Checked GitHub PR metadata on 10 December 2026:
 - The keyboard key details and settings gear were visually weak at 16 px. Simplified both icons and re-rendered each at 16, 20, 24, 32 and 48 px.
 - Re-fetched all three keyboard copies and all three settings copies; each set is byte-identical by content and blob SHA.
 - Remaining limitation: local SVG rasterization does not verify browser CSS `currentColor` inheritance, integration sizing or final in-product alignment. HTML integration remains outside Developer 4 ownership.
+
+
+## SVG integration caveat
+
+- Identified that the icon files' `currentColor` strokes will not inherit the host element's CSS colour when loaded as external `img` resources. Documented two safe integration patterns in the design system: inline SVG or a CSS mask coloured by the host's `currentColor`.
+- This avoids a likely black/default-colour icon defect when the other owners integrate markup. No HTML was changed.
