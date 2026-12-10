@@ -17,6 +17,18 @@ jobs:
         run: node scripts/check-release-workflow.mjs
       - name: Test release download state handling
         run: node --test scripts/test-site-release-loader.mjs
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: scripts/website-browser/package.json
+      - name: Install pinned website browser-test dependency
+        run: npm install --prefix scripts/website-browser --no-audit --no-fund --ignore-scripts
+      - name: Install the matching Chromium build
+        run: scripts/website-browser/node_modules/.bin/playwright install --with-deps chromium
+      - name: Exercise the public website in Chromium
+        run: node scripts/website-browser/test.mjs
       - name: Test updater manifest generation and validation
         run: node --test scripts/test-release-manifest.cjs
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7

@@ -183,3 +183,29 @@ On commit `63474de3e2e5d0d881562be037765ae2b1ddb464`, Linux CI run `47782557424`
 
 The Windows artifact (`FartClock-Windows-x64`, ID `16042914446`) was downloaded and inspected. Its SHA-256 `545afe5e9cfe48ace07b0bb67a4a76fb7cca71e3e368a67b956b5906dd63981a` matched GitHub's artifact digest. It contained exactly `FartClock-Setup.exe`, `FartClock-Finder.zip` and `SHA256SUMS.txt`. Setup SHA-256 `cb22f91556f814f73a6f7f352efae79d5445aaffcefaf177534f76ff5ef924a7` and Finder ZIP SHA-256 `ff4e3821d3e3d8aa7611b73b5db3b1d830e702863cbc1da1e449d13ecdc51c79` matched the checksum file. Finder.zip contained exactly `assets/icon.ico`, `FartClock-Finder.exe` and `VERSION.txt` (`0.0.0-dev`). This is hosted-runner validation, not a live-tray/physical Windows 11 test. No public release or deployment was created.
 
+
+
+## Next development round — real-browser website regression coverage (10 December 2026)
+
+- [x] Keep the existing Node mocked-DOM release-loader tests; the browser suite supplements rather than replaces them.
+- [x] Add a reproducible Chromium harness using the exact Playwright dependency version `1.56.1`; CI installs the matching Chromium build through Playwright.
+- [x] Serve `docs/` locally in the browser test and intercept the GitHub Releases API so the suite never depends on a live public release.
+- [x] Exercise no-release, complete preview, complete stable, incomplete-latest-with-older-complete, untrusted asset hostname and API-failure states.
+- [x] Check release link URLs/labels, disabled semantics, version/status/FAQ/footer/social metadata and package-size copy.
+- [x] Check 320 px, 390 px, 768 px and 1280 px layouts for horizontal overflow, visible role cards and expected one-/two-column behaviour.
+- [x] Check the skip link, keyboard tab order, visible focus outline and that unavailable downloads are not active links.
+- [x] Fail on uncaught page exceptions and browser console errors, including CSP violations.
+- [ ] Confirm the current PR-head Linux CI run passes with the new browser suite.
+- [ ] Complete the separate manual desktop/mobile visual and assistive-technology review; CI layout checks do not replace human review.
+- [ ] Verify real GitHub Pages configuration/deployment and eventual links to an owner-approved release.
+- [ ] Keep physical Windows install/update/uninstall, Finder/network, final owner-supplied assets and Defender/SmartScreen checks outstanding.
+
+Run locally from the repository root:
+
+```sh
+npm install --prefix scripts/website-browser --no-audit --no-fund --ignore-scripts
+scripts/website-browser/node_modules/.bin/playwright install --with-deps chromium
+node scripts/website-browser/test.mjs
+```
+
+The browser suite uses mocked release data only. It must not publish a release, update manifests or enable download links outside the mocked browser session.
