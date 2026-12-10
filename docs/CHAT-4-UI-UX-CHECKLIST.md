@@ -162,4 +162,10 @@ Source review performed against `main` on 10 December 2026. This is a presentati
 
 - [x] Calculate WCAG contrast ratios for the documented base text/status tokens against page, panel and panel2 backgrounds.
 - [ ] Audit every actual rendered text, border, icon and control-state pairing after CSS ownership gates open.
+- [x] Identify concrete dashboard selectors that currently use the failing `--dim` token from source.
+- [x] Render-check the revised keyboard icon at 16, 20, 24, 32 and 48 px with a local SVG renderer.
+- [ ] Render-check the remaining seven icons at those sizes.
 - The measured `--dim` token (`#777469`) gives 3.73:1 on `--panel` and 3.49:1 on `--panel2`, below the 4.5:1 normal-text target. Essential panel copy should use `--muted` (`#a5a093`) or another measured passing colour. Full measurements are in `docs/UI-UX-DESIGN-SYSTEM.md`.
+
+
+**Confirmed dashboard source-level contrast defects (CSS fix gated by PR #5):** `.stat-card small`, `.quick-tile small`, `.hint`, `.sound-meta small`, `.event-time` and `.footer` use `--dim`. Panel/card copy measures 3.49–3.73:1 depending on surface; footer text on the page background measures 4.04:1. These are below 4.5:1 for normal-size text. Replace essential copy with a passing token when dashboard CSS ownership opens; then validate rendered backgrounds and states. Do not change either dashboard CSS file before PR #5 merges.
