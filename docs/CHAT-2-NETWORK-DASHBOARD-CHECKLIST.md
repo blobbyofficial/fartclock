@@ -9,7 +9,7 @@ Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST
 
 ## 1. Critical security gap — pairing and controller authentication
 
-The current app intentionally has no account login or cloud service. However, same-subnet access currently allows a device to issue commands and change settings. Local-network-only checks are useful defence in depth; they are not user consent or controller authentication. This is a critical public-alpha blocker.
+The original pre-integration security gap was that a device on an allowed local subnet could issue commands and change settings without host-approved controller authentication. The current HTTP-only build now rejects non-loopback remote-controller API requests and both pairing endpoints over plain HTTP, and refuses to enable remote control over HTTP. Host-management APIs remain loopback-only. This closes the plain-HTTP access path for the host-only alpha; it does not provide an HTTPS transport or make remote pairing available. Local-network checks remain defence in depth, not a substitute for a properly trusted transport.
 
 - [ ] Map every route and classify it as public read-only, pairing, authenticated read or authenticated state-changing action.
 - [ ] Threat-model a hostile or compromised device on the same Wi-Fi, a guest network peer, DNS rebinding, a stale controller, a replayed pairing request and a brute-force pairing attempt.
