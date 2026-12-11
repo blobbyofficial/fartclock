@@ -123,7 +123,7 @@
         </div>
         <div class="safety-copy">
           <p>Current development builds do not authenticate individual controllers. A device on an allowed local subnet may be able to control the host. This is a development-build security risk; the first alpha must not expose remote dashboard control.</p>
-          <p>Keep development builds on a trusted private network. Do not forward the dashboard port or expose it to the internet. Before alpha publication, remote-control endpoints must be disabled and fail closed for non-loopback clients. HTTPS, pairing and remote control remain future-update work.</p>
+          <p>Keep development builds on a trusted private network. Do not forward the dashboard port or expose it to the internet. The current HTTP-only host already rejects non-loopback remote-controller API requests and pairing attempts; its host-management APIs are loopback-only. HTTPS, remote pairing and phone-as-controller remain unavailable until a trusted HTTPS transport is implemented and tested.</p>
           <p>FartClock has no cloud account requirement. Settings and uploaded sounds are stored on the host computer.</p>
         </div>
       </div>
@@ -154,7 +154,7 @@
         </details>
         <details>
           <summary>Does Finder give someone control of a computer?</summary>
-          <p>No. Finder is a discovery tool; finding a device does not pair a controller or grant control. The first alpha is host-only and remote dashboard control is unavailable. Current development builds remain unauthenticated on the local subnet and must not be exposed to untrusted networks.</p>
+          <p>No. Finder is a discovery tool; finding a device does not pair a controller or grant control. The current HTTP-only host rejects non-loopback controller API requests and pairing attempts, while host device management is loopback-only. Remote pairing and phone-as-controller are unavailable until HTTPS and certificate trust are implemented and validated. Do not expose development builds to untrusted networks.</p>
         </details>
         <details>
           <summary>Do I need an account or a cloud service?</summary>

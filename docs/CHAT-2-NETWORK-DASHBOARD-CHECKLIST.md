@@ -170,7 +170,7 @@ The following records only work verified for this development round. The broader
 - [ ] Obtain owner decision on the HTTPS/trust proposal, then implement only an approved design with a demonstrated Windows + Android + iOS trust flow.
 - [ ] Complete physical Windows host/tray/trust-store validation, paired/unpaired phone tests and the real network matrix when suitable hardware is available.
 
-**Why this is 85%, not 100%:** the independent code/test work, host-route handoff and transport proposal are complete. The remaining 15% is the blocked runtime integration plus owner/device verification. This percentage does not mean the LAN security gate is closed; plain HTTP remains a security blocker.
+**Why this was 85%, not 100% at the 10 December checkpoint:** the independent code/test work, host-route handoff and transport proposal were complete. The remaining work then included runtime integration and owner/device verification. The 11 December closeout below supersedes that checkpoint: the plain-HTTP remote-control path now fails closed, while remote sessions remain unavailable until HTTPS is implemented.
 
 ## 11. Final source review — 10 December 2026
 

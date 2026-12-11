@@ -10,7 +10,9 @@ The current development dashboard does not provide individual controller authent
 
 ### First alpha transport boundary
 
-The intended first alpha is host-only: the dashboard is for use on the Windows host computer. Remote LAN dashboard control, remote pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only and discovery must not grant control. Before alpha publication, remote-control routes must be demonstrably disabled and fail closed for non-loopback clients; hiding remote controls in the interface is not sufficient. This is a release gate, not a claim that the current development branch already enforces it.
+The intended first alpha is host-only: the dashboard is for use on the Windows host computer. Remote LAN dashboard control, remote pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only and discovery must not grant control.
+
+The current Windows build serves plain HTTP only. Its server rejects non-loopback remote-controller API requests and both pairing endpoints unless TLS is present; attempts to enable remote control over HTTP are also rejected. Host-management APIs are loopback-only. Since this build does not provide HTTPS, remote pairing and remote controller functions are unavailable. These source-level gates have automated regression coverage, but they do not provide a secure transport for future remote sessions. Do not infer that remote control is available or safe until HTTPS, certificate trust and physical-device validation are complete.
 
 Do not defer security vulnerabilities, unauthorised access, credential exposure or data-loss defects.
 

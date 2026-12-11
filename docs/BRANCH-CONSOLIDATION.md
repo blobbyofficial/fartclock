@@ -2,7 +2,8 @@
 
 **Consolidation date:** 11 December 2026  
 **Canonical branch:** `main`  
-**Final documentation baseline:** `cf59202079e655007e9c77aa08eb21125859d418` (this record is committed immediately after this baseline)  
+**Integration code merge head:** `ce1b83a60c52c1abc0e91f9bff75b5e1bcbcfaf2`  
+**Branch ledger first committed:** `d44299d07727874dcc836103a8091c79cebfa468`  
 **Repository:** https://github.com/blobbyofficial/fartclock
 
 ## Outcome
@@ -93,3 +94,8 @@ git branch -r
 ```
 
 Verify that `origin/main` is the only remaining remote branch. Never delete or rewrite `main`.
+
+
+## Final main-branch check
+
+The integration code was verified on the exact refreshed PR heads listed above. The first consolidation-document commit `d44299d07727874dcc836103a8091c79cebfa468` also passed main-branch CI: [run 48892908752](https://github.com/blobbyofficial/fartclock/actions/runs/48892908752). The Windows package workflow was not triggered for that documentation-only commit; the latest code-bearing PR #5, #6 and #9 heads each passed their own Windows package workflow, as listed above. The subsequent checklist/security copy edits changed documentation only and did not modify application source, tests, installer inputs or workflows.
