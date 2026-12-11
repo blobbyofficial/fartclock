@@ -7,11 +7,12 @@ The public source repository is [blobbyofficial/fartclock](https://github.com/bl
 1. Open [FartClock → Settings → Pages](https://github.com/blobbyofficial/fartclock/settings/pages).
 2. Under **Build and deployment**, set **Source** to **GitHub Actions**.
 3. Save the setting if GitHub displays a Save button.
-4. Open [GitHub Actions](https://github.com/blobbyofficial/fartclock/actions).
-5. Select **Deploy FartClock website**, choose `main`, then select **Run workflow**.
-6. Confirm the deployment job succeeds and visit [https://blobbyofficial.github.io/fartclock/](https://blobbyofficial.github.io/fartclock/).
+4. Obtain explicit owner approval before any deployment.
+5. Open [GitHub Actions](https://github.com/blobbyofficial/fartclock/actions).
+6. Select **Deploy FartClock website**, choose `main`, then select **Run workflow**.
+7. Confirm the deployment job succeeds and visit [https://blobbyofficial.github.io/fartclock/](https://blobbyofficial.github.io/fartclock/).
 
-The workflow checks the Pages setting before uploading. If Pages is not enabled, it stops with an explicit message rather than failing later with a missing deployment artifact.
+The workflow is **manual-dispatch only**. Documentation pushes and PR merges do not deploy Pages automatically; obtain explicit owner approval before selecting Run workflow. The upload artifact name includes the workflow run ID and attempt number so reruns cannot collide with an artifact left by an earlier attempt. A post-upload Actions API check waits for exactly one matching artifact to become visible before deploy-pages runs. The workflow checks the Pages setting before uploading and stops with an explicit message if Pages is not configured.
 
 The website is intentionally different from the README. It contains its own product introduction, feature explanations, installation overview and dynamic download cards. Download links remain disabled until a public GitHub release contains the expected assets.
 
@@ -46,3 +47,8 @@ Do not provide the release acknowledgements until the release checklist is genui
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) before publishing alpha.
 - Replace the provisional sound and icon in `assets/` with the final user-supplied assets before release, then run `scripts/check-assets.ps1`.
 - Configure a legitimate Authenticode signing certificate when one is available. Do not pack or obfuscate the executables to try to evade antivirus detection.
+
+
+## Required approval protection
+
+Before the first manually dispatched deployment, open **Settings → Environments → github-pages** and configure the repository owner as a required reviewer. Enable the environment's self-review restriction where available. Manual dispatch prevents automatic docs-push deployment; the protected environment is the separate approval gate that prevents another maintainer from deploying without owner review. Confirm the protection rule in repository settings before dispatching. This setting is external to the workflow files and is not verified by CI.

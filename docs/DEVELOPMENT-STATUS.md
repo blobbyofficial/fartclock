@@ -16,7 +16,7 @@ This document separates implementation present in the repository from behaviour 
 - UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback. Finder is discovery-only in the first alpha.
 - Update channels, semantic-version checks, trusted release-URL validation, bounded download and SHA-256 verification, manual/startup/automatic modes.
 - Inno Setup installer source, separate Victim Setup and Villain Finder ZIP package definitions (including a release-matched `VERSION.txt`), Windows CI/package workflow, product website and manually gated release workflow.
-- Public site download roles, disabled pre-release states, explicit local-network authentication warnings and package checksum links.
+- Public site download roles, disabled pre-release states, explicit host-only alpha limits, current development-build network-risk warnings and package checksum links.
 
 ## Automated verification
 
@@ -29,7 +29,7 @@ The GitHub Actions workflows are the source of truth for current build status:
 - On branch head `ce6bf193c0295e3f9f41cab70cdd63aa872a1cc0`, Linux CI run `47772904955` and Windows package run `47772904957` both passed. The Windows workflow ran the two-pass installer lifecycle smoke test covering fresh install, AppId-preserving reinstall, host shortcut/startup registration, seeded legacy Finder cleanup, uninstall and user-data sentinel preservation. The test does not simulate uninstall while the live tray process is running; that remains a physical Windows check.
 - The artifact from that exact Windows run (artifact ID `16039565639`) was downloaded and inspected. Its SHA-256 `d736feac61ac9cadd85efd5af0dc994a612c7c0c8ed0459157ea3f896cdebef9` matched GitHub's artifact digest; it contained exactly Setup.exe, Finder.zip and SHA256SUMS.txt; package hashes `71e2e6fd915a206ce43ab9faa9e187f71ea82e85337a7a05838ba2f8de5a8d46` and `429878fd53a6a3edae299c06d933eb8e8fb0a168bff5d892c03e1603e4fe6593` matched the checksum file; Finder.zip contained only FartClock-Finder.exe, assets/icon.ico and VERSION.txt (`0.0.0-dev`). This is hosted-runner smoke/artifact verification, not a clean physical Windows 11 validation.
 - On commit `63474de3e2e5d0d881562be037765ae2b1ddb464`, Linux CI run `47782557424` and Windows package run `47782557500` both passed. The Windows workflow built both executables, compiled Inno Setup, ran the expanded installer lifecycle smoke test (including a separate process holding `FartClock.SingleInstance` while a silent uninstall was attempted), validated the preview manifest candidate and uploaded the package artifact. Artifact ID `16042914446` was downloaded and inspected: outer SHA-256 `545afe5e9cfe48ace07b0bb67a4a76fb7cca71e3e368a67b956b5906dd63981a` matched GitHub's digest; Setup SHA-256 `cb22f91556f814f73a6f7f352efae79d5445aaffcefaf177534f76ff5ef924a7` and Finder ZIP SHA-256 `ff4e3821d3e3d8aa7611b73b5db3b1d830e702863cbc1da1e449d13ecdc51c79` matched `SHA256SUMS.txt`; Finder ZIP contained only the Finder executable, icon and `VERSION.txt` (`0.0.0-dev`).
-- **Deploy FartClock website** validates site links and update manifests before publishing the static site from `/docs` through GitHub Pages after Pages is configured to use GitHub Actions.
+- **Deploy FartClock website** is manual-dispatch only and validates site links/manifests before publishing `/docs` through GitHub Pages. Documentation pushes and PR merges must not deploy the site implicitly. PR #9 gives the upload/deploy pair a unique run-attempt artifact name.
 - **Publish FartClock release** is manual-only, must be dispatched from the default branch, and is gated by repository visibility, Pages configuration, physical Windows validation acknowledgement and explicit publication confirmation. Write permission is scoped to the release job; Pages permissions are scoped to the deployment job.
 
 ## Still requiring Windows hardware or repository-owner action
@@ -44,7 +44,7 @@ The GitHub Actions workflows are the source of truth for current build status:
 - Replace the provisional bundled sound and icon in `assets/` with the final supplied versions before alpha.
 - Preliminary provisional-asset inspection found `assets/default.wav` is PCM mono 44.1 kHz 16-bit with about 2.15 seconds of sample data, but the file includes 3,162 bytes beyond the RIFF-declared container length. The provisional 16–256 px ICO and SVG share a palette but are not visually identical; final asset consistency and actual Windows playback remain unverified. No substitute assets were invented or changed.
 - Manually inspect the public site at desktop and mobile widths after GitHub Pages is configured; the automated check validates local links, disabled download states and manifest structure but is not a browser/device visual test.
-- Enable GitHub Pages once in **Settings → Pages → Source → GitHub Actions**. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
+- GitHub Pages is configured for GitHub Actions. The automatic deployment after PR #4 merge initially failed (run `48637475044`); a later documentation push triggered a successful automatic deployment (run `48637686681`) without manual dispatch. This was not initiated by Developer 3 and exposed the approval-policy gap. PR #9 makes future Pages deployment manual-only, adds per-attempt artifact names and waits for artifact visibility. Do not manually deploy again without explicit owner approval. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) and obtain explicit owner approval before publishing alpha.
 
 ## Security model
@@ -55,4 +55,12 @@ The updater accepts only this project's HTTPS GitHub release installer, validate
 
 ## Release policy
 
-Do not publish alpha until the Windows runtime/installer tests, second-device network tests, original asset replacement, Pages deployment and release checklist are complete. The public repository and prepared website do not imply that FartClock is already a validated public release.
+Do not publish alpha until the Windows runtime/installer tests, second-device Finder discovery-only tests, original asset replacement, owner-approved Pages deployment and release checklist are complete. The public repository and prepared website do not imply that FartClock is already a validated public release.
+
+
+## Pages deployment regression found after PR #4 merge
+
+The automatic Pages workflow was triggered by a documentation push after the owner merged PR #4. Its deploy job failed because a rerun left two artifacts named `github-pages` in the same workflow run; `actions/deploy-pages` refused to choose between them. This exposed two workflow weaknesses: the Pages workflow deployed automatically on docs pushes despite the explicit-approval policy, and the default artifact name was not unique across reruns. The follow-up removes the push trigger and pairs a run-attempt-specific upload/deploy artifact name. No deployment was manually triggered by Developer 3.
+
+
+**External approval configuration still to verify:** the `github-pages` environment must require owner review before deployment. Manual dispatch is now the only workflow trigger, but the environment's required-reviewer setting is a GitHub repository setting and is not checked by CI.
