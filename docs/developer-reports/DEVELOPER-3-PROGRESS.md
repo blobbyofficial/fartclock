@@ -257,3 +257,16 @@ Exact code head `7a9b26290de6302986eba9dbd668768591587eb7` passed:
 Developer 3 engineering completion is now **82%**, up from 80%. This increase reflects the tested Pages deployment safety fix and the added real-browser reduced-motion regression. It does not count the automatic Pages deployment as approved or the manual review/device gates as complete.
 
 The remaining 18% is primarily: owner confirmation of the already deployed site and `github-pages` environment reviewer protection; physical Windows 11 install/upgrade/update/uninstall; second-device Finder discovery-only testing; manual visual/assistive-technology review; final creator assets and provenance; code signing and Defender/SmartScreen; and integrated runtime evidence that remote control is disabled and fails closed in the host-only alpha. PR #9 remains open and unmerged.
+
+
+## T. Final branch integration closeout — 11 December 2026
+
+PR #9 is now merged into `main` with its history preserved. Final refreshed head: `bfc3224b112c7428ed1db337b1b3f17f13c55282`. Merge commit: `ce1b83a60c52c1abc0e91f9bff75b5e1bcbcfaf2`.
+
+The merged change includes the retry-safe Pages artifact naming and manual-only Pages deployment trigger, release workflow hardening, browser tests and the latest Developer 3 README/checklist/status/progress updates. The two additional documentation commits made on the older `work/chat-3-release-website` branch after PR #4 were reconciled into the later PR #9 documentation; no unique Developer 3 progress from that branch is being discarded.
+
+Exact refreshed PR #9 head verification:
+- [CI run 48892279692](https://github.com/blobbyofficial/fartclock/actions/runs/48892279692) — **success**.
+- [Windows package run 48892279721](https://github.com/blobbyofficial/fartclock/actions/runs/48892279721) — **success**.
+
+No production release was published and no Pages deployment was manually dispatched as part of this integration. The `github-pages` environment's required-reviewer protection is still a repository setting that must be checked by the owner before any future deployment. Physical Windows installer/update/uninstall checks, second-device discovery-only tests, final creator assets and signing/Defender review remain release gates. The earlier statement in section S that PR #9 remained open is a correct timestamped status from 10 December and is superseded by this 11 December closeout.

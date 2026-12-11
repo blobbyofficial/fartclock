@@ -66,24 +66,25 @@ After merging:
 
 Developers work independently and must not routinely message, tag or coordinate directly with one another. The project owner coordinates integration. If an actual blocking interface dependency cannot be resolved by the owner from existing code/docs, create one short Markdown handoff under `docs/developer-handoffs/` as a last resort. Do not use handoff documents for routine status updates.
 
-## Temporary integration assistance
+## Historical integration assistance
 
-For the current consolidation of existing branches, read [`docs/INTEGRATION-ASSISTANCE-PLAN.md`](INTEGRATION-ASSISTANCE-PLAN.md). It gives each of the five developers a bounded support task, explicit dependencies and deliverables. These temporary assignments do not change the normal ownership boundaries or grant merge, release or branch-deletion authority.
+The temporary assignments in [`docs/INTEGRATION-ASSISTANCE-PLAN.md`](INTEGRATION-ASSISTANCE-PLAN.md) are archived. They record how the owner coordinated the consolidation; they are not active developer tasks. The authoritative outcome, merge ledger, historical branch audit and remaining cleanup action are in [`docs/BRANCH-CONSOLIDATION.md`](BRANCH-CONSOLIDATION.md).
 
-## Current integration transition
+## Consolidated development state
 
-Some existing PRs were created from older `main` commits. They must be brought forward carefully before merging. Do not force-merge stale branches or assume that a PR's earlier green CI still validates its current combined state.
+All accepted implementation from the initial developer workstreams is integrated into `main`. The integration queue is closed: PRs #1–#6, #8–#10 were merged, and PR #7 was closed as superseded after its documentation was audited. Do not resume work on the old developer branches. They are historical snapshots, not supported development targets.
 
-The owner is consolidating the current PRs into `main`. Until a PR is merged:
-- its work exists only on its own branch;
-- other developers must not depend on it as if it were already in `main`;
-- dependent work should either wait or be developed against a clearly documented temporary integration baseline approved by the owner.
+For new work:
 
-Once the existing integration queue is complete, all new development should follow the required workflow above.
+1. Fetch the latest `main` and create a new short-lived feature branch from it.
+2. Stay within the ownership boundaries in this guide.
+3. Open a PR to `main`; include tests and exact workflow links.
+4. Wait for owner review and integration; do not self-merge or rewrite shared history.
+5. Treat branch cleanup as separate from merging. The historical refs are listed in the consolidation ledger; do not recreate them or push new work to them.
 
 ## Release and safety boundaries
 
 - A merged branch is not the same as a release-ready product.
 - No developer may create a public release, publish a release manifest, or deploy a production release without explicit owner approval.
-- Plain-HTTP remote controller security, physical Windows tests, clean-machine installer validation, final creator-supplied assets, code-signing/Defender review and other project readiness gates remain separate requirements.
+- The current Windows listener is plain HTTP and now fails closed for remote pairing and non-loopback controller API access. HTTPS/certificate trust is still deferred; physical Windows tests, clean-machine installer validation, final creator-supplied assets, code-signing/Defender review and other project readiness gates remain separate requirements.
 - Read `docs/PROJECT-READINESS-CHECKLIST.md`, `docs/RELEASE-CHECKLIST.md` and `docs/DEVELOPMENT-STATUS.md` before making claims about release readiness.

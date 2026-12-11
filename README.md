@@ -8,7 +8,7 @@ FartClock is a small Windows tray utility for scheduled WAV playback, user-defin
 
 The intended first alpha is a **host-only Windows tray application with a dashboard on the host computer**. Remote LAN dashboard control, pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only in this release; finding a host does not grant access or control. Remote-control endpoints must be disabled and fail closed in the alpha.
 
-Current development builds are not equivalent to that intended alpha: the dashboard does not authenticate individual controllers, and a device on an allowed local subnet may be able to control the host. Keep development builds on a trusted private network, do not forward their ports, and do not treat Finder discovery as a security boundary.
+The Windows host currently serves plain HTTP only. The integrated server rejects non-loopback remote API requests and both stages of remote pairing over HTTP, and refuses attempts to enable remote control over HTTP. Host device-management APIs remain loopback-only. Remote-controller functionality is unavailable in this build until a properly trusted HTTPS transport is implemented and tested. Finder remains discovery-only. Do not expose development builds to untrusted networks or forward their ports.
 
 ## Current verification status
 
@@ -76,7 +76,7 @@ The network details below describe the current development branch, not remote-co
 - Each installation has a persistent unique mDNS hostname (`http://fartclock-<id>.local:47821`). The name is derived from the saved installation ID, so it stays stable after app/device restarts and DHCP address changes, and separate FartClock computers do not collide. The current development Finder can open a discovered host's LAN IP. That is development-build behaviour, not first-alpha remote-control support; the alpha must keep remote dashboard access unavailable.
 - The keyboard trigger uses `RegisterHotKey`, not a keylogger or low-level keyboard hook. It receives only the configured hotkey. Windows reserves that exact key while the trigger is enabled, so choose a key that will not disrupt normal typing (prefer a function key). The mouse hook is installed only while mouse triggers are enabled.
 - Uploaded sounds are local PCM WAV files only. Upload limits are 10 MB per file, 64 files and 100 MB total.
-- The dashboard has no account login by design. Anyone with access to the same local subnet can control the app. Do not forward its ports or expose it to the internet.
+- The local dashboard does not require a cloud account. The current HTTP-only host fails closed for non-loopback remote-controller API requests and pairing; host device management is loopback-only. Remote-device control is not supported until HTTPS and certificate trust are implemented and verified. Do not forward the host port or expose it to the internet.
 
 ## Updates
 
@@ -107,6 +107,7 @@ Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the insta
 The complete project is maintained together on the canonical `main` branch. Developer branches are short-lived work-in-progress branches; they are not separate project copies. All new pull requests target `main` and must be updated against its latest commit before merge.
 
 - [Integrated development workflow and five developer ownership boundaries](docs/DEVELOPMENT-WORKFLOW.md)
+- [Branch consolidation record and historical branch audit](docs/BRANCH-CONSOLIDATION.md)
 - [Developer 1 — Runtime & Windows checklist](docs/CHAT-1-RUNTIME-CHECKLIST.md)
 - [Developer 2 — Security, networking & dashboard checklist](docs/CHAT-2-NETWORK-DASHBOARD-CHECKLIST.md)
 - [Developer 3 — Website, installer & release checklist](docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md)

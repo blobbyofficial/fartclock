@@ -1,8 +1,8 @@
 # Developer 2 — Security, networking, Finder & dashboard checklist
 
 **Owner:** Chat 2  
-**Branch:** `work/chat-2-network-dashboard`  
-**Checklist status:** In progress — CI and Windows package workflows pass on source head `66148a8875a056b90f8cbe660146f70d04a494a5`; playback API integration, HTTPS trust and physical-device validation remain open
+**Integration:** PR #5 merged into `main` at `b19fff3826e198db1d1446428ce643036b345063`. The old feature branch is historical; do not continue development on it.  
+**Checklist status:** Source implementation is integrated. The HTTP-only host now fails closed for remote pairing and non-loopback controller API access; automated checks passed on the exact integrated PR head. HTTPS/certificate trust is intentionally deferred. Windows ACL, physical host, mobile and mixed-network validation remain open.
 **Primary scope:** `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, canonical dashboard `web/`, generated dashboard `internal/server/web/` and tests in those packages.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **SECURITY.md** before starting.
@@ -181,3 +181,18 @@ The following records only work verified for this development round. The broader
 - [ ] Implement playback-busy HTTP 409/dashboard feedback after `core.ErrPlaybackBusy` is available on main or an explicitly reviewed dependency. At this checkpoint it remains only on Developer 1's unmerged branch.
 - [ ] Implement an owner-approved HTTPS/certificate-trust design and validate it on supported Windows/Android/iOS devices.
 - [ ] Complete physical Windows ACL/tray/approval checks and real mobile/LAN network testing.
+
+
+## 12. Main integration closeout — 11 December 2026
+
+- [x] Integrate the security, networking, Finder and dashboard implementation into `main` via PR #5; merge commit `b19fff3826e198db1d1446428ce643036b345063`.
+- [x] Make HTTP-only remote access fail closed at the server boundary: non-loopback controller API requests, pairing requests and pairing completion are rejected unless TLS is present; attempts to enable remote control over HTTP return a conflict. Host-management routes remain loopback-only.
+- [x] Reflect transport availability in the Devices API and dashboard. On this HTTP-only build the remote-control controls are unavailable and the page explains that HTTPS is required.
+- [x] Add regression tests for HTTP remote-enable, controller API, pairing request and pairing completion rejection. Positive-path pairing/authentication fixtures use HTTPS and the controller cookie asserts the Secure attribute.
+- [x] Keep canonical `web/` dashboard files byte-identical to the embedded `internal/server/web/` copies.
+- [x] Verify exact PR #5 head `ecd45b6850f80d7158f61622224fcab6998bc750`: CI run [48891484645](https://github.com/blobbyofficial/fartclock/actions/runs/48891484645) and Windows package run [48891484758](https://github.com/blobbyofficial/fartclock/actions/runs/48891484758) both passed.
+- [x] Integrate the host-only Manage devices tray dependency through PR #6; merge commit `a983b925fef1800edb8132f9b33e2624f6668a32`. Physical tray use remains to be tested.
+- [ ] Implement and validate a proper HTTPS listener and certificate/trust model before enabling remote pairing or phone-as-controller.
+- [ ] Validate Windows trust-store ACLs, host approval/reset/revocation and the real Wi-Fi/Ethernet discovery matrix on physical machines. Mobile controller support remains deferred.
+
+Earlier percentage estimates and unchecked planning items in this checklist are point-in-time planning records; they are not a statement that the integrated source is absent from `main`. The remaining unchecked items above are real manual/future-transport work, not branch-integration work.

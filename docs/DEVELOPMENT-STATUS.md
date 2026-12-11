@@ -12,7 +12,7 @@ This document separates implementation present in the repository from behaviour 
 - Windows WAV playback and Core Audio mute/volume restoration integration.
 - Configurable function-key hotkey using `RegisterHotKey`; optional mouse click trigger; foreground application allow-list and exclusions.
 - Click-through monitor tint overlay with colour, opacity, fade timing and monitor targeting.
-- Embedded local dashboard, local PCM WAV upload/management and settings persistence. The current development server may be reachable from the allowed local subnet; this is not the intended first-alpha boundary.
+- Embedded local dashboard, local PCM WAV upload/management and settings persistence. The Windows host listener currently serves plain HTTP; non-loopback remote-controller API access and pairing request/completion fail closed unless TLS is present. Host-management APIs remain restricted to loopback. Since the app does not yet serve HTTPS, remote-controller functions are unavailable in this build.
 - UDP discovery plus stable per-installation mDNS hostname, with a Windows Finder fallback. Finder is discovery-only in the first alpha.
 - Update channels, semantic-version checks, trusted release-URL validation, bounded download and SHA-256 verification, manual/startup/automatic modes.
 - Inno Setup installer source, separate Victim Setup and Villain Finder ZIP package definitions (including a release-matched `VERSION.txt`), Windows CI/package workflow, product website and manually gated release workflow.
@@ -49,7 +49,7 @@ The GitHub Actions workflows are the source of truth for current build status:
 
 ## Security model
 
-The current development dashboard has no individual controller authentication. A device on an allowed local subnet may be able to issue commands or change settings. Do not expose development builds to untrusted networks or forward their ports. For the first alpha, remote dashboard access and remote-control routes must be disabled and fail closed; the dashboard is intended for the Windows host computer only. This must be verified in the integrated application before publication. Finder discovery must never grant control. HTTPS/certificate trust, pairing and phone-as-controller are deferred future-update work.
+The current Windows host listens over plain HTTP. Server-side TLS gates reject non-loopback remote-controller API requests and both pairing endpoints before credentials can be delivered or used; attempts to enable remote control over HTTP are also rejected. Host-management APIs remain loopback-only, so the local host dashboard and Devices view remain available on the host. Because this build does not serve HTTPS, remote pairing and controller functions are unavailable. Finder discovery grants no access or control. Do not expose development builds to untrusted networks or forward ports. A future HTTPS/certificate-trust design and physical cross-device testing are required before remote control can be introduced.
 
 The updater accepts only this project's HTTPS GitHub release installer, validates the version and URL, limits download size and checks SHA-256 before launching Setup.exe. Update signature authenticity currently relies on the HTTPS GitHub release path plus the repository-managed manifest and checksum; Authenticode signing should be added when a legitimate certificate is available.
 

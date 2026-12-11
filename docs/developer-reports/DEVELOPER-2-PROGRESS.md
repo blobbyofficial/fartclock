@@ -157,3 +157,29 @@ Added a regression case in [93cd7b6](https://github.com/blobbyofficial/fartclock
 The new `docs/NEXT-DEVELOPMENT-ROUND.md` assignment on main explicitly requires the playback-busy HTTP 409/dashboard contract once Developer 1's sentinel is available on the base branch. At the time of this review, main still has only the generic `errors.New("a sound is already playing")`; `core.ErrPlaybackBusy` exists only on `work/chat-1-runtime`, and PR #3 is still open. I did not add a brittle string comparison or an unreviewed dependency.
 
 HTTPS implementation is also not complete and remains owner-decision-dependent. Physical Windows trust-store ACL, host approval/tray, mobile browser and real network validation remain outstanding. Therefore PR #5 stays draft and the workstream is not release-ready.
+
+
+## K. Final integration closeout — 11 December 2026
+
+Developer 2's source work is integrated into canonical `main` through PR #5. The final tested PR head was `ecd45b6850f80d7158f61622224fcab6998bc750`; the normal merge commit is `b19fff3826e198db1d1446428ce643036b345063`.
+
+### Integrated security boundary
+
+- The current Windows host serves plain HTTP. Non-loopback remote-controller API requests are rejected unless TLS is present.
+- Pairing request and completion endpoints reject plain HTTP. The host cannot enable remote control over HTTP.
+- Host device-management APIs remain loopback-only.
+- The Devices response reports whether remote control is available over the current transport. The dashboard disables remote-control controls and displays the HTTPS requirement when the host is HTTP-only.
+- Regression tests cover attempts to enable remote control, invoke protected controller APIs, start pairing and complete pairing over HTTP.
+- Positive-path pairing/authentication tests exercise HTTPS and verify the controller cookie is Secure, HttpOnly and SameSite=Strict.
+- Canonical and embedded dashboard HTML/JavaScript copies were verified byte-identical during integration.
+
+### Exact-head verification
+
+- [CI run 48891484645](https://github.com/blobbyofficial/fartclock/actions/runs/48891484645) — **success**.
+- [Windows package run 48891484758](https://github.com/blobbyofficial/fartclock/actions/runs/48891484758) — **success**.
+
+The host-only Manage devices tray shortcut dependency was subsequently integrated via PR #6 (merge commit `a983b925fef1800edb8132f9b33e2624f6668a32`). That does not constitute physical Windows tray validation.
+
+### Still outstanding
+
+A proper HTTPS listener and a supported Windows/Android/iOS certificate trust flow are not implemented. Therefore remote pairing and remote controller functions remain unavailable, not release-ready. Windows trust-store ACL verification, physical Windows approval/revoke/reset testing, real Wi-Fi/Ethernet and mDNS tests, and manual mobile/browser checks remain open. The earlier sections describing branch-only code, PR #5 draft status and pre-integration CI failures are historical snapshots superseded by this closeout.

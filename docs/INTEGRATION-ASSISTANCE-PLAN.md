@@ -4,7 +4,9 @@
 **Canonical branch:** `main`  
 **Purpose:** help the owner consolidate existing work without creating competing edits, duplicating completed work or losing progress.
 
-This is a temporary integration assignment. It supplements (and does not replace) `docs/DEVELOPMENT-WORKFLOW.md`, the five developer checklists and the project readiness gates.
+This was a temporary integration assignment. It supplemented (and did not replace) `docs/DEVELOPMENT-WORKFLOW.md`, the five developer checklists and the project readiness gates.
+
+> **ARCHIVED — 11 December 2026.** The consolidation work is complete. This file is retained as a historical record of the five developer assignments; do not treat its PR status, dependencies or deliverables as current. The final merge ledger and branch audit are in [`BRANCH-CONSOLIDATION.md`](BRANCH-CONSOLIDATION.md).
 
 ## Rules for every developer
 
