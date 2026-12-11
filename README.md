@@ -1,6 +1,6 @@
 # FartClock
 
-FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and local-network control. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
+FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and a local dashboard. Current development builds include experimental local-network interfaces; the intended first alpha is host-only. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
 
 > **Development status:** public source project in active development. There is no published alpha yet. Do not install or distribute development builds as a validated release; complete the release checklist and physical Windows test plan first.
 
@@ -62,7 +62,10 @@ ISCC.exe /DMyAppVersion=0.0.0-dev installer/FartClock.iss
 
 The GitHub Actions Windows build workflow performs these steps on a Windows runner and publishes build artifacts to the workflow run. A native Windows build is required for the Inno Setup package.
 
-## Runtime behaviour
+## Runtime behaviour in the current development build
+
+The network details below describe the current development branch, not remote-control support in the first alpha. The alpha must keep the dashboard on the Windows host computer, disable remote-control routes and fail closed for non-loopback clients. Finder remains discovery-only; discovering a host must not grant dashboard access or control.
+
 
 - Starts at user sign-in using a normal per-user Windows `Run` entry.
 - Lives in the Windows notification area; there is no normal main window.
@@ -70,7 +73,7 @@ The GitHub Actions Windows build workflow performs these steps on a Windows runn
 - Uses a single scheduler timer and no recurring network polling.
 - The dashboard listens on TCP port `47821` and is restricted to the host's actual local subnets.
 - Local discovery uses UDP port `47822`; `.local` name resolution is attempted through mDNS on UDP port `5353`.
-- Each installation has a persistent unique mDNS hostname (`http://fartclock-<id>.local:47821`). The name is derived from the saved installation ID, so it stays stable after app/device restarts and DHCP address changes, and separate FartClock computers do not collide. If the local network blocks mDNS, the Windows Finder can discover the host and open its LAN IP address.
+- Each installation has a persistent unique mDNS hostname (`http://fartclock-<id>.local:47821`). The name is derived from the saved installation ID, so it stays stable after app/device restarts and DHCP address changes, and separate FartClock computers do not collide. The current development Finder can open a discovered host's LAN IP. That is development-build behaviour, not first-alpha remote-control support; the alpha must keep remote dashboard access unavailable.
 - The keyboard trigger uses `RegisterHotKey`, not a keylogger or low-level keyboard hook. It receives only the configured hotkey. Windows reserves that exact key while the trigger is enabled, so choose a key that will not disrupt normal typing (prefer a function key). The mouse hook is installed only while mouse triggers are enabled.
 - Uploaded sounds are local PCM WAV files only. Upload limits are 10 MB per file, 64 files and 100 MB total.
 - The dashboard has no account login by design. Anyone with access to the same local subnet can control the app. Do not forward its ports or expose it to the internet.
@@ -96,7 +99,7 @@ The bundled sound and icon are provisional project assets. Replace them with the
 
 ## Release gate
 
-Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the installer and uninstaller on clean Windows 11 x64 devices, verify tray restart behaviour, check muted-volume restoration, validate mDNS and Finder across multiple networks, test monitor overlays and input triggers, and review Defender/SmartScreen results on a clean machine.
+Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the installer and uninstaller on clean Windows 11 x64 devices, verify tray restart behaviour, check muted-volume restoration, validate Finder discovery-only on a second Windows device across Wi-Fi/Ethernet, test monitor overlays and input triggers, and review Defender/SmartScreen results on a clean machine.
 
 
 ## Integrated multi-developer development

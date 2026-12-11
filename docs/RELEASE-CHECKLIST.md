@@ -83,3 +83,14 @@ The actual public release must still be revalidated after its final version/asse
 - Optional decorative motion and advanced installer presentation that do not affect usability.
 
 Do not ship any deferred feature in a partially enabled or insecure state. Never defer security vulnerabilities, data loss, broken installation/uninstallation or inaccurate release claims.
+
+
+## GitHub Pages deployment safety
+
+- [ ] Pages workflow remains manual-dispatch only; a docs push or PR merge must not deploy the site automatically.
+- [ ] Obtain explicit owner approval before dispatching Pages deployment.
+- [ ] Upload and deploy use the same artifact name, unique to `github.run_id` and `github.run_attempt`, so reruns cannot select multiple stale artifacts with the default name.
+- [ ] Both Pages and release deployment jobs wait until exactly one matching artifact is visible through the Actions API before calling deploy-pages.
+- [ ] Validate workflow gates and package manifests without running the deploy job during routine PR validation.
+
+- [ ] Configure and verify the `github-pages` environment with the repository owner as a required reviewer (and self-review prevention where available); manual dispatch alone is not an owner-approval gate.

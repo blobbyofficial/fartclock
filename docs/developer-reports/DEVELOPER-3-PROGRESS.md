@@ -177,3 +177,83 @@ Current code commit for this work is `ff56a4ee78fadbcd33bc72567e70ff5e3cc26e9a`,
 ### Publication-verifier test correction — 10 December 2026
 
 The first exact integrated run of the new publication-verifier tests failed in one negative test. The production verifier correctly compared the supplied installer digest, but the test fixture ignored its `installerSha256` override, so the mismatch case accidentally passed the original matching digest. This was a test-fixture defect, not a production validation bypass. The fixture now applies `installerSha256` and `assetSizes` overrides (`055b9cd97dc5211f412cd2e1855da7b1bedbd96e`). Exact-head CI and Windows package validation must be rerun before this work is counted as complete.
+
+
+## M. Pages deployment failure audit and safety correction — 10 December 2026
+
+After the owner merged PR #4, the repository's existing Pages workflow ran automatically on the resulting docs push. The workflow's configuration and site-validation steps passed, but the deploy step failed with: `Multiple artifacts named "github-pages" were unexpectedly found for this workflow run. Artifact count is 2.` Attempt 1 uploaded its artifact but the deploy API returned zero visible artifacts immediately afterward; attempt 2 uploaded another artifact, after which the deploy API saw two artifacts with the same default name and refused to choose between them.
+
+This exposed a genuine workflow robustness and approval-policy problem. The Pages workflow also had a `push` trigger for `docs/**`, which could deploy the website without the explicit owner approval required by the Developer 3 assignment. I am fixing both within release engineering: Pages is now manual-dispatch only. The Pages workflow uses the same `fartclock-pages-${{ github.run_id }}-${{ github.run_attempt }}` name for upload and deploy, and the manually approved release workflow uses its own matching `fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}` name. Both workflows wait for the exact artifact to become visible through the Actions API before invoking deploy-pages, preventing the first-attempt artifact-indexing race. `scripts/check-release-workflow.mjs` now asserts the manual-only trigger and matching per-attempt artifact name. The setup/release docs explain the approval requirement and retry behaviour.
+
+The failed automatic deployment was not manually initiated by Developer 3. No additional Pages deployment has been run. The fix must be verified by static/CI tests; a real Pages deployment remains an owner-approved action.
+
+
+## L. Verified PR #4 merge, exact package checks and progress recalculation — 10 December 2026
+
+### Integration state
+
+- The owner merged PR #4 on 10 December at 20:13:48 UTC. The squash merge commit is `97269522d37b96c4d2723850ecaa300bc3ce9846`. Developer 3 did not merge the PR.
+- PR #4 contained the host-only alpha copy, the release publication verifier and mocked tests, installer smoke-test cleanup fix, website copy tests, and latest-main integration as of code head `4d4311723e3472df0f415f0f32c0019c880d4c1c`.
+- Main subsequently advanced to `a83f8430c02cfca669c1ce9fa316d565e29a30a6`. The follow-up work is isolated on `work/chat-3-release-hardening-followup`, based on that latest main commit. PR #7 remains open and unmerged.
+
+### Exact-head verification
+
+The publication-verifier fixture correction was tested on code head `055b9cd97dc5211f412cd2e1855da7b1bedbd96e`:
+
+- Linux CI [run 48636961243](https://github.com/blobbyofficial/fartclock/actions/runs/48636961243) — **success**. This includes website static checks, release-loader tests, real Chromium website regression tests, the release workflow checker, mocked manifest/publication-verifier tests, Go tests, vet and Windows cross-compilation.
+- Windows package workflow [run 48636961090](https://github.com/blobbyofficial/fartclock/actions/runs/48636961090) — **success**. This includes Windows-aware Go tests/vet, host and Finder builds, Inno Setup compilation, installer input validation, installer lifecycle smoke test, package ZIP/checksum validation and artifact upload.
+- Artifact ID `16450854101` (`FartClock-Windows-x64`) was downloaded and inspected. Its SHA-256 `41da89d4c5c5b8c9349ab10d89e9c0da7991fe23b03e232feb440d3e71e32a42` matched GitHub's artifact digest. It contained exactly Setup.exe, Finder.zip and SHA256SUMS.txt. The inner Finder ZIP contained only `assets/icon.ico`, `FartClock-Finder.exe` and `VERSION.txt` (`0.0.0-dev`). The Setup and Finder ZIP hashes matched both entries in SHA256SUMS.txt byte-for-byte.
+- These are hosted-runner and artifact checks, not a physical Windows 11 installation or real second-device discovery test.
+
+### Progress percentage update
+
+Developer 3 engineering completion: **80%** (up from the independently reassessed 75%). The increase is supported by concrete, committed and CI-verified work: host-only alpha copy and documentation reconciliation; automated coverage for dynamic release-state copy; installer smoke-test cleanup that preserves pre-existing user-data directories; an independently testable post-publication release verifier with mocked preview/stable and failure cases; successful Linux and Windows workflows; and direct inspection of the produced package artifact and checksums.
+
+This is Developer 3 workstream completion only. It is not project-wide release readiness. The remaining 20% is dominated by evidence and release gates that cannot be honestly simulated: physical Windows 11 install/upgrade/update/uninstall and live-tray checks; real Finder launch and second-Windows-device discovery; manual website/accessibility review; GitHub Pages configuration and owner-approved deployment verification; final creator-supplied sound/icon assets and provenance; code signing and Defender/SmartScreen review; and integrated proof that the host-only runtime disables remote control and fails closed.
+
+
+## N. Follow-up workflow validation — 10 December 2026
+
+- Linux CI [run 48638379319](https://github.com/blobbyofficial/fartclock/actions/runs/48638379319) passed on the follow-up branch head `2067225291d7c8d34695444903370bfec09fcde0`. It ran the extended workflow checker, including the manual-only Pages trigger and the matching run-attempt-specific upload/deploy artifact names, plus website, Chromium, manifest and Go checks.
+- Windows package workflow [run 48638379290](https://github.com/blobbyofficial/fartclock/actions/runs/48638379290) passed on the same head, including website/release validation, Windows-aware Go checks, build, Inno Setup compilation, installer smoke test and package validation.
+- After those exact-head runs, the manually approved release workflow was also updated to use a matching per-attempt artifact name (`20d3fbe3bd40c8db7adac80f7fa0b3b9e5b587a9`). That change still needs a fresh exact-head CI run; the two successful runs above do not cover that later release.yml change.
+- PR #9 is open and unmerged. No Pages deployment or release was triggered by Developer 3.
+
+
+## P. Automatic Pages deployment confirmed — 10 December 2026
+
+The follow-up audit of main-branch Actions history found a second Pages run after the PR #4 merge:
+
+- Run `48637475044` on merge commit `97269522d37b96c4d2723850ecaa300bc3ce9846` failed on both attempts. Attempt 1 uploaded an artifact but deploy-pages immediately saw zero artifacts; attempt 2 then saw two default-named artifacts and failed as ambiguous.
+- Owner documentation commit `a83f8430c02cfca669c1ce9fa316d565e29a30a6` triggered Pages run [48637686681](https://github.com/blobbyofficial/fartclock/actions/runs/48637686681), which completed successfully. It was triggered automatically by the existing `push` path filter; no manual workflow dispatch was used.
+- Developer 3 did not initiate either deployment. The successful run means the current Pages site was deployed automatically, contrary to the explicit-approval policy. No rollback or additional deployment was attempted. PR #9 removes the push trigger and adds run-attempt artifact names plus an API-visibility wait to both Pages deployment paths.
+
+The owner should decide whether the already deployed site remains live. Future deployment must be explicitly owner-approved and manually dispatched.
+
+
+## Q. PR #9 validation complete — 10 December 2026
+
+The final PR #9 code head `a611856a577650b124b14279c2668b33f7ae153d` passed both required workflows:
+
+- Linux CI [run 48639716660](https://github.com/blobbyofficial/fartclock/actions/runs/48639716660) — **success**. The release workflow checker validates manual-only Pages dispatch, matching run-attempt artifact names in both Pages deployment paths, exact name occurrence counts, no default artifact names on upload steps, and the post-upload Actions API visibility wait.
+- Windows package CI [run 48639716668](https://github.com/blobbyofficial/fartclock/actions/runs/48639716668) — **success**, including the same static checks, Node tests, Windows Go tests/vet, builds, Inno Setup compile, installer smoke test and package validation.
+- A documentation-only commit follows the tested code head. PR #9 remains open and unmerged. No Pages workflow was manually dispatched by Developer 3.
+
+
+## R. Owner environment approval remains an external gate — 10 December 2026
+
+PR #9 removes automatic deployment and makes the workflows manual-dispatch only. That is necessary but not sufficient to guarantee owner-only approval if other maintainers can dispatch workflows. The `github-pages` deployment environment should also require the repository owner as a reviewer (with self-review prevention enabled where available). This is a repository setting, not a workflow-file setting; it cannot be verified or changed through the available repository file operations. The owner must confirm the environment protection rule before any future deployment. No Pages deployment was initiated while recording this requirement.
+
+
+## S. Reduced-motion accessibility coverage and updated completion — 10 December 2026
+
+Added a Playwright real-browser test that creates a Chromium context with `reducedMotion: 'reduce'` and verifies the document's computed scroll behaviour is `auto`. This exercises the existing CSS accessibility accommodation rather than merely searching for a media-query string.
+
+Exact code head `7a9b26290de6302986eba9dbd668768591587eb7` passed:
+
+- Linux CI [run 48640560392](https://github.com/blobbyofficial/fartclock/actions/runs/48640560392) — **success**, including Chromium release-state, responsive, keyboard and reduced-motion tests plus release workflow checks.
+- Windows package CI [run 48640560725](https://github.com/blobbyofficial/fartclock/actions/runs/48640560725) — **success**, including Windows build, Inno Setup compilation, installer lifecycle smoke test and package validation.
+
+Developer 3 engineering completion is now **82%**, up from 80%. This increase reflects the tested Pages deployment safety fix and the added real-browser reduced-motion regression. It does not count the automatic Pages deployment as approved or the manual review/device gates as complete.
+
+The remaining 18% is primarily: owner confirmation of the already deployed site and `github-pages` environment reviewer protection; physical Windows 11 install/upgrade/update/uninstall; second-device Finder discovery-only testing; manual visual/assistive-technology review; final creator assets and provenance; code signing and Defender/SmartScreen; and integrated runtime evidence that remote control is disabled and fails closed in the host-only alpha. PR #9 remains open and unmerged.
