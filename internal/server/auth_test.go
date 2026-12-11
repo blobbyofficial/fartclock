@@ -243,7 +243,7 @@ func TestPairingRequestCannotBeClaimedFromAnotherDevice(t *testing.T) {
 	enableRemoteControlForTest(t, api)
 	requestID := requestPairingForTest(t, api, "192.0.2.20", "Original device")
 	body, _ := json.Marshal(pairingCompletionBody{RequestID: requestID})
-	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/complete", strings.NewReader(string(body)))
+	req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47821/api/pair/complete", strings.NewReader(string(body)))
 	req.RemoteAddr = "192.0.2.99:45678"
 	res := httptest.NewRecorder()
 	api.pairComplete(res, req)
@@ -342,7 +342,7 @@ func TestPairingRequestsAreRateLimited(t *testing.T) {
 		requestPairingForTest(t, api, "192.0.2.25", "Repeated requester")
 	}
 	body := `{"name":"Repeated requester"}`
-	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/request", strings.NewReader(body))
+	req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47821/api/pair/request", strings.NewReader(body))
 	req.RemoteAddr = "192.0.2.25:45678"
 	res := httptest.NewRecorder()
 	api.pairRequest(res, req)
@@ -485,7 +485,7 @@ func TestRemoteControlSaveFailureRollsBackInMemorySetting(t *testing.T) {
 	if err := os.Mkdir(api.auth.path, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	res := hostRequest(t, api, http.MethodPost, "/api/host/remote-control", `{"enabled":true}`)
+	res := hostRequestOverHTTPS(t, api, http.MethodPost, "/api/host/remote-control", `{"enabled":true}`)
 	if res.Code != http.StatusInternalServerError {
 		t.Fatalf("failed trust-store write returned %d, wanted 500", res.Code)
 	}
@@ -514,7 +514,7 @@ func TestEveryRemoteAPIRequiresAnApprovedController(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
-			req := httptest.NewRequest(test.method, "http://fartclock.local:47821"+test.path, strings.NewReader("{}"))
+			req := httptest.NewRequest(test.method, "https://fartclock.local:47821"+test.path, strings.NewReader("{}"))
 			req.RemoteAddr = "192.0.2.20:45678"
 			res := httptest.NewRecorder()
 			api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -1005,7 +1005,7 @@ func TestUnknownAndWrongSourcePairingIDsHaveIndistinguishableResponses(t *testin
 
 	request := func(id, remoteIP string) *httptest.ResponseRecorder {
 		body, _ := json.Marshal(pairingCompletionBody{RequestID: id})
-		req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/complete", strings.NewReader(string(body)))
+		req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47821/api/pair/complete", strings.NewReader(string(body)))
 		req.RemoteAddr = remoteIP + ":45678"
 		res := httptest.NewRecorder()
 		api.pairComplete(res, req)
@@ -1282,7 +1282,7 @@ func TestPairingResponseIncludesRelativeExpiryForRemoteClockSkew(t *testing.T) {
 	api := newPairingTestServer(t)
 	enableRemoteControlForTest(t, api)
 	body, _ := json.Marshal(pairingRequestBody{Name: "Clock-skew tablet"})
-	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/request", strings.NewReader(string(body)))
+	req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47821/api/pair/request", strings.NewReader(string(body)))
 	req.RemoteAddr = "192.0.2.44:45678"
 	res := httptest.NewRecorder()
 	api.pairRequest(res, req)

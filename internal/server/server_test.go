@@ -589,9 +589,9 @@ func TestFullRouterRequiresControllerForEveryRemoteAPI(t *testing.T) {
 	}
 	for _, test := range cases {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
-			req := httptest.NewRequest(test.method, "http://fartclock.local:47821"+test.path, strings.NewReader(test.body))
+			req := httptest.NewRequest(test.method, "https://fartclock.local:47821"+test.path, strings.NewReader(test.body))
 			req.RemoteAddr = "127.0.0.1:45678"
-			req.Header.Set("Origin", "http://fartclock.local:47821")
+			req.Header.Set("Origin", "https://fartclock.local:47821")
 			req.Header.Set("Content-Type", "application/json")
 			res := httptest.NewRecorder()
 			api.Handler().ServeHTTP(res, req)
