@@ -246,7 +246,38 @@ jobs:
       - name: Upload website with the new updater manifest
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
+          name: fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}
           path: docs
+      - name: Wait for release Pages artifact registration
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          EXPECTED_ARTIFACT_NAME: fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        with:
+          script: |
+            const expectedName = process.env.EXPECTED_ARTIFACT_NAME;
+            const deadline = Date.now() + 30000;
+            while (Date.now() < deadline) {
+              const response = await github.rest.actions.listWorkflowRunArtifacts({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: context.runId,
+                per_page: 100
+              });
+              const matches = response.data.artifacts.filter(
+                artifact => artifact.name === expectedName && !artifact.expired
+              );
+              if (matches.length === 1) {
+                core.info(`Release Pages artifact ${expectedName} is visible to the deploy API.`);
+                return;
+              }
+              if (matches.length > 1) {
+                throw new Error(`Expected one release Pages artifact named ${expectedName}; found ${matches.length}.`);
+              }
+              await new Promise(resolve => setTimeout(resolve, 1000));
+            }
+            throw new Error(`Release Pages artifact ${expectedName} was not visible within 30 seconds.`);
       - name: Deploy website
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        with:
+          artifact_name: fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}

@@ -77,7 +77,10 @@ function checkDiagnostics(diagnostics, label) {
 }
 
 async function openSite(browser, baseUrl, releases, options = {}) {
-  const context = await browser.newContext({ viewport: options.viewport ?? { width: 1280, height: 900 } });
+  const context = await browser.newContext({
+    viewport: options.viewport ?? { width: 1280, height: 900 },
+    reducedMotion: options.reducedMotion
+  });
   const page = await context.newPage();
   const diagnostics = [];
 
@@ -348,6 +351,20 @@ async function testKeyboardAndDisabledSemantics(browser, baseUrl) {
   console.log('PASS: skip navigation, visible focus and disabled download semantics.');
 }
 
+async function testReducedMotion(browser, baseUrl) {
+  const site = await openSite(browser, baseUrl, [], { reducedMotion: 'reduce' });
+  try {
+    const scrollBehavior = await site.page.locator('html').evaluate((element) =>
+      getComputedStyle(element).scrollBehavior
+    );
+    assert.equal(scrollBehavior, 'auto',
+      'The website must disable smooth scrolling when reduced motion is requested.');
+  } finally {
+    await closeSite(site);
+  }
+  console.log('PASS: reduced-motion preference disables smooth scrolling.');
+}
+
 let browser;
 try {
   await new Promise((resolve, reject) => {
@@ -362,6 +379,7 @@ try {
   await testReleaseStates(browser, baseUrl);
   await testResponsiveLayouts(browser, baseUrl);
   await testKeyboardAndDisabledSemantics(browser, baseUrl);
+  await testReducedMotion(browser, baseUrl);
   console.log('All real-browser website regression checks passed.');
 } finally {
   if (browser) await browser.close();
