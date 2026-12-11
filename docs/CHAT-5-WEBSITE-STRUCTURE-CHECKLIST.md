@@ -26,17 +26,16 @@ The two choices should be the main focus of the page. Keep the page simple, resp
 - Preserve every existing ID, class, `data-*` attribute, link relationship and accessibility hook used by Developer 3's JavaScript or Developer 4's CSS. Inspect those files before changing HTML.
 - If an HTML change genuinely requires a JavaScript or CSS contract change, document the exact requirement and ask the project owner to coordinate it. Do not make the other developer's changes yourself.
 
-## Important starting dependency
+## Integrated website baseline
 
-The initial public website implementation is currently in Developer 3's PR #4 and is not yet integrated into `main`.
+The initial public website implementation from PR #4 has been merged into `main` (merge commit `97269522d37b96c4d2723850ecaa300bc3ce9846`). The old instructions below that say PR #4 is pending are superseded.
 
-**Do not edit `docs/index.html` until PR #4's website baseline has been merged into `main`.** Before beginning:
-1. Fetch the latest `main`.
-2. Confirm the PR #4 website implementation is present in `main`.
-3. Read the current `docs/index.html`, `docs/site.js` and `docs/site.css` from `main`.
-4. Start a fresh short-lived branch from that latest `main`.
-
-If PR #4 has not merged, work only on a written content proposal or audit in a separate Markdown file; do not create a competing homepage implementation.
+For any future content or structure change:
+1. Fetch the latest `main` and create a fresh short-lived branch from it.
+2. Read the current `docs/index.html`, `docs/site.js` and `docs/site.css`.
+3. Keep ownership to `docs/index.html`; do not edit release-loader code or presentation styles.
+4. Preserve existing IDs, classes, `data-*` attributes and accessibility hooks used by the loader and stylesheet.
+5. Open a focused PR to `main`; do not create a competing copy of the page or work on a historical developer branch.
 
 ## Required page content
 

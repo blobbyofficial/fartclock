@@ -3,6 +3,8 @@
 **Assessment date:** 10 December 2026  
 **Purpose:** keep all four developers productive while defining a smaller, safe first public alpha. This assignment supersedes earlier tasks that treated HTTPS remote control or the eight proposed triggers as first-release blockers.
 
+> **ARCHIVED — 11 December 2026.** This document records the release-scope planning round before branch consolidation. Its PR snapshot and owner integration order below are historical and must not be used as current status. PRs #3, #4, #5, #6 and #9 have since been merged; PR #7 was closed as superseded. See [`BRANCH-CONSOLIDATION.md`](BRANCH-CONSOLIDATION.md) for the final integration ledger and [`DEVELOPMENT-WORKFLOW.md`](DEVELOPMENT-WORKFLOW.md) for current developer instructions. New work must branch from the latest `main`.
+
 ## Release decision
 
 The first alpha is **host-only**. It includes the Windows tray host and its locally hosted dashboard. Remote pairing, remote API control and phone-as-controller are deferred until a workable HTTPS/certificate-trust design can be implemented and tested. Plain HTTP remote control must remain disabled/fail-closed; do not ship it as a temporary workaround.
