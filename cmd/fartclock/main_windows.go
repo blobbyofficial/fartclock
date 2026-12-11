@@ -216,9 +216,11 @@ func run() error {
 			case "resume":
 				manager.Pause(0)
 			case "open":
-				_ = windows.OpenURL(fmt.Sprintf("http://%s:%d", dashboardHost, settings.HTTPPort))
+				_ = windows.OpenURL(advertisedDashboardURL(dashboardHost, settings.HTTPPort))
 			case "copy":
-				_ = windows.CopyText(fmt.Sprintf("http://%s:%d", dashboardHost, settings.HTTPPort))
+				_ = windows.CopyText(advertisedDashboardURL(dashboardHost, settings.HTTPPort))
+			case "manage_devices":
+				_ = windows.OpenURL(hostDevicesURL(settings.HTTPPort))
 			case "exit":
 				cancel()
 				shutdownHTTP(httpServer)
@@ -233,6 +235,16 @@ func run() error {
 			return nil
 		}
 	}
+}
+
+// advertisedDashboardURL returns the advertised local-network dashboard URL.
+func advertisedDashboardURL(host string, port int) string {
+	return fmt.Sprintf("http://%s:%d", host, port)
+}
+
+// hostDevicesURL deliberately targets loopback because device management is host-only.
+func hostDevicesURL(port int) string {
+	return fmt.Sprintf("http://localhost:%d/", port)
 }
 
 func shutdownHTTP(s *http.Server) {

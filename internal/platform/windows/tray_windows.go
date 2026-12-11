@@ -39,8 +39,9 @@ const (
 	cmdPause60      = 1004
 	cmdResume       = 1005
 	cmdOpen         = 1006
-	cmdCopy         = 1007
-	cmdExit         = 1008
+	cmdCopy          = 1007
+	cmdExit          = 1008
+	cmdManageDevices = 1009
 )
 
 type point struct {
@@ -218,23 +219,8 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 			return 0
 		}
 	case wmCommand:
-		switch uint16(wparam) {
-		case cmdPlay:
-			sendTray("play")
-		case cmdToggle:
-			sendTray("toggle")
-		case cmdPause15:
-			sendTray("pause15")
-		case cmdPause60:
-			sendTray("pause60")
-		case cmdResume:
-			sendTray("resume")
-		case cmdOpen:
-			sendTray("open")
-		case cmdCopy:
-			sendTray("copy")
-		case cmdExit:
-			sendTray("exit")
+		if action := trayActionForCommand(wparam); action != "" {
+			sendTray(action)
 		}
 		return 0
 	case wmClose:
@@ -251,6 +237,31 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	r, _, _ := procDefWindowProc.Call(hwnd, uintptr(msg), wparam, lparam)
 	return r
 }
+func trayActionForCommand(command uintptr) string {
+	switch uint16(command) {
+	case cmdPlay:
+		return "play"
+	case cmdToggle:
+		return "toggle"
+	case cmdPause15:
+		return "pause15"
+	case cmdPause60:
+		return "pause60"
+	case cmdResume:
+		return "resume"
+	case cmdOpen:
+		return "open"
+	case cmdCopy:
+		return "copy"
+	case cmdManageDevices:
+		return "manage_devices"
+	case cmdExit:
+		return "exit"
+	default:
+		return ""
+	}
+}
+
 func sendTray(v string) {
 	if activeTrayEvents == nil {
 		return
@@ -279,6 +290,7 @@ func showTrayMenu(hwnd uintptr) {
 	procAppendMenu.Call(menu, 0x0800, 0, 0)
 	appendItem(cmdOpen, "Open dashboard")
 	appendItem(cmdCopy, "Copy dashboard address")
+	appendItem(cmdManageDevices, "Manage devices")
 	procAppendMenu.Call(menu, 0x0800, 0, 0)
 	appendItem(cmdExit, "Exit FartClock")
 	var p point
