@@ -2,7 +2,7 @@
 
 **Owner:** Chat 2  
 **Branch:** `work/chat-2-network-dashboard`  
-**Checklist status:** Not started as a dedicated workstream  
+**Checklist status:** In progress — CI and Windows package workflows pass on source head `66148a8875a056b90f8cbe660146f70d04a494a5`; playback API integration, HTTPS trust and physical-device validation remain open
 **Primary scope:** `internal/server/`, `internal/discovery/`, `cmd/fartclock-finder/`, canonical dashboard `web/`, generated dashboard `internal/server/web/` and tests in those packages.
 
 Read **docs/MULTI-CHAT-DEVELOPMENT-PLAN.md**, **docs/PROJECT-READINESS-CHECKLIST.md**, **docs/DEVELOPMENT-STATUS.md** and **SECURITY.md** before starting.
@@ -120,10 +120,10 @@ The canonical dashboard is **web/**. The copy at **internal/server/web/** is emb
 - [ ] Add tests for pairing creation, approval, denial, expiry, single-use, revocation and every protected endpoint.
 - [ ] Add discovery tests for malformed and out-of-network advertisements.
 - [ ] Add API regression tests for settings, commands, sound upload/deletion and update routes.
-- [ ] Run `go test ./...`.
-- [ ] Run the Windows-aware static analysis and Windows x64 build checks.
+- [x] Run `go test ./...` (verified on the latest source head by GitHub Actions CI).
+- [x] Run the Windows-aware static analysis and Windows x64 build checks (verified on the latest source head by GitHub Actions CI).
 - [ ] After changing `web/`, run **scripts/sync-dashboard.ps1**.
-- [ ] Verify `web/` and `internal/server/web/` are byte-identical after synchronising.
+- [x] Verify `web/` and `internal/server/web/` are byte-identical after synchronising (verified by the Windows package workflow on the latest source head).
 - [ ] Test on physical Windows hardware and at least one second device on a separate network interface.
 - [ ] Test a paired and an unpaired phone/browser separately.
 - [ ] Update this checklist honestly and open a PR against main.
@@ -133,3 +133,51 @@ The canonical dashboard is **web/**. The copy at **internal/server/web/** is emb
 ## Completion report required in the PR
 
 State: threat model; pairing and approval flow; routes protected; credential storage and revocation behaviour; negative security tests; network/device tests; mobile dashboard tests; Windows host-approval validation; API changes needed from Developer 1; package outputs needed by Developer 3; remaining blockers.
+
+## 9. Next-round execution record — 10 December 2026
+
+The following records only work verified for this development round. The broader checklist above remains intentionally incomplete where physical validation, cross-developer integration or transport design is outstanding.
+
+- [x] Replace the brittle session-role CSS substring assertion with a selector-rule declaration check that is independent of declaration order and insignificant whitespace. The test still requires the `.session-role` border declaration.
+- [x] Add host-only route classification regression coverage for loopback + `localhost`, loopback + advertised `.local`, LAN + `localhost`, and LAN + advertised `.local`. Only the loopback + `localhost` case is accepted.
+- [x] Make loopback/localhost dashboard sessions land directly on the host-only Devices view; LAN sessions continue to Overview/pairing. Canonical and embedded JavaScript copies match. Commits: [9344b34](https://github.com/blobbyofficial/fartclock/commit/9344b34ee3b54f729cd3eb50bce77acc5eb0c2d6), [2ebd677](https://github.com/blobbyofficial/fartclock/commit/2ebd6772b37feeed0e88647aaa9c9ed45a815965), [66148a8](https://github.com/blobbyofficial/fartclock/commit/66148a8875a056b90f8cbe660146f70d04a494a5).
+- [x] Latest-head CI passed on commit `66148a8875a056b90f8cbe660146f70d04a494a5`: [run 48620724082](https://github.com/blobbyofficial/fartclock/actions/runs/48620724082). Unit tests, `go vet ./...`, Windows x64 compile and `go vet -unsafeptr=false ./...` passed.
+- [x] Latest-head Windows package workflow passed on the same commit: [run 48620724140](https://github.com/blobbyofficial/fartclock/actions/runs/48620724140). Dashboard/embedded asset verification, tests and Windows-aware static analysis, application and Finder builds, Inno Setup, Setup.exe generation, installer verification and artifact upload passed.
+- [x] Post the proposed playback-busy HTTP contract on [PR #3](https://github.com/blobbyofficial/fartclock/pull/3) for Developer 1 confirmation.
+- [x] Post a LAN HTTPS/certificate-trust options analysis on [PR #5](https://github.com/blobbyofficial/fartclock/pull/5) for owner review.
+
+### Still outstanding
+
+- [ ] Do not add a dependency on `core.ErrPlaybackBusy` until the symbol is merged to `main` or a reviewed cross-branch dependency is agreed. Then implement HTTP 409 + `code: "playback_busy"` for play and preview, with a dashboard-specific message and regression tests.
+- [ ] Merge PR #5 before PR #6 (or update PR #6 to include PR #5's dashboard landing change), then test the Manage devices tray action on a physical Windows host. PR #6 already contains the localhost command, but it is not merged or physically tested.
+- [ ] Obtain owner approval for a TLS/trust design. No TLS implementation is included; current dashboard traffic is still plain HTTP and is not secure against on-path LAN interception.
+- [ ] Prove the selected certificate/trust flow on Windows, Android Chrome/Samsung Internet and iOS Safari before enabling remote sessions over HTTPS by default.
+- [ ] Verify Windows trust-store ACLs and pairing, revocation and reset on physical Windows hardware.
+- [ ] Run the real network matrix (Wi-Fi/Ethernet, multiple hosts, mDNS blocked, DHCP changes, guest/client isolation) and real mobile viewport/browser tests.
+- [ ] Keep PR #5 in draft and do not publish a release until its security and physical validation gates are complete.
+
+**Verification limitation:** the commands above were run by GitHub Actions, not in a local checkout in this session. Passing automated builds do not demonstrate physical Windows, Android, iOS or network behaviour.
+
+## 10. Current assignment progress — 10 December 2026
+
+**Developer 2 next-round implementation progress: 85% complete.** This is an estimate of the assigned implementation, automated regression and proposal work, not a security-readiness or release-readiness score.
+
+- [x] CSS regression test repaired without weakening its accessibility assertion; latest CI and Windows package workflows passed on source/test head `66148a8875a056b90f8cbe660146f70d04a494a5`.
+- [x] Host-only Devices route and dashboard landing are aligned with Developer 1's tray action: loopback + `localhost` opens Devices; LAN/mDNS sessions remain remote and use the pairing gate. Four route-classification combinations are covered.
+- [x] HTTPS/trust options compared and posted for owner review on PR #5. No unapproved TLS scheme has been shipped.
+- [x] BUG-001 HTTP response contract proposed on PR #3: HTTP 409, stable `playback_busy` code and explicit not-started message for both play and preview.
+- [ ] Implement and test the BUG-001 server/dashboard response. **Blocked on the runtime dependency:** current `main` (`4bd505b11a058dc4d0376ddf8396f1f027b30919`) does not export `core.ErrPlaybackBusy`; the symbol exists on `work/chat-1-runtime`, but PR #3 remains open and unmerged. Do not use brittle error-string matching or create an unreviewed branch dependency. Implement with `errors.Is(err, core.ErrPlaybackBusy)` once the symbol is on `main` or an explicitly reviewed dependency is agreed.
+- [ ] Obtain owner decision on the HTTPS/trust proposal, then implement only an approved design with a demonstrated Windows + Android + iOS trust flow.
+- [ ] Complete physical Windows host/tray/trust-store validation, paired/unpaired phone tests and the real network matrix when suitable hardware is available.
+
+**Why this is 85%, not 100%:** the independent code/test work, host-route handoff and transport proposal are complete. The remaining 15% is the blocked runtime integration plus owner/device verification. This percentage does not mean the LAN security gate is closed; plain HTTP remains a security blocker.
+
+## 11. Final source review — 10 December 2026
+
+- [x] Review pairing/authentication, host-only route classification, dashboard dynamic rendering, WAV upload validation, discovery/DNS parsing and update coordination. No further confirmed defects were found in those reviewed paths; physical testing and fuzzing remain separate requirements.
+- [x] Fix a settings/update-install race: serialize the install-state check and settings persistence under the same server mutex used by update start. Commit: [f07e433](https://github.com/blobbyofficial/fartclock/commit/f07e43381b246d79f98127ef7addba351a9d2f4e).
+- [x] Add regression coverage that settings changes return HTTP 409 and leave the update channel unchanged while the installer is active. Commit: [93cd7b6](https://github.com/blobbyofficial/fartclock/commit/93cd7b603d3d986fbdb7114cc192f8f5cce8c4ac).
+- [x] Verify the review fix with [CI run 48632283434](https://github.com/blobbyofficial/fartclock/actions/runs/48632283434) and [Windows package run 48632283530](https://github.com/blobbyofficial/fartclock/actions/runs/48632283530); both passed on source/test head `93cd7b603d3d986fbdb7114cc192f8f5cce8c4ac`.
+- [ ] Implement playback-busy HTTP 409/dashboard feedback after `core.ErrPlaybackBusy` is available on main or an explicitly reviewed dependency. At this checkpoint it remains only on Developer 1's unmerged branch.
+- [ ] Implement an owner-approved HTTPS/certificate-trust design and validate it on supported Windows/Android/iOS devices.
+- [ ] Complete physical Windows ACL/tray/approval checks and real mobile/LAN network testing.
