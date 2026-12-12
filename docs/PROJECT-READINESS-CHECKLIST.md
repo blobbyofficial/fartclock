@@ -10,13 +10,13 @@ This is a working checklist, not a claim that every test has passed. A feature b
 
 ## Release gates
 
-Do not publish a public alpha until all Critical items below are complete, the clean-machine and second-device tests have passed, the website points at the exact release assets, and the repository owner has explicitly approved publication.
+For the first preview alpha, all Critical source/security controls, automated CI and package-integrity checks, exact release assets/site metadata, and explicit owner approval must be complete. At the owner's direction, physical Windows and second-device runtime QA will follow the first preview-alpha publication; this is an explicitly unvalidated alpha, not a test pass. The exact `ALPHA-TESTING-DEFERRED` acknowledgement is required, and all outstanding QA must be completed before a stable release.
 
 - [ ] **Gate A — security:** the dashboard is available only on the host computer; all remote-control routes are disabled and fail closed; Finder discovery grants no control.
-- [ ] **Gate B — application:** playback, schedule, input triggers, audio protection, tray lifecycle and settings recovery pass their tests.
-- [ ] **Gate C — connectivity:** Finder discovery works on supported private Windows networks without granting dashboard access. Remote pairing, remote API control and phone-as-controller are deferred.
-- [ ] **Gate D — distribution:** separate, correctly labelled Victim and Villain downloads install/run/uninstall as documented.
-- [ ] **Gate E — validation:** clean Windows 11 x64 and second-device test plans are completed and recorded.
+- [ ] **Gate B — application:** playback, schedule, input-trigger, audio-protection, tray-lifecycle and settings-recovery implementations plus their existing regression coverage are present; physical runtime QA is scheduled post-publication.
+- [ ] **Gate C — connectivity:** Finder discovery implementation preserves the discovery-only boundary and remote access remains fail-closed. Real Wi-Fi/Ethernet/client-isolation validation is scheduled post-publication. Remote pairing, remote API control and phone-as-controller are deferred.
+- [ ] **Gate D — distribution:** separate, correctly labelled Victim and Villain packages build and pass hosted package-integrity checks; physical install/update/uninstall validation is scheduled post-publication.
+- [ ] **Gate E — validation:** the unvalidated-alpha risk is explicitly acknowledged, the physical QA plan is recorded, and the owner accepts that these tests will follow the first preview-alpha publication.
 - [ ] **Gate F — publication:** release assets, checksums, update manifests, privacy/security copy and website links all agree with the published version.
 
 ---
@@ -404,9 +404,9 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 ---
 
-## 13. Automated tests and physical QA
+## 13. Automated checks and post-release physical QA
 
-**Priority: Critical — release blocker**
+**Priority: Critical — automated checks before publication; physical QA after the first preview alpha**
 
 ### Automated
 - [ ] Run `go test ./...`.
@@ -492,9 +492,8 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Every Critical release gate above is complete.
 - [ ] Every known Critical bug is fixed and regression-tested.
 - [ ] The user-reported repeated-click playback bug has a documented resolution.
-- [ ] Windows clean-machine testing is complete.
-- [ ] Second-device and mobile-browser testing is complete.
-- [ ] Pairing and revocation have passed negative tests.
+- [ ] The initial preview-alpha risk and `ALPHA-TESTING-DEFERRED` acknowledgement are recorded.
+- [ ] Windows clean-machine, second-device discovery, audio/tray/session and installer lifecycle QA are completed after publication and before any stable release.
 - [ ] Final sound and icon assets have replaced provisional assets.
 - [ ] Victim and Villain packages are separate and correctly named.
 - [ ] Setup and Finder packages have checksums.
@@ -503,10 +502,11 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Privacy, security, FAQ and support copy are live.
 - [ ] Release notes clearly explain what is alpha and what is not yet supported.
 - [ ] The repository owner has reviewed the final package and explicitly approved publication.
-- [ ] Publish the preview/alpha release only after the manual release gates pass.
-- [ ] Verify a fresh user can download, install, pair, trigger a test sound, update and uninstall using only the public instructions.
+- [ ] Publish the first preview/alpha only after all pre-release implementation, security, automated CI/package and owner-approval gates pass; record the testing deferral honestly.
+- [ ] After publication, verify a fresh user can download, install, launch and use the host-only application, update it and uninstall it using only the public instructions.
 
 ### After publication
+- [ ] Complete the outstanding Windows 11, audio/tray/session, installer and second-device discovery QA listed in Section 13 before any stable release.
 - [ ] Monitor issue reports and false-positive antivirus reports.
 - [ ] Prioritise security and data-loss reports immediately.
 - [ ] Reproduce bugs before assigning them a fix.
@@ -525,4 +525,4 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - The host must approve controllers before they can act.
 - Every trigger remains opt-in and visible.
 - The scheduler supports millisecond precision and long intervals; operating-system timer accuracy and the single-playback audio path remain real-world constraints.
-- No public alpha is published just because CI compiles. Physical Windows, network, security and installer tests are required.
+- No public alpha is published just because CI compiles. The first preview alpha may precede physical Windows/network/installer QA only under the explicit owner-approved `ALPHA-TESTING-DEFERRED` gate; security restrictions and automated CI/package checks remain pre-release requirements, and the physical QA backlog must be completed before stable.
