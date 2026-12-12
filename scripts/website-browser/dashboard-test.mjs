@@ -323,6 +323,7 @@ async function main() {
       .slice(0, 20);
     return {
       viewport: innerWidth,
+      scrollX,
       documentWidth: document.documentElement.scrollWidth,
       bodyWidth: document.body.scrollWidth,
       activity: document.querySelector('#recentEvents .event-message')?.getBoundingClientRect().toJSON(),
