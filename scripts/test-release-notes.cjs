@@ -63,6 +63,15 @@ test('release-note inputs reject invalid version, channel and acknowledgement co
     version: '0.1.0', channel: 'preview', validation: 'ALPHA-TESTING-DEFERRED'
   }), /prerelease SemVer/);
   assert.throws(() => buildReleaseNotes({
+    version: '0.1.0-beta.1', channel: 'preview', validation: 'ALPHA-TESTING-DEFERRED'
+  }), /requires an alpha prerelease/);
+  assert.throws(() => buildReleaseNotes({
+    version: '0.1.0-rc.1', channel: 'preview', validation: 'ALPHA-TESTING-DEFERRED'
+  }), /requires an alpha prerelease/);
+  assert.doesNotThrow(() => buildReleaseNotes({
+    version: '0.1.0-alpha.2', channel: 'preview', validation: 'ALPHA-TESTING-DEFERRED'
+  }));
+  assert.throws(() => buildReleaseNotes({
     version: '1.0.0-alpha.1', channel: 'stable', validation: 'WINDOWS-TESTED'
   }), /cannot use a prerelease/);
   assert.throws(() => buildReleaseNotes({
