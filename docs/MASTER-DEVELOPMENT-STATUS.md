@@ -4,7 +4,7 @@
 **Canonical branch:** `main`  
 **Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
 **Audit branch:** `fix/host-only-dashboard-access`  
-**Audited code head:** `822e2e9cba6ef2a40652f11b68f92c9e936b4b43` (before this status-file update)  
+**Audited code head:** `da4bd8e4aac7b1e46a2b0d228c98c28a4449a5c9` (core-runtime changes; this tracker update follows)  
 **Open PR:** [#11 — keep HTTP dashboard host-only](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
@@ -12,11 +12,11 @@
 
 ## Overall progress
 
-**Overall completion: 67.56% (reported as 68%)**
+**Overall completion: 71.81% (reported as 72%)**
 
-`[█████████████████░░░░░░░░]` **67.56%**
+`[██████████████████░░░░░]` **71.81%**
 
-**Change since previous report:** N/A. This is the first quantified baseline; the previous tracker explicitly had no assessed percentage.
+**Change since previous report:** **+4.25 percentage points**, from 67.56% to 71.81%. The 40-package denominator and all phase weights are unchanged; progress increased because core runtime work gained verified implementation and automated-test evidence.
 
 ### Calculation method — fixed baseline
 
@@ -33,7 +33,7 @@ Phase completion = the four package credits divided by four. Overall completion 
 | Assignment phase | Weight | Package credits | Phase progress | Progress bar | Status |
 |---|---:|---:|---:|---|---|
 | 1. Baseline audit | 8% | 2.25 / 4 | 56.25% | `███████████░░░░░░░░░` | IN PROGRESS |
-| 2. Core application/runtime | 17% | 2.50 / 4 | 62.50% | `█████████████░░░░░░░` | NEEDS TESTING |
+| 2. Core application/runtime | 17% | 3.50 / 4 | 87.50% | `██████████████████░░` | IMPLEMENTATION & AUTOMATED TESTS COMPLETE; PHYSICAL QA OPEN |
 | 3. UI and UX | 10% | 1.75 / 4 | 43.75% | `█████████░░░░░░░░░░░` | IN PROGRESS |
 | 4. Networking/device management | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
 | 5. Website | 8% | 3.50 / 4 | 87.50% | `██████████████████░░` | NEEDS TESTING |
@@ -44,7 +44,7 @@ Phase completion = the four package credits divided by four. Overall completion 
 | 10. Release readiness | 8% | 2.00 / 4 | 50.00% | `██████████░░░░░░░░░░` | BLOCKED |
 
 Weighted calculation:
-`(8×56.25 + 17×62.5 + 10×43.75 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×81.25 + 8×50) ÷ 100 = 67.5625%`.
+`(8×56.25 + 17×87.5 + 10×43.75 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×81.25 + 8×50) ÷ 100 = 71.8125%`.
 
 ### Implementation and verification tracks
 
@@ -69,10 +69,16 @@ The following 40 packages are the denominator. Their scope and phase weights are
 
 ### 2. Core application and runtime — 17%
 
-- [x] Settings validation, persistence, recovery and legacy interval migration have implementation and Go regression tests. **COMPLETE**
-- [x] Scheduler interval handling, quiet hours, pause/disable overrides, cooldowns and non-overlapping playback policy have implementation and Go regression tests. **COMPLETE**
-- [ ] Windows audio restoration and tray/startup/single-instance integrations have source and automated test coverage; verify real devices, Explorer restart and session behaviour. **NEEDS TESTING**
-- [ ] Verify sleep/resume, device removal, long-duration schedules, repeated launches, unexpected termination, resource use and sustained operation on physical Windows. **NOT STARTED**
+<badge color="success">Implementation and automated verification complete</badge>
+
+**Core application status:** implementation and automated test coverage are complete for the audited Phase 2 scope. The phase is **87.50%**, not 100%, because the remaining package is physical Windows runtime validation.
+
+- [x] Settings validation, persistence, corrupt-file recovery and legacy interval migration have implementation and Go regression tests. **COMPLETE**
+- [x] Scheduler interval handling, quiet hours, pause/disable overrides, cooldowns, non-overlapping playback, long-duration ranges and timer-reset behaviour have implementation and Go regression tests. **COMPLETE**
+- [x] Windows audio restoration, tray action routing, input-hook settings/lifecycle, tint lifecycle, duplicate-instance mutex handling and persistent installation identity have source and automated test coverage. **COMPLETE**
+- [ ] Physical Windows validation: real playback/mute restoration, tray recovery after Explorer restart, startup/session behaviour, sleep/resume, audio-device removal/change, unexpected shutdown, resource use and sustained operation. **NEEDS TESTING** (50% package credit; no physical device validation was performed in this session).
+
+The package boundary is now explicit: package 3 covers implementation plus automated Windows integration tests; package 4 covers physical Windows behaviour. This clarifies the original mixed test scope without changing the four-package denominator or the phase weight.
 
 ### 3. UI and UX — 10%
 
@@ -132,26 +138,33 @@ The following 40 packages are the denominator. Their scope and phase weights are
 
 ## Immediate development change
 
-### PR #11 — host-only HTTP dashboard restriction
+### PR #11 — host-only dashboard and core-runtime hardening
 
 **Branch:** `fix/host-only-dashboard-access`  
 **PR:** https://github.com/blobbyofficial/fartclock/pull/11  
-**Current audited head:** `822e2e9cba6ef2a40652f11b68f92c9e936b4b43` (status-file commit follows this head)
+**Current audited code head:** `da4bd8e4aac7b1e46a2b0d228c98c28a4449a5c9` (this tracker update follows)
 
 Finding: the HTTP-only host already blocked non-loopback controller API requests and kept host-management APIs loopback-only, but the dashboard root page and static assets were exempted from controller authentication. A LAN peer could therefore fetch the UI even though its controller API requests were denied. This was inconsistent with the host-only alpha requirement and the previous public security wording overstated the remaining API exposure.
 
 Changes on the feature branch:
 - `internal/server/auth.go`: reject non-loopback HTTP requests for `/` and `/assets/*`; retain host-loopback HTTP and the future TLS path, where the existing controller/API checks still apply.
 - `internal/server/auth_test.go`: add regressions for HTTP denial on the dashboard and assets, plus host-loopback and future TLS allowance.
+- `internal/core/core.go`: revalidate keyboard/mouse trigger enablement, key/button, foreground allow-list and exclusion rules under the same manager mutex used to reserve playback. This closes the stale-event window between input eligibility and playback.
+- `internal/core/core.go`: reject non-WAV filenames in `PreviewSound`, matching the sound-library contract.
+- `cmd/fartclock/main_windows.go`: validate persisted installation IDs as exactly 24 hexadecimal characters before reusing them; regenerate malformed/truncated IDs.
+- `internal/core/core_test.go`: cover rejection of non-WAV previews.
+- `internal/platform/windows/instance_windows_test.go`: exercise single-instance mutex acquire, duplicate rejection, release and reacquisition on Windows.
+- `cmd/fartclock/main_windows_test.go`: verify installation ID persistence and malformed-ID recovery.
+- `.github/workflows/ci.yml`: add `go test -race ./...`.
 - `README.md`, `SECURITY.md`, `docs/index.html`: correct security and access descriptions.
 - `scripts/check-website.mjs`: update the stale assertion that still required the previous inaccurate wording.
 
-**PR verification on head `822e2e9`:**
-- Linux CI run [48948424054](https://github.com/blobbyofficial/fartclock/actions/runs/48948424054): **passed**. This includes website link/manifest checks, release workflow checks, Node tests, Chromium website test, `go test ./...`, `go vet ./...`, Windows x64 cross-builds and Windows-target `go vet -unsafeptr=false ./...`.
-- Windows package run [48948423997](https://github.com/blobbyofficial/fartclock/actions/runs/48948423997): **passed**. This includes website/release checks, dashboard asset parity, Go tests, Windows-aware vet, native host/Finder builds, Inno Setup compilation, package/checksum validation and installer lifecycle smoke test.
-- The first PR attempt at `cf09293` failed because the website checker still required the superseded sentence. The assertion was corrected in `822e2e9`; the rerun passed. This was a test/documentation mismatch, not a Go test failure.
-- No local Go test/build was run because a local checkout could not be obtained in this environment.
-- PR #11 remains **open and unmerged**. No release or website deployment was triggered. Physical host testing is still outstanding.
+**PR verification on head `da4bd8e`:**
+- Linux CI run [48950119456](https://github.com/blobbyofficial/fartclock/actions/runs/48950119456): **passed**. This includes website/manifest checks, release-workflow checks, Node and Chromium tests, `go test ./...`, `go vet ./...`, the new `go test -race ./...` step, Windows x64 cross-builds and Windows-target `go vet -unsafeptr=false ./...`.
+- Windows package run [48950119477](https://github.com/blobbyofficial/fartclock/actions/runs/48950119477): **passed**. This includes dashboard asset parity, Go tests (including the new mutex and installation-ID tests), Windows-aware vet, native host/Finder builds, Inno Setup compilation, package/checksum validation and installer lifecycle smoke test.
+- The first PR attempt at `cf09293` failed because the website checker still required superseded security wording. The assertion was corrected; subsequent CI passed.
+- Local Go tests/builds were not run because a local checkout could not be obtained in this environment.
+- PR #11 remains **open and unmerged**. No release or website deployment was triggered. Physical Windows audio/session/network checks remain outstanding.
 
 ## Five highest-priority outstanding tasks
 
@@ -186,7 +199,9 @@ Changes on the feature branch:
 | 2026-12-12 | main `2cb6367` | Main CI workflow: website/release checks, Node/Chromium tests, `go test ./...`, `go vet ./...`, Windows x64 build and Windows-target vet | GitHub-hosted Ubuntu runner | PASS — run [48947978329](https://github.com/blobbyofficial/fartclock/actions/runs/48947978329) |
 | 2026-12-12 | PR #11 `cf09293` | PR CI | GitHub-hosted Ubuntu runner | FAIL at website copy assertion before Go tests; corrected in `822e2e9` |
 | 2026-12-12 | PR #11 `822e2e9` | CI including `go test ./...`, both vet paths, website/Chromium checks and cross-build | GitHub-hosted Ubuntu runner | PASS — run [48948424054](https://github.com/blobbyofficial/fartclock/actions/runs/48948424054) |
-| 2026-12-12 | PR #11 `822e2e9` | Native Windows build, dashboard asset checks, Go tests, Windows vet, Inno Setup, package checksums and installer smoke test | GitHub-hosted Windows runner | PASS — run [48948423997](https://github.com/blobbyofficial/fartclock/actions/runs/48948423997) |
+| 2026-12-12 | PR #11 `822e2e9` | Earlier CI and Windows package pass before core runtime hardening | GitHub-hosted Ubuntu and Windows runners | PASS — runs [48948424054](https://github.com/blobbyofficial/fartclock/actions/runs/48948424054) and [48948423997](https://github.com/blobbyofficial/fartclock/actions/runs/48948423997) |
+| 2026-12-12 | PR #11 `da4bd8e` | Website/Node/Chromium tests, `go test ./...`, `go vet ./...`, `go test -race ./...`, Windows x64 cross-build and Windows-target vet | GitHub-hosted Ubuntu runner | PASS — run [48950119456](https://github.com/blobbyofficial/fartclock/actions/runs/48950119456) |
+| 2026-12-12 | PR #11 `da4bd8e` | Dashboard asset parity, Go tests including Windows mutex/installation-ID tests, Windows vet, host/Finder builds, Inno Setup, package/checksum validation and installer lifecycle smoke test | GitHub-hosted Windows runner | PASS — run [48950119477](https://github.com/blobbyofficial/fartclock/actions/runs/48950119477) |
 | 2026-12-12 | PR #11 branch | `go test ./...`, build commands locally | Current execution environment | NOT RUN — GitHub DNS/network access prevented obtaining a local checkout |
 | 2026-12-12 | PR #11 branch | Physical tray/audio/network/clean-machine checks | Physical Windows 11 hardware | NOT RUN in this session |
 
