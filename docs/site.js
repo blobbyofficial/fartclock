@@ -24,15 +24,16 @@
     for (const textNode of textNodes) {
       const fragment = document.createDocumentFragment();
       for (const glyph of Array.from(textNode.nodeValue || '')) {
-        const character = document.createElement('span');
-        character.className = 'character';
-        character.textContent = glyph;
-
-        if (!/\s/u.test(glyph)) {
-          character.dataset.hoverIndex = String(characters.length);
-          characters.push(character);
+        if (/\s/u.test(glyph)) {
+          fragment.appendChild(document.createTextNode(glyph));
+          continue;
         }
 
+        const character = document.createElement('span');
+        character.className = 'character';
+        character.dataset.hoverIndex = String(characters.length);
+        character.textContent = glyph;
+        characters.push(character);
         fragment.appendChild(character);
       }
       textNode.parentNode.replaceChild(fragment, textNode);
@@ -65,21 +66,25 @@
     }
 
     root.addEventListener('pointermove', (event) => {
-      const target = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('.character')
+      const hit = typeof document.elementFromPoint === 'function'
+        ? document.elementFromPoint(event.clientX, event.clientY)
+        : event.target;
+      const target = hit && typeof hit.closest === 'function'
+        ? hit.closest('.character')
         : null;
+
       if (!target || !root.contains(target)) {
         clearEmphasis();
         return;
       }
-      const index = Number(target.dataset.hoverIndex);
-      emphasize(Number.isInteger(index) ? index : -1);
+
+      emphasize(Number(target.dataset.hoverIndex));
     });
 
     root.addEventListener('pointerleave', clearEmphasis);
     root.addEventListener('focusin', (event) => {
       const link = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('a')
+        ? event.target.closest('a[href]')
         : null;
       const target = link ? link.querySelector('.character[data-hover-index]') : null;
       emphasize(target ? Number(target.dataset.hoverIndex) : -1);
@@ -87,15 +92,17 @@
     root.addEventListener('focusout', clearEmphasis);
   }
 
-  installCharacterHover(byId('heroText'));
+  // All visible text is covered, including the sentence, both download labels and the footer.
+  installCharacterHover(byId('main'));
   installCharacterHover(byId('footerText'));
 
-  function setUnavailable(link, message) {
+  function setUnavailable(link) {
     link.removeAttribute('href');
+    link.removeAttribute('data-release-status');
+    link.removeAttribute('role');
     link.setAttribute('aria-disabled', 'true');
+    link.setAttribute('tabindex', '-1');
     link.classList.add('disabled');
-    if (link.id !== 'checksumsDownload') link.setAttribute('tabindex', '0');
-    link.setAttribute('data-release-status', message);
   }
 
   function setReleaseContext(description, faq, footer) {
@@ -136,11 +143,12 @@
     }
   }
 
-  function setAvailable(link, asset, label, metadataId) {
+  function setAvailable(link, asset, metadataId) {
     link.href = asset.browser_download_url;
-    link.setAttribute('aria-disabled', 'false');
-    link.classList.remove('disabled');
     link.removeAttribute('data-release-status');
+    link.setAttribute('aria-disabled', 'false');
+    link.setAttribute('tabindex', '0');
+    link.classList.remove('disabled');
     if (metadataId) {
       const size = formatBytes(asset.size);
       if (size) byId(metadataId).textContent += ' · ' + size;
@@ -165,9 +173,9 @@
           'There is no public download release yet. Development source and CI artifacts are not validated public downloads. The first alpha is host-only; Finder is discovery-only and remote control is unavailable.',
           'No public download release is available yet. The first alpha is host-only; remote control is unavailable.'
         );
-        setUnavailable(installerLink, 'No public alpha available yet');
-        setUnavailable(finderLink, 'No public alpha available yet');
-        setUnavailable(checksumsLink, 'SHA-256 checksums are not published yet');
+        setUnavailable(installerLink);
+        setUnavailable(finderLink);
+        setUnavailable(checksumsLink);
         return;
       }
 
@@ -186,9 +194,9 @@
           'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
           'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
         );
-        setUnavailable(installerLink, 'Packages not ready');
-        setUnavailable(finderLink, 'Packages not ready');
-        setUnavailable(checksumsLink, 'Checksums not ready');
+        setUnavailable(installerLink);
+        setUnavailable(finderLink);
+        setUnavailable(checksumsLink);
         return;
       }
 
@@ -201,9 +209,9 @@
         tag + ' is available as a ' + channel.toLowerCase() + ' release. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable. Verify packages with the published SHA-256 checksum file.',
         tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
       );
-      setAvailable(installerLink, installer, 'victim', 'installerMeta');
-      setAvailable(finderLink, finder, 'villain', 'finderMeta');
-      setAvailable(checksumsLink, checksums, 'Download SHA256SUMS.txt', null);
+      setAvailable(installerLink, installer, 'installerMeta');
+      setAvailable(finderLink, finder, 'finderMeta');
+      setAvailable(checksumsLink, checksums, null);
     } catch (error) {
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
@@ -212,9 +220,9 @@
         'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified. Remote dashboard control is not part of the first alpha.',
         'Release information could not be verified. Downloads remain disabled. The first alpha is host-only and remote dashboard control is unavailable.'
       );
-      setUnavailable(installerLink, 'Release check unavailable');
-      setUnavailable(finderLink, 'Release check unavailable');
-      setUnavailable(checksumsLink, 'Release check unavailable');
+      setUnavailable(installerLink);
+      setUnavailable(finderLink);
+      setUnavailable(checksumsLink);
       console.warn('FartClock release feed could not be loaded:', error);
     }
   }
