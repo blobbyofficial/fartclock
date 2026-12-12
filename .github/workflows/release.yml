@@ -14,7 +14,7 @@ on:
         options: [preview, stable]
         default: preview
       windows_validation:
-        description: Type WINDOWS-TESTED only after the clean Windows 11 and second-device test checklist is complete
+        description: Type WINDOWS-TESTED for a physically validated release, or ALPHA-TESTING-DEFERRED for the initial preview alpha only
         required: true
         type: string
       confirmation:
@@ -29,7 +29,7 @@ jobs:
   release:
     permissions:
       contents: write
-    if: inputs.confirmation == 'PUBLISH' && inputs.windows_validation == 'WINDOWS-TESTED'
+    if: inputs.confirmation == 'PUBLISH' && (inputs.windows_validation == 'WINDOWS-TESTED' || (inputs.channel == 'preview' && inputs.windows_validation == 'ALPHA-TESTING-DEFERRED'))
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -58,7 +58,10 @@ jobs:
               else throw error;
             }
             if (context.payload.inputs.confirmation !== 'PUBLISH') core.setFailed('Explicit PUBLISH confirmation is required.');
-            if (context.payload.inputs.windows_validation !== 'WINDOWS-TESTED') core.setFailed('Explicit Windows validation confirmation is required.');
+            const alphaTestingDeferred = channel === 'preview' && context.payload.inputs.windows_validation === 'ALPHA-TESTING-DEFERRED';
+            if (context.payload.inputs.windows_validation !== 'WINDOWS-TESTED' && !alphaTestingDeferred) {
+              core.setFailed('Enter WINDOWS-TESTED for a physically validated release, or ALPHA-TESTING-DEFERRED for a preview alpha only.');
+            }
             const version = context.payload.inputs.version;
             const channel = context.payload.inputs.channel;
             const match = version.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/);
