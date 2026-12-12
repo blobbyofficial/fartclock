@@ -53,7 +53,7 @@ These are diagnostic tracks and are **not added a second time** to the weighted 
 | Track | Estimate | Evidence / limitation |
 |---|---:|---|
 | Source implementation | 72% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Several physical behaviours and polish items remain. |
-| Automated verification | 74% | Main CI and both PR workflows pass, including Go tests, static analysis, website/browser checks, Windows cross-build, native Windows package build and installer smoke tests. Broader stress/race and complete edge-case coverage remain. |
+| Automated verification | 74% | Main CI and both PR workflows pass, including Go tests, static analysis, website/browser checks, Windows cross-build, native Windows package build and installer smoke tests. The new race-detector step also passes; additional failure-injection/stress and physical edge-case checks remain. |
 | Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
 
 ## Phase work packages
@@ -69,7 +69,7 @@ The following 40 packages are the denominator. Their scope and phase weights are
 
 ### 2. Core application and runtime — 17%
 
-<badge color="success">Implementation and automated verification complete</badge>
+**IMPLEMENTATION AND AUTOMATED VERIFICATION COMPLETE — PHYSICAL QA OPEN**
 
 **Core application status:** implementation and automated test coverage are complete for the audited Phase 2 scope. The phase is **87.50%**, not 100%, because the remaining package is physical Windows runtime validation.
 
