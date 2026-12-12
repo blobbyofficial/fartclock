@@ -58,7 +58,7 @@ jobs:
               else throw error;
             }
             if (context.payload.inputs.confirmation !== 'PUBLISH') core.setFailed('Explicit PUBLISH confirmation is required.');
-            const alphaTestingDeferred = channel === 'preview' && context.payload.inputs.windows_validation === 'ALPHA-TESTING-DEFERRED';
+            const alphaTestingDeferred = context.payload.inputs.channel === 'preview' && context.payload.inputs.windows_validation === 'ALPHA-TESTING-DEFERRED';
             if (context.payload.inputs.windows_validation !== 'WINDOWS-TESTED' && !alphaTestingDeferred) {
               core.setFailed('Enter WINDOWS-TESTED for a physically validated release, or ALPHA-TESTING-DEFERRED for a preview alpha only.');
             }
