@@ -103,6 +103,7 @@ const state = {
 };
 
 let playRequests = 0;
+let rejectNextPlay = false;
 let playbackCompletionTimer = null;
 const diagnostics = [];
 const networkTrace = [];
@@ -158,7 +159,11 @@ async function main() {
         payload = { error: 'Unexpected dashboard action in this test.' };
       } else {
         playRequests += 1;
-        if (state.playing) {
+        if (rejectNextPlay) {
+          rejectNextPlay = false;
+          status = 500;
+          payload = { error: 'simulated-audio-device-failure-cannot-be-reached-' + 'device-unavailable-'.repeat(12) };
+        } else if (state.playing) {
           status = 400;
           payload = { error: 'a sound is already playing; this request was not started' };
         } else {
@@ -236,9 +241,67 @@ async function main() {
 
   assert.equal(playRequests, 1, 'playback completion must not trigger another command');
   assert.equal(state.totalFarts, 1, 'only one completed playback should be counted');
+
+  // A real audio failure must release the pending UI reservation and surface
+  // the host error rather than leaving the dashboard stuck in "Starting".
+  rejectNextPlay = true;
+  await playButton.click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#playButton');
+    const toast = document.querySelector('#toast');
+    return button && !button.disabled &&
+      document.querySelector('#playButtonLabel')?.textContent === 'PLAY FART' &&
+      toast?.textContent.includes('simulated-audio-device-failure');
+  }, null, { timeout: 3000 });
+  assert.equal(playRequests, 2, 'the simulated failed attempt should reach the API exactly once');
+  assert.equal(await page.locator('#heroStatus').textContent(), 'Farting enabled',
+    'a failed play request must reconcile the UI with the host state');
+  assert.equal(state.totalFarts, 1, 'a failed play request must not count as completed playback');
+
+  // Long intervals and future scheduled dates must render without integer/date
+  // overflow, while exceptionally long names and messages must wrap on mobile.
+  const longSoundName = 'custom-' + 'very-long-sound-name-'.repeat(8) + '.wav';
+  const longActivityMessage = 'scheduled-playback-skipped-' + 'because-a-sound-is-still-playing-'.repeat(8);
+  state.settings.hourlyEnabled = true;
+  state.settings.intervalMilliseconds = 292 * 365 * 24 * 60 * 60 * 1000;
+  state.nextFart = '2318-12-12T15:30:00.000Z';
+  state.sounds = [{ name: longSoundName, size: 46 }];
+  state.events = [{ at: '2318-12-12T15:30:00.000Z', kind: 'scheduled', message: longActivityMessage }];
+  await page.locator('#refreshBtn').click();
+  await page.waitForFunction(() => document.querySelector('#summarySchedule')?.textContent === 'Every 292 years');
+  assert.match(await page.locator('#nextFart').textContent(), /^Next scheduled sound /,
+    'a valid far-future timestamp must not be rendered as an invalid date');
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.locator('#refreshBtn').click();
+  const overviewLayout = await page.evaluate(() => ({
+    viewport: innerWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    activity: document.querySelector('#recentEvents .event-message')?.getBoundingClientRect().toJSON()
+  }));
+  assert.ok(overviewLayout.documentWidth <= overviewLayout.viewport,
+    'long activity messages must not create horizontal page overflow at 320px');
+  assert.ok(overviewLayout.activity && overviewLayout.activity.right <= overviewLayout.viewport + 1,
+    'long activity messages must stay inside the mobile viewport');
+
+  await page.locator('.nav-item[data-view="sounds"]').click();
+  const soundLayout = await page.locator('#soundList .sound-meta b').evaluate(element => ({
+    viewport: innerWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+    right: element.getBoundingClientRect().right
+  }));
+  assert.ok(soundLayout.documentWidth <= soundLayout.viewport,
+    'long sound filenames must not create horizontal page overflow at 320px');
+  assert.ok(soundLayout.scrollWidth <= soundLayout.clientWidth + 1,
+    'long sound filenames must wrap within their grid column');
+  assert.ok(soundLayout.right <= soundLayout.viewport + 1,
+    'long sound filename must stay inside the mobile viewport');
+
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
-  console.log('PASS: Play disables while starting/playing, ignores duplicate dispatches, and re-enables after state polling.');
+  console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
   await context.close();
 }
 
