@@ -75,6 +75,33 @@ func TestInstallerURLVersionMustMatchManifestVersion(t *testing.T) {
 	}
 }
 
+func TestTrustedManifestRedirect(t *testing.T) {
+	for _, value := range []string{
+		"https://blobbyofficial.github.io/fartclock/updates/stable.json",
+		"https://blobbyofficial.github.io/fartclock/updates/preview.json",
+		"https://blobbyofficial.github.io:443/fartclock/updates/stable.json",
+	} {
+		u, err := url.Parse(value)
+		if err != nil || !trustedManifestRedirect(u) {
+			t.Errorf("expected trusted manifest redirect %q", value)
+		}
+	}
+	for _, value := range []string{
+		"http://blobbyofficial.github.io/fartclock/updates/stable.json",
+		"https://blobbyofficial.github.io.evil.example/fartclock/updates/stable.json",
+		"https://user@blobbyofficial.github.io/fartclock/updates/stable.json",
+		"https://blobbyofficial.github.io:8443/fartclock/updates/stable.json",
+		"https://blobbyofficial.github.io/other/stable.json",
+		"https://blobbyofficial.github.io/fartclock/updates/stable.json?next=1",
+		"https://blobbyofficial.github.io/fartclock/updates/stable.json#fragment",
+	} {
+		u, err := url.Parse(value)
+		if err != nil || trustedManifestRedirect(u) {
+			t.Errorf("unexpectedly trusted manifest redirect %q", value)
+		}
+	}
+}
+
 func TestTrustedRedirectHost(t *testing.T) {
 	for _, value := range []string{
 		"https://release-assets.githubusercontent.com/example?token=x",
