@@ -11,6 +11,7 @@ for (const text of [
   'Villain — FartClock Finder',
   'Checking official releases',
   'the first alpha is host-only',
+  'The first preview may be published as an explicitly unvalidated alpha',
   'Finder is discovery-only and does not enable remote dashboard control',
   'remote-control endpoints must be disabled and fail closed',
   'blocks dashboard pages, assets and controller API access from other devices',
@@ -62,6 +63,9 @@ for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
 assert.doesNotMatch(html, /Host-approved pairing and controller authentication are still release blockers/i,
   'Website must not present remote pairing as a first-alpha requirement after the owner deferred remote control');
+assert.match(js, /Experimental preview alpha — unvalidated/, 'The website must visibly label the initial alpha as unvalidated');
+assert.match(js, /publicReleases\.length === 1/, 'The unvalidated warning must only apply while the initial release is the only public release');
+assert.match(js, /Physical Windows, audio\/tray\/session, installer and second-device discovery QA is outstanding/, 'Initial alpha copy must disclose post-publication QA');
 assert.match(js, /remote dashboard control is unavailable/i,
   'Every release state must retain the host-only alpha limitation in dynamic release copy');
 const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || '';
