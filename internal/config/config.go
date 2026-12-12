@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +19,7 @@ const (
 	// MaxIntervalMilliseconds is the largest interval representable by a
 	// time.Duration in whole milliseconds (approximately 292 years).
 	MaxIntervalMilliseconds int64 = 9_223_372_036_854
+	maxSettingsBytes = 1 << 20
 )
 
 type Settings struct {
@@ -249,9 +251,17 @@ func preserveCorruptSettings(path string) (string, error) {
 }
 
 func loadFile(path string) (Settings, error) {
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
 	if err != nil {
 		return Settings{}, err
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, maxSettingsBytes+1))
+	if err != nil {
+		return Settings{}, err
+	}
+	if len(data) > maxSettingsBytes {
+		return Settings{}, fmt.Errorf("settings file exceeds the %d-byte safety limit", maxSettingsBytes)
 	}
 	s := Defaults()
 	if err := json.Unmarshal(data, &s); err != nil {
