@@ -86,7 +86,11 @@ async function openSite(browser, baseUrl, releases, options = {}) {
 
   page.on('pageerror', (error) => diagnostics.push('pageerror: ' + error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') diagnostics.push('console.error: ' + message.text());
+    if (message.type() !== 'error') return;
+    const messageText = message.text();
+    const expectedMockedApiFailure = options.apiStatus >= 400 &&
+      messageText.includes('status of ' + options.apiStatus);
+    if (!expectedMockedApiFailure) diagnostics.push('console.error: ' + messageText);
   });
 
   await page.route(apiPattern, async (route) => {
