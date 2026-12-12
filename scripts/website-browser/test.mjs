@@ -444,21 +444,25 @@ async function testCharacterHover(browser, baseUrl) {
     await page.mouse.move(spaceBounds.x + spaceBounds.width / 2,
       spaceBounds.y + spaceBounds.height / 2);
 
-    const spaceIndex = Number(await firstSpace.getAttribute('data-hover-index'));
-    const spaceState = await page.evaluate((index) => {
-      const characters = [...document.querySelectorAll('#heroText > .character')];
+    const spaceState = await firstSpace.evaluate((space) => {
+      // Use the selected span itself rather than reconstructing its position in
+      // a direct-child-only list. Character spans inside the download anchors
+      // are descendants too, so the full descendant order is the stable index.
+      const characters = [...document.querySelectorAll('#heroText .character')];
+      const index = characters.indexOf(space);
       const weightAt = (offset) => getComputedStyle(characters[index + offset], '::after').fontWeight;
       const opacityAt = (offset) => getComputedStyle(characters[index + offset], '::after').opacity;
       return {
-        spaceWeight: weightAt(0),
-        spaceOpacity: opacityAt(0),
-        layoutWeight: getComputedStyle(characters[index]).fontWeight,
+        className: space.className,
+        spaceWeight: getComputedStyle(space, '::after').fontWeight,
+        spaceOpacity: getComputedStyle(space, '::after').opacity,
+        layoutWeight: getComputedStyle(space).fontWeight,
         neighbours: [-2, -1, 1, 2].map(weightAt),
         neighbourOpacities: [-2, -1, 1, 2].map(opacityAt),
         outerCharacters: [-3, 3, 5].map(weightAt),
         outerOpacities: [-3, 3, 5].map(opacityAt)
       };
-    }, spaceIndex);
+    });
     assert.equal(spaceState.spaceWeight, '400',
       'The space under the cursor must remain at normal font weight.');
     assert.equal(spaceState.spaceOpacity, '1',
