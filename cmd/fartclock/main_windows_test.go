@@ -65,18 +65,29 @@ func TestLoadOrCreateIDPersistsStableInstallationID(t *testing.T) {
 }
 
 func TestLoadOrCreateIDReplacesInvalidStoredValue(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "instance.id")
-	if err := os.WriteFile(path, []byte("short"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	id, err := loadOrCreateID(path)
-	if err != nil {
-		t.Fatalf("replace invalid installation ID: %v", err)
-	}
-	if len(id) != 24 {
-		t.Fatalf("replacement ID length=%d, want 24 hexadecimal characters", len(id))
-	}
-	if id == "short" {
-		t.Fatal("invalid installation ID was retained")
+	for _, invalid := range []string{
+		"short",
+		"zzzzzzzzzzzzzzzzzzzzzzzz",
+		"0123456789abcdef0123456789",
+	} {
+		t.Run(invalid, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "instance.id")
+			if err := os.WriteFile(path, []byte(invalid), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			id, err := loadOrCreateID(path)
+			if err != nil {
+				t.Fatalf("replace invalid installation ID: %v", err)
+			}
+			if len(id) != 24 {
+				t.Fatalf("replacement ID length=%d, want 24 hexadecimal characters", len(id))
+			}
+			if _, err := hex.DecodeString(id); err != nil {
+				t.Fatalf("replacement ID is not hexadecimal: %v", err)
+			}
+			if id == invalid {
+				t.Fatal("invalid installation ID was retained")
+			}
+		})
 	}
 }
