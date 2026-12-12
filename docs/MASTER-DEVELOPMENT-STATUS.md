@@ -33,13 +33,13 @@ Full project phase completion = the four package credits divided by four. Full p
 | Assignment phase | Weight | Package credits | Phase progress | Progress bar | Status |
 |---|---:|---:|---:|---|---|
 | 1. Baseline audit | 8% | 2.25 / 4 | 56.25% | `███████████░░░░░░░░░` | IN PROGRESS |
-| 2. Core application/runtime | 17% | 3.50 / 4 | 87.50% | `██████████████████░░` | IMPLEMENTATION & AUTOMATED TESTS COMPLETE; PHYSICAL QA OPEN |
+| 2. Core application/runtime | 17% | 3.50 / 4 | 87.50% | `██████████████████░░` | IMPLEMENTATION & AUTOMATED TESTS COMPLETE; PHYSICAL QA DEFERRED |
 | 3. UI and UX | 10% | 2.00 / 4 | 50.00% | `██████████░░░░░░░░░░` | SOURCE CONTRAST FIX COMPLETE; VISUAL QA DEFERRED |
-| 4. Networking/device management | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
-| 5. Website | 8% | 3.50 / 4 | 87.50% | `██████████████████░░` | NEEDS TESTING |
-| 6. Installer/packaging | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
-| 7. Security/reliability | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
-| 8. Testing/quality gates | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
+| 4. Networking/device management | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | SOURCE CHECKS COMPLETE; LIVE NETWORK QA DEFERRED |
+| 5. Website | 8% | 3.50 / 4 | 87.50% | `██████████████████░░` | IMPLEMENTED; PAGES APPROVAL CONFIG OUTSTANDING |
+| 6. Installer/packaging | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | PACKAGING IMPLEMENTED; PHYSICAL INSTALL QA DEFERRED |
+| 7. Security/reliability | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | SOURCE CONTROLS COMPLETE; INDEPENDENT REVIEW DEFERRED |
+| 8. Testing/quality gates | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | BROADER TESTING DEFERRED AFTER FIRST PREVIEW |
 | 9. Documentation/project hygiene | 5% | 3.25 / 4 | 81.25% | `████████████████░░░░` | IN PROGRESS |
 | 10. Release readiness | 8% | 2.00 / 4 | 50.00% | `██████████░░░░░░░░░░` | BLOCKED |
 
@@ -84,7 +84,7 @@ The following 40 packages are the denominator. Their scope and phase weights are
 
 **IMPLEMENTATION AND AUTOMATED VERIFICATION COMPLETE — PHYSICAL QA OPEN**
 
-**Core application status:** implementation and automated test coverage are complete for the audited Phase 2 scope. The phase is **87.50%**, not 100%, because the remaining package is physical Windows runtime validation.
+**Core application status:** implementation and existing automated test coverage are complete for the audited Phase 2 scope. The phase is **87.50%**, not 100%, because the remaining package is physical Windows runtime validation, now explicitly deferred until after the first preview alpha.
 
 - [x] Settings validation, persistence, corrupt-file recovery and legacy interval migration have implementation and Go regression tests. **COMPLETE**
 - [x] Scheduler interval handling, quiet hours, pause/disable overrides, cooldowns, non-overlapping playback, long-duration ranges and timer-reset behaviour have implementation and Go regression tests. **COMPLETE**
@@ -96,7 +96,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 ### 3. UI and UX — 10%
 
 - [x] The dashboard has implemented views and a canonical `web/` source with embedded assets. **COMPLETE**
-- [x] Correct dashboard small-text contrast and keep the canonical/embedded stylesheets byte-identical. `--dim` is now `#969184`: 6.01:1 on the page, 5.55:1 on the primary panel and 5.20:1 on the secondary panel; `.panel-mark` uses the same token. **COMPLETE at source level**
+- [x] Correct dashboard small-text contrast and keep the canonical/embedded stylesheets byte-identical. `--dim` is now `#969184`: 6.01:1 on the page, 5.55:1 on the primary panel and 5.20:1 on the secondary panel; `.panel-mark` uses the same token. **SOURCE IMPLEMENTATION COMPLETE; VERIFICATION DEFERRED** (0.50 package credit in the full-project score; 1.00 in the pre-release implementation-only metric)
 - [ ] Add/complete automated dashboard-specific responsive, keyboard and accessibility regression checks. **DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA**
 - [ ] Manually verify keyboard navigation, focus, 320/360/390 px layouts, zoom, DPI scaling, window resizing and reduced motion. **DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA**
 
