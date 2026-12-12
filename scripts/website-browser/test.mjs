@@ -167,7 +167,7 @@ async function assertAvailable(page, tag, channel, validationOutstanding = false
   const footer = await page.locator('#footerReleaseState').textContent();
   if (validationOutstanding) {
     assert.ok(faq.includes(tag + ' is an experimental preview'));
-    assert.ok(faq.includes('physical Windows, audio/tray/session, installer and second-device discovery QA'));
+    assert.ok(faq.includes('physical Windows and second-device QA is outstanding until a stable release is available'));
     assert.ok(footer.includes(tag + ' experimental preview — physical QA outstanding'));
   } else {
     assert.ok(faq.includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
