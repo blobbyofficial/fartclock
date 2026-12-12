@@ -68,18 +68,19 @@ function assertHostOnlyAlphaCopy(elements, label) {
 }
 
 function makeRelease(overrides = {}) {
-  const tag = 'v0.1.0-alpha.1';
+  const tag = overrides.tag_name || 'v0.1.0-alpha.1';
   const base = 'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/';
+  const defaultAssets = [
+    { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: 1024 * 2 },
+    { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: 1024 },
+    { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: 160 }
+  ];
   return {
     draft: false,
     prerelease: true,
     tag_name: tag,
-    assets: [
-      { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: 1024 * 2 },
-      { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: 1024 },
-      { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: 160 }
-    ],
-    ...overrides
+    ...overrides,
+    assets: overrides.assets ?? defaultAssets
   };
 }
 
