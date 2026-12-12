@@ -371,6 +371,19 @@ func (s *Server) isHostLoopbackRequest(r *http.Request) bool {
 
 func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The first alpha is host-only. The listener remains bound to the network
+		// interfaces for discovery/future HTTPS support, but the current HTTP-only
+		// build must not expose the dashboard document or assets to LAN peers.
+		// Once a trusted TLS transport exists, the normal controller/API gates
+		// below determine which remote clients can use the dashboard.
+		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") {
+			if r.TLS == nil && !s.isHostLoopbackRequest(r) {
+				writeError(w, http.StatusForbidden, "the HTTP dashboard is available only on the host computer")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/host/") {
 			if !s.isHostLoopbackRequest(r) {
 				writeError(w, http.StatusForbidden, "host device management is available only from this computer")
