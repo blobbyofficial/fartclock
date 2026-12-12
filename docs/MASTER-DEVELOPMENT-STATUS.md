@@ -4,11 +4,11 @@
 **Canonical branch:** `main`  
 **Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
 **Audit branch:** `fix/host-only-dashboard-access`  
-**Latest verified PR head:** `b6363482dd245daf4be7c84db4324482f9950638` (Linux CI and Windows package workflows pass). PR #11 includes a two-parent merge of current `main` commit `1deb942ab2cfe94885769be5a6797ef610ee5b4b`; it is now 0 commits behind `main`.
+**Latest verified PR head:** `8e730b1ffcf041b1f89e4a952495b77fbbb915be` (Linux CI and Windows package workflows pass). PR #11 includes a two-parent merge of current `main` commit `d1bc8e86f2716adc6b4f515dd3d75b0437890b41`; it is now 0 commits behind `main`.
 **Open PR:** [#11 — harden host-only app and preview release path](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
-> This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. No release or Pages deployment has been triggered.
+> This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. No release has been published from PR #11. The repository owner manually triggered the main-branch Pages deployment [run 48957520028](https://github.com/blobbyofficial/fartclock/actions/runs/48957520028), which completed successfully.
 
 ## Overall progress
 
@@ -156,7 +156,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 **Branch:** `fix/host-only-dashboard-access`  
 **PR:** https://github.com/blobbyofficial/fartclock/pull/11  
-**Merged website/release integration commit:** `2d5594f6e6b8c0246522f9c665a3e23d65728bbc` (two parents: feature branch `5a2d4a0` and current `main` `1deb942`). Latest verified branch head: `b6363482dd245daf4be7c84db4324482f9950638`.
+**Merged website/release integration commit:** `6fe987e90b275f5ca2c63c7ac907f145d915c17f` (two parents: feature branch `d4265737` and current `main` `d1bc8e86`). Latest verified branch head: `8e730b1ffcf041b1f89e4a952495b77fbbb915be`.
 
 Finding: the HTTP-only host already blocked non-loopback controller API requests and kept host-management APIs loopback-only, but the dashboard root page and static assets were exempted from controller authentication. A LAN peer could therefore fetch the UI even though its controller API requests were denied. This was inconsistent with the host-only alpha requirement and the previous public security wording overstated the remaining API exposure.
 
@@ -182,13 +182,25 @@ Changes on the feature branch:
 - `SECURITY.md` and `README.md`: document the stricter updater redirect, channel/version and installer verification rules.
 - `web/dashboard.css` and `internal/server/web/assets/dashboard.css`: correct the shared dashboard text contrast token and preserve byte-identical canonical/embedded CSS.
 - `docs/site.js`, `docs/index.html` and website regression checks: visibly disclose experimental preview status and outstanding physical QA until stable.
+- `web/dashboard.js` and `internal/server/web/assets/dashboard.js`: disable Play while an audio request is pending or a sound is active; show “Starting” and “Playing” states, poll state only while needed, reject duplicate UI dispatches, and report accepted playback versus rejected requests accurately.
+- `web/index.html` and the embedded dashboard HTML: expose the playback state through an accessible live region and label the Play control as it changes state.
+- `internal/server/server_test.go`: add `TestCommandRejectsRapidPlayRequestsWhilePlaybackIsActive`, verifying a second API request returns the busy error without restarting the sound or incrementing the completed-play count.
+- `scripts/website-browser/dashboard-test.mjs` and `.github/workflows/ci.yml`: add a Chromium test of the real dashboard startup/navigation flow, in-progress button state, duplicate click rejection and re-enabling after playback ends.
+- `README.md` and `docs/PROJECT-READINESS-CHECKLIST.md`: document the single-playback policy and skipped-scheduler-tick policy; record BUG-001/002/003 as source+automated-test complete while keeping physical Windows verification open.
 - Merge current `main` into PR #11 without overwriting its changes; retain the redesigned minimal “victim or villain?” landing page, reference typography, character hover weighting, responsive layout and reduced-motion support. Add a visible, screen-reader-announced preview QA notice that appears only while a preview is unvalidated and clears once a stable release exists. Extend browser coverage for preview/incomplete/stable states and mobile notice/footer separation.
+- Merge the next 12 current-main commits, preserving the latest cache-busted site assets, 1648×928 reference geometry, all-visible-text character hover, keyboard-inert unavailable downloads and hidden release metadata. Keep the preview QA notice, add it to the hidden/inert page contract, and test that it does not overlap the footer across responsive sizes.
 - Update the master assignment, release checklist, readiness checklist, repository setup, README and UI design-system guidance to preserve the owner-approved testing sequence.
 
 
 **Latest hosted verification on head `855c142`:**
 - Linux CI — [run 48954322468](https://github.com/blobbyofficial/fartclock/actions/runs/48954322468): **passed**. Includes release-gate validation, website and Chromium checks, updater manifest tests, `go test ./...`, `go vet ./...`, `go test -race ./...`, Windows x64 cross-builds and Windows-target vet. This head includes the 1 MiB config-read limit and backup-recovery regression, strict updater feed redirects and version/channel enforcement, orderly input-hook shutdown and dashboard accessible names/current-section state.
 - Windows package workflow — [run 48954322428](https://github.com/blobbyofficial/fartclock/actions/runs/48954322428): **passed**. Includes dashboard canonical/embedded asset parity, Windows regression tests (including hook cancellation), Windows-aware vet, host/Finder builds, Inno Setup, package/checksum validation and install/upgrade/uninstall smoke checks.
+
+
+**Latest hosted verification on head `8e730b1`:**
+- Linux CI — [run 48958829000](https://github.com/blobbyofficial/fartclock/actions/runs/48958829000): **passed**. Includes current-main static website/CSP/reference checks, release gate, Node release-loader tests, both Chromium suites (public-site layout/hover/preview/inert-download states and dashboard playback lifecycle), updater manifest tests, `go test ./...`, `go vet ./...`, `go test -race ./...`, Windows x64 cross-builds and Windows-target vet.
+- Windows package workflow — [run 48958829020](https://github.com/blobbyofficial/fartclock/actions/runs/48958829020): **passed**. Includes dashboard canonical/embedded asset parity, Windows Go tests/vet (including the API rapid-play regression), host/Finder builds, Inno Setup compilation, Setup validation, fresh-install/legacy-cleanup/uninstall smoke test and package/checksum generation.
+- Current branch contains main head `d1bc8e8` as a merge parent and is 0 commits behind `main`.
 
 **Earlier core-runtime verification on head `da4bd8e`:**
 - Linux CI run [48950119456](https://github.com/blobbyofficial/fartclock/actions/runs/48950119456): **passed**. This includes website/manifest checks, release-workflow checks, Node and Chromium tests, `go test ./...`, `go vet ./...`, the new `go test -race ./...` step, Windows x64 cross-builds and Windows-target `go vet -unsafeptr=false ./...`.
@@ -230,6 +242,10 @@ Changes on the feature branch:
 - Updated site release-state logic and regression coverage so previews stay labelled experimental while physical QA is outstanding.
 - Updated the master assignment, release/readiness/setup checklists, README and UI design system to record the owner-approved sequence.
 - Prepared a separate pre-first-alpha progress metric without marking deferred testing packages complete.
+- Fixed dashboard repeated-Play UX (BUG-001/003): the UI disables the control while starting/playing, distinguishes a request accepted by the host from a rejected request, avoids duplicate requests and refreshes only while playback is active. Core, API and Chromium regression coverage are in place.
+- Confirmed and documented BUG-002 scheduler policy: scheduled ticks during active playback are skipped, never queued or overlapped; one blocked event is retained per active playback, then the scheduler re-arms using the current interval after completion. The test covers 32 skipped ticks, one event, interval changes and resumption.
+- Preserved current `main`'s latest reference layout/inert-download/accessibility work while keeping the experimental preview QA notice and its release-state regression coverage.
+- Passed complete Linux CI and Windows package workflows on PR head `8e730b1`.
 
 **Currently in progress**
 - Full module-by-module code audit beyond the audited core paths.
@@ -260,6 +276,8 @@ Changes on the feature branch:
 | 2026-12-12 | PR #11 `855c142` | README/SECURITY copy consistency, Windows tests/vet, dashboard asset parity, native builds, Inno Setup, package/checksum and installer smoke checks | GitHub-hosted Windows runner | PASS — run [48954322428](https://github.com/blobbyofficial/fartclock/actions/runs/48954322428) |
 | 2026-12-12 | PR #11 `b636348` | Merged main landing page and visible preview QA notice; static website/release checks, Node release-loader tests, Chromium layout/hover/preview/mobile disclosure tests, updater tests, Go tests/vet/race detector, Windows cross-build and vet | GitHub-hosted Ubuntu runner | PASS — run [48955918590](https://github.com/blobbyofficial/fartclock/actions/runs/48955918590) |
 | 2026-12-12 | PR #11 `b636348` | Merged landing-page parity, Windows Go tests/vet, native host/Finder builds, Inno Setup, package/checksum generation and install/upgrade/uninstall smoke test | GitHub-hosted Windows runner | PASS — run [48955918513](https://github.com/blobbyofficial/fartclock/actions/runs/48955918513) |
+| 2026-12-12 | PR #11 `8e730b1` | Latest main/reference-site merge, inert downloads, preview QA states, dashboard Play controls, API/browser regression tests, updater/release checks, Go tests/vet/race, Windows cross-build/vet | GitHub-hosted Ubuntu runner | PASS — run [48958829000](https://github.com/blobbyofficial/fartclock/actions/runs/48958829000) |
+| 2026-12-12 | PR #11 `8e730b1` | Dashboard/website asset parity, Windows Go tests/vet, host/Finder builds, Inno Setup, installer validation, install/upgrade/uninstall smoke tests and package/checksum generation | GitHub-hosted Windows runner | PASS — run [48958829020](https://github.com/blobbyofficial/fartclock/actions/runs/48958829020) |
 | 2026-12-12 | PR #11 branch | `go test ./...`, build commands locally | Current execution environment | NOT RUN — GitHub DNS/network access prevented obtaining a local checkout |
 | 2026-12-12 | PR #11 branch | Physical tray/audio/network/clean-machine checks | Physical Windows 11 hardware | NOT RUN in this session |
 
