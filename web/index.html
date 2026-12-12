@@ -56,10 +56,10 @@
       <section class="view active" id="view-overview">
         <div class="hero-panel">
           <div class="hero-copy"><div class="eyebrow">THE IMPORTANT BUTTON</div><h2>Ready when<br>you are.</h2><p>One click. Immediate regret. Your system stays quietly in the tray until it is needed.</p>
-            <div class="hero-actions"><button class="button button-primary button-large" id="playButton"><span>▶</span> PLAY FART</button><button class="button button-quiet" id="toggleButton">Disable farting</button></div>
+            <div class="hero-actions"><button class="button button-primary button-large" id="playButton" disabled aria-label="Play the selected sound" aria-describedby="heroStatus"><span aria-hidden="true">▶</span> <span id="playButtonLabel">PLAY FART</span></button><button class="button button-quiet" id="toggleButton">Disable farting</button></div>
           </div>
           <div class="hero-art"><img src="/assets/icon.svg" alt="FartClock mascot"></div>
-          <div class="hero-status"><span id="heroStatus">Farting enabled</span><span id="nextFart">Next scheduled sound —</span></div>
+          <div class="hero-status"><span id="heroStatus" role="status" aria-live="polite" aria-atomic="true">Farting enabled</span><span id="nextFart">Next scheduled sound —</span></div>
         </div>
         <div class="stat-grid">
           <article class="stat-card"><span class="stat-label">TOTAL FARTS</span><b id="statTotal">0</b><small>Since this process started</small></article>
