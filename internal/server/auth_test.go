@@ -158,6 +158,26 @@ func TestDashboardAllowsHostHTTPAndRemoteHTTPSRequests(t *testing.T) {
 	}
 }
 
+func TestConnectUsesInstallationHostnameForHostInterfaceSelfConnection(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+
+	localIP := net.ParseIP("192.168.1.20")
+	req := httptest.NewRequest(http.MethodGet, "http://192.168.1.20:47821/api/connect", nil)
+	req.RemoteAddr = "192.168.1.20:45678"
+	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey,
+		&net.TCPAddr{IP: localIP, Port: 47821}))
+
+	res := httptest.NewRecorder()
+	api.connect(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("host-interface connect returned %d: %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"url":"http://fartclock-0123456789ab.local:47821"`) {
+		t.Fatalf("host self-connection did not receive the persistent installation hostname: %s", res.Body.String())
+	}
+}
+
 func TestHostInterfaceCanOpenItsAdvertisedDashboardWithoutTrustingLANPeers(t *testing.T) {
 	api := newPairingTestServer(t)
 	api.SetHostname("fartclock-0123456789ab.local")
