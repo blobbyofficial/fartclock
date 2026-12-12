@@ -125,7 +125,7 @@ body {
   position: fixed;
   z-index: 2;
   right: 12px;
-  bottom: 44px;
+  bottom: 48px;
   left: 12px;
   width: fit-content;
   max-width: calc(100vw - 24px);
@@ -166,7 +166,7 @@ body {
 
 @media (max-width: 480px) {
   .preview-notice {
-    bottom: 40px;
+    bottom: 44px;
   }
 
   #main {
