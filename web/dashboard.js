@@ -3,6 +3,9 @@
   const $ = (id) => document.getElementById(id);
   const toastEl = $('toast');
   let state = null;
+  let playRequestPending = false;
+  let playbackStatusTimer = null;
+  let playbackStatusFailures = 0;
   let pendingUpdate = false;
   let dashboardAddress = 'discovering…';
   let dashboardURL = '';
@@ -155,8 +158,59 @@
     $('opacityValue').textContent=`${s.tintOpacity}%`; $('tintFadeIn').value=s.tintFadeInMs; $('tintFadeOut').value=s.tintFadeOutMs; $('tintMonitor').value=s.tintMonitor;
     $('volumeProtection').checked=s.volumeProtection; $('updateMode').value=s.updateMode; $('updateChannel').value=s.updateChannel;
   }
+  function clearPlaybackStatusTimer() {
+    if (playbackStatusTimer !== null) {
+      window.clearTimeout(playbackStatusTimer);
+      playbackStatusTimer = null;
+    }
+  }
+
+  function schedulePlaybackStatusRefresh() {
+    if (playbackStatusTimer !== null || playbackStatusFailures >= 3 ||
+        (!playRequestPending && !state?.playing)) return;
+
+    playbackStatusTimer = window.setTimeout(async () => {
+      playbackStatusTimer = null;
+      try {
+        state = await api('/api/state');
+        playbackStatusFailures = 0;
+        render();
+      } catch {
+        playbackStatusFailures += 1;
+        if (playbackStatusFailures >= 3) {
+          $('heroStatus').textContent = 'Playback status unavailable — refresh to check.';
+        }
+      }
+      if (playRequestPending || state?.playing) schedulePlaybackStatusRefresh();
+    }, 500);
+  }
+
+  function updatePlaybackControls() {
+    const playing = !!state?.playing;
+    const busy = playRequestPending || playing;
+    const button = $('playButton');
+    button.disabled = busy;
+    button.setAttribute('aria-label', playing
+      ? 'Sound playback in progress'
+      : playRequestPending ? 'Starting sound playback' : 'Play the selected sound');
+    $('playButtonLabel').textContent = playing
+      ? 'PLAYING…'
+      : playRequestPending ? 'STARTING…' : 'PLAY FART';
+    $('heroStatus').textContent = playing
+      ? 'Sound playing'
+      : state?.enabled ? 'Farting enabled' : 'Farting disabled';
+
+    if (busy) {
+      schedulePlaybackStatusRefresh();
+    } else {
+      clearPlaybackStatusTimer();
+      playbackStatusFailures = 0;
+    }
+  }
+
   function render() {
     if (!state) return;
+    updatePlaybackControls();
     $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
     $('statusPill').classList.toggle('off',!state.enabled);
     $('statusPill').innerHTML=`<i aria-hidden="true"></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
@@ -270,6 +324,7 @@
     } catch (error) { if (!silent) toast(error.message, true); }
   }
   async function refresh() {
+    playbackStatusFailures = 0;
     try {
       state=await api('/api/state');
       try {
@@ -309,8 +364,38 @@
     }, 2500);
   }
   async function command(action, extra={}) {
-    try { const result=await api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...extra})}); if(result.state)state=result.state; render(); toast('Command sent.'); }
-    catch(error){toast(error.message,true);}
+    const playCommand = action === 'play';
+    if (playCommand) {
+      // The backend remains authoritative, but don't send another manual
+      // request while the current request or playback is already active.
+      if (playRequestPending || state?.playing) return;
+      playRequestPending = true;
+      updatePlaybackControls();
+    }
+    try {
+      const result = await api('/api/command', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action,...extra})
+      });
+      if (result.state) state = result.state;
+      render();
+      toast(playCommand ? 'Playback started.' : 'Command sent.');
+    } catch (error) {
+      if (playCommand) {
+        // A different source (for example a scheduled tick) may have started
+        // playback between the last state refresh and this request.
+        try {
+          state = await api('/api/state');
+        } catch { /* keep the current state and allow the normal refresh path */ }
+      }
+      toast(error.message, true);
+    } finally {
+      if (playCommand) {
+        playRequestPending = false;
+        render();
+      }
+    }
   }
   function collectSettings(section) {
     const s={...state.settings};
