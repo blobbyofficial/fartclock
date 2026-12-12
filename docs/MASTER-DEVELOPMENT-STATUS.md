@@ -4,7 +4,7 @@
 **Canonical branch:** `main`  
 **Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
 **Audit branch:** `fix/host-only-dashboard-access`  
-**Latest verified implementation revision:** `8f7b13d7031dc42dc83aaf5d681ad84a05b2d1cb` (host-local mDNS boundary, dashboard playback initialisation, canonical/embedded asset parity, mobile navigation sizing and browser regressions). PR #11 contains a genuine two-parent merge of `main` commit `2cf6692779ea017da619bb017e5dafb88fe10faa` and is 0 commits behind `main`. Linux CI [run 48967764392](https://github.com/blobbyofficial/fartclock/actions/runs/48967764392) and Windows package workflow [run 48967764434](https://github.com/blobbyofficial/fartclock/actions/runs/48967764434) both completed successfully on this revision. Physical/manual QA remains deferred until after the first preview alpha and is not marked complete.
+**Latest verified implementation revision:** `b5869335f95f20d50e368aa097820816b108d4bd`. PR #11 contains a genuine two-parent merge of `main` commit `2cf6692779ea017da619bb017e5dafb88fe10faa` and is synchronised with `main` (0 commits behind). Linux CI [run 48980973524](https://github.com/blobbyofficial/fartclock/actions/runs/48980973524) and Windows package workflow [run 48980973534](https://github.com/blobbyofficial/fartclock/actions/runs/48980973534) both completed successfully on this revision. This candidate also adds tested channel-specific release notes that clearly label the initial preview as experimental and disclose the physical QA deferral. Physical/manual QA remains deferred until after the first preview alpha and is not marked complete.
 **Open PR:** [#11 — harden host-only app and preview release path](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
@@ -66,7 +66,7 @@ These are diagnostic tracks and are **not added a second time** to the weighted 
 | Track | Estimate | Evidence / limitation |
 |---|---:|---|
 | Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Recent work also hardens host-only access, preview-release sequencing and dashboard contrast. Some assets and owner-side release configuration remain. |
-| Automated verification | 74% | Latest PR Linux CI and Windows package workflows pass on `8f7b13d`; coverage includes Go tests, static analysis, race detector, Windows cross-build, public-site and dashboard Chromium suites, asset parity, native Windows package build and installer smoke tests. Additional failure-injection/stress and physical edge-case checks remain. |
+| Automated verification | 74% | Latest PR Linux CI and Windows package workflows pass on `b586933` (runs 48980973524 and 48980973534). Coverage includes release-note generation tests, Go tests, static analysis, race detector, Windows cross-build, public-site and dashboard Chromium suites, asset parity, native Windows package build and hosted installer smoke tests. Additional failure-injection/stress and physical edge-case checks remain. |
 | Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
 
 ## Phase work packages
@@ -249,6 +249,8 @@ Changes on the feature branch:
 - Fixed the dashboard Play control markup/JavaScript contract so the playback label exists, made toast notifications resilient to a missing/detached live-region node, and strengthened initialisation/static regression checks.
 - Fixed narrow-screen dashboard overflow by constraining the mobile sidebar/nav grid sizing while preserving internal horizontal navigation scrolling; retained 320px long-message and long-filename browser checks.
 - Kept canonical dashboard source files and embedded runtime assets byte-identical after the UI fixes; the asset-parity workflow passes.
+- Added a channel-specific release-note generator to the manual publication workflow. The first preview notes clearly state "EXPERIMENTAL PREVIEW — NOT A VALIDATED STABLE RELEASE", explain host-only scope and disclose physical Windows/audio/tray/session/second-device/installer QA still outstanding; later previews and stable releases use separate copy.
+- Added five regression tests for initial-preview disclosure, later-preview wording, stable wording, invalid version/acknowledgement combinations and CLI file generation. Wired them into Linux CI, Windows package validation, Pages validation and the release preflight; all passed on PR head `b586933`.
 
 **Currently in progress**
 - Full module-by-module code audit beyond the audited core paths.
@@ -281,6 +283,8 @@ Changes on the feature branch:
 | 2026-12-12 | PR #11 `b636348` | Merged landing-page parity, Windows Go tests/vet, native host/Finder builds, Inno Setup, package/checksum generation and install/upgrade/uninstall smoke test | GitHub-hosted Windows runner | PASS — run [48955918513](https://github.com/blobbyofficial/fartclock/actions/runs/48955918513) |
 | 2026-12-12 | PR #11 `8e730b1` | Latest main/reference-site merge, inert downloads, preview QA states, dashboard Play controls, API/browser regression tests, updater/release checks, Go tests/vet/race, Windows cross-build/vet | GitHub-hosted Ubuntu runner | PASS — run [48958829000](https://github.com/blobbyofficial/fartclock/actions/runs/48958829000) |
 | 2026-12-12 | PR #11 `8e730b1` | Dashboard/website asset parity, Windows Go tests/vet, host/Finder builds, Inno Setup, installer validation, install/upgrade/uninstall smoke tests and package/checksum generation | GitHub-hosted Windows runner | PASS — run [48958829020](https://github.com/blobbyofficial/fartclock/actions/runs/48958829020) |
+| 2026-12-12 | PR #11 `b586933` | Release-note generator/tests, release workflow gates, public-site and dashboard Chromium tests, updater tests, Go unit/vet/race, Windows cross-build and Windows-target vet | GitHub-hosted Ubuntu runner | PASS — run [48980973524](https://github.com/blobbyofficial/fartclock/actions/runs/48980973524) |
+| 2026-12-12 | PR #11 `b586933` | Release-note tests, dashboard asset parity, Windows tests/vet, host/Finder builds, Inno Setup, package/checksum validation and installer lifecycle smoke test | GitHub-hosted Windows runner | PASS — run [48980973534](https://github.com/blobbyofficial/fartclock/actions/runs/48980973534) |
 | 2026-12-12 | PR #11 branch | `go test ./...`, build commands locally | Current execution environment | NOT RUN — GitHub DNS/network access prevented obtaining a local checkout |
 | 2026-12-12 | PR #11 branch | Physical tray/audio/network/clean-machine checks | Physical Windows 11 hardware | NOT RUN in this session |
 
