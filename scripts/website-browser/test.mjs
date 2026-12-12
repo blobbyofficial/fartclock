@@ -134,7 +134,7 @@ async function assertUnavailable(page, expectedLabel) {
   }
 }
 
-async function assertAvailable(page, tag, channel) {
+async function assertAvailable(page, tag, channel, initialUnvalidatedAlpha = false) {
   const expected = [
     ['installerDownload', 'FartClock-Setup.exe'],
     ['finderDownload', 'FartClock-Finder.zip'],
@@ -148,10 +148,18 @@ async function assertAvailable(page, tag, channel) {
     assert.equal(await link.evaluate((element) => element.matches('a[href]')), true);
   }
 
-  assert.equal(await page.locator('#releaseState').textContent(), channel + ' release available');
+  assert.equal(await page.locator('#releaseState').textContent(), initialUnvalidatedAlpha
+    ? 'Experimental preview alpha — unvalidated'
+    : channel + ' release available');
   assert.ok((await page.locator('#releaseVersion').textContent()).includes(tag));
-  assert.ok((await page.locator('#releaseFaqAnswer').textContent()).includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
-  assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
+  if (initialUnvalidatedAlpha) {
+    assert.match(await page.locator('#releaseVersion').textContent(), /physical QA outstanding/);
+    assert.match(await page.locator('#releaseFaqAnswer').textContent(), /Physical Windows.*QA is outstanding/);
+    assert.match(await page.locator('#footerReleaseState').textContent(), /experimental preview alpha.*physical QA outstanding/i);
+  } else {
+    assert.ok((await page.locator('#releaseFaqAnswer').textContent()).includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
+    assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
+  }
   assert.ok((await page.locator('#pageDescription').getAttribute('content')).includes(tag));
   assert.ok((await page.locator('#socialDescription').getAttribute('content')).includes(tag));
   assert.match(await page.locator('#installerMeta').textContent(), /2\.0 KB/);
@@ -185,7 +193,7 @@ async function testReleaseStates(browser, baseUrl) {
     const tag = 'v0.1.0-alpha.1';
     const site = await openSite(browser, baseUrl, [makeRelease(tag, true)]);
     try {
-      await assertAvailable(site.page, tag, 'Preview');
+      await assertAvailable(site.page, tag, 'Preview', true);
       assert.match(await site.page.locator('#installerDownload').textContent(), /Download FartClock Setup\.exe/);
       assert.match(await site.page.locator('#finderDownload').textContent(), /Download FartClock Finder\.zip/);
       assert.match(await site.page.locator('#checksumsDownload').textContent(), /Download SHA256SUMS\.txt/);
@@ -193,6 +201,19 @@ async function testReleaseStates(browser, baseUrl) {
       await closeSite(site);
     }
     console.log('PASS: complete preview release exposes its Setup, Finder ZIP and checksum assets.');
+  }
+
+  {
+    const newer = makeRelease('v0.2.0-alpha.1', true);
+    const older = makeRelease('v0.1.0-alpha.1', true);
+    const site = await openSite(browser, baseUrl, [newer, older]);
+    try {
+      await assertAvailable(site.page, 'v0.2.0-alpha.1', 'Preview');
+      assert.doesNotMatch(await site.page.locator('#releaseFaqAnswer').textContent(), /Physical Windows.*QA is outstanding/);
+    } finally {
+      await closeSite(site);
+    }
+    console.log('PASS: later preview releases do not retain the initial unvalidated-alpha warning.');
   }
 
   {
