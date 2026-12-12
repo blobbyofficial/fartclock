@@ -51,7 +51,7 @@ Weighted calculation:
 **Pre-release scope completion: 91.18%**  
 `[██████████████████░░]` **91.18%**
 
-This separate measure covers implementation/configuration intended before the first preview. It excludes packages consisting solely of physical/manual tests and excludes the dedicated testing/quality phase; those packages remain open in the full-project score and are not relabelled complete. The excluded work is: local baseline test/build execution; physical Windows runtime QA; dashboard automated/manual accessibility QA; live cross-device networking QA; physical installer lifecycle QA; independent post-preview security/Defender review; and the whole testing/quality-gate phase. The GitHub Pages approval environment configuration and final asset/owner handoff remain included because they are pre-publication requirements, not tests to be waved away.
+This separate measure covers implementation/configuration intended before the first preview. It excludes packages consisting solely of physical/manual tests and excludes the dedicated testing/quality phase; those packages remain open in the full-project score and are not relabelled complete. The excluded work is: local baseline test/build execution; physical Windows runtime QA; dashboard automated/manual accessibility QA; live cross-device networking QA; physical installer lifecycle QA; independent post-preview security/Defender review; and the whole testing/quality-gate phase. The GitHub Pages approval environment configuration and final default-sound/owner handoff remain included because they are pre-publication requirements, not tests to be waved away.
 
 Eligible phase scores (using the original phase weights and normalising over the 90% of phases still in scope): P1 75%, P2 100%, P3 100%, P4 100%, P5 87.5%, P6 100%, P7 100%, P9 81.25%, P10 50%.
 
@@ -65,7 +65,7 @@ These are diagnostic tracks and are **not added a second time** to the weighted 
 
 | Track | Estimate | Evidence / limitation |
 |---|---:|---|
-| Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Recent work also hardens host-only access, preview-release sequencing and dashboard contrast. Some assets and owner-side release configuration remain. |
+| Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Recent work also hardens host-only access, preview-release sequencing and dashboard contrast. The provisional default WAV and owner-side release configuration remain; the application icon now uses the approved website icon across the host, Finder and installer. |
 | Automated verification | 74% | Latest PR Linux CI and Windows package workflows pass on `b586933` (runs 48980973524 and 48980973534). Coverage includes release-note generation tests, Go tests, static analysis, race detector, Windows cross-build, public-site and dashboard Chromium suites, asset parity, native Windows package build and hosted installer smoke tests. Additional failure-injection/stress and physical edge-case checks remain. |
 | Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
 
@@ -147,8 +147,9 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 - [x] Release and Pages workflows are manual-dispatch only; release publishing requires the default branch, validation acknowledgements and explicit `PUBLISH` confirmation. **COMPLETE**
 - [x] Release manifest generation, version/channel validation and package/checksum integrity checks exist and run in CI. **COMPLETE**
-- [ ] Replace provisional `assets/default.wav` and icon with the final creator-supplied assets. They were not available in this working session; no replacements were invented. **NOT STARTED**
-- [ ] Complete final release evidence, verify external Pages environment protection, obtain final assets and owner approval for the first preview. **NOT STARTED / BLOCKED on owner/configuration actions and final creator assets**. Physical/device QA is post-preview and mandatory before stable.
+- [x] Reuse the approved website icon as the canonical application/Finder icon. The host tray, Finder window, installer and shortcut all use `assets/icon.ico`; the website favicon is byte-identical and the SVG copies are checked by CI. **COMPLETE; physical DPI/rendering QA remains post-preview**
+- [ ] Replace provisional `assets/default.wav` with the final creator-supplied sound. **OWNER ASSET OUTSTANDING**
+- [ ] Complete final release evidence, verify external Pages environment protection, obtain the final sound asset and owner approval for the first preview. **NOT STARTED / BLOCKED on owner/configuration actions and final sound asset**. Physical/device QA is post-preview and mandatory before stable.
 
 ## Immediate development change
 
@@ -215,7 +216,7 @@ Changes on the feature branch:
 |---:|---|---|---|---|
 | 1 | Review and integrate PR #11 | Land the host-only dashboard and core-runtime hardening after owner review. | Owner review; inspect PR diff; post-merge CI. | NEEDS REVIEW |
 | 2 | Finish the remaining source/security audit | Review remaining routes, file operations, updater failure paths, concurrency boundaries and recovery behaviour. | Source review, focused regression coverage and hosted CI. | IN PROGRESS |
-| 3 | Finish pre-release configuration and asset handoff | Configure GitHub Pages required-reviewer protection, obtain final creator assets, and confirm owner approval. | Repository environment configuration and exact asset checks. | NOT STARTED |
+| 3 | Finish pre-release configuration and default-sound handoff | Configure GitHub Pages required-reviewer protection, obtain the final default WAV and confirm owner approval. | Repository environment configuration and exact asset checks. | NOT STARTED |
 | 4 | Prepare the post-preview Windows QA backlog | Verify audio/mute restoration, tray/Explorer recovery, hotkeys/mouse filters, tint, sleep/resume and sustained operation. | Physical Windows 11 evidence after preview; complete before stable. | DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA |
 | 5 | Prepare the post-preview installer and network QA backlog | Verify clean install/update/rollback/uninstall and supported Wi-Fi/Ethernet/Finder discovery. | Clean Windows 11 and second-device evidence after preview; complete before stable. | DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA |
 
@@ -257,7 +258,7 @@ Changes on the feature branch:
 - Physical Windows runtime validation: audio devices, tray/Explorer recovery, input hooks, tint, sleep/resume and sustained operation — **deferred until after first preview; required before stable**.
 - Rendered dashboard accessibility, DPI and responsive review — **deferred until after first preview; required before stable**.
 - PR #11 review/integration.
-- Remaining source/security audit, final creator-supplied assets, GitHub Pages required-reviewer configuration and owner approval.
+- Remaining source/security audit, final creator-supplied default WAV, GitHub Pages required-reviewer configuration and owner approval.
 
 ## Verification log
 
@@ -293,7 +294,7 @@ Changes on the feature branch:
 - Physical Windows 11 and second-device validation remain outstanding by owner decision; these are post-first-preview QA tasks and must be completed before stable.
 - Dashboard source contrast correction is complete. Rendered focus, border, DPI, zoom and responsive checks remain post-preview QA.
 - The website's GitHub Pages required-reviewer environment setting is external to the workflow and still needs owner verification; no Pages deployment was triggered.
-- Final creator-supplied sound and icon assets are not available in this working session. The current assets remain provisional.
+- The final creator-supplied default WAV is still outstanding. The icon is no longer a blocker: the approved website icon is used by the host tray, Finder window and installer, with website/embedded copies checked for parity.
 - Release binaries are unsigned. Code signing and Defender/SmartScreen reputation checks remain open.
 - Remote LAN control, pairing and phone-as-controller remain unavailable; do not weaken the HTTP-only restrictions. A proper HTTPS and certificate-trust model is future work.
 - The release workflow accepts `ALPHA-TESTING-DEFERRED` only for the repository's first preview release. Preview remains explicitly unvalidated; no alpha release is approved or published from this session.

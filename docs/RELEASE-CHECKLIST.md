@@ -2,6 +2,8 @@
 
 > **Host-only alpha scope:** the first alpha ships the Windows host and its local dashboard. LAN remote control, pairing and phone-as-controller are deferred until a tested HTTPS/certificate-trust solution exists. Remote control must be disabled/fail-closed; plain HTTP is not an acceptable temporary substitute. Finder is discovery-only in this release. The eight proposed extra triggers are deferred.
 
+**Shared icon selection (12 December 2026):** The existing website FartClock icon is the canonical product icon. The host tray and Finder window both load `assets/icon.ico`; Inno Setup uses it for the installer, installed app and Start Menu shortcut; the Finder package contains the same ICO. The website favicon uses the same ICO, and CI checks the ICO and SVG copies for parity. No separate icon handoff is outstanding. The provisional default WAV remains a separate outstanding creator asset.
+
 **First preview-alpha sequencing decision (12 December 2026):** physical Windows, second-device and manual runtime QA will be completed after the first preview-alpha publication. This is an explicit owner-directed deferral, not a passed test or a claim that the build is validated. The release workflow permits this only when the exact `ALPHA-TESTING-DEFERRED` acknowledgement is supplied for a `preview` release. A stable release must use `WINDOWS-TESTED` and complete the outstanding QA. Do not weaken the host-only HTTP security boundary.
 
 Before the first preview alpha, all source-level security restrictions, automated CI/package checks, package integrity, release/site metadata and explicit owner approval remain required. The physical checks listed below remain open and must be completed immediately after publication; do not mark them passed or describe the alpha as validated.
@@ -16,7 +18,7 @@ The following items are demonstrated by the recorded hosted CI runs. They are st
 - The latest Windows workflow artifact was downloaded and inspected. Setup.exe and Finder.zip hashes match SHA256SUMS.txt; Finder.zip contains only the Finder executable, icon and VERSION.txt.
 - CI tests exercise stable and preview manifest generation, exact package-byte hashing and rejection of malformed/tampered manifest values. The Windows package workflow generates and validates a preview manifest candidate from the actual Setup.exe without publishing a release or update feed. Before a future manifest commit, the release workflow checks GitHub's published release tag/channel and confirms exactly the expected three uploaded assets, URLs and byte sizes. This does not replace verification against a real approved release.
 
-The actual public release must still be revalidated after its final version/assets are chosen. Clean-machine and standard-user testing remains mandatory.
+The actual public release must still be revalidated after its final version and default WAV are chosen. Clean-machine and standard-user testing remains mandatory.
 
 ## Current candidate CI evidence — PR #11
 
@@ -25,9 +27,9 @@ The actual public release must still be revalidated after its final version/asse
 - [x] Linux CI passed on this candidate: [run 48980973524](https://github.com/blobbyofficial/fartclock/actions/runs/48980973524). This includes release workflow/static checks, the five channel-specific release-note tests, website and dashboard Chromium tests, updater manifest tests, Go unit tests, static analysis, the race detector, Windows x64 compilation and Windows-target vet.
 - [x] Windows package workflow passed on this candidate: [run 48980973534](https://github.com/blobbyofficial/fartclock/actions/runs/48980973534). This includes dashboard source/embedded asset parity, Go tests and Windows-aware vet, host/Finder builds, Inno Setup, installer validation, hosted install/upgrade/legacy-cleanup/uninstall smoke tests, separate package/checksum validation and artifact creation.
 - [x] The release workflow generates channel-specific customer-facing notes. The initial preview path prominently states that the build is experimental and not a validated stable release, explains the host-only scope, and lists the physical QA still outstanding. Later previews and stable releases use distinct wording. The generator and its invalid-input cases are covered by automated tests.
-**Publication status:** No release has been published from this candidate. These are hosted CI/package checks, not evidence of physical Windows behaviour, a real-world second-device network test, or validation of final user-supplied release assets.
+**Publication status:** No release has been published from this candidate. These are hosted CI/package checks, not evidence of physical Windows behaviour, a real-world second-device network test, or validation of the final default WAV asset.
 
-These checks demonstrate the current code candidate is buildable and its automated gates are green. They do not complete owner configuration, final asset handoff, release sign-off or post-publication physical QA.
+These checks demonstrate the current code candidate is buildable and its automated gates are green. They do not complete owner configuration, final default-sound handoff, release sign-off or post-publication physical QA.
 
 ## Build and installer
 
@@ -80,7 +82,8 @@ These checks demonstrate the current code candidate is buildable and its automat
 - [ ] Website download cards resolve to the exact installer and Finder assets attached to the public release.
 - [ ] GitHub Pages is enabled for GitHub Actions after the repository is public.
 - [ ] Privacy, security and support copy receive final owner review. The release-note generator is implemented and tested, but the exact candidate notes and final release communication still require owner review.
-- [ ] Final user-supplied sound and icon replace the provisional bundled assets.
+- [x] The approved website icon is reused by the host tray, Finder window and installer; CI checks its ICO/SVG copies against website and embedded assets.
+- [ ] The final creator-supplied default WAV replaces the provisional bundled sound.
 
 ## First preview-alpha publication sign-off
 

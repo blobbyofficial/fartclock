@@ -346,15 +346,15 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 **Priority: High**
 
-- [ ] Replace the provisional application icon with the final FartClock icon.
-- [ ] Replace the provisional Finder icon if it should be visually distinct.
+- [x] Use the approved website FartClock icon for the host application's tray icon. The tray loads `assets/icon.ico`, which is identical to the website favicon.
+- [x] Use that same approved icon in the Finder window; no separate Finder design is required.
 - [ ] Replace the provisional default WAV with the final creator-supplied sound.
 - [ ] Verify the default WAV is PCM and passes the application's own validator.
 - [ ] Verify the sound is not clipped, corrupted or unexpectedly loud.
 - [ ] Ensure the sound is licensed/owned and suitable for distribution.
-- [ ] Update the Windows ICO, dashboard SVG and website favicon consistently.
+- [x] Keep the Windows ICO, website SVG and embedded dashboard SVG consistent. The asset-parity check verifies the website SVG and embedded copy as well as the ICO/favicon copies.
 - [ ] Verify high-DPI icon rendering and Windows taskbar/tray appearance.
-- [ ] Verify the installer uses the correct icon.
+- [x] Installer setup wizard, uninstall display icon and Start Menu shortcut all reference the approved `assets/icon.ico`; Windows CI compiles and validates the installer. Physical high-DPI rendering remains open.
 - [ ] Verify asset checksums and embedded copies after changes.
 
 ---
@@ -500,7 +500,8 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] The user-reported repeated-click playback bug has a documented resolution.
 - [ ] The initial preview-alpha risk and `ALPHA-TESTING-DEFERRED` acknowledgement are recorded.
 - [ ] Windows clean-machine, second-device discovery, audio/tray/session and installer lifecycle QA are completed after publication and before any stable release.
-- [ ] Final sound and icon assets have replaced provisional assets.
+- [x] The approved website icon is reused across the host app, Finder and installer, with the shared ICO/SVG copies parity-checked.
+- [ ] The final approved WAV has replaced the provisional default sound.
 - [ ] Victim and Villain packages are separate and correctly named.
 - [ ] Setup and Finder packages have checksums.
 - [ ] Website download links point to the exact release assets.
