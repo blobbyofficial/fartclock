@@ -87,7 +87,7 @@ Manifest locations:
 - `https://blobbyofficial.github.io/fartclock/updates/stable.json`
 - `https://blobbyofficial.github.io/fartclock/updates/preview.json`
 
-The updater accepts only HTTPS installer URLs hosted by GitHub release infrastructure, checks semantic versions, downloads at most 120 MB and verifies the SHA-256 digest before launching the installer. The installer is the only update payload. It uses Windows Restart Manager to close the running app during an upgrade and launches the updated app after installation. Uninstall is refused while the tray app is running. It preserves per-user settings and uploaded sounds. The release workflow is manual and is gated on the repository being public and an explicit `PUBLISH` confirmation; no release is created by ordinary pushes.
+The updater accepts only the canonical HTTPS stable/preview feeds, rejects untrusted manifest redirects and verifies that the manifest version matches its selected channel (stable versions in the stable feed; prereleases in the preview feed). Installer URLs and redirects are restricted to this project's GitHub release infrastructure; downloads are capped at 120 MB and the SHA-256 digest is checked before launch. The installer is the only update payload. It uses Windows Restart Manager to close the running app during an upgrade and launches the updated app after installation. Uninstall is refused while the tray app is running. It preserves per-user settings and uploaded sounds. The release workflow is manual and is gated on the repository being public and an explicit `PUBLISH` confirmation; no release is created by ordinary pushes.
 
 ## Antivirus and code signing
 
