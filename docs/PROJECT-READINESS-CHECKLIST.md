@@ -69,7 +69,8 @@ Record the reproduction steps, expected behaviour, actual behaviour, affected Wi
 - [ ] **BUG-008 — corrupt settings recovery.** Verify the backup is restored, the corrupt file is handled safely and the app explains recovery where appropriate.
 - [ ] **BUG-009 — sound deletion races.** Verify a selected or currently playing file cannot be deleted while in use.
 - [ ] **BUG-010 — duplicate instances.** Verify a second launch cannot create a second scheduler, tray icon or dashboard listener.
-- [ ] **BUG-011 — tray/Explorer recovery.** Verify the tray icon reappears after Windows Explorer restarts.
+- [x] **BUG-011 — tray/Explorer recovery (source and automated test).** The tray window registers the Windows `TaskbarCreated` message and re-adds its existing notification icon when Explorer recreates the notification area. The recovery decision and add-result are now unit-tested; a failed re-add is logged.
+- [ ] **BUG-011 physical Windows verification.** Restart Explorer on Windows 11 and confirm the icon/menu returns, tray actions still work and no duplicate icon is left behind.
 - [ ] **BUG-012 — stale remote state.** Verify a controller notices a host disconnect/restart and does not keep displaying stale values as live.
 - [ ] **BUG-013 — upload collisions.** Verify two simultaneous uploads with the same filename cannot overwrite one another or leave temporary files behind.
 - [ ] **BUG-014 — update state races.** Verify settings changes, repeated update checks and installer startup cannot leave contradictory status in the dashboard.
