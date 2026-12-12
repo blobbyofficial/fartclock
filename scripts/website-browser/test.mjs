@@ -144,7 +144,7 @@ async function assertUnavailable(page) {
   assert.equal(page.url(), currentUrl, 'Clicking a disabled download label must do nothing.');
 }
 
-async function assertAvailable(page, tag, channel) {
+async function assertAvailable(page, tag, channel, validationOutstanding = false) {
   const expected = [
     ['installerDownload', 'FartClock-Setup.exe'],
     ['finderDownload', 'FartClock-Finder.zip'],
@@ -159,10 +159,21 @@ async function assertAvailable(page, tag, channel) {
 
   assert.equal(await page.locator('#installerDownload').textContent(), 'victim');
   assert.equal(await page.locator('#finderDownload').textContent(), 'villain');
-  assert.equal(await page.locator('#releaseState').textContent(), channel + ' release available');
+  assert.equal(await page.locator('#releaseState').textContent(),
+    validationOutstanding ? 'Experimental preview — physical QA outstanding' : channel + ' release available');
   assert.ok((await page.locator('#releaseVersion').textContent()).includes(tag));
-  assert.ok((await page.locator('#releaseFaqAnswer').textContent()).includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
-  assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
+
+  const faq = await page.locator('#releaseFaqAnswer').textContent();
+  const footer = await page.locator('#footerReleaseState').textContent();
+  if (validationOutstanding) {
+    assert.ok(faq.includes(tag + ' is an experimental preview'));
+    assert.ok(faq.includes('physical Windows, audio/tray/session, installer and second-device discovery QA'));
+    assert.ok(footer.includes(tag + ' experimental preview — physical QA outstanding'));
+  } else {
+    assert.ok(faq.includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
+    assert.ok(footer.includes(tag + ' ' + channel.toLowerCase() + ' release available'));
+  }
+
   assert.ok((await page.locator('#pageDescription').getAttribute('content')).includes(tag));
   assert.ok((await page.locator('#socialDescription').getAttribute('content')).includes(tag));
   assert.ok((await page.locator('#installerMeta').textContent()).includes('2.0 KB'));
@@ -192,7 +203,7 @@ async function testReleaseStates(browser, baseUrl) {
     const tag = 'v0.1.0-alpha.1';
     const site = await openSite(browser, baseUrl, [makeRelease(tag, true)]);
     try {
-      await assertAvailable(site.page, tag, 'Preview');
+      await assertAvailable(site.page, tag, 'Preview', true);
       assert.equal(await site.page.locator('#previewNotice').isVisible(), true,
         'The first preview must visibly disclose outstanding physical QA.');
     } finally {
