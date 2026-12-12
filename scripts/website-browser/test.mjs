@@ -359,24 +359,17 @@ async function testCharacterHover(browser, baseUrl) {
       assert.ok(bounds, 'Every visible text area must contain hoverable character spans.');
       await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
 
-      const levels = await page.evaluate(({ scopeSelector, targetSelector }) => {
-        const target = document.querySelector(targetSelector);
-        const index = Number(target.dataset.hoverIndex);
+      const index = Number(await characterLocator.getAttribute('data-hover-index'));
+      const levels = await page.evaluate(({ scopeSelector, index }) => {
         const root = document.querySelector(scopeSelector);
         const characterAt = (position) => root.querySelector('.character[data-hover-index="' + position + '"]');
         return {
-          target: getComputedStyle(target).fontWeight,
+          target: getComputedStyle(characterAt(index)).fontWeight,
           near: getComputedStyle(characterAt(index + 2)).fontWeight,
           outer: getComputedStyle(characterAt(index + 3)).fontWeight,
           beyond: getComputedStyle(characterAt(index + 6)).fontWeight
         };
-      }, {
-        scopeSelector,
-        targetSelector: await characterLocator.evaluate((element) => {
-          if (!element.id) element.id = 'hover-test-target';
-          return '#' + element.id;
-        })
-      });
+      }, { scopeSelector, index });
 
       assert.deepEqual(levels, { target: '700', near: '600', outer: '500', beyond: '400' });
     }
