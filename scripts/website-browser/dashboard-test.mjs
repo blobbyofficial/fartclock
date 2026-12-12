@@ -7,7 +7,8 @@ import { chromium } from 'playwright';
 
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = path.resolve(scriptDirectory, '../..');
-const dashboardDirectory = path.join(repositoryDirectory, 'internal/server/web');
+const dashboardDirectory = path.join(repositoryDirectory, 'internal', 'server', 'web');
+const staticFailures = [];
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -50,7 +51,8 @@ const server = createServer(async (request, response) => {
     });
     if (request.method === 'HEAD') response.end();
     else createReadStream(filename).pipe(response);
-  } catch {
+  } catch (error) {
+    staticFailures.push({ filename, code: error?.code || 'unknown', message: error?.message || String(error) });
     response.writeHead(404).end('Not found');
   }
 });
@@ -197,6 +199,7 @@ async function main() {
       bodyText: document.body.innerText.slice(0, 1000)
     }));
     throw new Error('Dashboard did not initialise: ' + JSON.stringify(debug) +
+      '\\nDashboard directory: ' + dashboardDirectory + '\\nStatic failures: ' + JSON.stringify(staticFailures) +
       '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\nNetwork trace: ' + networkTrace.join(' | ') + '\\n' + error.message);
   }
 
