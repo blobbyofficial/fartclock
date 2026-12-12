@@ -33,8 +33,10 @@ assert.match(releaseWorkflow, /Wait for release Pages artifact registration[\s\S
 assert.doesNotMatch(releaseWorkflow, /uses: actions\/upload-pages-artifact@[^\n]*\n\s+with:\n\s+name:\s*github-pages(?:\r?\n|$)/, 'Release upload must not use the shared default artifact name');
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
 assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
-assert.match(releaseWorkflow, /windows_validation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit Windows validation input is required');
-assert.match(releaseWorkflow, /if: inputs\.confirmation == 'PUBLISH' && inputs\.windows_validation == 'WINDOWS-TESTED'/, 'Release job must be guarded by both confirmations');
+assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit testing deferral input is required');
+assert.match(releaseWorkflow, /if: inputs\.confirmation == 'PUBLISH' && \(inputs\.windows_validation == 'WINDOWS-TESTED' \|\| \(inputs\.channel == 'preview' && inputs\.windows_validation == 'ALPHA-TESTING-DEFERRED'\)\)/, 'Release job must require PUBLISH and either passed Windows validation or an initial-preview-only deferral');
+assert.match(releaseWorkflow, /const alphaTestingDeferred = channel === 'preview'/, 'Testing deferral must only apply to preview releases');
+assert.match(releaseWorkflow, /windows_validation.*ALPHA-TESTING-DEFERRED/, 'The exact deferral acknowledgement must be checked');
 assert.match(releaseWorkflow, /const expectedRef = 'refs\/heads\/' \+ context\.payload\.repository\.default_branch/, 'Release must identify the default branch');
 assert.match(releaseWorkflow, /context\.ref !== expectedRef/, 'Release must reject dispatches from unmerged branches');
 
