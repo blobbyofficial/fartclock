@@ -115,20 +115,20 @@
 
       const tag = release.tag_name || release.name || 'Published release';
       const channel = release.prerelease ? 'Preview' : 'Stable';
-      const initialUnvalidatedAlpha = release.prerelease && publicReleases.length === 1;
-      byId('releaseState').textContent = initialUnvalidatedAlpha
-        ? 'Experimental preview alpha — unvalidated'
+      const validationOutstanding = release.prerelease && !publicReleases.some((item) => !item.prerelease);
+      byId('releaseState').textContent = validationOutstanding
+        ? 'Experimental preview — physical QA outstanding'
         : channel + ' release available';
       byId('releaseVersion').textContent = tag + ' · checksums included' +
-        (initialUnvalidatedAlpha ? ' · physical QA outstanding' : '');
+        (validationOutstanding ? ' · physical QA outstanding' : '');
       setReleaseContext(
-        initialUnvalidatedAlpha
-          ? 'FartClock is a host-only Windows tray utility with a local dashboard. This first preview alpha is experimental and has not completed physical Windows or second-device QA. Finder is discovery-only and remote control is unavailable.'
+        validationOutstanding
+          ? 'FartClock is a host-only Windows tray utility with a local dashboard. Preview releases remain experimental until a stable release is available; physical Windows and second-device QA is outstanding. Finder is discovery-only and remote control is unavailable.'
           : 'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
-        initialUnvalidatedAlpha
+        validationOutstanding
           ? tag + ' is the first experimental preview alpha. Physical Windows, audio/tray/session, installer and second-device discovery QA is outstanding and must be completed before a stable release. The host-only security boundary remains in force. Verify packages with the published SHA-256 checksum file.'
           : tag + ' is available as a ' + channel.toLowerCase() + ' release. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable. Verify packages with the published SHA-256 checksum file.',
-        initialUnvalidatedAlpha
+        validationOutstanding
           ? tag + ' experimental preview alpha — physical QA outstanding. Host-only; remote control unavailable. SHA-256 checksums are published.'
           : tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
       );
