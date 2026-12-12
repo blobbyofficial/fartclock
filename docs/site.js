@@ -40,13 +40,18 @@
     }
 
     let activeIndex = -1;
+    let activeWord = null;
 
     function clearEmphasis() {
-      if (activeIndex === -1) return;
       for (const character of characters) {
         character.classList.remove('weight-1', 'weight-2', 'weight-3');
       }
       activeIndex = -1;
+    }
+
+    function clearWordEmphasis() {
+      if (activeWord) activeWord.classList.remove('word-hovered');
+      activeWord = null;
     }
 
     function emphasize(index) {
@@ -65,10 +70,27 @@
       });
     }
 
-    root.addEventListener('pointermove', (event) => {
+    function handlePointerPosition(event) {
       const hit = typeof document.elementFromPoint === 'function'
         ? document.elementFromPoint(event.clientX, event.clientY)
         : event.target;
+
+      const word = hit && typeof hit.closest === 'function'
+        ? hit.closest('.download-link')
+        : null;
+
+      if (word && root.contains(word)) {
+        clearEmphasis();
+        if (activeWord !== word) {
+          clearWordEmphasis();
+          activeWord = word;
+          activeWord.classList.add('word-hovered');
+        }
+        return;
+      }
+
+      clearWordEmphasis();
+
       const target = hit && typeof hit.closest === 'function'
         ? hit.closest('.character')
         : null;
@@ -79,19 +101,36 @@
       }
 
       emphasize(Number(target.dataset.hoverIndex));
+    }
+
+    root.addEventListener('pointermove', handlePointerPosition);
+    root.addEventListener('pointerleave', () => {
+      clearEmphasis();
+      clearWordEmphasis();
     });
 
-    root.addEventListener('pointerleave', clearEmphasis);
     root.addEventListener('focusin', (event) => {
-      const link = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('a[href]')
+      const word = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.download-link')
         : null;
-      const target = link ? link.querySelector('.character[data-hover-index]') : null;
+      if (word && root.contains(word)) {
+        clearEmphasis();
+        clearWordEmphasis();
+        activeWord = word;
+        activeWord.classList.add('word-hovered');
+        return;
+      }
+      const target = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.character')
+        : null;
       emphasize(target ? Number(target.dataset.hoverIndex) : -1);
     });
-    root.addEventListener('focusout', clearEmphasis);
-  }
 
+    root.addEventListener('focusout', () => {
+      clearEmphasis();
+      clearWordEmphasis();
+    });
+  }
   // All visible text is covered, including the sentence, both download labels and the footer.
   installCharacterHover(byId('main'));
   installCharacterHover(byId('footerText'));
