@@ -149,7 +149,7 @@ async function assertAvailable(page, tag, channel, initialUnvalidatedAlpha = fal
   }
 
   assert.equal(await page.locator('#releaseState').textContent(), initialUnvalidatedAlpha
-    ? 'Experimental preview alpha — unvalidated'
+    ? 'Experimental preview — physical QA outstanding'
     : channel + ' release available');
   assert.ok((await page.locator('#releaseVersion').textContent()).includes(tag));
   if (initialUnvalidatedAlpha) {
@@ -209,7 +209,7 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [newer, older]);
     try {
       await assertAvailable(site.page, 'v0.2.0-alpha.1', 'Preview');
-      assert.doesNotMatch(await site.page.locator('#releaseFaqAnswer').textContent(), /Physical Windows.*QA is outstanding/);
+      assert.match(await site.page.locator('#releaseFaqAnswer').textContent(), /Physical Windows.*QA is outstanding/);
     } finally {
       await closeSite(site);
     }
