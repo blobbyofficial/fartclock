@@ -13,11 +13,89 @@
   const finderLink = byId('finderDownload');
   const checksumsLink = byId('checksumsDownload');
 
+  function installCharacterHover(root) {
+    if (!root || !root.childNodes || typeof document.createTreeWalker !== 'function') return;
+
+    const walker = document.createTreeWalker(root, 4);
+    const textNodes = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+    const characters = [];
+    for (const textNode of textNodes) {
+      const fragment = document.createDocumentFragment();
+      for (const glyph of Array.from(textNode.nodeValue || '')) {
+        const character = document.createElement('span');
+        character.className = 'character';
+        character.textContent = glyph;
+
+        if (!/\s/u.test(glyph)) {
+          character.dataset.hoverIndex = String(characters.length);
+          characters.push(character);
+        }
+
+        fragment.appendChild(character);
+      }
+      textNode.parentNode.replaceChild(fragment, textNode);
+    }
+
+    let activeIndex = -1;
+
+    function clearEmphasis() {
+      if (activeIndex === -1) return;
+      for (const character of characters) {
+        character.classList.remove('weight-1', 'weight-2', 'weight-3');
+      }
+      activeIndex = -1;
+    }
+
+    function emphasize(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= characters.length) {
+        clearEmphasis();
+        return;
+      }
+      if (index === activeIndex) return;
+
+      activeIndex = index;
+      characters.forEach((character, characterIndex) => {
+        const distance = Math.abs(characterIndex - index);
+        const level = distance === 0 ? 3 : distance <= 2 ? 2 : distance <= 5 ? 1 : 0;
+        character.classList.remove('weight-1', 'weight-2', 'weight-3');
+        if (level > 0) character.classList.add('weight-' + level);
+      });
+    }
+
+    root.addEventListener('pointermove', (event) => {
+      const target = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.character')
+        : null;
+      if (!target || !root.contains(target)) {
+        clearEmphasis();
+        return;
+      }
+      const index = Number(target.dataset.hoverIndex);
+      emphasize(Number.isInteger(index) ? index : -1);
+    });
+
+    root.addEventListener('pointerleave', clearEmphasis);
+    root.addEventListener('focusin', (event) => {
+      const link = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('a')
+        : null;
+      const target = link ? link.querySelector('.character[data-hover-index]') : null;
+      emphasize(target ? Number(target.dataset.hoverIndex) : -1);
+    });
+    root.addEventListener('focusout', clearEmphasis);
+  }
+
+  installCharacterHover(byId('heroText'));
+  installCharacterHover(byId('footerText'));
+
   function setUnavailable(link, message) {
     link.removeAttribute('href');
     link.setAttribute('aria-disabled', 'true');
     link.classList.add('disabled');
-    link.textContent = message;
+    if (link.id !== 'checksumsDownload') link.setAttribute('tabindex', '0');
+    link.setAttribute('data-release-status', message);
   }
 
   function setReleaseContext(description, faq, footer) {
@@ -25,6 +103,23 @@
     byId('socialDescription').content = description;
     byId('releaseFaqAnswer').textContent = faq;
     byId('footerReleaseState').textContent = footer;
+  }
+
+  function setPreviewNotice(outstanding, tag = '') {
+    const notice = byId('previewNotice');
+    if (notice) {
+      notice.hidden = !outstanding;
+      if (outstanding) {
+        notice.textContent = 'Experimental preview ' + tag +
+          ' — physical Windows, audio/tray/session, installer and second-device QA remain outstanding. This is not a validated release.';
+      }
+    }
+
+    const suffix = outstanding
+      ? ' Experimental preview ' + tag + '; physical QA outstanding. This is not a validated release.'
+      : '';
+    installerLink.setAttribute('aria-label', 'Download the FartClock host application, victim.' + suffix);
+    finderLink.setAttribute('aria-label', 'Download the FartClock control panel, villain.' + suffix);
   }
 
   function formatBytes(bytes) {
@@ -62,23 +157,28 @@
     link.href = asset.browser_download_url;
     link.setAttribute('aria-disabled', 'false');
     link.classList.remove('disabled');
-    link.textContent = label;
-    const size = formatBytes(asset.size);
-    if (size && metadataId) byId(metadataId).textContent += ' · ' + size;
+    link.removeAttribute('data-release-status');
+    if (metadataId) {
+      const size = formatBytes(asset.size);
+      if (size) byId(metadataId).textContent += ' · ' + size;
+    }
   }
 
   async function loadRelease() {
     try {
-      const response = await fetch('https://api.github.com/repos/' + repository + '/releases?per_page=10', {
+      const response = await fetch('https://api.github.com/repos/' + repository + '/releases?per_page=100', {
         headers: { Accept: 'application/vnd.github+json' }
       });
       if (!response.ok) throw new Error('GitHub release feed returned HTTP ' + response.status);
 
       const releases = await response.json();
-      const publicReleases = Array.isArray(releases) ? releases.filter((item) => item && !item.draft) : [];
+      const publicReleases = Array.isArray(releases)
+        ? releases.filter((item) => item && !item.draft)
+        : [];
       const release = publicReleases[0] || null;
 
       if (!release) {
+        setPreviewNotice(false);
         byId('releaseState').textContent = 'No public downloads available';
         byId('releaseVersion').textContent = 'The app and its packages are still being validated.';
         setReleaseContext(
@@ -92,6 +192,12 @@
         return;
       }
 
+      const tag = release.tag_name || release.name || 'Published release';
+      const channel = release.prerelease ? 'Preview' : 'Stable';
+      const validationOutstanding = release.prerelease &&
+        !publicReleases.some((item) => !item.prerelease);
+      setPreviewNotice(validationOutstanding, tag);
+
       const assets = Array.isArray(release.assets) ? release.assets : [];
       const releaseTag = release.tag_name;
       const installer = assets.find((asset) => isOfficialAsset(asset, expectedAssets.installer, releaseTag));
@@ -101,11 +207,18 @@
       // Fail closed: do not offer half of a release or a package without its checksum list.
       if (!installer || !finder || !checksums) {
         byId('releaseState').textContent = 'Release packages are incomplete';
-        byId('releaseVersion').textContent = (release.tag_name || 'A release') + ' is missing a required package or checksum.';
+        byId('releaseVersion').textContent = tag + ' is missing a required package or checksum.' +
+          (validationOutstanding ? ' Experimental preview; physical QA outstanding.' : '');
         setReleaseContext(
-          'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. A release is listed, but its packages have not all passed the website checks.',
-          'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
-          'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
+          validationOutstanding
+            ? 'FartClock is a host-only Windows tray utility. This experimental preview has incomplete packages and has not completed physical Windows or second-device QA. Finder is discovery-only and remote control is unavailable.'
+            : 'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. A release is listed, but its packages have not all passed the website checks.',
+          validationOutstanding
+            ? tag + ' is an experimental preview with incomplete packages. Physical Windows, audio/tray/session, installer and second-device discovery QA remains outstanding and must be completed before stable release. Verify all package hashes before installation.'
+            : 'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
+          validationOutstanding
+            ? tag + ' experimental preview — packages incomplete; physical QA outstanding.'
+            : 'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
         );
         setUnavailable(installerLink, 'Packages not ready');
         setUnavailable(finderLink, 'Packages not ready');
@@ -113,9 +226,6 @@
         return;
       }
 
-      const tag = release.tag_name || release.name || 'Published release';
-      const channel = release.prerelease ? 'Preview' : 'Stable';
-      const validationOutstanding = release.prerelease && !publicReleases.some((item) => !item.prerelease);
       byId('releaseState').textContent = validationOutstanding
         ? 'Experimental preview — physical QA outstanding'
         : channel + ' release available';
@@ -123,7 +233,7 @@
         (validationOutstanding ? ' · physical QA outstanding' : '');
       setReleaseContext(
         validationOutstanding
-          ? tag + ' is an experimental FartClock preview. Physical Windows and second-device QA is outstanding until stable release; the app remains host-only, Finder is discovery-only, and remote control is unavailable.'
+          ? 'FartClock is a host-only Windows tray utility with a local dashboard. Preview releases remain experimental until a stable release is available; physical Windows and second-device QA is outstanding. Finder is discovery-only and remote control is unavailable.'
           : 'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
         validationOutstanding
           ? tag + ' is an experimental preview. Physical Windows, audio/tray/session, installer and second-device discovery QA is outstanding and must be completed before a stable release. The host-only security boundary remains in force. Verify packages with the published SHA-256 checksum file.'
@@ -132,10 +242,11 @@
           ? tag + ' experimental preview — physical QA outstanding. Host-only; remote control unavailable. SHA-256 checksums are published.'
           : tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
       );
-      setAvailable(installerLink, installer, 'Download FartClock Setup.exe', 'installerMeta');
-      setAvailable(finderLink, finder, 'Download FartClock Finder.zip', 'finderMeta');
+      setAvailable(installerLink, installer, 'victim', 'installerMeta');
+      setAvailable(finderLink, finder, 'villain', 'finderMeta');
       setAvailable(checksumsLink, checksums, 'Download SHA256SUMS.txt', null);
     } catch (error) {
+      setPreviewNotice(false);
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
       setReleaseContext(
