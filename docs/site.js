@@ -252,7 +252,7 @@
       );
       setAvailable(installerLink, installer, 'installerMeta');
       setAvailable(finderLink, finder, 'finderMeta');
-      setAvailable(checksumsLink, checksums, 'Download SHA256SUMS.txt', null);
+      setAvailable(checksumsLink, checksums, null);
     } catch (error) {
       setPreviewNotice(false);
       byId('releaseState').textContent = 'Release feed unavailable';
