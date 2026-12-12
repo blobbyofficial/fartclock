@@ -115,12 +115,33 @@ test('enables only the two separate packages and checksum file from the selected
   assert.equal(elements.checksumsDownload.getAttribute('aria-disabled'), 'false');
   assert.match(elements.installerMeta.textContent, /2\.0 KB/);
   assert.match(elements.finderMeta.textContent, /1\.0 KB/);
-  assert.equal(elements.releaseState.textContent, 'Preview release available');
+  assert.equal(elements.releaseState.textContent, 'Experimental preview alpha — unvalidated');
+  assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
+  assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
+  assert.match(elements.footerReleaseState.textContent, /experimental preview alpha.*physical QA outstanding/i);
   assert.match(elements.releaseFaqAnswer.textContent, /v0.1.0-alpha.1 is available as a preview release/);
   assert.match(elements.footerReleaseState.textContent, /v0.1.0-alpha.1 preview release available/);
   assert.match(elements.pageDescription.content, /v0.1.0-alpha.1/);
   assert.match(elements.socialDescription.content, /v0.1.0-alpha.1/);
   assertHostOnlyAlphaCopy(elements, 'Preview-release');
+});
+
+test('labels the first preview as an unvalidated experimental alpha', async () => {
+  const elements = await runSite([makeRelease()]);
+  assert.equal(elements.releaseState.textContent, 'Experimental preview alpha — unvalidated');
+  assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
+  assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
+  assert.match(elements.footerReleaseState.textContent, /experimental preview alpha.*physical QA outstanding/i);
+  assertHostOnlyAlphaCopy(elements, 'Initial preview alpha');
+});
+
+test('does not keep the unvalidated warning after another release exists', async () => {
+  const newer = makeRelease({tag_name: 'v0.2.0-alpha.1'});
+  const older = makeRelease();
+  const elements = await runSite([newer, older]);
+  assert.equal(elements.releaseState.textContent, 'Preview release available');
+  assert.doesNotMatch(elements.releaseVersion.textContent, /physical QA outstanding/);
+  assert.doesNotMatch(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
 });
 
 test('labels a complete stable release and updates all release copy', async () => {
