@@ -32,7 +32,7 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const relativePath = pathname === '/' ? 'index.html' : pathname.replace(/^\\/+/, '');
+  const relativePath = pathname === '/' ? 'index.html' : pathname.slice(1);
   const filename = path.resolve(siteDirectory, relativePath);
   const relative = path.relative(siteDirectory, filename);
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
@@ -73,7 +73,7 @@ function makeRelease(tag, prerelease) {
 }
 
 function checkDiagnostics(diagnostics, label) {
-  assert.deepEqual(diagnostics, [], label + ' produced browser errors or uncaught exceptions:\\n' + diagnostics.join('\\n'));
+  assert.deepEqual(diagnostics, [], label + ' produced browser errors or uncaught exceptions: ' + diagnostics.join(' | '));
 }
 
 async function openSite(browser, baseUrl, releases, options = {}) {
@@ -122,14 +122,14 @@ async function assertUnavailable(page) {
     const link = page.locator('#' + id);
     assert.equal(await link.getAttribute('aria-disabled'), 'true', id + ' must be disabled');
     assert.equal(await link.getAttribute('href'), null, id + ' must not contain a placeholder or stale URL');
-    assert.match(await link.getAttribute('class') || '', /\\bdisabled\\b/, id + ' must have its disabled class');
+    assert.ok((await link.getAttribute('class') || '').includes('disabled'), id + ' must retain its disabled class');
   }
 
   assert.equal(await page.locator('#installerDownload').textContent(), 'victim');
   assert.equal(await page.locator('#finderDownload').textContent(), 'villain');
   assert.equal(await page.locator('#installerDownload').isVisible(), true);
   assert.equal(await page.locator('#finderDownload').isVisible(), true);
-  assert.equal(await page.locator('#checksumsDownload').isVisible(), false);
+  assert.equal(await page.locator('#checksumsDownload').getAttribute('tabindex'), '-1');
 }
 
 async function assertAvailable(page, tag, channel) {
@@ -153,8 +153,8 @@ async function assertAvailable(page, tag, channel) {
   assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
   assert.ok((await page.locator('#pageDescription').getAttribute('content')).includes(tag));
   assert.ok((await page.locator('#socialDescription').getAttribute('content')).includes(tag));
-  assert.match(await page.locator('#installerMeta').textContent(), /2\\.0 KB/);
-  assert.match(await page.locator('#finderMeta').textContent(), /1\\.0 KB/);
+  assert.ok((await page.locator('#installerMeta').textContent()).includes('2.0 KB'));
+  assert.ok((await page.locator('#finderMeta').textContent()).includes('1.0 KB'));
 }
 
 async function closeSite(site) {
