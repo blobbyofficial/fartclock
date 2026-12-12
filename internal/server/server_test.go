@@ -808,6 +808,74 @@ func TestSettingsRejectsMalformedAndOversizedRequestsWithoutMutation(t *testing.
 	}
 }
 
+func TestCommandRejectsRapidPlayRequestsWhilePlaybackIsActive(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), pcmWAV(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finish := func() { releaseOnce.Do(func() { close(release) }) }
+	var calls atomic.Int32
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		if calls.Add(1) == 1 {
+			close(started)
+		}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		finish()
+		manager.Close()
+	}()
+
+	api := New(manager, sounds, "test", nil)
+	first := hostRequest(t, api, http.MethodPost, "/api/command", `{"action":"play"}`)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first play command returned %d: %s", first.Code, first.Body.String())
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("first play command did not reach the audio player")
+	}
+
+	second := hostRequest(t, api, http.MethodPost, "/api/command", `{"action":"play"}`)
+	if second.Code != http.StatusBadRequest {
+		t.Fatalf("rapid second play command returned %d, wanted 400: %s", second.Code, second.Body.String())
+	}
+	if !strings.Contains(second.Body.String(), core.ErrPlaybackBusy.Error()) {
+		t.Fatalf("rapid second play response does not explain the busy state: %s", second.Body.String())
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("audio player called %d times while first request was active, want exactly 1", got)
+	}
+	if !manager.State().Playing {
+		t.Fatal("rejected second request changed the active playback state")
+	}
+
+	finish()
+	deadline := time.Now().Add(time.Second)
+	for manager.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if manager.State().Playing {
+		t.Fatal("playback did not finish after the player was released")
+	}
+	if got := manager.State().TotalFarts; got != 1 {
+		t.Fatalf("completed playback count = %d, want 1", got)
+	}
+}
+
 func TestCommandRejectsMalformedInputAndWrongMethods(t *testing.T) {
 	api := newPairingTestServer(t)
 	before := api.manager.State()
