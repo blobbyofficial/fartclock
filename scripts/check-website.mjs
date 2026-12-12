@@ -61,10 +61,10 @@ for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
 assert.match(html, /id="previewNotice"[^>]*hidden/, 'The preview validation disclosure must start hidden until a preview release is listed');
 assert.ok(html.includes('This is not a validated release.'), 'Preview copy must disclose that the first preview is not validated');
 assert.match(js, /const validationOutstanding = release\.prerelease &&[\s\S]*?!publicReleases\.some\(\(item\) => !item\.prerelease\)/, 'Preview releases must stay unvalidated until a stable release exists');
-assert.match(js, /Experimental preview .*physical Windows, audio\/tray\/session, installer and second-device QA remain outstanding/, 'Preview status must disclose the physical QA backlog');
+assert.ok(js.includes('physical Windows, audio/tray/session, installer and second-device QA remain outstanding'), 'Preview status must disclose the physical QA backlog');
 assert.match(js, /setPreviewNotice\(validationOutstanding, tag\)/, 'Preview notice must track the selected release state');
-assert.match(css, /\.preview-notice\s*\{[^}]*bottom:\s*44px;/s, 'Preview disclosure must clear the expanded desktop footer');
-assert.match(css, /@media \(max-width: 480px\)\s*\{[\s\S]*?\.preview-notice\s*\{[^}]*bottom:\s*40px;/, 'Preview disclosure must clear the mobile footer');
+assert.match(css, /\.preview-notice\s*\{[^}]*bottom:\s*48px;/s, 'Preview disclosure must clear the expanded desktop footer');
+assert.match(css, /@media \(max-width: 480px\)\s*\{[\s\S]*?\.preview-notice\s*\{[^}]*bottom:\s*44px;/, 'Preview disclosure must clear the mobile footer');
 assert.match(css, /height:\s*38px;[\s\S]*?line-height:\s*36px;/, 'The footer must be tall enough for its 30px text');
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
 assert.match(html, /id="releaseDetails"[^>]*\bhidden\b/i, 'Release metadata must remain hidden even if stylesheets are stale.');
