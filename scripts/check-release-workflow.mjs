@@ -11,7 +11,7 @@ const soundImporterTests = await readFile('scripts/test-sound-importer.ps1', 'ut
 assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test must hold the real single-instance mutex while attempting uninstall');
 assert.match(installerSmoke, /Uninstall removed program files while FartClock\.SingleInstance was held/, 'Windows smoke test must confirm uninstall refusal preserves the installation');
 
-assert.ok(buildWorkflow.includes('Test sound asset handoff importer') && buildWorkflow.includes('test-sound-importer.ps1'),
+assert.ok(build.includes('Test sound asset handoff importer') && build.includes('test-sound-importer.ps1'),
   'Windows package workflow must test the sound handoff importer');
 assert.ok(soundImporter.includes('SHA-256 mismatch'), 'Sound importer must verify the supplied checksum manifest');
 assert.ok(soundImporter.includes('Assert-PCM-WAV'), 'Sound importer must reject invalid or unsupported WAV assets');
