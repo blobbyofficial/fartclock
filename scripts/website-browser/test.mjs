@@ -381,13 +381,16 @@ async function testCharacterHover(browser, baseUrl) {
     const ordinaryState = await page.evaluate(() => {
       const characters = [...document.querySelectorAll('#heroText > .character')];
       return {
-        weights: [0, 1, 2, 3, 6].map((index) => getComputedStyle(characters[index], '::after').fontWeight),
-        layoutWeights: [0, 1, 2, 3, 6].map((index) => getComputedStyle(characters[index]).fontWeight)
+        weights: [0, 1, 2, 3, 4, 5, 6].map((index) => getComputedStyle(characters[index], '::after').fontWeight),
+        opacities: [0, 1, 2, 3, 4, 5, 6].map((index) => getComputedStyle(characters[index], '::after').opacity),
+        layoutWeights: [0, 1, 2, 3, 4, 5, 6].map((index) => getComputedStyle(characters[index]).fontWeight)
       };
     });
-    assert.deepEqual(ordinaryState.weights, ['700', '600', '600', '400', '400'],
-      'Hover must use the original font-weight levels, with spaces remaining visually normal.');
-    assert.deepEqual(ordinaryState.layoutWeights, ['400', '400', '400', '400', '400'],
+    assert.deepEqual(ordinaryState.weights, ['700', '600', '600', '400', '500', '500', '400'],
+      'Hover must use a three-step font-weight falloff, with spaces remaining visually normal.');
+    assert.deepEqual(ordinaryState.opacities, ['1', '0.72', '0.72', '1', '0.45', '0.45', '1'],
+      'Surrounding emphasis must fade progressively away from the cursor.');
+    assert.deepEqual(ordinaryState.layoutWeights, ['400', '400', '400', '400', '400', '400', '400'],
       'The normal-weight layout boxes must stay fixed while the bold glyphs are overlaid.');
 
     await page.mouse.move(10, 10);
@@ -402,21 +405,31 @@ async function testCharacterHover(browser, baseUrl) {
     const spaceState = await page.evaluate((index) => {
       const characters = [...document.querySelectorAll('#heroText > .character')];
       const weightAt = (offset) => getComputedStyle(characters[index + offset], '::after').fontWeight;
+      const opacityAt = (offset) => getComputedStyle(characters[index + offset], '::after').opacity;
       return {
         spaceWeight: weightAt(0),
+        spaceOpacity: opacityAt(0),
         layoutWeight: getComputedStyle(characters[index]).fontWeight,
         neighbours: [-2, -1, 1, 2].map(weightAt),
-        outerCharacters: [-3, 3, 5].map(weightAt)
+        neighbourOpacities: [-2, -1, 1, 2].map(opacityAt),
+        outerCharacters: [-3, 3, 5].map(weightAt),
+        outerOpacities: [-3, 3, 5].map(opacityAt)
       };
     }, spaceIndex);
     assert.equal(spaceState.spaceWeight, '400',
       'The space under the cursor must remain at normal font weight.');
+    assert.equal(spaceState.spaceOpacity, '1',
+      'The space under the cursor must remain fully visible.');
     assert.equal(spaceState.layoutWeight, '400',
       'The space layout box must remain normal.');
     assert.deepEqual(spaceState.neighbours, ['600', '600', '600', '600'],
       'The two neighbouring characters on each side must still receive level-two emphasis.');
+    assert.deepEqual(spaceState.neighbourOpacities, ['0.72', '0.72', '0.72', '0.72'],
+      'The level-two characters around a space must use the medium fade.');
     assert.deepEqual(spaceState.outerCharacters, ['500', '500', '500'],
       'The next three characters must still receive level-one emphasis.');
+    assert.deepEqual(spaceState.outerOpacities, ['0.45', '0.45', '0.45'],
+      'The level-one characters around a space must use the lighter fade.');
 
     const firstBoundsAfter = await first.boundingBox();
     const secondBoundsAfter = await ordinaryCharacters.nth(1).boundingBox();
@@ -440,6 +453,7 @@ async function testCharacterHover(browser, baseUrl) {
       return {
         active: word.classList.contains('word-hovered'),
         weights: wordCharacters.map((character) => getComputedStyle(character, '::after').fontWeight),
+        opacities: wordCharacters.map((character) => getComputedStyle(character, '::after').opacity),
         previousWeight: getComputedStyle(previous, '::after').fontWeight,
         nextWeight: getComputedStyle(next, '::after').fontWeight
       };
@@ -447,6 +461,8 @@ async function testCharacterHover(browser, baseUrl) {
     assert.equal(wordState.active, true, 'Hovering the red word must activate whole-word emphasis.');
     assert.ok(wordState.weights.every((weight) => weight === '700'),
       'Every character in the red word must become bold together.');
+    assert.ok(wordState.opacities.every((opacity) => opacity === '1'),
+      'Whole-word download emphasis must remain fully bold rather than faded.');
     assert.equal(wordState.previousWeight, '400', 'Text before the red word must not receive neighbour emphasis.');
     assert.equal(wordState.nextWeight, '400', 'Text after the red word must not receive neighbour emphasis.');
 
@@ -466,7 +482,10 @@ async function testCharacterHover(browser, baseUrl) {
       footerBounds.y + footerBounds.height / 2);
     const footerWeight = await footerCharacter.evaluate((element) =>
       getComputedStyle(element, '::after').fontWeight);
+    const footerOpacity = await footerCharacter.evaluate((element) =>
+      getComputedStyle(element, '::after').opacity);
     assert.equal(footerWeight, '700', 'Footer characters must use the original bold hover effect.');
+    assert.equal(footerOpacity, '1', 'The exact hovered footer character must remain fully bold.');
 
     await page.mouse.move(10, 10);
     const resetWeight = await first.evaluate((element) =>
