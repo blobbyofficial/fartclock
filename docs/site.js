@@ -217,7 +217,7 @@
             ? tag + ' is an experimental preview with incomplete packages. Downloads remain disabled until all required package assets and the checksum file are present. Physical Windows, audio/tray/session, installer and second-device discovery QA remains outstanding and must be completed before stable release. Verify all package hashes before installation.'
             : 'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
           validationOutstanding
-            ? tag + ' experimental preview — packages incomplete; physical QA outstanding.'
+            ? tag + ' experimental preview — packages are incomplete; physical QA outstanding.'
             : 'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
         );
         setUnavailable(installerLink, 'Packages not ready');
