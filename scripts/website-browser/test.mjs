@@ -379,8 +379,8 @@ async function testResponsiveLayouts(browser, baseUrl) {
         viewport.width + 'px main sentence must remain vertically centred.');
       assert.equal(measurements.previewNoticeVisible, true,
         viewport.width + 'px preview must retain the QA disclosure.');
-      assert.ok(measurements.noticeBottom <= measurements.footerTop,
-        viewport.width + 'px QA disclosure must not overlap the footer.');
+      assert.ok(measurements.noticeBottom <= measurements.footerTop - 4,
+        viewport.width + 'px QA disclosure must clear the footer: ' + JSON.stringify(measurements));
     } finally {
       await closeSite(site);
     }
