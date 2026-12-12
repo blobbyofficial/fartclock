@@ -13,7 +13,7 @@ for (const text of [
   'the first alpha is host-only',
   'Finder is discovery-only and does not enable remote dashboard control',
   'remote-control endpoints must be disabled and fail closed',
-  'current development builds do not authenticate individual controllers',
+  'blocks dashboard pages, assets and controller API access from other devices',
   'Extract the complete ZIP; keep <code>assets/icon.ico</code> beside the executable',
   'Extract the entire ZIP into one folder'
 ]) {
