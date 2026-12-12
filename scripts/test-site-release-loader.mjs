@@ -115,7 +115,7 @@ test('enables only the two separate packages and checksum file from the selected
   assert.equal(elements.checksumsDownload.getAttribute('aria-disabled'), 'false');
   assert.match(elements.installerMeta.textContent, /2\.0 KB/);
   assert.match(elements.finderMeta.textContent, /1\.0 KB/);
-  assert.equal(elements.releaseState.textContent, 'Experimental preview alpha — unvalidated');
+  assert.equal(elements.releaseState.textContent, 'Experimental preview — physical QA outstanding');
   assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
   assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
   assert.match(elements.footerReleaseState.textContent, /experimental preview alpha.*physical QA outstanding/i);
@@ -135,13 +135,14 @@ test('labels the first preview as an unvalidated experimental alpha', async () =
   assertHostOnlyAlphaCopy(elements, 'Initial preview alpha');
 });
 
-test('does not keep the unvalidated warning after another release exists', async () => {
+test('keeps the QA warning on later previews until a stable release exists', async () => {
   const newer = makeRelease({tag_name: 'v0.2.0-alpha.1'});
   const older = makeRelease();
   const elements = await runSite([newer, older]);
   assert.equal(elements.releaseState.textContent, 'Preview release available');
-  assert.doesNotMatch(elements.releaseVersion.textContent, /physical QA outstanding/);
-  assert.doesNotMatch(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
+  assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
+  assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
+  assert.match(elements.footerReleaseState.textContent, /experimental preview.*physical QA outstanding/i);
 });
 
 test('labels a complete stable release and updates all release copy', async () => {
@@ -152,6 +153,7 @@ test('labels a complete stable release and updates all release copy', async () =
   }));
   const elements = await runSite([release]);
   assert.equal(elements.releaseState.textContent, 'Stable release available');
+  assert.doesNotMatch(elements.releaseVersion.textContent, /physical QA outstanding/);
   assert.match(elements.releaseFaqAnswer.textContent, /v1.0.0 is available as a stable release/);
   assert.match(elements.footerReleaseState.textContent, /v1.0.0 stable release available/);
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'false');
