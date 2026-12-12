@@ -179,6 +179,8 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, []);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'No public downloads available');
+      assert.equal(await site.page.locator('#previewNotice').isVisible(), false,
+        'The experimental QA notice must remain hidden when no release is listed.');
       await assertUnavailable(site.page);
     } finally {
       await closeSite(site);
@@ -191,6 +193,8 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [makeRelease(tag, true)]);
     try {
       await assertAvailable(site.page, tag, 'Preview');
+      assert.equal(await site.page.locator('#previewNotice').isVisible(), true,
+        'The first preview must visibly disclose outstanding physical QA.');
     } finally {
       await closeSite(site);
     }
@@ -202,6 +206,8 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [makeRelease(tag, false)]);
     try {
       await assertAvailable(site.page, tag, 'Stable');
+      assert.equal(await site.page.locator('#previewNotice').isVisible(), false,
+        'A stable release must clear the experimental preview notice.');
     } finally {
       await closeSite(site);
     }
@@ -272,9 +278,9 @@ async function testReferenceLayout(browser, baseUrl) {
           fontSize: getComputedStyle(heading).fontSize,
           fontFamily: getComputedStyle(heading).fontFamily,
           fontWeight: getComputedStyle(heading).fontWeight,
-          centerY: headingRect.top + headingRect.height / 2
+        centerY: headingRect.top + headingRect.height / 2,
+        mainHeight: document.querySelector('#main').getBoundingClientRect().height
         },
-        mainHeight: document.querySelector('#main').getBoundingClientRect().height,
         victim: {
           fontSize: getComputedStyle(victim).fontSize,
           color: getComputedStyle(victim).color
@@ -297,10 +303,31 @@ async function testReferenceLayout(browser, baseUrl) {
     assert.equal(layout.viewport.height, 1080);
     assert.equal(layout.documentWidth, 1920);
     assert.equal(layout.background, 'rgb(255, 255, 255)');
+    const repoLink = site.page.locator('#repoLink');
+    assert.equal(await repoLink.textContent(), 'repo');
+    assert.equal(await repoLink.getAttribute('href'), 'https://github.com/blobbyofficial/fartclock');
+    assert.equal(await repoLink.getAttribute('target'), '_blank');
+    assert.equal(await repoLink.getAttribute('rel'), 'noopener noreferrer');
+    const repoStyle = await repoLink.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        top: rect.top,
+        right: rect.right,
+        position: getComputedStyle(element.closest('nav')).position,
+        fontFamily: style.fontFamily,
+        fontSize: style.fontSize
+      };
+    });
+    assert.equal(repoStyle.position, 'fixed');
+    assert.ok(repoStyle.top >= 0 && repoStyle.top < 20);
+    assert.ok(repoStyle.right <= 1920 - 12);
+    assert.match(repoStyle.fontFamily, /Arial Narrow/);
+    assert.equal(repoStyle.fontSize, '26px');
     assert.equal(layout.heading.fontSize, '100px');
     assert.equal(layout.heading.fontWeight, '400');
     assert.equal(layout.heading.centerY, 540, 'The headline must be centred vertically in the full viewport.');
-    assert.equal(layout.mainHeight, 1080, 'The main area must occupy the full viewport height.');
+    assert.equal(layout.heading.mainHeight, 1080, 'The main area must occupy the full viewport height.');
     assert.match(layout.heading.fontFamily, /Arial/);
     assert.equal(layout.victim.fontSize, '120px');
     assert.equal(layout.villain.fontSize, '120px');
@@ -329,10 +356,13 @@ async function testResponsiveLayouts(browser, baseUrl) {
     try {
       const measurements = await site.page.evaluate(() => {
         const heading = document.querySelector('#heroText').getBoundingClientRect();
+        const repo = document.querySelector('#repoLink').getBoundingClientRect();
         const noticeElement = document.querySelector('#previewNotice');
         const notice = noticeElement.getBoundingClientRect();
         const footer = document.querySelector('.site-footer').getBoundingClientRect();
         return {
+          repoLeft: repo.left,
+          repoRight: repo.right,
           viewportWidth: innerWidth,
           documentWidth: document.documentElement.scrollWidth,
           bodyWidth: document.body.scrollWidth,
@@ -346,6 +376,8 @@ async function testResponsiveLayouts(browser, baseUrl) {
           footerTop: footer.top
         };
       });
+      assert.ok(measurements.repoLeft >= 0 && measurements.repoRight <= viewport.width,
+        viewport.width + 'px repository link must remain fully visible.');
       assert.ok(measurements.documentWidth <= viewport.width,
         viewport.width + 'px page has horizontal document overflow: ' + JSON.stringify(measurements));
       assert.ok(measurements.bodyWidth <= viewport.width,
@@ -497,6 +529,48 @@ async function testCharacterHover(browser, baseUrl) {
   console.log('PASS: original font-weight hover, space-centred emphasis, whole-word red-label hover and vertically centred layout.');
 }
 
+async function testRepositoryNavigation(browser, baseUrl) {
+  const site = await openSite(browser, baseUrl, [], { viewport: { width: 1280, height: 900 } });
+  try {
+    const page = site.page;
+    const link = page.locator('#repoLink');
+    assert.equal(await link.isVisible(), true);
+    assert.equal(await link.textContent(), 'repo');
+    assert.equal(await link.getAttribute('href'), 'https://github.com/blobbyofficial/fartclock');
+    assert.equal(await link.getAttribute('target'), '_blank');
+    assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
+    assert.equal(await page.locator('#siteNav .character').count(), 4,
+      'The repo label must receive the shared per-character wrapping.');
+
+    const linkBox = await link.boundingBox();
+    assert.ok(linkBox);
+    assert.ok(linkBox.x >= 0 && linkBox.y >= 0);
+    assert.ok(linkBox.x + linkBox.width <= 1280);
+    const font = await link.evaluate((element) => getComputedStyle(element).fontFamily);
+    assert.match(font, /Arial Narrow/);
+
+    const hoverTarget = page.locator('#repoLink .character').nth(1);
+    const hoverBox = await hoverTarget.boundingBox();
+    assert.ok(hoverBox);
+    await page.mouse.move(hoverBox.x + hoverBox.width / 2, hoverBox.y + hoverBox.height / 2);
+    const hoverWeight = await hoverTarget.evaluate((element) =>
+      getComputedStyle(element, '::after').fontWeight);
+    assert.equal(hoverWeight, '700',
+      'The repo text must use the same character hover interaction as the rest of the page.');
+
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'repoLink',
+      'The repository link must be the first keyboard navigation item.');
+    const keyboardWeight = await page.locator('#repoLink .character').first().evaluate((element) =>
+      getComputedStyle(element, '::after').fontWeight);
+    assert.equal(keyboardWeight, '700',
+      'Keyboard focus must activate the same character emphasis.');
+  } finally {
+    await closeSite(site);
+  }
+  console.log('PASS: repo link destination, safe new-tab attributes, top-right placement and hover/focus support.');
+}
+
 async function testKeyboardAndAccessibility(browser, baseUrl) {
   const site = await openSite(browser, baseUrl, []);
   try {
@@ -513,6 +587,7 @@ async function testKeyboardAndAccessibility(browser, baseUrl) {
 
     await page.keyboard.press('Tab');
     const focusedId = await page.evaluate(() => document.activeElement.id);
+    assert.equal(focusedId, 'repoLink', 'The repo link must be the first keyboard navigation item.');
     assert.notEqual(focusedId, 'installerDownload');
     assert.notEqual(focusedId, 'finderDownload');
   } finally {
@@ -547,6 +622,7 @@ try {
   await testReferenceLayout(browser, baseUrl);
   await testResponsiveLayouts(browser, baseUrl);
   await testCharacterHover(browser, baseUrl);
+  await testRepositoryNavigation(browser, baseUrl);
   await testKeyboardAndAccessibility(browser, baseUrl);
   await testReducedMotion(browser, baseUrl);
   console.log('All real-browser website regression checks passed.');

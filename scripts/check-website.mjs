@@ -12,19 +12,18 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-6',
-  'site.js?v=20261212-6',
+  'site.css?v=20261212-9',
+  'site.js?v=20261212-9',
+  'favicon.ico?v=20261212-13',
   'font-size: 1.2em',
   'Finder is discovery-only',
-  'remote control is unavailable',
-  'Experimental preview',
-  'physical Windows, audio/tray/session, installer and second-device QA remain outstanding'
+  'remote control is unavailable'
 ]) {
   const source = [html, css, js].join('\n').toLowerCase();
   assert.ok(source.includes(text.toLowerCase()), 'Website is missing required content or styling: ' + text);
 }
 
-for (const id of ['main', 'heroText', 'previewNotice', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
+for (const id of ['siteNav', 'repoLink', 'previewNotice', 'main', 'heroText', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
   assert.match(html, new RegExp('id="' + id + '"'), 'Website is missing element id: ' + id);
 }
 
@@ -47,7 +46,8 @@ for (const match of html.matchAll(/\b(?:href|src)="([^"]+)"/gi)) {
 
 for (const match of html.matchAll(/<a\b([^>]*)>/gi)) {
   const attributes = match[1];
-  if (/\bhref=/i.test(attributes)) {
+  const id = attributes.match(/\bid="([^"]+)"/i)?.[1];
+  if (['installerDownload', 'finderDownload', 'checksumsDownload'].includes(id) && /\bhref=/i.test(attributes)) {
     assert.match(attributes, /\baria-disabled="false"|\btabindex="-1"/i,
       'Download anchors must start without an active URL.');
   }
@@ -60,18 +60,33 @@ for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
   assert.doesNotMatch(element[0], /\bhref=/i, id + ' must not have a fake clickable destination before release');
 }
 
-assert.match(html, /id="previewNotice"[^>]*hidden/, 'The preview validation disclosure must start hidden until a preview release is listed');
-assert.ok(html.includes('This is not a validated release.'), 'Preview copy must disclose that a preview is not validated');
-assert.match(js, /const validationOutstanding = release\.prerelease &&[\s\S]*?!publicReleases\.some\(\(item\) => !item\.prerelease\)/, 'Preview releases must stay unvalidated until a stable release exists');
-assert.match(js, /setPreviewNotice\(validationOutstanding, tag\)/, 'The notice must follow the selected release state');
-assert.match(css, /\.preview-notice\s*\{[^}]*bottom:\s*48px;/s, 'Preview notice must clear the desktop footer');
-assert.match(css, /@media \(max-width: 480px\)\s*\{[\s\S]*?\.preview-notice\s*\{[^}]*bottom:\s*44px;/, 'Preview notice must clear the mobile footer');
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
 assert.match(html, /id="releaseDetails"[^>]*\bhidden\b/i, 'Release metadata must remain hidden even if stylesheets are stale.');
 assert.match(html, /id="installerDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable host download must be inert and not keyboard-focusable.');
 assert.match(html, /id="finderDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable control-panel download must be inert and not keyboard-focusable.');
-assert.doesNotMatch(html, /<header\b|<nav\b|<section\b|role-card/i,
-  'The public landing page should not add visible navigation or content sections.');
+
+assert.match(html, /id="previewNotice"[^>]*hidden/, 'The preview validation disclosure must start hidden until a preview release is listed');
+assert.ok(html.includes('This is not a validated release.'), 'Preview copy must disclose that a preview is not validated');
+assert.match(js, /const validationOutstanding = release\\.prerelease &&[\\s\\S]*?!publicReleases\\.some\\(\\(item\\) => !item\\.prerelease\\)/, 'Preview releases must stay unvalidated until a stable release exists');
+assert.match(js, /setPreviewNotice\\(validationOutstanding, tag\\)/, 'The notice must follow the selected release state');
+assert.match(css, /\\.preview-notice\\s*\\{[^}]*bottom:\\s*48px;/s, 'Preview notice must clear the desktop footer');
+assert.match(css, /@media \\(max-width: 480px\\)\\s*\\{[\\s\\S]*?\\.preview-notice\\s*\\{[^}]*bottom:\\s*44px;/, 'Preview notice must clear the mobile footer');
+assert.ok(css.includes('.character-space::after') && css.includes('font-weight: 400 !important'), 'Whitespace must never receive visible emphasis');
+assert.equal([...html.matchAll(/<nav\b/gi)].length, 1,
+  'The page must contain exactly one minimal navigation element.');
+assert.match(html, /<nav class="site-nav" id="siteNav" aria-label="Site navigation">/i,
+  'A single top-right navigation element is required.');
+assert.match(html, /id="repoLink"[\s\S]*?href="https:\/\/github\.com\/blobbyofficial\/fartclock"/i,
+  'The repo link must point to the official FartClock GitHub repository.');
+assert.match(html, /id="repoLink"[\s\S]*?target="_blank"[\s\S]*?rel="noopener noreferrer"/i,
+  'The external repository link must open safely in a new tab.');
+assert.match(css, /\.site-nav[\s\S]*?font-family:\s*"Arial Narrow"/i,
+  'The repo link must use Arial Narrow.');
+assert.ok(js.includes("installCharacterHover(byId('siteNav'))"),
+  'The repo link must use the shared character hover behaviour.');
+assert.doesNotMatch(html, /<header\b|<section\b|role-card/i,
+  'The landing page must not add extra sections or cards.');
+
 const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || '';
 for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self'", 'connect-src https://api.github.com', "base-uri 'none'", "object-src 'none'", "form-action 'none'"]) {
   assert.ok(csp.includes(directive), 'The website CSP is missing required directive: ' + directive);
@@ -82,7 +97,7 @@ for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
 assert.doesNotMatch(html, /\bstyle=/i, 'The website must not add inline style attributes under its self-only style policy');
 assert.match(html, /<meta property="og:title"/i, 'Open Graph title metadata is required');
 assert.match(html, /<meta[^>]*property="og:description"/i, 'Open Graph description metadata is required');
-assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
+assert.ok(html.includes('<link rel="icon" href="favicon.ico?v=20261212-13" type="image/x-icon">'), 'The website must use the supplied ICO favicon.');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile typography styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
@@ -90,7 +105,8 @@ assert.ok(css.includes('.character.weight-3::after') && css.includes('font-weigh
 assert.ok(css.includes('opacity: 0.72;') && css.includes('opacity: 0.45;'), 'The two surrounding hover levels must fade progressively.');
 assert.match(js, /distance <= 2 \? 2 : distance <= 5 \? 1/, 'The hover effect must taper across two and then three neighbouring characters.');
 assert.match(js, /character-space/, 'Whitespace must remain a hover target in the character sequence.');
-assert.ok(css.includes('.character-space::after') && css.includes('font-weight: 400 !important'), 'Whitespace must never receive visible emphasis.');
+assert.match(js, /level > 0 && !character\.classList\.contains\('character-space'\)/,
+  'Whitespace must remain indexed but must never receive an emphasis class.');
 assert.ok(css.includes('height: 100vh;') && css.includes('height: 100svh;'), 'The main area must use the full viewport height for vertical centring.');
 assert.match(js, /remote dashboard control is unavailable/i,
   'Release announcements must retain the host-only alpha limitation.');

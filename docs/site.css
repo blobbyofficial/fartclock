@@ -29,6 +29,35 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+.site-nav {
+  position: fixed;
+  z-index: 2;
+  top: 0;
+  right: 0;
+  padding: 12px 18px;
+  font-family: "Arial Narrow", "Liberation Sans Narrow", Arial, sans-serif;
+  font-size: 26px;
+  font-stretch: condensed;
+  font-weight: 400;
+  line-height: 1;
+}
+
+.repo-link {
+  color: var(--foreground);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.repo-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.repo-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
 #main {
   display: flex;
   width: 100%;
@@ -119,17 +148,17 @@ body {
   opacity: 1;
 }
 
-/* A space participates in the distance calculation but never becomes bold. */
-.character-space::after,
-.download-link.word-hovered .character-space::after {
-  font-weight: 400 !important;
-  opacity: 1 !important;
-}
-
 /* A download word becomes bold as one unit, with no neighbouring emphasis. */
 .download-link.word-hovered .character::after {
   font-weight: 700;
   opacity: 1;
+}
+
+/* Keep whitespace visually normal even when its containing download word is hovered. */
+.character-space::after,
+.download-link.word-hovered .character-space::after {
+  font-weight: 400 !important;
+  opacity: 1 !important;
 }
 
 .preview-notice {
@@ -206,6 +235,11 @@ body {
 
   .hero-text {
     font-size: clamp(28px, 7vw, 40px);
+  }
+
+  .site-nav {
+    padding: 10px 14px;
+    font-size: 23px;
   }
 
   .site-footer {

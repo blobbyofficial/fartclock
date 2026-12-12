@@ -63,14 +63,18 @@
         const distance = Math.abs(characterIndex - index);
         const level = distance === 0 ? 3 : distance <= 2 ? 2 : distance <= 5 ? 1 : 0;
         character.classList.remove('weight-1', 'weight-2', 'weight-3');
-        if (level > 0) character.classList.add('weight-' + level);
+        // Spaces stay in the sequence so they carry the hover centre,
+        // but never receive visible emphasis themselves.
+        if (level > 0 && !character.classList.contains('character-space')) {
+          character.classList.add('weight-' + level);
+        }
       });
     }
 
     function handlePointerPosition(event) {
-      const hit = typeof document.elementFromPoint === 'function'
-        ? document.elementFromPoint(event.clientX, event.clientY)
-        : event.target;
+      // The per-character spans are the actual event targets. Avoid elementFromPoint:
+      // on narrow whitespace boxes it can resolve to an adjacent glyph.
+      const hit = event.target;
 
       const word = hit && typeof hit.closest === 'function'
         ? hit.closest('.download-link')
@@ -120,7 +124,11 @@
       const target = event.target && typeof event.target.closest === 'function'
         ? event.target.closest('.character')
         : null;
-      emphasize(target ? Number(target.dataset.hoverIndex) : -1);
+      const firstCharacter = !target && event.target && typeof event.target.querySelector === 'function'
+        ? event.target.querySelector('.character')
+        : null;
+      const focusedCharacter = target || firstCharacter;
+      emphasize(focusedCharacter ? Number(focusedCharacter.dataset.hoverIndex) : -1);
     });
 
     root.addEventListener('focusout', () => {
@@ -131,6 +139,7 @@
   // All visible text is covered, including the sentence, both download labels and the footer.
   installCharacterHover(byId('main'));
   installCharacterHover(byId('footerText'));
+  installCharacterHover(byId('siteNav'));
 
   function setUnavailable(link) {
     link.removeAttribute('href');
