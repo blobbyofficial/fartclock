@@ -159,6 +159,18 @@ Prepare, but do not publish without approval:
 
 A successful merge or CI run alone does not mean the product is release-ready.
 
+### Owner-approved sequencing for the first preview alpha — 12 December 2026
+
+The project owner has directed that physical/manual Windows, audio, tray/session, clean-machine installer and second-device network QA will be completed **after the first preview-alpha publication**, not used to block that first preview. This is a deliberate sequencing decision, not evidence that those checks passed.
+
+- The release workflow must require the exact `ALPHA-TESTING-DEFERRED` acknowledgement for that first preview only, and must reject it if any public release already exists.
+- The first preview and all preview releases before stable must be clearly labelled experimental, with physical QA outstanding.
+- Complete the deferred QA immediately after the first preview and before any stable release; record real results and fix critical issues.
+- Keep source-level security restrictions, secure defaults, automated CI/package-integrity gates already present in the release process, explicit owner approval, and the default-branch-only publication rule in force.
+- Never weaken the host-only HTTP boundary, enable remote pairing/control over plain HTTP, or describe deferred testing as passed to make publication easier.
+
+This owner-directed exception changes the sequence of manual/physical QA only. It does not turn the initial preview into a validated release or remove the post-publication QA obligation.
+
 ## Ongoing improvement backlog
 
 After critical correctness, security and reliability issues are addressed, evaluate worthwhile improvements such as:
