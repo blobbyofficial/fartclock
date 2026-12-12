@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -308,6 +309,52 @@ func TestLocalOnlyRejectsUntrustedHostOnLoopback(t *testing.T) {
 	api.Handler().ServeHTTP(res, req)
 	if res.Code != 403 {
 		t.Fatalf("untrusted Host returned %d, wanted 403", res.Code)
+	}
+}
+
+func TestLocalOnlyRejectsDNSRebindingHostFromLocalInterfaceAddress(t *testing.T) {
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var localIP net.IP
+	for _, address := range addresses {
+		ipNet, ok := address.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip := ipNet.IP.To4()
+		if ip != nil && !ip.IsLoopback() {
+			localIP = ip
+			break
+		}
+	}
+	if localIP == nil {
+		t.Skip("no non-loopback IPv4 interface is available on this runner")
+	}
+
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	api := New(manager, sounds, "test", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://attacker.example:47821/", nil)
+	// Use an address assigned to this computer so the source-IP/subnet check
+	// would pass. The untrusted Host must still be rejected independently.
+	req.RemoteAddr = net.JoinHostPort(localIP.String(), "12345")
+	res := httptest.NewRecorder()
+	api.localOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("DNS-rebinding Host from local interface address returned %d, wanted 403: %s", res.Code, res.Body.String())
 	}
 }
 
