@@ -63,7 +63,11 @@
         const distance = Math.abs(characterIndex - index);
         const level = distance === 0 ? 3 : distance <= 2 ? 2 : distance <= 5 ? 1 : 0;
         character.classList.remove('weight-1', 'weight-2', 'weight-3');
-        if (level > 0) character.classList.add('weight-' + level);
+        // Spaces stay in the sequence so they carry the hover centre,
+        // but never receive visible emphasis themselves.
+        if (level > 0 && !character.classList.contains('character-space')) {
+          character.classList.add('weight-' + level);
+        }
       });
     }
 

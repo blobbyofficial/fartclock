@@ -12,8 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-7',
-  'site.js?v=20261212-7',
+  'site.css?v=20261212-8',
+  'site.js?v=20261212-8',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
@@ -96,7 +96,8 @@ assert.ok(css.includes('.character.weight-3::after') && css.includes('font-weigh
 assert.ok(css.includes('opacity: 0.72;') && css.includes('opacity: 0.45;'), 'The two surrounding hover levels must fade progressively.');
 assert.match(js, /distance <= 2 \? 2 : distance <= 5 \? 1/, 'The hover effect must taper across two and then three neighbouring characters.');
 assert.match(js, /character-space/, 'Whitespace must remain a hover target in the character sequence.');
-assert.ok(css.includes('.character-space::after') && css.includes('font-weight: 400 !important'), 'Whitespace must never receive visible emphasis.');
+assert.match(js, /level > 0 && !character\.classList\.contains\('character-space'\)/,
+  'Whitespace must remain indexed but must never receive an emphasis class.');
 assert.ok(css.includes('height: 100vh;') && css.includes('height: 100svh;'), 'The main area must use the full viewport height for vertical centring.');
 assert.match(js, /remote dashboard control is unavailable/i,
   'Release announcements must retain the host-only alpha limitation.');

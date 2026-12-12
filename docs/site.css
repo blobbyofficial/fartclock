@@ -148,13 +148,6 @@ body {
   opacity: 1;
 }
 
-/* A space participates in the distance calculation but never becomes bold. */
-.character-space::after,
-.download-link.word-hovered .character-space::after {
-  font-weight: 400 !important;
-  opacity: 1 !important;
-}
-
 /* A download word becomes bold as one unit, with no neighbouring emphasis. */
 .download-link.word-hovered .character::after {
   font-weight: 700;
