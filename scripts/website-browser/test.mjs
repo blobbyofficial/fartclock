@@ -272,9 +272,9 @@ async function testReferenceLayout(browser, baseUrl) {
           fontSize: getComputedStyle(heading).fontSize,
           fontFamily: getComputedStyle(heading).fontFamily,
           fontWeight: getComputedStyle(heading).fontWeight,
-        centerY: headingRect.top + headingRect.height / 2,
-        mainHeight: document.querySelector('#main').getBoundingClientRect().height
+          centerY: headingRect.top + headingRect.height / 2
         },
+        mainHeight: document.querySelector('#main').getBoundingClientRect().height,
         victim: {
           fontSize: getComputedStyle(victim).fontSize,
           color: getComputedStyle(victim).color
