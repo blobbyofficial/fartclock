@@ -5,7 +5,7 @@
 **Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
 **Audit branch:** `fix/host-only-dashboard-access`  
 **Audited code head:** `da4bd8e4aac7b1e46a2b0d228c98c28a4449a5c9` (core-runtime changes; this tracker update follows)  
-**Open PR:** [#11 — keep HTTP dashboard host-only](https://github.com/blobbyofficial/fartclock/pull/11)  
+**Open PR:** [#11 — harden dashboard and core runtime](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
 > This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. No release or Pages deployment has been triggered.
