@@ -4,7 +4,7 @@
 **Canonical branch:** `main`  
 **Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
 **Audit branch:** `fix/host-only-dashboard-access`  
-**Latest audited PR head:** `855c142642b8dcaafeb234ec3f27b5c06eafb0c3` (latest hosted Linux and Windows workflows pass).  
+**Latest verified implementation/documentation head:** `855c142642b8dcaafeb234ec3f27b5c06eafb0c3` (Linux CI and Windows package workflows pass; this tracker revision follows).  
 **Open PR:** [#11 — harden host-only app and preview release path](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
@@ -170,7 +170,7 @@ Changes on the feature branch:
 - `internal/platform/windows/instance_windows_test.go`: exercise single-instance mutex acquire, duplicate rejection, release and reacquisition on Windows.
 - `cmd/fartclock/main_windows_test.go`: verify installation ID persistence and malformed-ID recovery.
 - `.github/workflows/ci.yml`: add `go test -race ./...`.
-- `.github/workflows/release.yml`: split publication validation into an always-running, read-only `preflight` job; it explicitly fails on invalid branch/version/channel/acknowledgement/Pages conditions. The content-write release job runs only after preflight succeeds, so invalid inputs cannot make the publishing job silently skip as the only workflow job.
+- `.github/workflows/release.yml`: split publication validation into an always-running, read-only `preflight` job; it explicitly fails on invalid branch/version/channel/acknowledgement/Pages conditions. The content-write release job runs only after preflight succeeds, so invalid inputs cannot make the publishing job silently skip as the only workflow job. The one-time `ALPHA-TESTING-DEFERRED` exception is preview-only, checked against the fully paginated release history (drafts ignored), and disabled after any release is published; stable and subsequent releases require `WINDOWS-TESTED`.
 - `scripts/check-release-workflow.mjs`: require the preflight dependency, read-only preflight permissions and a single content-write publishing job.
 - `internal/update/update.go`: accept manifest redirects only to the exact stable/preview feed paths on HTTPS `blobbyofficial.github.io`, reject alternate ports, user-info, queries, fragments and other paths; enforce stable-version/stable-channel and prerelease-version/preview-channel pairing both when checking a feed and immediately before installer download.
 - `internal/update/update_test.go`: add regression cases for untrusted manifest redirects and stable/preview version-channel mismatches, including rejection before any installer request.
@@ -181,12 +181,15 @@ Changes on the feature branch:
 - `web/dashboard.js`, `web/index.html` and the embedded copies: label the current navigation section using `aria-current` and provide explicit accessible names for preview/delete sound actions.
 - `SECURITY.md` and `README.md`: document the stricter updater redirect, channel/version and installer verification rules.
 - `web/dashboard.css` and `internal/server/web/assets/dashboard.css`: correct the shared dashboard text contrast token and preserve byte-identical canonical/embedded CSS.
-- `.github/workflows/release.yml`: allow an explicitly acknowledged unvalidated preview only when the repository has no prior release; stable and later releases still require `WINDOWS-TESTED`.
-- `scripts/check-release-workflow.mjs`: enforce the first-release-only deferral gate.
 - `docs/site.js`, `docs/index.html` and website regression checks: visibly disclose experimental preview status and outstanding physical QA until stable.
 - Update the master assignment, release checklist, readiness checklist, repository setup, README and UI design-system guidance to preserve the owner-approved testing sequence.
 
-**PR verification on head `da4bd8e`:**
+
+**Latest hosted verification on head `855c142`:**
+- Linux CI — [run 48954322468](https://github.com/blobbyofficial/fartclock/actions/runs/48954322468): **passed**. Includes release-gate validation, website and Chromium checks, updater manifest tests, `go test ./...`, `go vet ./...`, `go test -race ./...`, Windows x64 cross-builds and Windows-target vet. This head includes the 1 MiB config-read limit and backup-recovery regression, strict updater feed redirects and version/channel enforcement, orderly input-hook shutdown and dashboard accessible names/current-section state.
+- Windows package workflow — [run 48954322428](https://github.com/blobbyofficial/fartclock/actions/runs/48954322428): **passed**. Includes dashboard canonical/embedded asset parity, Windows regression tests (including hook cancellation), Windows-aware vet, host/Finder builds, Inno Setup, package/checksum validation and install/upgrade/uninstall smoke checks.
+
+**Earlier core-runtime verification on head `da4bd8e`:**
 - Linux CI run [48950119456](https://github.com/blobbyofficial/fartclock/actions/runs/48950119456): **passed**. This includes website/manifest checks, release-workflow checks, Node and Chromium tests, `go test ./...`, `go vet ./...`, the new `go test -race ./...` step, Windows x64 cross-builds and Windows-target `go vet -unsafeptr=false ./...`.
 - Windows package run [48950119477](https://github.com/blobbyofficial/fartclock/actions/runs/48950119477): **passed**. This includes dashboard asset parity, Go tests (including the new mutex and installation-ID tests), Windows-aware vet, native host/Finder builds, Inno Setup compilation, package/checksum validation and installer lifecycle smoke test.
 - The first PR attempt at `cf09293` failed because the website checker still required superseded security wording. The assertion was corrected; subsequent CI passed.
@@ -219,7 +222,7 @@ Changes on the feature branch:
 - Validated persisted installation IDs and regenerate malformed/truncated values.
 - Added regression tests for the preview extension check, single-instance mutex lifecycle and installation-ID persistence/recovery.
 - Added `go test -race ./...` to Linux CI.
-- Passed Linux CI and Windows package workflows across the latest implementation heads; the latest tracked pair on `855c142` includes race detection, browser/updater checks, Windows tests, native builds and installer smoke tests.
+- Passed Linux CI and Windows package workflows on verified implementation/documentation head `855c142`; those runs include race detection, browser/updater checks, Windows tests, native builds and installer smoke tests.
 - Fixed dashboard small-text contrast and updated design-system measurements; canonical and embedded dashboard CSS remain byte-identical.
 - Added a preview-only testing deferral acknowledgement, restricted to the repository's first published release; the workflow paginates all releases and ignores drafts, while stable and later releases still require `WINDOWS-TESTED`.
 - Updated site release-state logic and regression coverage so previews stay labelled experimental while physical QA is outstanding.
