@@ -1,12 +1,8 @@
 name: Deploy FartClock website
 
-# One-time publish trigger for the requested icon release; restore manual-only after this run.
+# Deployment is deliberately manual; merging docs must never publish the site implicitly.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'docs/**'
 
 permissions:
   actions: read
