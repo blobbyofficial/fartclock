@@ -33,6 +33,9 @@ function validateReleaseNoteInputs({ version, channel, validation }) {
   if (validation === 'ALPHA-TESTING-DEFERRED' && channel !== 'preview') {
     throw new Error('ALPHA-TESTING-DEFERRED is only valid for a preview release.');
   }
+  if (validation === 'ALPHA-TESTING-DEFERRED' && match[4].split('.')[0] !== 'alpha') {
+    throw new Error('ALPHA-TESTING-DEFERRED requires an alpha prerelease version, such as 0.1.0-alpha.1.');
+  }
 }
 
 function buildReleaseNotes({ version, channel, validation }) {
