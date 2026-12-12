@@ -18,7 +18,7 @@ on:
         required: true
         type: string
       confirmation:
-        description: Type PUBLISH only after all release checks and asset replacement are complete
+        description: Type PUBLISH only after pre-release gates, risk review and asset requirements are complete
         required: true
         type: string
 
@@ -61,6 +61,12 @@ jobs:
             const alphaTestingDeferred = context.payload.inputs.channel === 'preview' && context.payload.inputs.windows_validation === 'ALPHA-TESTING-DEFERRED';
             if (context.payload.inputs.windows_validation !== 'WINDOWS-TESTED' && !alphaTestingDeferred) {
               core.setFailed('Enter WINDOWS-TESTED for a physically validated release, or ALPHA-TESTING-DEFERRED for a preview alpha only.');
+            }
+            if (alphaTestingDeferred) {
+              const previousReleases = await github.rest.repos.listReleases({owner: context.repo.owner, repo: context.repo.repo, per_page: 1});
+              if (previousReleases.data.length !== 0) {
+                core.setFailed('ALPHA-TESTING-DEFERRED is permitted only for the repository’s first published preview alpha. Later releases require WINDOWS-TESTED.');
+              }
             }
             const version = context.payload.inputs.version;
             const channel = context.payload.inputs.channel;
