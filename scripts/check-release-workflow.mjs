@@ -38,7 +38,7 @@ assert.match(releaseWorkflow, /^  preflight:[\s\S]*?runs-on: ubuntu-latest[\s\S]
 assert.match(releaseWorkflow, /release:[\s\S]*?needs: preflight[\s\S]*?if: needs\.preflight\.result == 'success'/, 'Publishing must only run after explicit preflight success');
 assert.doesNotMatch(releaseWorkflow, /^  release:[\s\S]*?^    if: inputs\./m, 'The publishing job must not be silently skipped by an input predicate');
 assert.match(releaseWorkflow, /const alphaTestingDeferred = channel === 'preview' && validation === 'ALPHA-TESTING-DEFERRED'/, 'Testing deferral must only apply to preview releases');
-assert.match(releaseWorkflow, /windows_validation.*ALPHA-TESTING-DEFERRED/, 'The exact deferral acknowledgement must be checked');
+assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED/, 'The exact deferral acknowledgement must be checked');
 assert.match(releaseWorkflow, /if \(alphaTestingDeferred\)[\s\S]*?github\.paginate\(github\.rest\.repos\.listReleases[\s\S]*?previousReleases\.some\(\(release\) => !release\.draft && Boolean\(release\.published_at\)\)/, 'Testing deferral must only be usable on the first published release');
 assert.match(releaseWorkflow, /const expectedRef = 'refs\/heads\/' \+ context\.payload\.repository\.default_branch/, 'Release must identify the default branch');
 assert.match(releaseWorkflow, /context\.ref !== expectedRef/, 'Release must reject dispatches from unmerged branches');
