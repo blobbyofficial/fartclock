@@ -1,6 +1,9 @@
 $ErrorActionPreference = 'Stop'
 $required = @(
   'assets/icon.ico',
+  'docs/favicon.ico',
+  'web/assets/favicon.ico',
+  'internal/server/web/assets/favicon.ico',
   'assets/icon.svg',
   'assets/default.wav',
   'internal/builtins/default.wav',
@@ -18,6 +21,9 @@ foreach ($path in $required) {
 
 $pairs = @(
   @('assets/default.wav', 'internal/builtins/default.wav'),
+  @('assets/icon.ico', 'docs/favicon.ico'),
+  @('assets/icon.ico', 'web/assets/favicon.ico'),
+  @('assets/icon.ico', 'internal/server/web/assets/favicon.ico'),
   @('assets/icon.svg', 'internal/server/web/assets/icon.svg'),
   @('web/index.html', 'internal/server/web/index.html'),
   @('web/dashboard.css', 'internal/server/web/assets/dashboard.css'),

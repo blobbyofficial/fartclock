@@ -14,6 +14,7 @@ for (const text of [
   'font-size: clamp(28px, 5.208333vw, 100px)',
   'site.css?v=20261212-9',
   'site.js?v=20261212-9',
+  'favicon.ico?v=20261212-10',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
@@ -88,7 +89,7 @@ for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
 assert.doesNotMatch(html, /\bstyle=/i, 'The website must not add inline style attributes under its self-only style policy');
 assert.match(html, /<meta property="og:title"/i, 'Open Graph title metadata is required');
 assert.match(html, /<meta[^>]*property="og:description"/i, 'Open Graph description metadata is required');
-assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
+assert.match(html, /<link rel="icon" href="favicon\\.ico\\?v=20261212-10" type="image\\/x-icon">/i, 'The website must use the supplied ICO favicon.');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile typography styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
