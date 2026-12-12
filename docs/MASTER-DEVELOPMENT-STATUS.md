@@ -155,7 +155,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 **Branch:** `fix/host-only-dashboard-access`  
 **PR:** https://github.com/blobbyofficial/fartclock/pull/11  
-**Latest website/release implementation head:** `d53ff9ab71790dbe9ac798aa2adf8098186811e8` (subsequent commits update progress/docs only). Earlier core-runtime verification head: `da4bd8e4aac7b1e46a2b0d228c98c28a4449a5c9`.
+**Latest release-gate implementation head:** `d15d60d5c372c15b15933a514659b240ed7c9d0a` (full release history is paginated and draft releases are ignored). Latest CI-verified branch head: `5917d0cefb2e0856a1ec13e4ec01c31ce7b5395b`. Earlier core-runtime verification head: `da4bd8e4aac7b1e46a2b0d228c98c28a4449a5c9`.
 
 Finding: the HTTP-only host already blocked non-loopback controller API requests and kept host-management APIs loopback-only, but the dashboard root page and static assets were exempted from controller authentication. A LAN peer could therefore fetch the UI even though its controller API requests were denied. This was inconsistent with the host-only alpha requirement and the previous public security wording overstated the remaining API exposure.
 
@@ -205,7 +205,7 @@ Changes on the feature branch:
 - Added `go test -race ./...` to Linux CI.
 - Passed Linux CI and Windows package workflows on core-runtime head `da4bd8e`; the Linux run includes race detection, while the Windows run executes the new Windows-specific tests and installer smoke test.
 - Fixed dashboard small-text contrast and updated design-system measurements; canonical and embedded dashboard CSS remain byte-identical.
-- Added a preview-only testing deferral acknowledgement, restricted to the repository's first published release; stable and later releases cannot use it.
+- Added a preview-only testing deferral acknowledgement, restricted to the repository's first published release; the workflow paginates all releases and ignores drafts, while stable and later releases still require `WINDOWS-TESTED`.
 - Updated site release-state logic and regression coverage so previews stay labelled experimental while physical QA is outstanding.
 - Updated the master assignment, release/readiness/setup checklists, README and UI design system to record the owner-approved sequence.
 - Prepared a separate pre-first-alpha progress metric without marking deferred testing packages complete.
@@ -226,6 +226,8 @@ Changes on the feature branch:
 | 2026-12-12 | PR #11 `822e2e9` | Earlier CI and Windows package pass before core runtime hardening | GitHub-hosted Ubuntu and Windows runners | PASS — runs [48948424054](https://github.com/blobbyofficial/fartclock/actions/runs/48948424054) and [48948423997](https://github.com/blobbyofficial/fartclock/actions/runs/48948423997) |
 | 2026-12-12 | PR #11 `da4bd8e` | Website/Node/Chromium tests, `go test ./...`, `go vet ./...`, `go test -race ./...`, Windows x64 cross-build and Windows-target vet | GitHub-hosted Ubuntu runner | PASS — run [48950119456](https://github.com/blobbyofficial/fartclock/actions/runs/48950119456) |
 | 2026-12-12 | PR #11 `da4bd8e` | Dashboard asset parity, Go tests including Windows mutex/installation-ID tests, Windows vet, host/Finder builds, Inno Setup, package/checksum validation and installer lifecycle smoke test | GitHub-hosted Windows runner | PASS — run [48950119477](https://github.com/blobbyofficial/fartclock/actions/runs/48950119477) |
+| 2026-12-12 | PR #11 `5917d0c` | Website/link/CSP checks, release-gate static checks including full-history guard, Node/Chromium site tests, updater manifest tests, `go test ./...`, `go vet ./...`, `go test -race ./...`, Windows x64 compile and vet | GitHub-hosted Ubuntu runner | PASS — run [48952750408](https://github.com/blobbyofficial/fartclock/actions/runs/48952750408) |
+| 2026-12-12 | PR #11 `5917d0c` | Website/release checks, dashboard asset parity, Windows Go tests and vet, host/Finder builds, Inno Setup compilation, package/checksum validation and install/uninstall smoke test | GitHub-hosted Windows runner | PASS — run [48952750330](https://github.com/blobbyofficial/fartclock/actions/runs/48952750330) |
 | 2026-12-12 | PR #11 branch | `go test ./...`, build commands locally | Current execution environment | NOT RUN — GitHub DNS/network access prevented obtaining a local checkout |
 | 2026-12-12 | PR #11 branch | Physical tray/audio/network/clean-machine checks | Physical Windows 11 hardware | NOT RUN in this session |
 
