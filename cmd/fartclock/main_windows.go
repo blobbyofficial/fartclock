@@ -262,8 +262,13 @@ func mustExecutable() string {
 func loadOrCreateID(path string) (string, error) {
 	if b, err := os.ReadFile(path); err == nil {
 		v := strings.TrimSpace(string(b))
-		if len(v) >= 12 {
-			return v, nil
+		// IDs written by this application are exactly 12 random bytes encoded
+		// as 24 hexadecimal characters. Do not retain a truncated or malformed
+		// value: it can produce invalid discovery identities or collisions.
+		if len(v) == 24 {
+			if _, decodeErr := hex.DecodeString(v); decodeErr == nil {
+				return strings.ToLower(v), nil
+			}
 		}
 	}
 	b := make([]byte, 12)
