@@ -11,16 +11,19 @@
 
 html {
   min-height: 100%;
+  background: var(--background);
   scroll-behavior: smooth;
 }
 
 body {
+  width: 100%;
   min-width: 280px;
   min-height: 100vh;
   margin: 0;
-  background: var(--background);
+  background: #ffffff !important;
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
+  font-size: 16px;
   font-weight: 400;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -28,6 +31,7 @@ body {
 
 #main {
   display: grid;
+  width: 100%;
   min-height: 100vh;
   min-height: 100svh;
   place-items: center;
@@ -35,6 +39,7 @@ body {
 }
 
 .hero-text {
+  width: 100%;
   max-width: 100%;
   margin: 0;
   color: var(--foreground);
@@ -44,7 +49,6 @@ body {
   line-height: 1.15;
   letter-spacing: 0;
   text-align: center;
-  overflow-wrap: normal;
 }
 
 .download-link {
@@ -58,13 +62,11 @@ body {
   white-space: nowrap;
 }
 
-.download-link[aria-disabled="true"] {
-  color: var(--download-red);
+.download-link.disabled {
   cursor: default;
 }
 
-.download-link[aria-disabled="false"] {
-  color: var(--download-red);
+.download-link:not(.disabled) {
   cursor: pointer;
 }
 
@@ -150,9 +152,23 @@ body {
   border: 0 !important;
 }
 
+[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 1023px) {
+  .hero-text {
+    font-size: clamp(28px, 6.1vw, 60px);
+  }
+}
+
 @media (max-width: 480px) {
   #main {
     padding-inline: 16px;
+  }
+
+  .hero-text {
+    font-size: clamp(28px, 7vw, 40px);
   }
 
   .site-footer {
@@ -163,9 +179,5 @@ body {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
-  }
-
-  .character {
-    transition: none;
   }
 }

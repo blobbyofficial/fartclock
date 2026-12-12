@@ -12,6 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
+  'site.css?v=20261212-2',
+  'site.js?v=20261212-2',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
@@ -20,7 +22,7 @@ for (const text of [
   assert.ok(source.includes(text.toLowerCase()), 'Website is missing required content or styling: ' + text);
 }
 
-for (const id of ['main', 'heroText', 'installerDownload', 'finderDownload', 'footerText', 'previewNotice', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
+for (const id of ['main', 'heroText', 'previewNotice', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
   assert.match(html, new RegExp('id="' + id + '"'), 'Website is missing element id: ' + id);
 }
 
@@ -63,6 +65,9 @@ assert.match(js, /Experimental preview — physical QA outstanding/, 'Release st
 assert.match(js, /Physical Windows, audio\/tray\/session, installer and second-device discovery QA is outstanding/, 'Preview copy must disclose the physical QA backlog');
 assert.match(js, /setPreviewNotice\(validationOutstanding, tag\)/, 'Preview notice must track the selected release state');
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
+assert.match(html, /id="releaseDetails"[^>]*\bhidden\b/i, 'Release metadata must remain hidden even if stylesheets are stale.');
+assert.match(html, /id="installerDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable host download must be inert and not keyboard-focusable.');
+assert.match(html, /id="finderDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable control-panel download must be inert and not keyboard-focusable.');
 assert.doesNotMatch(html, /<header\b|<nav\b|<section\b|role-card/i,
   'The public landing page should not add visible navigation or content sections.');
 const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || '';

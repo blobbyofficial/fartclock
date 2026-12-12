@@ -24,15 +24,16 @@
     for (const textNode of textNodes) {
       const fragment = document.createDocumentFragment();
       for (const glyph of Array.from(textNode.nodeValue || '')) {
-        const character = document.createElement('span');
-        character.className = 'character';
-        character.textContent = glyph;
-
-        if (!/\s/u.test(glyph)) {
-          character.dataset.hoverIndex = String(characters.length);
-          characters.push(character);
+        if (/\s/u.test(glyph)) {
+          fragment.appendChild(document.createTextNode(glyph));
+          continue;
         }
 
+        const character = document.createElement('span');
+        character.className = 'character';
+        character.dataset.hoverIndex = String(characters.length);
+        character.textContent = glyph;
+        characters.push(character);
         fragment.appendChild(character);
       }
       textNode.parentNode.replaceChild(fragment, textNode);
@@ -65,21 +66,25 @@
     }
 
     root.addEventListener('pointermove', (event) => {
-      const target = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('.character')
+      const hit = typeof document.elementFromPoint === 'function'
+        ? document.elementFromPoint(event.clientX, event.clientY)
+        : event.target;
+      const target = hit && typeof hit.closest === 'function'
+        ? hit.closest('.character')
         : null;
+
       if (!target || !root.contains(target)) {
         clearEmphasis();
         return;
       }
-      const index = Number(target.dataset.hoverIndex);
-      emphasize(Number.isInteger(index) ? index : -1);
+
+      emphasize(Number(target.dataset.hoverIndex));
     });
 
     root.addEventListener('pointerleave', clearEmphasis);
     root.addEventListener('focusin', (event) => {
       const link = event.target && typeof event.target.closest === 'function'
-        ? event.target.closest('a')
+        ? event.target.closest('a[href]')
         : null;
       const target = link ? link.querySelector('.character[data-hover-index]') : null;
       emphasize(target ? Number(target.dataset.hoverIndex) : -1);
@@ -87,15 +92,17 @@
     root.addEventListener('focusout', clearEmphasis);
   }
 
-  installCharacterHover(byId('heroText'));
+  // All visible text is covered, including the sentence, both download labels and the footer.
+  installCharacterHover(byId('main'));
   installCharacterHover(byId('footerText'));
 
-  function setUnavailable(link, message) {
+  function setUnavailable(link) {
     link.removeAttribute('href');
+    link.removeAttribute('data-release-status');
+    link.removeAttribute('role');
     link.setAttribute('aria-disabled', 'true');
+    link.setAttribute('tabindex', '-1');
     link.classList.add('disabled');
-    if (link.id !== 'checksumsDownload') link.setAttribute('tabindex', '0');
-    link.setAttribute('data-release-status', message);
   }
 
   function setReleaseContext(description, faq, footer) {
@@ -153,11 +160,12 @@
     }
   }
 
-  function setAvailable(link, asset, label, metadataId) {
+  function setAvailable(link, asset, metadataId) {
     link.href = asset.browser_download_url;
-    link.setAttribute('aria-disabled', 'false');
-    link.classList.remove('disabled');
     link.removeAttribute('data-release-status');
+    link.setAttribute('aria-disabled', 'false');
+    link.setAttribute('tabindex', '0');
+    link.classList.remove('disabled');
     if (metadataId) {
       const size = formatBytes(asset.size);
       if (size) byId(metadataId).textContent += ' · ' + size;
@@ -242,8 +250,8 @@
           ? tag + ' experimental preview — physical QA outstanding. Host-only; remote control unavailable. SHA-256 checksums are published.'
           : tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
       );
-      setAvailable(installerLink, installer, 'victim', 'installerMeta');
-      setAvailable(finderLink, finder, 'villain', 'finderMeta');
+      setAvailable(installerLink, installer, 'installerMeta');
+      setAvailable(finderLink, finder, 'finderMeta');
       setAvailable(checksumsLink, checksums, 'Download SHA256SUMS.txt', null);
     } catch (error) {
       setPreviewNotice(false);
