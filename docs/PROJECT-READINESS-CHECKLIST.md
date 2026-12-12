@@ -27,12 +27,13 @@ For the first preview alpha, all Critical source/security controls, automated CI
 
 The first alpha does not expose remote controller access. Remote pairing, remote API control and phone-as-controller are deferred until HTTPS/certificate trust can be implemented and tested. Do not use plain HTTP for reusable controller credentials.
 
-- [ ] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build.
-- [ ] Keep the dashboard restricted to the host computer for the first alpha; verify remote peers cannot invoke dashboard actions.
-- [ ] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions as defence in depth.
-- [ ] Ensure Finder discovery does not grant permission or control.
-- [ ] Keep security/privacy claims accurate for the host-only alpha.
-- [ ] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog.
+- [x] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build. Source and automated coverage: disabled by default, enablement refused over HTTP, pairing refused without TLS, every remote API gated by HTTPS + approved credential.
+- [x] Keep the dashboard restricted to the host computer for the first alpha. Source and automated coverage: non-loopback HTTP dashboard/assets blocked; host-management routes require a localhost URL and loopback source; API actions are protected by the same local-only and controller gates.
+- [x] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions as defence in depth. Includes exact installation-host/host-interface validation, same-subnet source checks, same-origin mutation checks and regression coverage for an attacker-controlled Host sent from a host-assigned LAN address.
+- [x] Ensure Finder discovery does not grant permission or control. Finder only discovers a host and opens its dashboard URL; every remote controller API still requires approved pairing credentials over TLS.
+- [x] Keep security/privacy claims accurate for the host-only alpha in README.md and SECURITY.md; both state that Finder is discovery-only and remote dashboard control/pairing are unavailable.
+- [x] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog and release scope; plain HTTP is never used for reusable remote credentials.
+- [ ] **Post-preview live network QA:** validate a second Windows machine, routed subnet, guest/client-isolated Wi-Fi, Wi-Fi/Ethernet combinations, DHCP changes, mDNS fallback and remote dashboard denial using real network interfaces. This remains required before stable release.
 
 ### Consent, privacy and safety
 - [ ] Make every enabled trigger explicitly opt-in.
