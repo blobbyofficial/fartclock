@@ -4,21 +4,21 @@
 **Default/release-integration branch:** `main`  
 **Active development branch:** `development`  
 **Latest integrated main commit:** `120132a8e3adbaf49a7912bed484dd5acfa04d58` (PR #13 squash merge)  
-**Latest development commit:** `c83d33793301acef810f4cea84a1a255a5f841b8` (Finder shutdown and tray startup cleanup; Linux and Windows workflows passed)  
+**Latest development commit:** `55b98f649b37347168578089071bd1ea7635d4bd` (verified sound handoff importer; Linux and Windows workflows passed)  
 **PR #11:** [merged](https://github.com/blobbyofficial/fartclock/pull/11); host-only security, runtime and preview-release hardening integrated at `208695a`. Post-merge Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package CI [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) passed.  
 **PR #13:** [merged](https://github.com/blobbyofficial/fartclock/pull/13); established `development` as the active branch, added push CI on both branches, and fixed the stale scheduled-timer/settings-wake race. Its Linux and Windows checks passed on the PR head, and main-branch post-merge Linux CI [run 49011760371](https://github.com/blobbyofficial/fartclock/actions/runs/49011760371) and Windows package CI [run 49011760372](https://github.com/blobbyofficial/fartclock/actions/runs/49011760372) passed at `120132a`.  
-**Current development verification:** Linux CI [run 49035687481](https://github.com/blobbyofficial/fartclock/actions/runs/49035687481) and Windows package CI [run 49035687394](https://github.com/blobbyofficial/fartclock/actions/runs/49035687394) passed on `c83d337`. The change fixes Finder's post-close message path and releases the tray icon handle if Windows rejects registration.
+**Current development verification:** Linux CI [run 49037568331](https://github.com/blobbyofficial/fartclock/actions/runs/49037568331) and Windows package CI [run 49037568336](https://github.com/blobbyofficial/fartclock/actions/runs/49037568336) passed on `55b98f6`. Windows CI also passed the synthetic ZIP importer tests, native builds, Inno Setup, installer lifecycle smoke test and package/checksum generation. The importer verifies the handoff SHA-256 manifest and PCM WAV structure, and protects differing local assets unless `-Force` is supplied.
 **Last updated:** 2026-12-12
 
 > This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. PR #11 is merged, but no application release has been published. The website deployment run [48957520028](https://github.com/blobbyofficial/fartclock/actions/runs/48957520028) is historical; no Pages deployment was triggered during this integration.
 
 ## Overall progress
 
-**Full project completion: 73.94% (reported as 74%)**
+**Full project completion: 74.44% (reported as 74%)**
 
-`[███████████████░░░░░]` **73.94%**
+`[███████████████░░░░░]` **74.44%**
 
-**Change since previous report:** **+1.50 percentage points**, from 72.44% to 73.94%. The fixed 40-package denominator and phase weights are unchanged; the source/security audit package moved from in progress to completed static review.
+**Change since previous report:** **+0.50 percentage points**, from 73.94% to 74.44%. The fixed 40-package denominator and phase weights are unchanged; the sound-library handoff importer and its automated test path are now implemented, moving that package from NOT STARTED to IN PROGRESS (0.25 package credit). The four supplied WAVs are still not in the repository and the installer component is still missing.
 
 ### Calculation method — fixed baseline
 
@@ -43,23 +43,25 @@ Full project phase completion = the four package credits divided by four. Full p
 | 7. Security/reliability | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | SOURCE CONTROLS COMPLETE; INDEPENDENT REVIEW DEFERRED |
 | 8. Testing/quality gates | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | BROADER TESTING DEFERRED AFTER FIRST PREVIEW |
 | 9. Documentation/project hygiene | 5% | 3.25 / 4 | 81.25% | `████████████████░░░░` | IN PROGRESS |
-| 10. Release readiness | 8% | 2.00 / 4 | 50.00% | `██████████░░░░░░░░░░` | BLOCKED |
+| 10. Release readiness | 8% | 2.25 / 4 | 56.25% | `███████████░░░░░░░░░` | AUDIO INTEGRATION IN PROGRESS; OWNER SIGN-OFF BLOCKED |
 
 Weighted calculation:
-`(8×75 + 17×87.5 + 10×50 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×81.25 + 8×50) ÷ 100 = 73.9375% (73.94%).`
+`(8×75 + 17×87.5 + 10×50 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×81.25 + 8×56.25) ÷ 100 = 74.4375% (74.44%).`
 
 ### Pre-first-alpha work progress — testing-only tasks excluded
 
-**Pre-release scope completion: 93.40%**  
-`[███████████████████░]` **93.40%**
+**Pre-release scope completion: 93.96%**  
+`[███████████████████░]` **93.96%**
 
 This separate measure covers implementation/configuration intended before the first preview. It excludes packages consisting solely of physical/manual tests and excludes the dedicated testing/quality phase; those packages remain open in the full-project score and are not relabelled complete. The excluded work is: local baseline test/build execution; physical Windows runtime QA; dashboard automated/manual accessibility QA; live cross-device networking QA; physical installer lifecycle QA; independent post-preview security/Defender review; and the whole testing/quality-gate phase. The GitHub Pages approval environment configuration and final default-sound/owner handoff remain included because they are pre-publication requirements, not tests to be waved away.
 
-Eligible phase scores (using the original phase weights and normalising over the 90% of phases still in scope): P1 100%, P2 100%, P3 100%, P4 100%, P5 87.5%, P6 100%, P7 100%, P9 81.25%, P10 50%.
+Eligible phase scores (using the original phase weights and normalising over the 90% of phases still in scope): P1 100%, P2 100%, P3 100%, P4 100%, P5 87.5%, P6 100%, P7 100%, P9 81.25%, P10 56.25%.
 
-`(8×100 + 17×100 + 10×100 + 12×100 + 8×87.5 + 10×100 + 12×100 + 5×81.25 + 8×50) ÷ 90 = 93.4028% (93.40%).`
+`(8×100 + 17×100 + 10×100 + 12×100 + 8×87.5 + 10×100 + 12×100 + 5×81.25 + 8×56.25) ÷ 90 = 93.9583% (93.96%).`
 
-This is a scoped pre-release implementation measure, **not** the overall product-completion or release-readiness figure. The canonical whole-project completion remains 73.94%. Deferred QA is still mandatory before stable release, and all preview releases must remain clearly labelled experimental while physical QA is outstanding.
+**First-alpha work remaining: 6.04 percentage points.** The scoped gap is concentrated in three phases: Pages environment/reviewer verification (P5: 1.11 points), cross-document/end-user troubleshooting consistency (P9: 1.04 points), and sound-library integration plus final release sign-off (P10: 3.89 points). Physical Windows, second-device and manual QA are intentionally excluded from this first-alpha figure under the agreed sequencing; they remain mandatory before stable release.
+
+This is a scoped pre-release implementation measure, **not** the overall product-completion or release-readiness figure. The canonical whole-project completion remains 74.44%. Deferred QA is still mandatory before stable release, and all preview releases must remain clearly labelled experimental while physical QA is outstanding.
 
 ### Implementation and verification tracks
 
@@ -67,8 +69,8 @@ These are diagnostic tracks and are **not added a second time** to the weighted 
 
 | Track | Estimate | Evidence / limitation |
 |---|---:|---|
-| Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Static source/security review covered host-only request controls, trust-store/pairing, updater validation, WAV parsing/uploads, discovery packet validation, dashboard HTML sinks, Windows input/tray/audio paths and CI/release gates. No Critical/High source-level issue was confirmed; two minor Windows lifecycle defects were fixed in `c83d337`. The four supplied SFX have been normalized to approximately -20 LUFS; Fart 1 is the intended default, but the WAV assets are not yet bundled and the installer option is still pending. |
-| Automated verification | 74% | Development commit `c83d337` passed Linux CI [49035687481](https://github.com/blobbyofficial/fartclock/actions/runs/49035687481) and the native Windows package workflow [49035687394](https://github.com/blobbyofficial/fartclock/actions/runs/49035687394). The checks include Go tests, static analysis, race detection, Windows compilation, website/dashboard Chromium tests, native Windows tests, Inno Setup and installer lifecycle smoke checks. Broader stress/failure-injection and physical edge-case checks remain. |
+| Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Static source/security review covered host-only request controls, trust-store/pairing, updater validation, WAV parsing/uploads, discovery packet validation, dashboard HTML sinks, Windows input/tray/audio paths and CI/release gates. No Critical/High source-level issue was confirmed; two minor Windows lifecycle defects were fixed in `c83d337`. The four supplied SFX are normalized to approximately -20 LUFS, with Fart 1 as the intended default. A checksum- and PCM-validating ZIP importer is now committed and CI-tested; the raw WAVs remain outside the repository, and the installer component remains pending. |
+| Automated verification | 74% | Development commit `55b98f6` passed Linux CI [49037568331](https://github.com/blobbyofficial/fartclock/actions/runs/49037568331) and native Windows package CI [49037568336](https://github.com/blobbyofficial/fartclock/actions/runs/49037568336). Coverage includes the synthetic ZIP sound-importer tests, Go tests/vet/race, website/dashboard Chromium, Windows-native tests, Inno Setup, fresh-install/upgrade/uninstall smoke tests, and package/checksum generation. Broader stress/failure-injection and physical edge-case checks remain. |
 | Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
 
 ## Phase work packages
@@ -150,7 +152,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 - [x] Release and Pages workflows are manual-dispatch only; release publishing requires the default branch, validation acknowledgements and explicit `PUBLISH` confirmation. **COMPLETE**
 - [x] Release manifest generation, version/channel validation and package/checksum integrity checks exist and run in CI. **COMPLETE**
 - [x] Reuse the approved website icon as the canonical application/Finder icon. The host tray, Finder window, installer and shortcut all use `assets/icon.ico`; the website favicon is byte-identical and the SVG copies are checked by CI. **COMPLETE; physical DPI/rendering QA remains post-preview**
-- [ ] Integrate the four creator-supplied WAV effects into the built-in sound library and embedded default. The supplied clips have been normalized to mono 22.05 kHz PCM-16 at approximately -20 LUFS, with peaks kept below 0 dBTP; Fart 1 is the intended default. The files are not yet in the repository, so the app and installer still use the provisional default. Add the four selectable sounds through an Inno Setup component checked by default, while preserving existing user WAV files on upgrade. **AUDIO PROCESSING COMPLETE; REPOSITORY INTEGRATION / INSTALLER COMPONENT PENDING**.
+- [ ] Import the four normalized WAVs into `assets/sound-library/` and synchronize `assets/default.wav` plus `internal/builtins/default.wav` to Fart 1. The checksum/PCM-validated importer is committed at `scripts/import-sound-library.ps1`; synthetic archive tests pass in Windows CI. The handoff ZIP is not yet in Git, so the application still uses its provisional default. Then add the Inno Setup `soundlibrary` component, checked by default, using `onlyifdoesntexist` for all four per-user WAVs; extend the installer smoke test to preserve existing user sounds on upgrade and confirm the opt-out path. **AUDIO NORMALIZATION AND IMPORTER COMPLETE; RAW-ASSET TRANSFER / INSTALLER INTEGRATION PENDING**.
 - [ ] Complete final release evidence, verify external Pages environment protection and obtain owner approval for the first preview. **BLOCKED on owner/configuration actions and audio-library integration/default choice**. Physical/device QA is post-preview and mandatory before stable.
 
 ## Integrated development change
@@ -216,10 +218,10 @@ Changes on the feature branch:
 
 | Priority | Task | Expected outcome | Verification | Status |
 |---:|---|---|---|---|
-| 1 | Finish the module-by-module source/security audit | Review remaining routes, file operations, updater failure paths, concurrency boundaries and recovery behaviour; add regression coverage only where a concrete gap is found. | Reviewed-path inventory, focused tests and hosted CI. | IN PROGRESS |
-| 2 | Integrate the four supplied sound effects | Add all four as built-in selectable sounds, preserve user uploads on upgrade, assess level matching and choose the default. | Built-in asset tests, Windows preview/listening and packaging CI. | ASSETS RECEIVED — INTEGRATION PENDING |
-| 3 | Verify GitHub Pages approval protection | Confirm the `github-pages` environment requires owner review (and prevents self-review where available) before any deployment. | Repository environment configuration inspection; no deploy needed to verify setting. | OWNER CONFIGURATION OUTSTANDING |
-| 4 | Complete first preview-alpha sign-off | Review the exact packages, release notes, public-site state and risks; record the first-preview `ALPHA-TESTING-DEFERRED` acknowledgement and explicit publication approval. | Owner sign-off and manual release workflow preflight. | BLOCKED — OWNER APPROVAL / GATES |
+| 1 | Integrate the four supplied sound effects | Import the normalized four WAVs and Fart 1 default; implement the default-on optional Inno Setup component; preserve existing user sounds on upgrade. A checksum/PCM-validated importer is now implemented and passes synthetic archive tests in Windows CI, but the actual handoff ZIP has not been imported into the repository. | Commit the actual WAV files, add the installer component and upgrade-preservation/opt-out tests, listen on Windows, then rerun packaging CI. | IN PROGRESS — IMPORTER TESTED; ASSETS NOT YET COMMITTED |
+| 2 | Verify GitHub Pages approval protection | Confirm the `github-pages` environment requires owner review (and prevents self-review where available) before any deployment. | Repository environment configuration inspection; no deploy needed to verify setting. | OWNER CONFIGURATION OUTSTANDING |
+| 3 | Complete first preview-alpha sign-off | Review the exact packages, release notes, public-site state and risks; record the first-preview `ALPHA-TESTING-DEFERRED` acknowledgement and explicit publication approval. | Owner sign-off and manual release workflow preflight. | BLOCKED — OWNER APPROVAL / GATES |
+| 4 | Finish cross-document and end-user troubleshooting review | Remove stale status statements, make the sound handoff instructions reproducible, and check that README, security, release and readiness language agrees. | Static consistency pass and docs CI. | IN PROGRESS |
 | 5 | Complete post-preview physical validation | Test Windows audio/tray/session, clean-machine install/update/uninstall, second-device discovery and Defender/SmartScreen. | Physical Windows 11 and second-device evidence; all required before stable. | DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA |
 
 ## Completed work and current work
@@ -259,10 +261,10 @@ Changes on the feature branch:
 - Added five regression tests for initial-preview disclosure, later-preview wording, stable wording, invalid version/acknowledgement combinations and CLI file generation. Wired them into Linux CI, Windows package validation, Pages validation and the release preflight; all passed on PR head `b586933`.
 
 **Currently in progress**
-- Full module-by-module code audit beyond the authentication, HTTP server, updater and settings paths reviewed during this pass.
+- Static security/source audit complete for the critical host-only, auth/trust-store, updater, WAV upload, discovery, dashboard rendering, Windows lifecycle and release-workflow paths. Broader cross-module reliability/troubleshooting review remains, but is no longer the first-alpha critical-path blocker.
 - Physical Windows runtime validation: audio devices, tray/Explorer recovery, input hooks, tint, sleep/resume and sustained operation — **deferred until after first preview; required before stable**.
 - Rendered dashboard accessibility, DPI and responsive review — **deferred until after first preview; required before stable**.
-- Integrate the four supplied SFX into the built-in sound library, level-match them and choose the default; verify GitHub Pages required-reviewer configuration and obtain owner publication approval.
+- Import the four prepared SFX, implement the optional installer component, and run a real Windows listening/upgrade check; separately verify GitHub Pages required-reviewer protection and obtain owner publication approval.
 
 ## Verification log
 
@@ -306,7 +308,7 @@ Changes on the feature branch:
 - Physical Windows 11 and second-device validation remain outstanding by owner decision; these are post-first-preview QA tasks and must be completed before stable.
 - Dashboard source contrast correction is complete. Rendered focus, border, DPI, zoom and responsive checks remain post-preview QA.
 - The website's GitHub Pages required-reviewer environment setting is external to the workflow and still needs owner verification; no Pages deployment was triggered.
-- Four creator-supplied WAV effects were received on 12 December 2026. All four are valid stereo PCM-16 WAVs at 44.1 kHz, with durations of 1.927 s, 0.998 s, 1.858 s and 4.249 s; no clipped samples were detected. Their average levels differ (Fart 2 is loudest; Fart 3 is quietest), so level matching and a Windows listening check are still required. They are not yet committed into the app's built-in asset library, and the default choice is not yet made. The icon is no longer a blocker: the approved website icon is used by the host tray, Finder window and installer, with website/embedded copies checked for parity. PR #11's final reviewed head `7d1e725` passed both PR workflows, and merge commit `208695a` passed post-merge Linux and Windows checks (runs 49006400295 and 49006400275).
+- Four creator-supplied WAV effects were received, validated and normalized to mono 22.05 kHz PCM-16 at approximately -20 LUFS with peaks below 0 dBTP. Fart 1 is the selected intended default. The ZIP handoff is checksum-verified; `scripts/import-sound-library.ps1` validates the manifest and RIFF/PCM structure, performs safe atomic replacement and protects differing working-tree assets unless `-Force` is used. Its synthetic-archive test passes in Windows CI run [49037568336](https://github.com/blobbyofficial/fartclock/actions/runs/49037568336). The actual WAVs are still not committed, and the Inno Setup component plus upgrade-preservation test remain pending. A real Windows listening check is also still needed. The obsolete homepage PR [#12](https://github.com/blobbyofficial/fartclock/pull/12) was closed because its branch is 204 commits behind main and would revert later website/release hardening; no branch was deleted.
 - Release binaries are unsigned. Code signing and Defender/SmartScreen reputation checks remain open.
 - Remote LAN control, pairing and phone-as-controller remain unavailable; do not weaken the HTTP-only restrictions. A proper HTTPS and certificate-trust model is future work.
 - The release workflow accepts `ALPHA-TESTING-DEFERRED` only for the repository's first preview release. Preview remains explicitly unvalidated; no alpha release is approved or published from this session.
