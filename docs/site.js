@@ -100,8 +100,8 @@
         byId('releaseState').textContent = 'Release packages are incomplete';
         byId('releaseVersion').textContent = (release.tag_name || 'A release') + ' is missing a required package or checksum.';
         setReleaseContext(
-          'FartClock is a Windows tray utility. A release is listed, but its packages have not all passed the website checks.',
-          'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
+          'FartClock is a Windows tray utility. A release is listed, but its packages have not all passed the website checks. The first alpha is host-only; Finder is discovery-only and remote control is unavailable.',
+          'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable.',
           'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
         );
         setUnavailable(installerLink, 'Packages not ready');
@@ -124,8 +124,8 @@
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
       setReleaseContext(
-        'FartClock is a Windows tray utility. Official release availability is being verified.',
-        'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified. Remote dashboard control is not part of the first alpha.',
+        'FartClock is a Windows tray utility. Official release availability is being verified. The first alpha is host-only; Finder is discovery-only and remote control is unavailable.',
+        'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable.',
         'Release information could not be verified. Downloads remain disabled. The first alpha is host-only and remote dashboard control is unavailable.'
       );
       setUnavailable(installerLink, 'Release check unavailable');
