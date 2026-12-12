@@ -192,7 +192,13 @@ async function main() {
   try {
     await page.waitForFunction(() => {
       const button = document.querySelector('#playButton');
-      return button && button.getClientRects().length > 0 && !button.disabled && document.querySelector('#heroStatus')?.textContent === 'Farting enabled';
+      const label = document.querySelector('#playButtonLabel');
+      const toast = document.querySelector('#toast');
+      return button && label && toast &&
+        button.getClientRects().length > 0 &&
+        !button.disabled &&
+        label.textContent === 'PLAY FART' &&
+        document.querySelector('#heroStatus')?.textContent === 'Farting enabled';
     }, null, { timeout: 10000 });
   } catch (error) {
     const debug = await page.evaluate(() => ({

@@ -1157,6 +1157,11 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(html), `id="playButtonLabel"`) ||
+		!strings.Contains(string(html), `id="toast"`) ||
+		!strings.Contains(string(js), `$('playButtonLabel').textContent`) {
+		t.Fatal("dashboard Play button label or live notification region is missing from the embedded document")
+	}
 	if !strings.Contains(string(html), `id="hostIdentity"`) ||
 		!strings.Contains(string(js), `$('hostIdentity').textContent`) {
 		t.Fatal("host Devices page does not display the installation identity from /api/connect")
