@@ -1,74 +1,212 @@
 # FartClock — Master Development Status
 
-**Status:** Baseline audit required  
+**Status:** Active development; initial quantified baseline established  
 **Canonical branch:** `main`  
-**Owner:** Sole Lead Developer  
-**Last verified:** 2026-12-12
+**Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
+**Audit branch:** `fix/host-only-dashboard-access`  
+**Audited code head:** `822e2e9cba6ef2a40652f11b68f92c9e936b4b43` (before this status-file update)  
+**Open PR:** [#11 — keep HTTP dashboard host-only](https://github.com/blobbyofficial/fartclock/pull/11)  
+**Last updated:** 2026-12-12
 
-> This document is the single active development status record. Update it as work is inspected, implemented and verified. Do not invent percentages or mark work complete without evidence.
+> This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. No release or Pages deployment has been triggered.
 
 ## Overall progress
 
-**Overall:** Not yet assessed.
+**Overall completion: 67.56% (reported as 68%)**
 
-Do not assign a percentage until the audit establishes a defensible task inventory and denominator. Track implementation, automated verification and manual/physical verification separately.
+`[█████████████████░░░░░░░░]` **67.56%**
 
-| Area | Implementation | Automated verification | Manual/physical verification | Status |
-|---|---|---|---|---|
-| Core Windows application and runtime | Not assessed | Not assessed | Not assessed | NOT STARTED |
-| UI and UX | Not assessed | Not assessed | Not assessed | NOT STARTED |
-| Networking and device management | Not assessed | Not assessed | Not assessed | NOT STARTED |
-| Website | Not assessed | Not assessed | Not assessed | NOT STARTED |
-| Installer and packaging | Not assessed | Not assessed | Not assessed | NOT STARTED |
-| Security and reliability | Not assessed | Not assessed | Not assessed | NOT STARTED |
-| Documentation and release engineering | Not assessed | Not assessed | Not assessed | NOT STARTED |
+**Change since previous report:** N/A. This is the first quantified baseline; the previous tracker explicitly had no assessed percentage.
 
-## Immediate baseline tasks
+### Calculation method — fixed baseline
 
-- [ ] Inspect current `main` commit and confirm the working tree is understood.
-- [ ] Read README, SECURITY.md, development workflow, project readiness checklist, release checklist and branch consolidation record.
-- [ ] Inspect repository structure, build scripts and CI workflows.
-- [ ] Run existing automated tests and record exact commands/results.
-- [ ] Run available builds and record exact commands/results.
-- [ ] Separate pre-existing failures from regressions.
-- [ ] Audit application, UI, networking, website and installer.
-- [ ] Identify the five highest-priority risks or unfinished tasks.
-- [ ] Begin implementation of the highest-priority item.
+The denominator is **40 work packages: four in each of the ten assignment phases**. Each package has equal value within its phase. The phase weights below reflect the relative scope and risk in the master assignment and total exactly 100%. The package inventory and weights must remain fixed between reports; add or remove work only with a written reason and a recalculation of the historical baseline.
 
-## Priority backlog
+Package credit:
+- **COMPLETE** = 1.00. Implementation and its designated automated verification have evidence.
+- **NEEDS TESTING** = 0.50. Implementation is present, but a required verification gate is outstanding.
+- **IN PROGRESS** = 0.25. Work has started, but the package is not deliverable yet.
+- **NOT STARTED / BLOCKED** = 0.00.
 
-Populate this section after the baseline audit. Every item must identify the affected component, expected outcome, verification method and status.
+Phase completion = the four package credits divided by four. Overall completion = the sum of each phase completion multiplied by its fixed phase weight. Percentages include source implementation and required automated verification; physical-only test packages remain at zero until actually done. The score is a development-completion estimate, **not** an alpha-release-readiness score.
+
+| Assignment phase | Weight | Package credits | Phase progress | Progress bar | Status |
+|---|---:|---:|---:|---|---|
+| 1. Baseline audit | 8% | 2.25 / 4 | 56.25% | `███████████░░░░░░░░░` | IN PROGRESS |
+| 2. Core application/runtime | 17% | 2.50 / 4 | 62.50% | `█████████████░░░░░░░` | NEEDS TESTING |
+| 3. UI and UX | 10% | 1.75 / 4 | 43.75% | `█████████░░░░░░░░░░░` | IN PROGRESS |
+| 4. Networking/device management | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
+| 5. Website | 8% | 3.50 / 4 | 87.50% | `██████████████████░░` | NEEDS TESTING |
+| 6. Installer/packaging | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
+| 7. Security/reliability | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
+| 8. Testing/quality gates | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | NEEDS TESTING |
+| 9. Documentation/project hygiene | 5% | 3.25 / 4 | 81.25% | `████████████████░░░░` | IN PROGRESS |
+| 10. Release readiness | 8% | 2.00 / 4 | 50.00% | `██████████░░░░░░░░░░` | BLOCKED |
+
+Weighted calculation:
+`(8×56.25 + 17×62.5 + 10×43.75 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×81.25 + 8×50) ÷ 100 = 67.5625%`.
+
+### Implementation and verification tracks
+
+These are diagnostic tracks and are **not added a second time** to the weighted overall score.
+
+| Track | Estimate | Evidence / limitation |
+|---|---:|---|
+| Source implementation | 72% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Several physical behaviours and polish items remain. |
+| Automated verification | 74% | Main CI and both PR workflows pass, including Go tests, static analysis, website/browser checks, Windows cross-build, native Windows package build and installer smoke tests. Broader stress/race and complete edge-case coverage remain. |
+| Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
+
+## Phase work packages
+
+The following 40 packages are the denominator. Their scope and phase weights are the baseline and must not be silently changed.
+
+### 1. Baseline audit — 8%
+
+- [x] Read the master assignment, current status, README, security policy, development workflow, branch consolidation, readiness checklist, release checklist, repository setup and UI design-system documentation. **COMPLETE**
+- [x] Map the complete recursive repository tree, build scripts, CI workflows, application entry points, web source/embedded assets and installer layout. **COMPLETE**
+- [ ] Finish the module-by-module review of every code path, ignored error, concurrency boundary and failure-recovery path. **IN PROGRESS**
+- [ ] Run local baseline tests/builds and record results from a local checkout. **BLOCKED in this execution environment:** GitHub-hosted CI is available, but the container could not resolve GitHub to clone the source. Do not record local commands as run.
+
+### 2. Core application and runtime — 17%
+
+- [x] Settings validation, persistence, recovery and legacy interval migration have implementation and Go regression tests. **COMPLETE**
+- [x] Scheduler interval handling, quiet hours, pause/disable overrides, cooldowns and non-overlapping playback policy have implementation and Go regression tests. **COMPLETE**
+- [ ] Windows audio restoration and tray/startup/single-instance integrations have source and automated test coverage; verify real devices, Explorer restart and session behaviour. **NEEDS TESTING**
+- [ ] Verify sleep/resume, device removal, long-duration schedules, repeated launches, unexpected termination, resource use and sustained operation on physical Windows. **NOT STARTED**
+
+### 3. UI and UX — 10%
+
+- [x] The dashboard has implemented views and a canonical `web/` source with embedded assets. **COMPLETE**
+- [ ] Complete the visual consistency and accessibility pass. The design system documents a concrete contrast concern: `--dim` measures 3.49:1 on panel2 and 3.73:1 on panel backgrounds, below 4.5:1 for normal text. **IN PROGRESS**
+- [ ] Add/complete automated dashboard-specific responsive, keyboard and accessibility regression checks; existing website browser tests do not verify every dashboard state. **NEEDS TESTING**
+- [ ] Manually verify keyboard navigation, focus, 320/360/390 px layouts, zoom, DPI scaling, window resizing and reduced motion. **NOT STARTED**
+
+### 4. Networking and device management — 12%
+
+- [x] Host/Origin/subnet checks, loopback-only host-management endpoints and HTTP fail-closed controller API restrictions have source and regression tests. PR #11 additionally blocks non-loopback HTTP dashboard HTML/assets. **COMPLETE on the PR branch; awaiting review/integration**
+- [x] Controller trust-store, pairing approval/denial, credential validation, revocation and rate-limiting logic have source and automated tests. Remote use remains unavailable over current HTTP. **COMPLETE**
+- [x] UDP discovery, mDNS name resolution and Finder discovery-only behaviour have source and unit tests. **COMPLETE**
+- [ ] Verify Wi-Fi/Ethernet combinations, multiple hosts, firewall/client isolation, DHCP changes, discovery after reboot and a future HTTPS/certificate-trust model on real devices. **NOT STARTED**
+
+### 5. Website — 8%
+
+- [x] Product, installation, host-only scope, security warnings and release-state content are implemented. **COMPLETE**
+- [x] Release loader checks the expected official installer, Finder ZIP and checksum assets and fails closed on incomplete releases. **COMPLETE**
+- [x] CI validates local links/assets, CSP and release state, and runs the website browser test. **COMPLETE**
+- [ ] Confirm GitHub Pages environment required-reviewer protection and manually inspect the deployed site at desktop/mobile widths after owner-approved deployment. **NEEDS TESTING** — no deployment was triggered.
+
+### 6. Installer and packaging — 10%
+
+- [x] Inno Setup per-user host installer, startup registration, shortcuts, upgrade handling and preservation of user settings/sounds are implemented. **COMPLETE**
+- [x] Finder is packaged separately with its icon and matching `VERSION.txt`; package checksums are generated and validated. **COMPLETE**
+- [x] Windows CI builds Setup.exe and Finder ZIP and smoke-tests fresh install, upgrade, legacy cleanup and uninstall/data preservation. **COMPLETE on hosted runner**
+- [ ] Verify clean standard-user Windows 11 install, update, interrupted upgrade/rollback, uninstall and preservation on physical machines. **NOT STARTED**
+
+### 7. Security and reliability — 12%
+
+- [x] Host-only HTTP restrictions, loopback host-management API boundaries, request validation and relevant regression tests are implemented. **COMPLETE on the PR branch**
+- [x] Updater validates channels/versions/URLs, limits download size, constrains redirects and verifies SHA-256 before installer launch; Go tests cover these boundaries. **COMPLETE**
+- [x] CI/release workflows include restrictive job permissions, pinned actions and manual release/deployment gates, with static checks. **COMPLETE**
+- [ ] Complete a further independent security review and Windows Defender/SmartScreen checks; release binaries are unsigned and HTTPS/certificate trust for remote control is not implemented. **NOT STARTED**
+
+### 8. Testing and quality gates — 10%
+
+- [x] Go unit tests and static analysis run in main/PR CI. **COMPLETE**
+- [x] Node release-manifest/site-loader checks and the website Chromium browser test run in CI. **COMPLETE**
+- [x] Windows x64 build, Windows-aware vet, Inno Setup build, package validation and installer smoke test pass in the Windows workflow. **COMPLETE**
+- [ ] Add/run broader race, stress and failure-injection checks and complete physical Windows/manual QA. **NOT STARTED**
+
+### 9. Documentation and project hygiene — 5%
+
+- [x] README, SECURITY.md and the single-developer workflow describe the host-only alpha boundary and current development limitations. **COMPLETE**
+- [x] Reviewed the readiness/release checklists and branch consolidation record; `main` is the only remote branch and the previous developer workstreams are retired. **COMPLETE**
+- [x] Establish this single authoritative progress tracker with fixed task inventory, weights, calculation and evidence log. **COMPLETE**
+- [ ] Finish the broader cross-document consistency and end-user troubleshooting review after the code audit. **IN PROGRESS**
+
+### 10. Release readiness — 8%
+
+- [x] Release and Pages workflows are manual-dispatch only; release publishing requires the default branch, validation acknowledgements and explicit `PUBLISH` confirmation. **COMPLETE**
+- [x] Release manifest generation, version/channel validation and package/checksum integrity checks exist and run in CI. **COMPLETE**
+- [ ] Replace provisional `assets/default.wav` and icon with the final creator-supplied assets. They were not available in this working session; no replacements were invented. **NOT STARTED**
+- [ ] Complete clean Windows 11 and second-device validation, final release-checklist evidence, external Pages environment protection check and owner-approved release decision. **NOT STARTED / BLOCKED on physical validation and owner approval**
+
+## Immediate development change
+
+### PR #11 — host-only HTTP dashboard restriction
+
+**Branch:** `fix/host-only-dashboard-access`  
+**PR:** https://github.com/blobbyofficial/fartclock/pull/11  
+**Current audited head:** `822e2e9cba6ef2a40652f11b68f92c9e936b4b43` (status-file commit follows this head)
+
+Finding: the HTTP-only host already blocked non-loopback controller API requests and kept host-management APIs loopback-only, but the dashboard root page and static assets were exempted from controller authentication. A LAN peer could therefore fetch the UI even though its controller API requests were denied. This was inconsistent with the host-only alpha requirement and the previous public security wording overstated the remaining API exposure.
+
+Changes on the feature branch:
+- `internal/server/auth.go`: reject non-loopback HTTP requests for `/` and `/assets/*`; retain host-loopback HTTP and the future TLS path, where the existing controller/API checks still apply.
+- `internal/server/auth_test.go`: add regressions for HTTP denial on the dashboard and assets, plus host-loopback and future TLS allowance.
+- `README.md`, `SECURITY.md`, `docs/index.html`: correct security and access descriptions.
+- `scripts/check-website.mjs`: update the stale assertion that still required the previous inaccurate wording.
+
+**PR verification on head `822e2e9`:**
+- Linux CI run [48948424054](https://github.com/blobbyofficial/fartclock/actions/runs/48948424054): **passed**. This includes website link/manifest checks, release workflow checks, Node tests, Chromium website test, `go test ./...`, `go vet ./...`, Windows x64 cross-builds and Windows-target `go vet -unsafeptr=false ./...`.
+- Windows package run [48948423997](https://github.com/blobbyofficial/fartclock/actions/runs/48948423997): **passed**. This includes website/release checks, dashboard asset parity, Go tests, Windows-aware vet, native host/Finder builds, Inno Setup compilation, package/checksum validation and installer lifecycle smoke test.
+- The first PR attempt at `cf09293` failed because the website checker still required the superseded sentence. The assertion was corrected in `822e2e9`; the rerun passed. This was a test/documentation mismatch, not a Go test failure.
+- No local Go test/build was run because a local checkout could not be obtained in this environment.
+- PR #11 remains **open and unmerged**. No release or website deployment was triggered. Physical host testing is still outstanding.
+
+## Five highest-priority outstanding tasks
 
 | Priority | Task | Expected outcome | Verification | Status |
-|---|---|---|---|---|
-| 1 | Pending baseline audit | Evidence-based first priority | To be defined | NOT STARTED |
-| 2 | Pending baseline audit | Evidence-based second priority | To be defined | NOT STARTED |
-| 3 | Pending baseline audit | Evidence-based third priority | To be defined | NOT STARTED |
-| 4 | Pending baseline audit | Evidence-based fourth priority | To be defined | NOT STARTED |
-| 5 | Pending baseline audit | Evidence-based fifth priority | To be defined | NOT STARTED |
+|---:|---|---|---|---|
+| 1 | Review and integrate PR #11 | Enforce host-only HTTP dashboard access without breaking host-loopback behaviour or the future TLS path. | Owner review; inspect PR diff; verify post-merge main CI. | NEEDS REVIEW |
+| 2 | Finish security/code audit and concurrency testing | Inspect all remaining routes, file operations, error handling and lock boundaries; add race/stress tests where valuable. | Full source review, Go race/stress runs, regression tests and CI. | IN PROGRESS |
+| 3 | Physical Windows 11 runtime QA | Verify audio/mute restoration, tray/Explorer recovery, hotkeys/mouse filters, tint overlay, sleep/resume and long-duration scheduling. | Recorded tests on a physical Windows 11 x64 machine. | NOT STARTED |
+| 4 | Cross-device network validation | Prove discovery works on supported Wi-Fi/Ethernet layouts while remote control remains unavailable over HTTP. | Two-device tests, firewall/client-isolation cases, reboot/DHCP checks. | NOT STARTED |
+| 5 | Clean-machine installer and UI quality pass | Verify install/update/rollback/uninstall on clean Windows and fix dashboard contrast/responsive/accessibility issues. | Physical install smoke tests plus viewport, keyboard, focus and contrast checks. | NOT STARTED |
+
+## Completed work and current work
+
+**Completed in this session**
+- Read the two master documents and the required project/security/workflow/readiness/release/design documentation.
+- Inspected the full 107-file repository tree and major application, server/authentication, discovery, dashboard, website, installer, update and workflow surfaces.
+- Confirmed main CI is green and reviewed recent Windows package workflow evidence.
+- Found and fixed the HTTP dashboard HTML/static asset exposure on the feature branch.
+- Added regression tests and corrected stale public security wording and the website checker.
+- Passed both Linux CI and Windows package CI on PR #11 head `822e2e9`.
+
+**Currently in progress**
+- Full module-by-module code audit.
+- Broader concurrency/error-path testing.
+- PR #11 review/integration.
+- Master tracker maintenance and documentation consistency review.
 
 ## Verification log
 
-No new verification results have been recorded in this status file yet. Add entries with:
-- Date and commit SHA.
-- Exact command or manual procedure.
-- Environment (including Windows version where relevant).
-- Result and relevant CI/workflow URL.
-- Failures, limitations or untested cases.
+| Date | Commit / ref | Command or procedure | Environment | Result |
+|---|---|---|---|---|
+| 2026-12-12 | main `2cb6367` | Main CI workflow: website/release checks, Node/Chromium tests, `go test ./...`, `go vet ./...`, Windows x64 build and Windows-target vet | GitHub-hosted Ubuntu runner | PASS — run [48947978329](https://github.com/blobbyofficial/fartclock/actions/runs/48947978329) |
+| 2026-12-12 | PR #11 `cf09293` | PR CI | GitHub-hosted Ubuntu runner | FAIL at website copy assertion before Go tests; corrected in `822e2e9` |
+| 2026-12-12 | PR #11 `822e2e9` | CI including `go test ./...`, both vet paths, website/Chromium checks and cross-build | GitHub-hosted Ubuntu runner | PASS — run [48948424054](https://github.com/blobbyofficial/fartclock/actions/runs/48948424054) |
+| 2026-12-12 | PR #11 `822e2e9` | Native Windows build, dashboard asset checks, Go tests, Windows vet, Inno Setup, package checksums and installer smoke test | GitHub-hosted Windows runner | PASS — run [48948423997](https://github.com/blobbyofficial/fartclock/actions/runs/48948423997) |
+| 2026-12-12 | PR #11 branch | `go test ./...`, build commands locally | Current execution environment | NOT RUN — GitHub DNS/network access prevented obtaining a local checkout |
+| 2026-12-12 | PR #11 branch | Physical tray/audio/network/clean-machine checks | Physical Windows 11 hardware | NOT RUN in this session |
 
-## Known constraints to preserve
+## Known blockers and release gaps
 
-- `main` is the sole canonical branch.
-- The previous multi-developer workstreams have been retired; do not recreate per-developer reports or handoffs.
-- The current host listener is HTTP-only. Preserve the fail-closed restriction on remote pairing and non-loopback controller API access over plain HTTP.
-- Host-management APIs remain loopback-only.
-- Do not publish a public release or production deployment without explicit project-owner approval.
-- A passing CI run does not replace clean-machine installer checks or physical Windows validation.
+- No physical Windows 11 x64 verification has been recorded for the current build.
+- No second-device Wi-Fi/Ethernet/Finder discovery test has been completed in this session.
+- The dashboard contrast issue described in Phase 3 remains open.
+- The website's GitHub Pages required-reviewer environment setting is external to the workflow and still needs owner verification; no Pages deployment was triggered.
+- Final creator-supplied sound and icon assets are not available in this working session. The current assets remain provisional.
+- Release binaries are unsigned. Code signing and Defender/SmartScreen reputation checks remain open.
+- Remote LAN control, pairing and phone-as-controller remain unavailable; do not weaken the HTTP-only restrictions. A proper HTTPS and certificate-trust model is future work.
+- The release checklist remains a release gate. No alpha release is approved or published.
 
-## Blockers and release gaps
+## Constraints to preserve
 
-Record confirmed blockers here after the audit. Distinguish verified blockers from assumptions. Do not claim release readiness until the project readiness and release checklists have been reviewed and all required evidence exists.
-
-## Five next actions
-
-Populate after completing the baseline audit. Keep this list short, concrete and ordered by impact.
+- `main` is the only canonical branch; use short-lived feature branches and PRs.
+- Do not recreate the retired developer branches or separate workstreams.
+- Keep host-management APIs loopback-only.
+- Do not permit non-loopback controller API access or remote pairing over plain HTTP.
+- Finder discovery must not grant control.
+- Do not publish releases or deploy Pages without explicit owner approval.
+- Do not treat hosted CI or an installer smoke test as a substitute for physical Windows validation.
