@@ -214,10 +214,30 @@ async function main() {
   const playLabel = page.locator('#playButtonLabel');
   await playButton.click();
 
-  await page.waitForFunction(() => {
-    const button = document.querySelector('#playButton');
-    return button?.disabled && document.querySelector('#playButtonLabel')?.textContent === 'PLAYING…';
-  }, null, { timeout: 3000 });
+  try {
+    await page.waitForFunction(() => {
+      const button = document.querySelector('#playButton');
+      return button?.disabled && document.querySelector('#playButtonLabel')?.textContent === 'PLAYING…';
+    }, null, { timeout: 3000 });
+  } catch (error) {
+    const debug = await page.evaluate(() => ({
+      buttonExists: !!document.querySelector('#playButton'),
+      buttonDisabled: document.querySelector('#playButton')?.disabled ?? null,
+      buttonLabel: document.querySelector('#playButtonLabel')?.textContent ?? null,
+      buttonAriaLabel: document.querySelector('#playButton')?.getAttribute('aria-label') ?? null,
+      heroStatus: document.querySelector('#heroStatus')?.textContent ?? null,
+      toast: document.querySelector('#toast')?.textContent ?? null,
+      toastVisible: document.querySelector('#toast')?.classList.contains('show') ?? null
+    }));
+    throw new Error('Playback did not enter PLAYING state: ' + JSON.stringify({
+      ...debug,
+      playRequests,
+      hostStatePlaying: state.playing,
+      networkTrace,
+      diagnostics,
+      timeout: error.message
+    }));
+  }
 
   assert.equal(await playButton.getAttribute('aria-label'), 'Sound playback in progress');
   assert.equal(await page.locator('#heroStatus').textContent(), 'Sound playing');
