@@ -37,7 +37,7 @@ assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED
 assert.match(releaseWorkflow, /if: inputs\.confirmation == 'PUBLISH' && \(inputs\.windows_validation == 'WINDOWS-TESTED' \|\| \(inputs\.channel == 'preview' && inputs\.windows_validation == 'ALPHA-TESTING-DEFERRED'\)\)/, 'Release job must require PUBLISH and either passed Windows validation or an initial-preview-only deferral');
 assert.match(releaseWorkflow, /const alphaTestingDeferred = context\.payload\.inputs\.channel === 'preview'/, 'Testing deferral must only apply to preview releases');
 assert.match(releaseWorkflow, /windows_validation.*ALPHA-TESTING-DEFERRED/, 'The exact deferral acknowledgement must be checked');
-assert.match(releaseWorkflow, /if \(alphaTestingDeferred\)[\s\S]*?repos\.listReleases[\s\S]*?previousReleases\.data\.length !== 0/, 'Testing deferral must only be usable on the first published release');
+assert.match(releaseWorkflow, /if \(alphaTestingDeferred\)[\s\S]*?repos\.listReleases[\s\S]*?previousReleases\.data\.some\(\(release\) => !release\.draft && Boolean\(release\.published_at\)\)/, 'Testing deferral must only be usable on the first published release');
 assert.match(releaseWorkflow, /const expectedRef = 'refs\/heads\/' \+ context\.payload\.repository\.default_branch/, 'Release must identify the default branch');
 assert.match(releaseWorkflow, /context\.ref !== expectedRef/, 'Release must reject dispatches from unmerged branches');
 
