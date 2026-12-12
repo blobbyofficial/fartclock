@@ -177,6 +177,38 @@ func TestPreviewDoesNotConsumeScheduleQuota(t *testing.T) {
 	}
 }
 
+func TestPreviewRejectsNonWAVFiles(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, data := range map[string][]byte{
+		"default.wav": []byte("default"),
+		"notes.txt":   []byte("not audio"),
+	} {
+		if err := os.WriteFile(filepath.Join(sounds, name), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var playerCalls atomic.Int32
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		playerCalls.Add(1)
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	if err := m.PreviewSound("notes.txt"); err == nil {
+		t.Fatal("preview accepted a non-WAV sound-library file")
+	}
+	if got := playerCalls.Load(); got != 0 {
+		t.Fatalf("player called %d times for a non-WAV file, want 0", got)
+	}
+}
+
 func TestPreviewRespectsDisabledState(t *testing.T) {
 	dir := t.TempDir()
 	sounds := filepath.Join(dir, "sounds")
