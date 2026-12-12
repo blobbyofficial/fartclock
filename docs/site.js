@@ -13,11 +13,89 @@
   const finderLink = byId('finderDownload');
   const checksumsLink = byId('checksumsDownload');
 
+  function installCharacterHover(root) {
+    if (!root || !root.childNodes || typeof document.createTreeWalker !== 'function') return;
+
+    const walker = document.createTreeWalker(root, 4);
+    const textNodes = [];
+    while (walker.nextNode()) textNodes.push(walker.currentNode);
+
+    const characters = [];
+    for (const textNode of textNodes) {
+      const fragment = document.createDocumentFragment();
+      for (const glyph of Array.from(textNode.nodeValue || '')) {
+        const character = document.createElement('span');
+        character.className = 'character';
+        character.textContent = glyph;
+
+        if (!/\s/u.test(glyph)) {
+          character.dataset.hoverIndex = String(characters.length);
+          characters.push(character);
+        }
+
+        fragment.appendChild(character);
+      }
+      textNode.parentNode.replaceChild(fragment, textNode);
+    }
+
+    let activeIndex = -1;
+
+    function clearEmphasis() {
+      if (activeIndex === -1) return;
+      for (const character of characters) {
+        character.classList.remove('weight-1', 'weight-2', 'weight-3');
+      }
+      activeIndex = -1;
+    }
+
+    function emphasize(index) {
+      if (!Number.isInteger(index) || index < 0 || index >= characters.length) {
+        clearEmphasis();
+        return;
+      }
+      if (index === activeIndex) return;
+
+      activeIndex = index;
+      characters.forEach((character, characterIndex) => {
+        const distance = Math.abs(characterIndex - index);
+        const level = distance === 0 ? 3 : distance <= 2 ? 2 : distance <= 5 ? 1 : 0;
+        character.classList.remove('weight-1', 'weight-2', 'weight-3');
+        if (level > 0) character.classList.add('weight-' + level);
+      });
+    }
+
+    root.addEventListener('pointermove', (event) => {
+      const target = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('.character')
+        : null;
+      if (!target || !root.contains(target)) {
+        clearEmphasis();
+        return;
+      }
+      const index = Number(target.dataset.hoverIndex);
+      emphasize(Number.isInteger(index) ? index : -1);
+    });
+
+    root.addEventListener('pointerleave', clearEmphasis);
+    root.addEventListener('focusin', (event) => {
+      const link = event.target && typeof event.target.closest === 'function'
+        ? event.target.closest('a')
+        : null;
+      const target = link ? link.querySelector('.character[data-hover-index]') : null;
+      emphasize(target ? Number(target.dataset.hoverIndex) : -1);
+    });
+    root.addEventListener('focusout', clearEmphasis);
+  }
+
+  installCharacterHover(byId('heroText'));
+  installCharacterHover(byId('footerText'));
+
   function setUnavailable(link, message) {
     link.removeAttribute('href');
     link.setAttribute('aria-disabled', 'true');
     link.classList.add('disabled');
-    link.textContent = message;
+    if (link.id !== 'checksumsDownload') link.setAttribute('tabindex', '0');
+    link.setAttribute('data-release-status', message);
   }
 
   function setReleaseContext(description, faq, footer) {
@@ -62,9 +140,11 @@
     link.href = asset.browser_download_url;
     link.setAttribute('aria-disabled', 'false');
     link.classList.remove('disabled');
-    link.textContent = label;
-    const size = formatBytes(asset.size);
-    if (size && metadataId) byId(metadataId).textContent += ' · ' + size;
+    link.removeAttribute('data-release-status');
+    if (metadataId) {
+      const size = formatBytes(asset.size);
+      if (size) byId(metadataId).textContent += ' · ' + size;
+    }
   }
 
   async function loadRelease() {
@@ -121,8 +201,8 @@
         tag + ' is available as a ' + channel.toLowerCase() + ' release. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable. Verify packages with the published SHA-256 checksum file.',
         tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
       );
-      setAvailable(installerLink, installer, 'Download FartClock Setup.exe', 'installerMeta');
-      setAvailable(finderLink, finder, 'Download FartClock Finder.zip', 'finderMeta');
+      setAvailable(installerLink, installer, 'victim', 'installerMeta');
+      setAvailable(finderLink, finder, 'villain', 'finderMeta');
       setAvailable(checksumsLink, checksums, 'Download SHA256SUMS.txt', null);
     } catch (error) {
       byId('releaseState').textContent = 'Release feed unavailable';
