@@ -12,8 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-2',
-  'site.js?v=20261212-2',
+  'site.css?v=20261212-3',
+  'site.js?v=20261212-3',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
@@ -58,12 +58,14 @@ for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
   assert.doesNotMatch(element[0], /\bhref=/i, id + ' must not have a fake clickable destination before release');
 }
 
-assert.match(html, /id="previewNotice"[^>]*hidden/, 'The preview validation disclosure must start hidden until a preview release is actually listed');
-assert.ok(html.includes('This is not a validated release.'), 'Visible preview notice must disclose that the first preview is not validated');
-assert.match(js, /const validationOutstanding = release\.prerelease &&[\s\S]*?!publicReleases\.some\(\(item\) => !item\.prerelease\)/, 'Preview releases must stay labelled unvalidated until a stable release exists');
-assert.match(js, /Experimental preview — physical QA outstanding/, 'Release status must visibly identify experimental previews');
-assert.match(js, /Physical Windows, audio\/tray\/session, installer and second-device discovery QA is outstanding/, 'Preview copy must disclose the physical QA backlog');
+assert.match(html, /id="previewNotice"[^>]*hidden/, 'The preview validation disclosure must start hidden until a preview release is listed');
+assert.ok(html.includes('This is not a validated release.'), 'Preview copy must disclose that the first preview is not validated');
+assert.match(js, /const validationOutstanding = release\.prerelease &&[\s\S]*?!publicReleases\.some\(\(item\) => !item\.prerelease\)/, 'Preview releases must stay unvalidated until a stable release exists');
+assert.match(js, /Experimental preview .*physical Windows, audio\/tray\/session, installer and second-device QA remain outstanding/, 'Preview status must disclose the physical QA backlog');
 assert.match(js, /setPreviewNotice\(validationOutstanding, tag\)/, 'Preview notice must track the selected release state');
+assert.match(css, /\.preview-notice\s*\{[^}]*bottom:\s*44px;/s, 'Preview disclosure must clear the expanded desktop footer');
+assert.match(css, /@media \(max-width: 480px\)\s*\{[\s\S]*?\.preview-notice\s*\{[^}]*bottom:\s*40px;/, 'Preview disclosure must clear the mobile footer');
+assert.match(css, /height:\s*38px;[\s\S]*?line-height:\s*36px;/, 'The footer must be tall enough for its 30px text');
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
 assert.match(html, /id="releaseDetails"[^>]*\bhidden\b/i, 'Release metadata must remain hidden even if stylesheets are stale.');
 assert.match(html, /id="installerDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable host download must be inert and not keyboard-focusable.');
@@ -84,7 +86,7 @@ assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile typography styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
-assert.match(css, /font-weight:\s*700/, 'The hover effect must support the strongest emphasis level.');
+assert.match(css, /-webkit-text-stroke-width:\s*0\.5px/, 'The hover effect must support the strongest emphasis without changing font metrics.');
 assert.match(js, /distance <= 2 \? 2 : distance <= 5 \? 1/, 'The hover effect must taper across two and then three neighbouring characters.');
 assert.match(js, /remote dashboard control is unavailable/i,
   'Release announcements must retain the host-only alpha limitation.');
@@ -123,4 +125,9 @@ for (const channel of ['stable', 'preview']) {
   if (channel === 'preview') assert.ok(manifest.version.includes('-'), 'Preview manifest must use a prerelease version');
 }
 
-console.log('Website layout, character-weight interaction, official downloads and update manifests verified.');
+assert.ok(js.includes("installCharacterHover(byId('main'))"), 'The entire main text must receive the hover effect.');
+assert.ok(js.includes("word-hovered"), 'Red download labels must use whole-word hover emphasis.');
+assert.ok(css.includes('.download-link.word-hovered .character'), 'Whole-word emphasis must be isolated to the hovered download label.');
+assert.ok(css.includes('height: 38px;') && css.includes('line-height: 36px;'), 'The copyright footer must have enough height for its text.');
+assert.doesNotMatch(css, /\.character\.weight-[123]\s*\{[^}]*font-weight/i, 'Hover emphasis must not change font metrics.');
+console.log('Website layout, stable hover, whole-word download hover and update manifests verified.');

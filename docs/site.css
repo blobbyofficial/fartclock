@@ -82,18 +82,20 @@ body {
 }
 
 .character.weight-1 {
-  font-weight: 500;
-  -webkit-text-stroke-width: 0.12px;
+  -webkit-text-stroke-width: 0.15px;
 }
 
 .character.weight-2 {
-  font-weight: 600;
-  -webkit-text-stroke-width: 0.24px;
+  -webkit-text-stroke-width: 0.3px;
 }
 
 .character.weight-3 {
-  font-weight: 700;
-  -webkit-text-stroke-width: 0.36px;
+  -webkit-text-stroke-width: 0.5px;
+}
+
+/* A download word becomes bold as one unit, with no neighbouring emphasis. */
+.download-link.word-hovered .character {
+  -webkit-text-stroke-width: 0.65px;
 }
 
 .site-footer {
@@ -102,8 +104,8 @@ body {
   right: 0;
   bottom: 0;
   left: 0;
-  height: 20px;
-  overflow: hidden;
+  height: 38px;
+  overflow: visible;
   border-top: 1px solid #777777;
   background: var(--background);
   color: var(--foreground);
@@ -111,7 +113,7 @@ body {
   font-size: 30px;
   font-stretch: condensed;
   font-weight: 400;
-  line-height: 30px;
+  line-height: 36px;
   white-space: nowrap;
 }
 
@@ -123,7 +125,7 @@ body {
   position: fixed;
   z-index: 2;
   right: 12px;
-  bottom: 25px;
+  bottom: 44px;
   left: 12px;
   width: fit-content;
   max-width: calc(100vw - 24px);
@@ -163,6 +165,10 @@ body {
 }
 
 @media (max-width: 480px) {
+  .preview-notice {
+    bottom: 40px;
+  }
+
   #main {
     padding-inline: 16px;
   }
@@ -172,7 +178,9 @@ body {
   }
 
   .site-footer {
+    height: 34px;
     font-size: 26px;
+    line-height: 32px;
   }
 }
 
