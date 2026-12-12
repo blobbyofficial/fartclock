@@ -1,7 +1,8 @@
 # FartClock — Master Developer Assignment
 
 **Repository:** https://github.com/blobbyofficial/fartclock  
-**Canonical branch:** `main`  
+**Default/release-integration branch:** `main`  
+**Active development branch:** `development`  
 **Role:** Sole Lead Developer — full-project ownership
 
 ## Mission
@@ -12,10 +13,10 @@ This is an implementation assignment, not a request to produce plans and status 
 
 ## Non-negotiable rules
 
-1. Treat the latest `main` as the only canonical project state.
+1. Treat `main` as the default/release-integration branch and `development` as the active branch for ongoing implementation.
 2. Inspect existing code before changing or replacing it. Preserve working functionality and all integrated work.
 3. Do not recreate the deleted historical developer branches or revive the multi-developer workflow.
-4. Use short-lived feature branches from current `main` and pull requests back to `main`; keep changes focused and reviewable.
+4. Commit small, focused changes to `development`. For larger changes, use short-lived topic branches from `development` and open pull requests back to `development`. Promote reviewed, CI-passing development work into `main` by pull request.
 5. Never force-push shared history, overwrite unrelated work, or delete project data to simplify a task.
 6. Do not publish releases, production deployments or other externally visible releases without explicit owner approval.
 7. Never weaken security controls to make a feature appear functional.
@@ -27,7 +28,7 @@ This is an implementation assignment, not a request to produce plans and status 
 
 ## Phase 1 — Establish the real baseline
 
-- Fetch the latest `main`; verify the working tree and repository state.
+- Fetch the latest `development` and `main`; verify the branch relationship, working tree and repository state.
 - Read the README, security policy, development workflow, project readiness checklist, release checklist, branch consolidation record and existing development status.
 - Inspect the complete repository tree, build scripts, workflows, tests and application entry points.
 - Identify the actual current architecture and supported platforms.
@@ -189,7 +190,7 @@ Prioritise improvements by user impact, risk and maintenance cost. Do not add fe
 ## Required tracking and reporting
 
 Maintain `docs/MASTER-DEVELOPMENT-STATUS.md` as the one authoritative live status document. It must contain:
-- Last updated date and current `main` commit.
+- Last updated date and current `development` and `main` commit SHAs.
 - Overall progress estimate with a clear explanation of what the percentage measures.
 - Separate implementation, automated testing and manual verification estimates.
 - Phase-by-phase task list with status: NOT STARTED, IN PROGRESS, NEEDS TESTING, BLOCKED or COMPLETE.
@@ -203,7 +204,7 @@ Never use a percentage without a defined denominator. Do not mark a feature comp
 
 ## Immediate execution order
 
-1. Inspect current `main` and verify repository state.
+1. Inspect current `development` and `main` and verify repository state.
 2. Read the existing readiness, release, security and consolidation documentation.
 3. Run baseline tests and builds; record failures.
 4. Audit the whole application and create/update `docs/MASTER-DEVELOPMENT-STATUS.md`.
