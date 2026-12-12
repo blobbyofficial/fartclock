@@ -4,7 +4,7 @@
 **Canonical branch:** `main`  
 **Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
 **Audit branch:** `fix/host-only-dashboard-access`  
-**Latest implementation revision before this documentation refresh:** `21978a334ac56414d875ff7defdfa0b535349fea` (includes main sync, preview disclosure, Chromium assertions and the host-local mDNS self-connection fix). PR #11 contains a two-parent merge of `main` commit `2cf6692779ea017da619bb017e5dafb88fe10faa` and is 0 commits behind `main`; hosted CI for the latest implementation revision is pending.
+**Latest verified implementation revision:** `8f7b13d7031dc42dc83aaf5d681ad84a05b2d1cb` (host-local mDNS boundary, dashboard playback initialisation, canonical/embedded asset parity, mobile navigation sizing and browser regressions). PR #11 contains a genuine two-parent merge of `main` commit `2cf6692779ea017da619bb017e5dafb88fe10faa` and is 0 commits behind `main`. Linux CI [run 48967764392](https://github.com/blobbyofficial/fartclock/actions/runs/48967764392) and Windows package workflow [run 48967764434](https://github.com/blobbyofficial/fartclock/actions/runs/48967764434) both completed successfully on this revision. Physical/manual QA remains deferred until after the first preview alpha and is not marked complete.
 **Open PR:** [#11 — harden host-only app and preview release path](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
@@ -66,7 +66,7 @@ These are diagnostic tracks and are **not added a second time** to the weighted 
 | Track | Estimate | Evidence / limitation |
 |---|---:|---|
 | Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Recent work also hardens host-only access, preview-release sequencing and dashboard contrast. Some assets and owner-side release configuration remain. |
-| Automated verification | 74% | Main CI and both PR workflows pass, including Go tests, static analysis, website/browser checks, Windows cross-build, native Windows package build and installer smoke tests. The new race-detector step also passes; additional failure-injection/stress and physical edge-case checks remain. |
+| Automated verification | 74% | Latest PR Linux CI and Windows package workflows pass on `8f7b13d`; coverage includes Go tests, static analysis, race detector, Windows cross-build, public-site and dashboard Chromium suites, asset parity, native Windows package build and installer smoke tests. Additional failure-injection/stress and physical edge-case checks remain. |
 | Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
 
 ## Phase work packages
@@ -245,7 +245,10 @@ Changes on the feature branch:
 - Fixed dashboard repeated-Play UX (BUG-001/003): the UI disables the control while starting/playing, distinguishes a request accepted by the host from a rejected request, avoids duplicate requests and refreshes only while playback is active. Core, API and Chromium regression coverage are in place.
 - Confirmed and documented BUG-002 scheduler policy: scheduled ticks during active playback are skipped, never queued or overlapped; one blocked event is retained per active playback, then the scheduler re-arms using the current interval after completion. The test covers 32 skipped ticks, one event, interval changes and resumption.
 - Preserved current `main`'s latest reference layout/inert-download/accessibility work while keeping the experimental preview QA notice and its release-state regression coverage.
-- Passed complete Linux CI and Windows package workflows on PR head `8e730b1`.
+- Passed complete Linux CI and Windows package workflows on PR head `8f7b13d` (runs [48967764392](https://github.com/blobbyofficial/fartclock/actions/runs/48967764392) and [48967764434](https://github.com/blobbyofficial/fartclock/actions/runs/48967764434)).
+- Fixed the dashboard Play control markup/JavaScript contract so the playback label exists, made toast notifications resilient to a missing/detached live-region node, and strengthened initialisation/static regression checks.
+- Fixed narrow-screen dashboard overflow by constraining the mobile sidebar/nav grid sizing while preserving internal horizontal navigation scrolling; retained 320px long-message and long-filename browser checks.
+- Kept canonical dashboard source files and embedded runtime assets byte-identical after the UI fixes; the asset-parity workflow passes.
 
 **Currently in progress**
 - Full module-by-module code audit beyond the audited core paths.
