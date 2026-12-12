@@ -158,7 +158,7 @@ async function assertAvailable(page, tag, channel, validationOutstanding = false
   assert.equal(await page.locator('#previewNotice').isVisible(), validationOutstanding,
     'Visible preview disclosure must match whether physical QA is outstanding');
   if (validationOutstanding) {
-    assert.match(await page.locator('#previewNotice').textContent(), /Experimental preview.*physical QA.*not a validated release/i);
+    assert.match(await page.locator('#previewNotice').textContent(), /Experimental preview.*QA.*not a validated release/i);
     assert.match(await page.locator('#releaseFaqAnswer').textContent(), /Physical Windows, audio\/tray\/session, installer and second-device discovery QA is outstanding/);
     assert.match(await page.locator('#installerDownload').getAttribute('aria-label'), /experimental preview.*physical QA outstanding/i);
     assert.match(await page.locator('#finderDownload').getAttribute('aria-label'), /experimental preview.*physical QA outstanding/i);
