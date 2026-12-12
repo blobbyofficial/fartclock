@@ -11,13 +11,12 @@
   const byId = (id) => document.getElementById(id);
   const installerLink = byId('installerDownload');
   const finderLink = byId('finderDownload');
-  const checksumsLink = byId('checksumsDownload');
 
   function setUnavailable(link, message) {
     link.removeAttribute('href');
     link.setAttribute('aria-disabled', 'true');
+    link.setAttribute('tabindex', '-1');
     link.classList.add('disabled');
-    link.textContent = message;
   }
 
   function setReleaseContext(description, faq, footer) {
@@ -58,11 +57,11 @@
     }
   }
 
-  function setAvailable(link, asset, label, metadataId) {
+  function setAvailable(link, asset, metadataId) {
     link.href = asset.browser_download_url;
     link.setAttribute('aria-disabled', 'false');
+    link.removeAttribute('tabindex');
     link.classList.remove('disabled');
-    link.textContent = label;
     const size = formatBytes(asset.size);
     if (size && metadataId) byId(metadataId).textContent += ' · ' + size;
   }
@@ -81,13 +80,12 @@
         byId('releaseState').textContent = 'No public downloads available';
         byId('releaseVersion').textContent = 'The app and its packages are still being validated.';
         setReleaseContext(
-          'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only; remote control is not available in the first alpha. No public download release is currently available.',
+          'FartClock is a Windows tray utility with a local dashboard. No public download release is currently available.',
           'There is no public download release yet. Development source and CI artifacts are not validated public downloads. The first alpha is host-only; Finder is discovery-only and remote control is unavailable.',
           'No public download release is available yet. The first alpha is host-only; remote control is unavailable.'
         );
         setUnavailable(installerLink, 'No public alpha available yet');
         setUnavailable(finderLink, 'No public alpha available yet');
-        setUnavailable(checksumsLink, 'SHA-256 checksums are not published yet');
         return;
       }
 
@@ -97,18 +95,17 @@
       const finder = assets.find((asset) => isOfficialAsset(asset, expectedAssets.finder, releaseTag));
       const checksums = assets.find((asset) => isOfficialAsset(asset, expectedAssets.checksums, releaseTag));
 
-      // Fail closed: do not offer half of a release or a package without its checksum list.
+      // Fail closed: neither download activates unless both packages and their checksum list exist.
       if (!installer || !finder || !checksums) {
         byId('releaseState').textContent = 'Release packages are incomplete';
         byId('releaseVersion').textContent = (release.tag_name || 'A release') + ' is missing a required package or checksum.';
         setReleaseContext(
-          'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. A release is listed, but its packages have not all passed the website checks.',
+          'FartClock is a Windows tray utility. A release is listed, but its packages have not all passed the website checks.',
           'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
           'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
         );
         setUnavailable(installerLink, 'Packages not ready');
         setUnavailable(finderLink, 'Packages not ready');
-        setUnavailable(checksumsLink, 'Checksums not ready');
         return;
       }
 
@@ -117,26 +114,122 @@
       byId('releaseState').textContent = channel + ' release available';
       byId('releaseVersion').textContent = tag + ' · checksums included';
       setReleaseContext(
-        'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
+        'FartClock is a Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
         tag + ' is available as a ' + channel.toLowerCase() + ' release. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable. Verify packages with the published SHA-256 checksum file.',
         tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
       );
-      setAvailable(installerLink, installer, 'Download FartClock Setup.exe', 'installerMeta');
-      setAvailable(finderLink, finder, 'Download FartClock Finder.zip', 'finderMeta');
-      setAvailable(checksumsLink, checksums, 'Download SHA256SUMS.txt', null);
+      setAvailable(installerLink, installer, 'installerMeta');
+      setAvailable(finderLink, finder, 'finderMeta');
     } catch (error) {
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
       setReleaseContext(
-        'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. Official release availability is being verified.',
+        'FartClock is a Windows tray utility. Official release availability is being verified.',
         'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified. Remote dashboard control is not part of the first alpha.',
         'Release information could not be verified. Downloads remain disabled. The first alpha is host-only and remote dashboard control is unavailable.'
       );
       setUnavailable(installerLink, 'Release check unavailable');
       setUnavailable(finderLink, 'Release check unavailable');
-      setUnavailable(checksumsLink, 'Release check unavailable');
       console.warn('FartClock release feed could not be loaded:', error);
     }
+  }
+
+  function enableMagneticText(container) {
+    if (!container || typeof document.createTreeWalker !== 'function') return;
+
+    const walker = document.createTreeWalker(container, 4);
+    const textNodes = [];
+    while (walker.nextNode()) {
+      if (walker.currentNode.nodeValue) textNodes.push(walker.currentNode);
+    }
+
+    for (const node of textNodes) {
+      const fragment = document.createDocumentFragment();
+      for (const character of Array.from(node.nodeValue)) {
+        const glyph = document.createElement('span');
+        glyph.className = 'glyph';
+        glyph.textContent = character;
+        fragment.append(glyph);
+      }
+      node.parentNode.replaceChild(fragment, node);
+    }
+
+    const glyphs = Array.from(container.querySelectorAll('.glyph'));
+    if (glyphs.length === 0) return;
+
+    const indexes = new Map(glyphs.map((glyph, index) => [glyph, index]));
+    let pointerIndex = -1;
+    let focusIndex = -1;
+    let appliedIndex = -2;
+
+    function applyWeightProfile() {
+      const activeIndex = pointerIndex >= 0 ? pointerIndex : focusIndex;
+      if (activeIndex === appliedIndex) return;
+      appliedIndex = activeIndex;
+
+      glyphs.forEach((glyph, index) => {
+        const distance = Math.abs(index - activeIndex);
+        const weight = activeIndex < 0 ? 400 :
+          distance === 0 ? 700 :
+          distance <= 2 ? 600 :
+          distance <= 5 ? 500 : 400;
+        glyph.style.fontWeight = String(weight);
+      });
+    }
+
+    function nearestGlyphIndex(x, y) {
+      let nearestIndex = -1;
+      let nearestDistance = Number.POSITIVE_INFINITY;
+
+      glyphs.forEach((glyph, index) => {
+        const rect = glyph.getBoundingClientRect();
+        const dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+        const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+        const distance = dx * dx + dy * dy;
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          nearestIndex = index;
+        }
+      });
+
+      return nearestIndex;
+    }
+
+    container.addEventListener('pointermove', (event) => {
+      const target = document.elementFromPoint(event.clientX, event.clientY);
+      const glyph = target && target.closest ? target.closest('.glyph') : null;
+      const directIndex = indexes.get(glyph);
+      pointerIndex = Number.isInteger(directIndex) ? directIndex :
+        nearestGlyphIndex(event.clientX, event.clientY);
+      applyWeightProfile();
+    });
+
+    container.addEventListener('pointerleave', () => {
+      pointerIndex = -1;
+      applyWeightProfile();
+    });
+
+    container.addEventListener('focusin', (event) => {
+      const link = event.target.closest ? event.target.closest('a') : null;
+      if (!link) return;
+      const linkIndexes = glyphs
+        .map((glyph, index) => link.contains(glyph) ? index : -1)
+        .filter((index) => index >= 0);
+      if (linkIndexes.length) {
+        focusIndex = Math.round((linkIndexes[0] + linkIndexes[linkIndexes.length - 1]) / 2);
+        applyWeightProfile();
+      }
+    });
+
+    container.addEventListener('focusout', (event) => {
+      if (container.contains(event.relatedTarget)) return;
+      focusIndex = -1;
+      applyWeightProfile();
+    });
+  }
+
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('.magnetic-text').forEach(enableMagneticText);
   }
 
   loadRelease();
