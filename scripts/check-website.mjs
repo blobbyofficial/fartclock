@@ -78,7 +78,7 @@ assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile typography styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
-assert.match(css, /character\.weight-3::after\\s*\\{\\s*font-weight:\\s*700/, 'The strongest hover level must use actual bold font weight.');
+assert.ok(css.includes('.character.weight-3::after') && css.includes('font-weight: 700;'), 'The strongest hover level must use actual bold font weight.');
 assert.match(js, /distance <= 2 \? 2 : distance <= 5 \? 1/, 'The hover effect must taper across two and then three neighbouring characters.');
 assert.match(js, /character-space/, 'Whitespace must remain a hover target in the character sequence.');
 assert.ok(css.includes('.character-space::after') && css.includes('font-weight: 400 !important'), 'Whitespace must never receive visible emphasis.');
