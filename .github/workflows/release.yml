@@ -63,8 +63,8 @@ jobs:
               core.setFailed('Enter WINDOWS-TESTED for a physically validated release, or ALPHA-TESTING-DEFERRED for a preview alpha only.');
             }
             if (alphaTestingDeferred) {
-              const previousReleases = await github.rest.repos.listReleases({owner: context.repo.owner, repo: context.repo.repo, per_page: 100});
-              const hasPublishedRelease = previousReleases.data.some((release) => !release.draft && Boolean(release.published_at));
+              const previousReleases = await github.paginate(github.rest.repos.listReleases, {owner: context.repo.owner, repo: context.repo.repo, per_page: 100});
+              const hasPublishedRelease = previousReleases.some((release) => !release.draft && Boolean(release.published_at));
               if (hasPublishedRelease) {
                 core.setFailed('ALPHA-TESTING-DEFERRED is permitted only for the repository’s first published preview alpha. Later releases require WINDOWS-TESTED.');
               }
