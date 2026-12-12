@@ -181,16 +181,20 @@ Changes on the feature branch:
 **Completed in this session**
 - Read the two master documents and the required project/security/workflow/readiness/release/design documentation.
 - Inspected the full 107-file repository tree and major application, server/authentication, discovery, dashboard, website, installer, update and workflow surfaces.
-- Confirmed main CI is green and reviewed recent Windows package workflow evidence.
-- Found and fixed the HTTP dashboard HTML/static asset exposure on the feature branch.
-- Added regression tests and corrected stale public security wording and the website checker.
-- Passed both Linux CI and Windows package CI on PR #11 head `822e2e9`.
+- Fixed the HTTP dashboard HTML/static asset exposure on the feature branch and corrected the related security wording and website assertion.
+- Hardened core input handling so a queued keyboard/mouse event is revalidated under the playback-reservation lock after settings changes.
+- Restricted sound preview requests to WAV files.
+- Validated persisted installation IDs and regenerate malformed/truncated values.
+- Added regression tests for the preview extension check, single-instance mutex lifecycle and installation-ID persistence/recovery.
+- Added `go test -race ./...` to Linux CI.
+- Passed Linux CI and Windows package workflows on core-runtime head `da4bd8e`; the Linux run includes race detection, while the Windows run executes the new Windows-specific tests and installer smoke test.
+- Updated the weighted progress tracker without changing its 40-package denominator or phase weights.
 
 **Currently in progress**
-- Full module-by-module code audit.
-- Broader concurrency/error-path testing.
+- Full module-by-module code audit beyond the audited core paths.
+- Physical Windows runtime validation: audio devices, tray/Explorer recovery, input hooks, tint, sleep/resume and sustained operation.
 - PR #11 review/integration.
-- Master tracker maintenance and documentation consistency review.
+- Remaining networking, website, UI, installer and release-readiness work.
 
 ## Verification log
 
