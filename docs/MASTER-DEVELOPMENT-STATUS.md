@@ -1,11 +1,12 @@
 # FartClock — Master Development Status
 
-**Status:** Active development; PR #11 integrated and the ongoing development branch established  
+**Status:** Active development; host-only hardening integrated and development workflow established  
 **Default/release-integration branch:** `main`  
 **Active development branch:** `development`  
-**Latest integrated main commit:** `208695add50c1634fea345f9d5d600559daadc1c` (PR #11 merge)  
-**Latest reviewed PR head:** `7d1e7252cf9d622d22b2c7d777c5e4c145280cab`. PR #11 was merged on 12 December 2026. Linux CI [run 49005091531](https://github.com/blobbyofficial/fartclock/actions/runs/49005091531) and Windows package workflow [run 49005091548](https://github.com/blobbyofficial/fartclock/actions/runs/49005091548) passed on the exact PR head. Post-merge Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package workflow [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) also passed on merge commit `208695a`. Physical/manual QA remains deferred until after the first preview alpha and is not marked complete.  
-**PR #11:** [merged](https://github.com/blobbyofficial/fartclock/pull/11)  
+**Latest integrated main commit:** `120132a8e3adbaf49a7912bed484dd5acfa04d58` (PR #13 squash merge)  
+**Latest development commit:** `29aa1250571bab8296ac8355e7eec4c8ac3b65e3` (audio asset handoff/readiness documentation)  
+**PR #11:** [merged](https://github.com/blobbyofficial/fartclock/pull/11); host-only security, runtime and preview-release hardening integrated at `208695a`. Post-merge Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package CI [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) passed.  
+**PR #13:** [merged](https://github.com/blobbyofficial/fartclock/pull/13); established `development` as the active branch, added push CI on both branches, and fixed the stale scheduled-timer/settings-wake race. Its Linux and Windows checks passed on the PR head, and main-branch post-merge Linux CI [run 49011760371](https://github.com/blobbyofficial/fartclock/actions/runs/49011760371) and Windows package CI [run 49011760372](https://github.com/blobbyofficial/fartclock/actions/runs/49011760372) passed at `120132a`.  
 **Last updated:** 2026-12-12
 
 > This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. PR #11 is merged, but no application release has been published. The website deployment run [48957520028](https://github.com/blobbyofficial/fartclock/actions/runs/48957520028) is historical; no Pages deployment was triggered during this integration.
@@ -224,6 +225,7 @@ Changes on the feature branch:
 
 **Completed in this session**
 - Merged PR #11 into `main` as `208695a` after confirming the current PR head was unchanged, mergeability was true, latest review had no major findings and PR-head Linux/Windows CI passed.
+- Merged PR #13 as squash commit `120132a`; its updated development head passed Linux and Windows PR checks and its main-branch post-merge Linux/Windows checks passed.
 - Created the previously missing `development` branch from the exact PR #11 merge commit; verified both post-merge Linux CI and Windows package workflows passed at that commit.
 - Read the two master documents and the required project/security/workflow/readiness/release/design documentation.
 - Inspected the full 107-file repository tree and major application, server/authentication, discovery, dashboard, website, installer, update and workflow surfaces.
@@ -265,6 +267,10 @@ Changes on the feature branch:
 
 | Date | Commit / ref | Command or procedure | Environment | Result |
 |---|---|---|---|---|
+| 2026-12-12 | PR #13 `0f8cd8e` | Linux CI: website/Chromium, updater, Go tests, vet, race detector, Windows x64 build and vet | GitHub-hosted Ubuntu runner | PASS — run [49011537152](https://github.com/blobbyofficial/fartclock/actions/runs/49011537152) |
+| 2026-12-12 | PR #13 `0f8cd8e` | Windows Go tests/vet, asset parity, host/Finder builds, installer smoke tests and packages/checksums | GitHub-hosted Windows runner | PASS — run [49011537055](https://github.com/blobbyofficial/fartclock/actions/runs/49011537055) |
+| 2026-12-12 | `main` `120132a` | Post-merge Linux CI after PR #13 squash merge | GitHub-hosted Ubuntu runner | PASS — run [49011760371](https://github.com/blobbyofficial/fartclock/actions/runs/49011760371) |
+| 2026-12-12 | `main` `120132a` | Post-merge Windows package validation after PR #13 squash merge | GitHub-hosted Windows runner | PASS — run [49011760372](https://github.com/blobbyofficial/fartclock/actions/runs/49011760372) |
 | 2026-12-12 | `main` / `development` `208695a` | Post-merge Linux CI, including website/security/release checks, Chromium suites, Go tests, vet, race detector and Windows cross-build/vet | GitHub-hosted Ubuntu runner | PASS — run [49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) |
 | 2026-12-12 | `main` / `development` `208695a` | Post-merge Windows Go tests/vet, asset parity, native host/Finder builds, Inno Setup, installer smoke tests and package/checksum validation | GitHub-hosted Windows runner | PASS — run [49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) |
 | 2026-12-12 | main `2cb6367` | Main CI workflow: website/release checks, Node/Chromium tests, `go test ./...`, `go vet ./...`, Windows x64 build and Windows-target vet | GitHub-hosted Ubuntu runner | PASS — run [48947978329](https://github.com/blobbyofficial/fartclock/actions/runs/48947978329) |
