@@ -154,6 +154,31 @@ body {
   opacity: 1;
 }
 
+/* Keep whitespace visually normal even when its containing download word is hovered. */
+.character-space::after,
+.download-link.word-hovered .character-space::after {
+  font-weight: 400 !important;
+  opacity: 1 !important;
+}
+
+.preview-notice {
+  position: fixed;
+  z-index: 2;
+  right: 12px;
+  bottom: 48px;
+  left: 12px;
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  margin-inline: auto;
+  padding: 4px 10px;
+  border: 1px solid #e1e1e1;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #444444;
+  font: 12px/1.35 Arial, Helvetica, sans-serif;
+  text-align: center;
+}
+
 .site-footer {
   position: fixed;
   z-index: 1;
@@ -200,6 +225,10 @@ body {
 }
 
 @media (max-width: 480px) {
+  .preview-notice {
+    bottom: 44px;
+  }
+
   #main {
     padding-inline: 16px;
   }

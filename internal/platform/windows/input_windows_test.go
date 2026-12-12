@@ -3,8 +3,10 @@
 package windows
 
 import (
+	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/blobbyofficial/fartclock/internal/config"
 )
@@ -92,6 +94,21 @@ func TestMouseInputDeliveryHonoursLatestSettings(t *testing.T) {
 	}
 }
 
+
+func TestRunInputHooksClosesEventStreamOnCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	events := RunInputHooks(ctx, config.Defaults())
+	cancel()
+
+	select {
+	case _, ok := <-events:
+		if ok {
+			t.Fatal("disabled default settings unexpectedly emitted an input event during shutdown")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("input hook event stream did not close after context cancellation")
+	}
+}
 
 func TestInputEventChannelCanCloseWhileHookSendersAreActive(t *testing.T) {
 	ch := make(chan InputEvent, 8)

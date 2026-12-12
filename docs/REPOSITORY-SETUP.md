@@ -36,14 +36,14 @@ No release is created by normal pushes or by the website deployment workflow. Th
 
 - The repository to be public and GitHub Pages configured with **GitHub Actions** as its source.
 - A valid semantic version and the `preview` or `stable` channel.
-- `WINDOWS-TESTED` acknowledgement after the required physical Windows testing.
-- Explicit `PUBLISH` confirmation.
+- `WINDOWS-TESTED` after physical QA for a validated release, or `ALPHA-TESTING-DEFERRED` for the first `preview` alpha only.
+- Explicit `PUBLISH` confirmation and the repository owner's review of the unvalidated-alpha risk.
 
-Do not provide the release acknowledgements until the release checklist is genuinely complete. The workflow builds the Windows apps and Inno Setup installer, runs tests, creates checksums, publishes release assets and refreshes the correct update feed.
+Do not provide the release acknowledgements until the pre-release implementation, security, automated CI/package and owner-approval gates are complete. The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` is used; all physical QA remains open and must be completed before stable. The workflow builds the Windows apps and Inno Setup installer, runs automated checks, creates checksums, publishes release assets and refreshes the correct update feed.
 
 ## Maintainer tasks
 
-- Review [DEVELOPMENT-STATUS.md](DEVELOPMENT-STATUS.md) for implementation and verification status.
+- Review [MASTER-DEVELOPMENT-STATUS.md](MASTER-DEVELOPMENT-STATUS.md) for implementation and verification status.
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) before publishing alpha.
 - Replace the provisional sound and icon in `assets/` with the final user-supplied assets before release, then run `scripts/check-assets.ps1`.
 - Configure a legitimate Authenticode signing certificate when one is available. Do not pack or obfuscate the executables to try to evade antivirus detection.

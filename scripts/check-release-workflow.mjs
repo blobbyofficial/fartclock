@@ -11,6 +11,8 @@ assert.match(installerSmoke, /Uninstall removed program files while FartClock\.S
 const manifestBuilder = await readFile('scripts/release-manifest.cjs', 'utf8');
 const manifestTests = await readFile('scripts/test-release-manifest.cjs', 'utf8');
 const publicationHelper = await readFile('scripts/release-publication.cjs', 'utf8');
+const releaseNotesBuilder = await readFile('scripts/release-notes.cjs', 'utf8');
+const releaseNotesTests = await readFile('scripts/test-release-notes.cjs', 'utf8');
 
 const normalize = (text) => text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 const [releaseWorkflow, ciWorkflow, buildWorkflow, pagesWorkflow] =
@@ -33,13 +35,21 @@ assert.match(releaseWorkflow, /Wait for release Pages artifact registration[\s\S
 assert.doesNotMatch(releaseWorkflow, /uses: actions\/upload-pages-artifact@[^\n]*\n\s+with:\n\s+name:\s*github-pages(?:\r?\n|$)/, 'Release upload must not use the shared default artifact name');
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
 assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
-assert.match(releaseWorkflow, /windows_validation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit Windows validation input is required');
-assert.match(releaseWorkflow, /if: inputs\.confirmation == 'PUBLISH' && inputs\.windows_validation == 'WINDOWS-TESTED'/, 'Release job must be guarded by both confirmations');
+assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit testing deferral input is required');
+assert.match(releaseWorkflow, /^  preflight:[\s\S]*?runs-on: ubuntu-latest[\s\S]*?Verify publication gate and acknowledgements/m, 'A preflight job must always execute and report invalid release inputs');
+assert.match(releaseWorkflow, /release:[\s\S]*?needs: preflight[\s\S]*?if: needs\.preflight\.result == 'success'/, 'Publishing must only run after explicit preflight success');
+assert.doesNotMatch(releaseWorkflow, /^  release:[\s\S]*?^    if: inputs\./m, 'The publishing job must not be silently skipped by an input predicate');
+assert.match(releaseWorkflow, /const alphaTestingDeferred = channel === 'preview' && validation === 'ALPHA-TESTING-DEFERRED'/, 'Testing deferral must only apply to preview releases');
+assert.ok(releaseWorkflow.includes("if (alphaTestingDeferred && match[4] && match[4].split('.')[0] !== 'alpha')"), 'Deferred physical QA must only be allowed for alpha prerelease versions');
+assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED/, 'The exact deferral acknowledgement must be checked');
+assert.match(releaseWorkflow, /if \(alphaTestingDeferred\)[\s\S]*?github\.paginate\(github\.rest\.repos\.listReleases[\s\S]*?previousReleases\.some\(\(release\) => !release\.draft && Boolean\(release\.published_at\)\)/, 'Testing deferral must only be usable on the first published release');
 assert.match(releaseWorkflow, /const expectedRef = 'refs\/heads\/' \+ context\.payload\.repository\.default_branch/, 'Release must identify the default branch');
 assert.match(releaseWorkflow, /context\.ref !== expectedRef/, 'Release must reject dispatches from unmerged branches');
+assert.match(releaseWorkflow, /const fail = \(message\) => core\.setFailed\(message\)/, 'Release preflight must fail explicitly on invalid acknowledgements');
 
 assert.match(releaseWorkflow, /^permissions:\n  contents: read$/m, 'Workflow-level token permissions should be read-only');
-assert.match(releaseWorkflow, /^  release:\n    permissions:\n      contents: write$/m, 'Only the release job should receive content write permission');
+assert.match(releaseWorkflow, /^  preflight:\n    permissions:\n      contents: read\n      pages: read$/m, 'Preflight must use read-only repository and Pages permissions');
+assert.match(releaseWorkflow, /^  release:\n    needs: preflight\n    if: needs\.preflight\.result == 'success'\n    permissions:\n      contents: write$/m, 'Only the release job should receive content write permission, and only after preflight succeeds');
 assert.match(releaseWorkflow, /^  deploy-site:[\s\S]*?permissions:\n      actions: read\n      contents: read\n      pages: write\n      id-token: write/m, 'Pages deployment must receive only deployment permissions');
 
 for (const asset of ['FartClock-Setup.exe', 'FartClock-Finder.zip', 'SHA256SUMS.txt', 'VERSION.txt']) {
@@ -73,6 +83,42 @@ assert.match(manifestBuilder, /published: false/, 'A build-time manifest candida
 assert.match(manifestBuilder, /publishedAt: ''/, 'A build-time manifest candidate must not claim a publication timestamp');
 assert.match(manifestTests, /rejects altered package URL, channel, digest, timestamp and repository/, 'Manifest tampering must be covered by regression tests');
 assert.match(manifestTests, /only with a publication timestamp/, 'A candidate must only become a published manifest after a publication timestamp exists');
+assert.ok(
+  releaseWorkflow.includes('Generate channel-specific release notes') &&
+    releaseWorkflow.includes('scripts/release-notes.cjs') &&
+    releaseWorkflow.includes('--validation'),
+  'Release workflow must generate release notes from the actual release version, channel and validation acknowledgement'
+);
+assert.ok(
+  releaseWorkflow.includes('RELEASE_VALIDATION: ${{ inputs.windows_validation }}'),
+  'Release-note disclosure must use the exact publication validation acknowledgement'
+);
+assert.ok(
+  releaseWorkflow.includes('body_path: build/release/RELEASE-NOTES.md') &&
+    releaseWorkflow.includes('generate_release_notes: true'),
+  'Experimental disclosure must be prepended to GitHub-generated changelog notes'
+);
+assert.ok(
+  releaseNotesBuilder.includes('EXPERIMENTAL PREVIEW — NOT A VALIDATED STABLE RELEASE'),
+  'Preview release notes must prominently disclose their experimental status'
+);
+assert.ok(
+  releaseNotesBuilder.includes('Physical Windows runtime') &&
+    releaseNotesBuilder.includes('second-device discovery') &&
+    releaseNotesBuilder.includes('clean-machine installer testing'),
+  'Initial preview notes must identify the physical QA that remains outstanding'
+);
+assert.ok(
+  releaseNotesTests.includes('initial preview notes prominently disclose experimental status and deferred physical QA'),
+  'Release-note disclosure must have a regression test'
+);
+assert.ok(
+  releaseNotesTests.includes('stable release notes require Windows-tested acknowledgement'),
+  'Stable release-note wording must have a regression test'
+);
+for (const [name, workflow] of [['CI', ciWorkflow], ['Windows build', buildWorkflow], ['Pages', pagesWorkflow], ['Release', releaseWorkflow]]) {
+  assert.ok(workflow.includes('node --test scripts/test-release-notes.cjs'), name + ' workflow must test release-note generation');
+}
 assert.match(releaseWorkflow, /createOrUpdateFileContents/, 'Updater manifest must be written to the default branch');
 assert.match(releaseWorkflow, /getReleaseByTag/, 'Updater manifest must be tied to the release actually published by GitHub');
 assert.match(releaseWorkflow, /finalizePublishedManifest/, 'Release workflow must use the independently tested publication verifier');

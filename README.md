@@ -2,17 +2,17 @@
 
 FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and a local dashboard. Current development builds include experimental local-network interfaces; the intended first alpha is host-only. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
 
-> **Development status:** public source project in active development. There is no published alpha yet. Do not install or distribute development builds as a validated release; complete the release checklist and physical Windows test plan first.
+> **Development status:** public source project in active development. There is no published alpha yet. Do not mistake development builds for a validated release. The first preview alpha is intentionally scheduled for publication before physical Windows QA; it will be explicitly labelled unvalidated, and the release workflow requires an owner acknowledgement. Physical QA must be completed before a stable release.
 
 ## First alpha scope
 
 The intended first alpha is a **host-only Windows tray application with a dashboard on the host computer**. Remote LAN dashboard control, pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only in this release; finding a host does not grant access or control. Remote-control endpoints must be disabled and fail closed in the alpha.
 
-The Windows host currently serves plain HTTP only. The integrated server rejects non-loopback remote API requests and both stages of remote pairing over HTTP, and refuses attempts to enable remote control over HTTP. Host device-management APIs remain loopback-only. Remote-controller functionality is unavailable in this build until a properly trusted HTTPS transport is implemented and tested. Finder remains discovery-only. Do not expose development builds to untrusted networks or forward their ports.
+The Windows host currently serves plain HTTP only. Remote controller API access and both stages of remote pairing fail closed over HTTP, and attempts to enable remote control over HTTP are refused. Dashboard and host-management access is restricted to this computer: loopback requests must use `localhost` or a loopback address; a non-loopback request is host-local only when its TCP peer IP exactly matches the accepted socket's local interface IP and its Host header matches the configured mDNS hostname or that same local IP. This allows the tray's own “Open dashboard” action to work when `.local` resolves to a LAN address without admitting other LAN peers. Remote-controller functionality is unavailable in this build until a properly trusted HTTPS transport is implemented and tested. Finder remains discovery-only. Do not expose development builds to untrusted networks or forward their ports.
 
 ## Current verification status
 
-See [`docs/DEVELOPMENT-STATUS.md`](docs/DEVELOPMENT-STATUS.md) for the exact checks completed in the current build environment and the remaining Windows/GitHub release blockers.
+See [`docs/MASTER-DEVELOPMENT-STATUS.md`](docs/MASTER-DEVELOPMENT-STATUS.md) for the live progress tracker, exact checks completed and remaining release gaps. [`docs/DEVELOPMENT-STATUS.md`](docs/DEVELOPMENT-STATUS.md) is a historical evidence snapshot.
 
 ## Release readiness
 
@@ -64,19 +64,21 @@ The GitHub Actions Windows build workflow performs these steps on a Windows runn
 
 ## Runtime behaviour in the current development build
 
-The network details below describe the current development branch, not remote-control support in the first alpha. The alpha must keep the dashboard on the Windows host computer, disable remote-control routes and fail closed for non-loopback clients. Finder remains discovery-only; discovering a host must not grant dashboard access or control.
+The network details below describe the current development branch, not remote-control support in the first alpha. The alpha must keep the dashboard on the Windows host computer, disable remote-control routes and fail closed for non-host clients. The only non-loopback host-local exception is a connection from this computer to its own interface address: the peer IP must equal the socket's local IP, and Host must match the configured mDNS name or that same interface IP. This is not a LAN-access rule. Finder remains discovery-only; discovering a host must not grant dashboard access or control.
 
 
 - Starts at user sign-in using a normal per-user Windows `Run` entry.
 - Lives in the Windows notification area; there is no normal main window.
 - A named mutex prevents accidental duplicate instances.
 - Uses a single scheduler timer and no recurring network polling.
-- The dashboard listens on TCP port `47821` and is restricted to the host's actual local subnets.
+- Playback is single-instance: a manual Play request is rejected while another sound is active; the dashboard disables Play while starting/playing and updates its state until playback ends.
+- If a scheduled tick arrives during a sound, that tick is skipped rather than queued or overlapped. The scheduler records one skip event for that playback and re-arms using the configured interval after the audio worker finishes. A 1 ms interval is therefore a requested timer cadence, not a promise of one complete audible sound every millisecond; Windows timer and audio-device timing are not real-time guarantees.
+- The HTTP listener binds to TCP port `47821` on the host's IPv4 interfaces for local-network discovery/future transport support. In the current HTTP-only build, dashboard HTML/assets and host device-management APIs are host-only. Loopback requests must use `localhost` or a loopback address; the host's advertised `.local` hostname or its own interface IP is accepted only when the connection's peer IP equals the listener's local interface IP. Other LAN peers are denied. Remote dashboard control and pairing are unavailable until trusted HTTPS is implemented and tested.
 - Local discovery uses UDP port `47822`; `.local` name resolution is attempted through mDNS on UDP port `5353`.
 - Each installation has a persistent unique mDNS hostname (`http://fartclock-<id>.local:47821`). The name is derived from the saved installation ID, so it stays stable after app/device restarts and DHCP address changes, and separate FartClock computers do not collide. The current development Finder can open a discovered host's LAN IP. That is development-build behaviour, not first-alpha remote-control support; the alpha must keep remote dashboard access unavailable.
 - The keyboard trigger uses `RegisterHotKey`, not a keylogger or low-level keyboard hook. It receives only the configured hotkey. Windows reserves that exact key while the trigger is enabled, so choose a key that will not disrupt normal typing (prefer a function key). The mouse hook is installed only while mouse triggers are enabled.
 - Uploaded sounds are local PCM WAV files only. Upload limits are 10 MB per file, 64 files and 100 MB total.
-- The local dashboard does not require a cloud account. The current HTTP-only host fails closed for non-loopback remote-controller API requests and pairing; host device management is loopback-only. Remote-device control is not supported until HTTPS and certificate trust are implemented and verified. Do not forward the host port or expose it to the internet.
+- The local dashboard does not require a cloud account. The current HTTP-only host fails closed for remote-controller API requests and pairing. Host device management remains host-only: loopback access is accepted, and the advertised mDNS/interface-address path is accepted only for a self-connection whose peer IP equals the listener's local IP. A different LAN peer is rejected. Remote-device control is not supported until HTTPS and certificate trust are implemented and verified. Do not forward the host port or expose it to the internet.
 
 ## Updates
 
@@ -87,7 +89,7 @@ Manifest locations:
 - `https://blobbyofficial.github.io/fartclock/updates/stable.json`
 - `https://blobbyofficial.github.io/fartclock/updates/preview.json`
 
-The updater accepts only HTTPS installer URLs hosted by GitHub release infrastructure, checks semantic versions, downloads at most 120 MB and verifies the SHA-256 digest before launching the installer. The installer is the only update payload. It uses Windows Restart Manager to close the running app during an upgrade and launches the updated app after installation. Uninstall is refused while the tray app is running. It preserves per-user settings and uploaded sounds. The release workflow is manual and is gated on the repository being public and an explicit `PUBLISH` confirmation; no release is created by ordinary pushes.
+The updater accepts only the canonical HTTPS stable/preview feeds, rejects untrusted manifest redirects and verifies that the manifest version matches its selected channel (stable versions in the stable feed; prereleases in the preview feed). Installer URLs and redirects are restricted to this project's GitHub release infrastructure; downloads are capped at 120 MB and the SHA-256 digest is checked before launch. The installer is the only update payload. It uses Windows Restart Manager to close the running app during an upgrade and launches the updated app after installation. Uninstall is refused while the tray app is running. It preserves per-user settings and uploaded sounds. The release workflow is manual and is gated on the repository being public and an explicit `PUBLISH` confirmation; no release is created by ordinary pushes.
 
 ## Antivirus and code signing
 
@@ -99,7 +101,7 @@ The bundled sound and icon are provisional project assets. Replace them with the
 
 ## Release gate
 
-Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the installer and uninstaller on clean Windows 11 x64 devices, verify tray restart behaviour, check muted-volume restoration, validate Finder discovery-only on a second Windows device across Wi-Fi/Ethernet, test monitor overlays and input triggers, and review Defender/SmartScreen results on a clean machine.
+Before publishing the first preview alpha, complete the pre-release implementation, security, automated CI/package and owner-approval gates in `docs/RELEASE-CHECKLIST.md`. Physical Windows, audio/tray/session, clean-machine installer, second-device discovery and Defender/SmartScreen checks are deliberately post-publication tasks and must be completed before any stable release. The alpha must remain clearly labelled unvalidated; remote control stays disabled over plain HTTP.
 
 
 ## Development

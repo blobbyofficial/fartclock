@@ -130,7 +130,9 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 		// settings update can arrive before this thread publishes its message ID.
 		applySettings(inputSettings.Load().(config.Settings))
 		done := make(chan struct{})
+		watcherDone := make(chan struct{})
 		go func() {
+			defer close(watcherDone)
 			select {
 			case <-ctx.Done():
 				procInputPostThreadMessage.Call(thread, wmQuit, 0, 0)
@@ -162,6 +164,7 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 			}
 		}
 		close(done)
+		<-watcherDone
 		if hotkeyRegistered {
 			procUnregisterHotKey.Call(0, keyboardHotkeyID)
 		}

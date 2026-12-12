@@ -3,6 +3,7 @@
 package windows
 
 import (
+	"log"
 	"path/filepath"
 	"runtime"
 	"syscall"
@@ -201,11 +202,26 @@ func (t *Tray) run(iconPath string, ready chan error) {
 	}
 }
 
+func handleTaskbarCreated(message, registered uint32, reAdd func() bool) (handled, restored bool) {
+	if registered == 0 || message != registered {
+		return false, false
+	}
+	if reAdd == nil {
+		return true, false
+	}
+	return true, reAdd()
+}
+
 func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
-	if taskbarCreatedMessage != 0 && msg == taskbarCreatedMessage {
-		// Explorer recreates the notification area after a shell restart. Re-add
-		// the existing icon so the app remains reachable without restarting.
-		procShellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(&activeNotify)))
+	// Explorer recreates the notification area after a shell restart. Re-add
+	// the existing icon so the app remains reachable without restarting.
+	if handled, restored := handleTaskbarCreated(msg, taskbarCreatedMessage, func() bool {
+		ok, _, _ := procShellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(&activeNotify)))
+		return ok != 0
+	}); handled {
+		if !restored {
+			log.Print("could not restore the FartClock notification-area icon after the Windows shell restarted")
+		}
 		return 0
 	}
 	switch msg {

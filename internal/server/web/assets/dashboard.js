@@ -1,8 +1,11 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const toastEl = $('toast');
+  let toastEl = $('toast');
   let state = null;
+  let playRequestPending = false;
+  let playbackStatusTimer = null;
+  let playbackStatusFailures = 0;
   let pendingUpdate = false;
   let dashboardAddress = 'discovering…';
   let dashboardURL = '';
@@ -27,6 +30,21 @@
   $('logoutButton').hidden = isHostBrowser;
 
   function toast(message, error=false) {
+    // The dashboard can be initialised while its live-region node is not yet
+    // available (for example, during an embedded/reloaded document). Resolve
+    // it lazily and create a safe status node rather than letting a notice
+    // crash the caller's command flow.
+    if (!toastEl || !toastEl.isConnected) {
+      toastEl = $('toast');
+      if (!toastEl) {
+        toastEl = document.createElement('div');
+        toastEl.id = 'toast';
+        toastEl.className = 'toast';
+        toastEl.setAttribute('role', 'status');
+        toastEl.setAttribute('aria-live', 'polite');
+        (document.body || document.documentElement).appendChild(toastEl);
+      }
+    }
     toastEl.textContent = message;
     toastEl.classList.toggle('error', error);
     toastEl.classList.add('show');
@@ -51,7 +69,12 @@
   function switchView(name) {
     if (!views.includes(name)) return;
     document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === `view-${name}`));
-    document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === name));
+    document.querySelectorAll('.nav-item').forEach(el => {
+      const active = el.dataset.view === name;
+      el.classList.toggle('active', active);
+      if (active) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+    });
     $('pageTitle').textContent = pageNames[name];
     if (name === 'activity') renderEvents('allEvents', state?.events || []);
     if (deviceRefreshTimer !== null) {
@@ -132,7 +155,7 @@
     if (!sounds.length) { list.innerHTML = '<div class="empty-state">No WAV sounds found. Upload one to get started.</div>'; return; }
     list.innerHTML = sounds.map(sound => {
       const selected = sound.name === state.settings.currentSound;
-      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${(sound.size/1024).toFixed(1)} KB${selected?' · Currently selected':''}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':'Use'}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound">×</button>`:''}</div></div>`;
+      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${(sound.size/1024).toFixed(1)} KB${selected?' · Currently selected':''}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound" aria-label="Preview ${esc(sound.name)}">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':'Use'}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
     }).join('');
   }
   function applySettings(s) {
@@ -150,12 +173,62 @@
     $('opacityValue').textContent=`${s.tintOpacity}%`; $('tintFadeIn').value=s.tintFadeInMs; $('tintFadeOut').value=s.tintFadeOutMs; $('tintMonitor').value=s.tintMonitor;
     $('volumeProtection').checked=s.volumeProtection; $('updateMode').value=s.updateMode; $('updateChannel').value=s.updateChannel;
   }
+  function clearPlaybackStatusTimer() {
+    if (playbackStatusTimer !== null) {
+      window.clearTimeout(playbackStatusTimer);
+      playbackStatusTimer = null;
+    }
+  }
+
+  function schedulePlaybackStatusRefresh() {
+    if (playbackStatusTimer !== null || playbackStatusFailures >= 3 ||
+        (!playRequestPending && !state?.playing)) return;
+
+    playbackStatusTimer = window.setTimeout(async () => {
+      playbackStatusTimer = null;
+      try {
+        state = await api('/api/state');
+        playbackStatusFailures = 0;
+        render();
+      } catch {
+        playbackStatusFailures += 1;
+        if (playbackStatusFailures >= 3) {
+          $('heroStatus').textContent = 'Playback status unavailable — refresh to check.';
+        }
+      }
+      if (playRequestPending || state?.playing) schedulePlaybackStatusRefresh();
+    }, 500);
+  }
+
+  function updatePlaybackControls() {
+    const playing = !!state?.playing;
+    const busy = playRequestPending || playing;
+    const button = $('playButton');
+    button.disabled = busy;
+    button.setAttribute('aria-label', playing
+      ? 'Sound playback in progress'
+      : playRequestPending ? 'Starting sound playback' : 'Play the selected sound');
+    $('playButtonLabel').textContent = playing
+      ? 'PLAYING…'
+      : playRequestPending ? 'STARTING…' : 'PLAY FART';
+    $('heroStatus').textContent = playing
+      ? 'Sound playing'
+      : state?.enabled ? 'Farting enabled' : 'Farting disabled';
+
+    if (busy) {
+      schedulePlaybackStatusRefresh();
+    } else {
+      clearPlaybackStatusTimer();
+      playbackStatusFailures = 0;
+    }
+  }
+
   function render() {
     if (!state) return;
+    updatePlaybackControls();
     $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
     $('statusPill').classList.toggle('off',!state.enabled);
     $('statusPill').innerHTML=`<i aria-hidden="true"></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
-    $('heroStatus').textContent=state.enabled?'Farting enabled':'Farting disabled';
     $('toggleButton').textContent=state.enabled?'Disable farting':'Enable farting';
     $('statTotal').textContent=state.totalFarts.toLocaleString(); $('statHour').textContent=state.fartsThisHour;
     $('statSound').textContent=state.currentSound; $('statAddress').textContent=dashboardAddress;
@@ -265,6 +338,7 @@
     } catch (error) { if (!silent) toast(error.message, true); }
   }
   async function refresh() {
+    playbackStatusFailures = 0;
     try {
       state=await api('/api/state');
       try {
@@ -304,8 +378,38 @@
     }, 2500);
   }
   async function command(action, extra={}) {
-    try { const result=await api('/api/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...extra})}); if(result.state)state=result.state; render(); toast('Command sent.'); }
-    catch(error){toast(error.message,true);}
+    const playCommand = action === 'play';
+    if (playCommand) {
+      // The backend remains authoritative, but don't send another manual
+      // request while the current request or playback is already active.
+      if (playRequestPending || state?.playing) return;
+      playRequestPending = true;
+      updatePlaybackControls();
+    }
+    try {
+      const result = await api('/api/command', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action,...extra})
+      });
+      if (result.state) state = result.state;
+      render();
+      toast(playCommand ? 'Playback started.' : 'Command sent.');
+    } catch (error) {
+      if (playCommand) {
+        // A different source (for example a scheduled tick) may have started
+        // playback between the last state refresh and this request.
+        try {
+          state = await api('/api/state');
+        } catch { /* keep the current state and allow the normal refresh path */ }
+      }
+      toast(error.message, true);
+    } finally {
+      if (playCommand) {
+        playRequestPending = false;
+        render();
+      }
+    }
   }
   function collectSettings(section) {
     const s={...state.settings};

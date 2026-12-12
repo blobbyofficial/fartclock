@@ -348,31 +348,72 @@ func (a *controllerAuth) allowPairingPoll(remoteIP string, now time.Time) bool {
 	return true
 }
 
-func (s *Server) isHostLoopbackRequest(r *http.Request) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+// isHostLocalRequest accepts loopback requests addressed to localhost/loopback,
+// or a same-process connection whose peer and destination are the same concrete
+// host interface address. The latter is required when this computer opens its
+// own advertised .local dashboard URL: mDNS resolves that name to a LAN address,
+// so RemoteAddr is not a loopback address. A LAN peer has a different source IP
+// and cannot satisfy the peer-equals-local-address check.
+func (s *Server) isHostLocalRequest(r *http.Request) bool {
+	remoteHost, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		return false
 	}
-	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() {
+	remoteIP := net.ParseIP(remoteHost)
+	if remoteIP == nil {
 		return false
 	}
+
 	requestHost, _, err := net.SplitHostPort(r.Host)
 	if err != nil {
 		return false
 	}
 	requestHost = strings.Trim(strings.ToLower(requestHost), "[]")
-	if requestHost == "localhost" {
-		return true
-	}
 	requestIP := net.ParseIP(requestHost)
-	return requestIP != nil && requestIP.IsLoopback()
+
+	if remoteIP.IsLoopback() {
+		return requestHost == "localhost" || (requestIP != nil && requestIP.IsLoopback())
+	}
+
+	localAddress, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok || localAddress == nil {
+		return false
+	}
+	localHost, _, err := net.SplitHostPort(localAddress.String())
+	if err != nil {
+		return false
+	}
+	localIP := net.ParseIP(localHost)
+	if localIP == nil || localIP.IsLoopback() || localIP.IsUnspecified() || !remoteIP.Equal(localIP) {
+		return false
+	}
+
+	if requestIP != nil {
+		return requestIP.Equal(localIP)
+	}
+	s.mu.Lock()
+	advertisedHostname := strings.TrimSuffix(strings.ToLower(s.hostname), ".")
+	s.mu.Unlock()
+	return advertisedHostname != "" && requestHost == advertisedHostname
 }
 
 func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The first alpha is host-only. The listener remains bound to the network
+		// interfaces for discovery/future HTTPS support, but the current HTTP-only
+		// build must not expose the dashboard document or assets to LAN peers.
+		// Once a trusted TLS transport exists, the normal controller/API gates
+		// below determine which remote clients can use the dashboard.
+		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") {
+			if r.TLS == nil && !s.isHostLocalRequest(r) {
+				writeError(w, http.StatusForbidden, "the HTTP dashboard is available only on the host computer")
+				return
+			}
+			next.ServeHTTP(w, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/host/") {
-			if !s.isHostLoopbackRequest(r) {
+			if !s.isHostLocalRequest(r) {
 				writeError(w, http.StatusForbidden, "host device management is available only from this computer")
 				return
 			}
@@ -384,7 +425,7 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/assets/") || s.isHostLoopbackRequest(r) {
+		if strings.HasPrefix(r.URL.Path, "/assets/") || s.isHostLocalRequest(r) {
 			next.ServeHTTP(w, r)
 			return
 		}

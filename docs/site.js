@@ -157,6 +157,23 @@
     byId('footerReleaseState').textContent = footer;
   }
 
+  function setPreviewNotice(outstanding, tag = '') {
+    const notice = byId('previewNotice');
+    if (notice) {
+      notice.hidden = !outstanding;
+      if (outstanding) {
+        notice.textContent = 'Experimental preview ' + tag +
+          ' — physical Windows, audio/tray/session, installer and second-device QA remain outstanding. This is not a validated release.';
+      }
+    }
+
+    const suffix = outstanding
+      ? ' Experimental preview ' + tag + '; physical QA outstanding. This is not a validated release.'
+      : '';
+    installerLink.setAttribute('aria-label', 'Download the FartClock host application, victim.' + suffix);
+    finderLink.setAttribute('aria-label', 'Download the FartClock control panel, villain.' + suffix);
+  }
+
   function formatBytes(bytes) {
     if (!Number.isFinite(bytes) || bytes <= 0) return '';
     const units = ['B', 'KB', 'MB', 'GB'];
@@ -202,15 +219,19 @@
 
   async function loadRelease() {
     try {
-      const response = await fetch('https://api.github.com/repos/' + repository + '/releases?per_page=10', {
+      const response = await fetch('https://api.github.com/repos/' + repository + '/releases?per_page=100', {
         headers: { Accept: 'application/vnd.github+json' }
       });
       if (!response.ok) throw new Error('GitHub release feed returned HTTP ' + response.status);
 
       const releases = await response.json();
-      const release = Array.isArray(releases) ? releases.find((item) => item && !item.draft) : null;
+      const publicReleases = Array.isArray(releases)
+        ? releases.filter((item) => item && !item.draft)
+        : [];
+      const release = publicReleases[0] || null;
 
       if (!release) {
+        setPreviewNotice(false);
         byId('releaseState').textContent = 'No public downloads available';
         byId('releaseVersion').textContent = 'The app and its packages are still being validated.';
         setReleaseContext(
@@ -218,11 +239,17 @@
           'There is no public download release yet. Development source and CI artifacts are not validated public downloads. The first alpha is host-only; Finder is discovery-only and remote control is unavailable.',
           'No public download release is available yet. The first alpha is host-only; remote control is unavailable.'
         );
-        setUnavailable(installerLink);
-        setUnavailable(finderLink);
-        setUnavailable(checksumsLink);
+        setUnavailable(installerLink, 'No public alpha available yet');
+        setUnavailable(finderLink, 'No public alpha available yet');
+        setUnavailable(checksumsLink, 'SHA-256 checksums are not published yet');
         return;
       }
+
+      const tag = release.tag_name || release.name || 'Published release';
+      const channel = release.prerelease ? 'Preview' : 'Stable';
+      const validationOutstanding = release.prerelease &&
+        !publicReleases.some((item) => !item.prerelease);
+      setPreviewNotice(validationOutstanding, tag);
 
       const assets = Array.isArray(release.assets) ? release.assets : [];
       const releaseTag = release.tag_name;
@@ -233,31 +260,46 @@
       // Fail closed: do not offer half of a release or a package without its checksum list.
       if (!installer || !finder || !checksums) {
         byId('releaseState').textContent = 'Release packages are incomplete';
-        byId('releaseVersion').textContent = (release.tag_name || 'A release') + ' is missing a required package or checksum.';
+        byId('releaseVersion').textContent = tag + ' is missing a required package or checksum.' +
+          (validationOutstanding ? ' Experimental preview; physical QA outstanding.' : '');
         setReleaseContext(
-          'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. A release is listed, but its packages have not all passed the website checks.',
-          'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
-          'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
+          validationOutstanding
+            ? 'FartClock is a host-only Windows tray utility. This experimental preview has incomplete packages and has not completed physical Windows or second-device QA. Finder is discovery-only and remote control is unavailable.'
+            : 'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. A release is listed, but its packages have not all passed the website checks.',
+          validationOutstanding
+            ? tag + ' is an experimental preview with incomplete packages. Downloads remain disabled until all required package assets and the checksum file are present. Physical Windows, audio/tray/session, installer and second-device discovery QA remains outstanding and must be completed before stable release. Verify all package hashes before installation.'
+            : 'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
+          validationOutstanding
+            ? tag + ' experimental preview — packages are incomplete; physical QA outstanding.'
+            : 'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
         );
-        setUnavailable(installerLink);
-        setUnavailable(finderLink);
-        setUnavailable(checksumsLink);
+        setUnavailable(installerLink, 'Packages not ready');
+        setUnavailable(finderLink, 'Packages not ready');
+        setUnavailable(checksumsLink, 'Checksums not ready');
         return;
       }
 
-      const tag = release.tag_name || release.name || 'Published release';
-      const channel = release.prerelease ? 'Preview' : 'Stable';
-      byId('releaseState').textContent = channel + ' release available';
-      byId('releaseVersion').textContent = tag + ' · checksums included';
+      byId('releaseState').textContent = validationOutstanding
+        ? 'Experimental preview — physical QA outstanding'
+        : channel + ' release available';
+      byId('releaseVersion').textContent = tag + ' · checksums included' +
+        (validationOutstanding ? ' · physical QA outstanding' : '');
       setReleaseContext(
-        'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
-        tag + ' is available as a ' + channel.toLowerCase() + ' release. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable. Verify packages with the published SHA-256 checksum file.',
-        tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
+        validationOutstanding
+          ? 'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' is an experimental preview; physical Windows and second-device QA is outstanding until a stable release is available. Finder is discovery-only and remote control is unavailable.'
+          : 'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
+        validationOutstanding
+          ? tag + ' is an experimental preview. Physical Windows, audio/tray/session, installer and second-device discovery QA is outstanding and must be completed before a stable release. The host-only security boundary remains in force. Verify packages with the published SHA-256 checksum file.'
+          : tag + ' is available as a ' + channel.toLowerCase() + ' release. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable. Verify packages with the published SHA-256 checksum file.',
+        validationOutstanding
+          ? tag + ' experimental preview — physical QA outstanding. Host-only; remote control unavailable. SHA-256 checksums are published.'
+          : tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
       );
       setAvailable(installerLink, installer, 'installerMeta');
       setAvailable(finderLink, finder, 'finderMeta');
       setAvailable(checksumsLink, checksums, null);
     } catch (error) {
+      setPreviewNotice(false);
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
       setReleaseContext(
@@ -265,9 +307,9 @@
         'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified. Remote dashboard control is not part of the first alpha.',
         'Release information could not be verified. Downloads remain disabled. The first alpha is host-only and remote dashboard control is unavailable.'
       );
-      setUnavailable(installerLink);
-      setUnavailable(finderLink);
-      setUnavailable(checksumsLink);
+      setUnavailable(installerLink, 'Release check unavailable');
+      setUnavailable(finderLink, 'Release check unavailable');
+      setUnavailable(checksumsLink, 'Release check unavailable');
       console.warn('FartClock release feed could not be loaded:', error);
     }
   }

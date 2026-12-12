@@ -106,6 +106,40 @@ func TestLoadRecoversBackupWhenPrimaryIsCorrupt(t *testing.T) {
 }
 
 
+func TestLoadRecoversBackupWhenPrimarySettingsExceedSizeLimit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	backupSettings := Defaults()
+	backupSettings.CooldownSeconds = 83
+	if err := Save(path+".bak", backupSettings); err != nil {
+		t.Fatal(err)
+	}
+	oversized := make([]byte, maxSettingsBytes+1)
+	for i := range oversized {
+		oversized[i] = 'x'
+	}
+	if err := os.WriteFile(path, oversized, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, recovered, err := LoadWithRecovery(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !recovered {
+		t.Fatal("oversized primary settings did not report recovery")
+	}
+	if got.CooldownSeconds != backupSettings.CooldownSeconds {
+		t.Fatalf("recovered cooldown=%d, want %d", got.CooldownSeconds, backupSettings.CooldownSeconds)
+	}
+	info, err := os.Stat(path + ".corrupt")
+	if err != nil {
+		t.Fatalf("oversized settings were not preserved: %v", err)
+	}
+	if info.Size() != int64(len(oversized)) {
+		t.Fatalf("preserved oversized file size=%d, want %d", info.Size(), len(oversized))
+	}
+}
+
 func TestKeyboardTriggerOnlyAllowsSafeFunctionKeys(t *testing.T) {
 	for _, key := range []string{"F1", "F8", "F11", "F13", "F24"} {
 		if !validKeyboardKey(key) {
