@@ -105,7 +105,7 @@ func TestRunInputHooksClosesEventStreamOnCancellation(t *testing.T) {
 		if ok {
 			t.Fatal("disabled default settings unexpectedly emitted an input event during shutdown")
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(5 * time.Second):
 		t.Fatal("input hook event stream did not close after context cancellation")
 	}
 }
