@@ -73,7 +73,7 @@ Review:
 - Browser behaviour and consistency between source and embedded assets.
 - Loopback restrictions and remote-control security boundaries.
 
-The current host listener is HTTP-only. Existing fail-closed restrictions must remain intact: do not permit non-loopback controller API access or remote pairing over plain HTTP. Do not claim secure remote control is available until a properly designed HTTPS and trust model is implemented and tested. Keep host-management APIs loopback-only unless a separately reviewed security design explicitly changes that boundary.
+The current host listener is HTTP-only. Existing fail-closed restrictions must remain intact: do not permit remote controller API access or remote pairing over plain HTTP. Do not claim secure remote control is available until a properly designed HTTPS and trust model is implemented and tested. Keep host-management APIs host-only. Loopback requests must use `localhost` or a loopback address; the mDNS/interface-address exception is permitted only when the connection's peer IP exactly equals the accepted socket's local IP and Host matches the configured hostname or that same local IP. Never grant access merely because a source is on the same subnet or uses a private IP.
 
 ## Phase 5 — Website and public information
 

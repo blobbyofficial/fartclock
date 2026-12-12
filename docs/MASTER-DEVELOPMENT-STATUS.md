@@ -4,7 +4,7 @@
 **Canonical branch:** `main`  
 **Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
 **Audit branch:** `fix/host-only-dashboard-access`  
-**Latest verified PR head:** `8e730b1ffcf041b1f89e4a952495b77fbbb915be` (Linux CI and Windows package workflows pass). PR #11 includes a two-parent merge of current `main` commit `d1bc8e86f2716adc6b4f515dd3d75b0437890b41`; it is now 0 commits behind `main`.
+**Latest implementation revision before this documentation refresh:** `21978a334ac56414d875ff7defdfa0b535349fea` (includes main sync, preview disclosure, Chromium assertions and the host-local mDNS self-connection fix). PR #11 contains a two-parent merge of `main` commit `2cf6692779ea017da619bb017e5dafb88fe10faa` and is 0 commits behind `main`; hosted CI for the latest implementation revision is pending.
 **Open PR:** [#11 — harden host-only app and preview release path](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
@@ -103,7 +103,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 ### 4. Networking and device management — 12%
 
-- [x] Host/Origin/subnet checks, loopback-only host-management endpoints and HTTP fail-closed controller API restrictions have source and regression tests. PR #11 additionally blocks non-loopback HTTP dashboard HTML/assets. **COMPLETE on the PR branch; awaiting review/integration**
+- [x] Host/Origin/subnet checks, host-only host-management endpoints and HTTP fail-closed controller API restrictions have source and regression tests. Host self-connections through mDNS are admitted only when the peer IP equals the listener's own local IP; other LAN peers remain denied. **SOURCE AND AUTOMATED TESTS COMPLETE on the PR branch; awaiting review/integration**
 - [x] Controller trust-store, pairing approval/denial, credential validation, revocation and rate-limiting logic have source and automated tests. Remote use remains unavailable over current HTTP. **COMPLETE**
 - [x] UDP discovery, mDNS name resolution and Finder discovery-only behaviour have source and unit tests. **COMPLETE**
 - [ ] Verify Wi-Fi/Ethernet combinations, multiple hosts, firewall/client isolation, DHCP changes and discovery after reboot on real devices. **DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA; REQUIRED BEFORE STABLE**. A trusted HTTPS/certificate model remains future work.
@@ -124,7 +124,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 ### 7. Security and reliability — 12%
 
-- [x] Host-only HTTP restrictions, loopback host-management API boundaries, request validation and relevant regression tests are implemented. **COMPLETE on the PR branch**
+- [x] Host-only HTTP restrictions, loopback and verified host-interface self-connection boundaries for host-management APIs, request validation and relevant regression tests are implemented. **COMPLETE on the PR branch**
 - [x] Updater validates channels/versions/URLs, limits download size, constrains redirects and verifies SHA-256 before installer launch; Go tests cover these boundaries. **COMPLETE**
 - [x] CI/release workflows include restrictive job permissions, pinned actions and manual release/deployment gates, with static checks. **COMPLETE**
 - [ ] Complete the independent security review and Windows Defender/SmartScreen checks. **DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA; REQUIRED BEFORE STABLE**. Release binaries remain unsigned; trusted HTTPS/certificate trust for remote control is not implemented.
@@ -156,13 +156,13 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 **Branch:** `fix/host-only-dashboard-access`  
 **PR:** https://github.com/blobbyofficial/fartclock/pull/11  
-**Merged website/release integration commit:** `6fe987e90b275f5ca2c63c7ac907f145d915c17f` (two parents: feature branch `d4265737` and current `main` `d1bc8e86`). Latest verified branch head: `8e730b1ffcf041b1f89e4a952495b77fbbb915be`.
+**Main synchronisation merge commit:** `e5ad44373dc732c9f90b873473b76b8c8cb83709` (two parents: previous feature head `942963913a81913feb52b30f56f6684dbbe0e17b` and `main` `2cf6692779ea017da619bb017e5dafb88fe10faa`). Latest implementation revision before this document update: `21978a334ac56414d875ff7defdfa0b535349fea`; feature branch is 0 commits behind `main`.
 
-Finding: the HTTP-only host already blocked non-loopback controller API requests and kept host-management APIs loopback-only, but the dashboard root page and static assets were exempted from controller authentication. A LAN peer could therefore fetch the UI even though its controller API requests were denied. This was inconsistent with the host-only alpha requirement and the previous public security wording overstated the remaining API exposure.
+Finding: the original HTTP host-only guard treated every non-loopback peer as remote. That also blocked the tray's own `http://fartclock-<id>.local:<port>` URL when mDNS resolved it to the host's LAN interface address. The correction permits that request only when the TCP peer IP equals the accepted socket's actual local interface IP and Host matches the configured mDNS name or that same interface IP. Other LAN peers and forged Host headers remain rejected; this is a host self-connection exception, not remote access.
 
 Changes on the feature branch:
-- `internal/server/auth.go`: reject non-loopback HTTP requests for `/` and `/assets/*`; retain host-loopback HTTP and the future TLS path, where the existing controller/API checks still apply.
-- `internal/server/auth_test.go`: add regressions for HTTP denial on the dashboard and assets, plus host-loopback and future TLS allowance.
+- `internal/server/auth.go`: allow localhost/loopback HTTP requests or verified host self-connections through the configured mDNS/interface address; the latter requires exact peer-IP/local-socket-IP equality and an allowed Host. Other LAN peers remain blocked.
+- `internal/server/auth_test.go`: add regressions for dashboard/assets/API access through host-local mDNS and direct interface addresses, while rejecting different LAN peers, missing local socket metadata and forged/unrecognised Host headers.
 - `internal/core/core.go`: revalidate keyboard/mouse trigger enablement, key/button, foreground allow-list and exclusion rules under the same manager mutex used to reserve playback. This closes the stale-event window between input eligibility and playback.
 - `internal/core/core.go`: reject non-WAV filenames in `PreviewSound`, matching the sound-library contract.
 - `cmd/fartclock/main_windows.go`: validate persisted installation IDs as exactly 24 hexadecimal characters before reusing them; regenerate malformed/truncated IDs.
@@ -295,7 +295,7 @@ Changes on the feature branch:
 
 - `main` is the only canonical branch; use short-lived feature branches and PRs.
 - Do not recreate the retired developer branches or separate workstreams.
-- Keep host-management APIs loopback-only.
+- Keep host-management APIs host-only: allow localhost/loopback, and permit a non-loopback mDNS/interface request only when its TCP peer IP exactly matches the socket's local IP and Host is allow-listed.
 - Do not permit non-loopback controller API access or remote pairing over plain HTTP.
 - Finder discovery must not grant control.
 - Do not publish releases or deploy Pages without explicit owner approval.
