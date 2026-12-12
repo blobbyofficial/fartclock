@@ -107,6 +107,9 @@ let rejectNextPlay = false;
 let playbackCompletionTimer = null;
 const diagnostics = [];
 const networkTrace = [];
+let expectingSimulatedPlayFailure = false;
+let expectedPlayFailureResponses = 0;
+let expectedPlayFailureConsoleErrors = 0;
 let browser;
 
 async function main() {
@@ -123,11 +126,28 @@ async function main() {
   const page = await context.newPage();
   page.on('pageerror', error => diagnostics.push('pageerror: ' + error.message));
   page.on('console', message => {
-    if (message.type() === 'error') diagnostics.push('console.error: ' + message.text());
+    if (message.type() !== 'error') return;
+    const text = message.text();
+    // Chromium reports an HTTP 500 as a console resource error even though
+    // this test deliberately simulates and handles one rejected playback.
+    if (expectingSimulatedPlayFailure && text.includes('status of 500 (Internal Server Error)')) {
+      expectedPlayFailureConsoleErrors += 1;
+      return;
+    }
+    diagnostics.push('console.error: ' + text);
   });
   page.on('requestfailed', request => diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
   page.on('response', response => {
     if (response.url().includes('/api/')) networkTrace.push('api: ' + response.status() + ' ' + response.url());
+    const url = new URL(response.url());
+    if (response.status() >= 500) {
+      if (expectingSimulatedPlayFailure && response.status() === 500 &&
+          url.pathname === '/api/command' && response.request().method() === 'POST') {
+        expectedPlayFailureResponses += 1;
+      } else {
+        diagnostics.push('unexpected HTTP ' + response.status() + ' ' + response.url());
+      }
+    }
   });
 
   await page.route('**/api/**', async route => {
@@ -270,6 +290,7 @@ async function main() {
 
   // A real audio failure must release the pending UI reservation and surface
   // the host error rather than leaving the dashboard stuck in "Starting".
+  expectingSimulatedPlayFailure = true;
   rejectNextPlay = true;
   await playButton.click();
   await page.waitForFunction(() => {
@@ -279,6 +300,11 @@ async function main() {
       document.querySelector('#playButtonLabel')?.textContent === 'PLAY FART' &&
       toast?.textContent.includes('simulated-audio-device-failure');
   }, null, { timeout: 3000 });
+  expectingSimulatedPlayFailure = false;
+  assert.equal(expectedPlayFailureResponses, 1,
+    'the simulated audio failure must be the only HTTP 500 and must come from POST /api/command');
+  assert.ok(expectedPlayFailureConsoleErrors <= 1,
+    'the simulated HTTP 500 may produce at most one expected Chromium console message');
   assert.equal(playRequests, 2, 'the simulated failed attempt should reach the API exactly once');
   assert.equal(await page.locator('#heroStatus').textContent(), 'Farting enabled',
     'a failed play request must reconcile the UI with the host state');
