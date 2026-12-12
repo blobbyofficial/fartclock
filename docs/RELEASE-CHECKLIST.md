@@ -2,11 +2,13 @@
 
 > **Host-only alpha scope:** the first alpha ships the Windows host and its local dashboard. LAN remote control, pairing and phone-as-controller are deferred until a tested HTTPS/certificate-trust solution exists. Remote control must be disabled/fail-closed; plain HTTP is not an acceptable temporary substitute. Finder is discovery-only in this release. The eight proposed extra triggers are deferred.
 
-No alpha release should be published until every required host-only gate below is checked and the build is tested on physical Windows 11 hardware. Future-update items are not alpha blockers, but must not be partially enabled or advertised.
+**First preview-alpha sequencing decision (12 December 2026):** physical Windows, second-device and manual runtime QA will be completed after the first preview-alpha publication. This is an explicit owner-directed deferral, not a passed test or a claim that the build is validated. The release workflow permits this only when the exact `ALPHA-TESTING-DEFERRED` acknowledgement is supplied for a `preview` release. A stable release must use `WINDOWS-TESTED` and complete the outstanding QA. Do not weaken the host-only HTTP security boundary.
+
+Before the first preview alpha, all source-level security restrictions, automated CI/package checks, package integrity, release/site metadata and explicit owner approval remain required. The physical checks listed below remain open and must be completed immediately after publication; do not mark them passed or describe the alpha as validated.
 
 ## Existing CI evidence — PR #4
 
-The following items are already demonstrated by the latest successful PR checks, but they do not waive the physical Windows 11 or owner release gates below:
+The following items are demonstrated by the recorded hosted CI runs. They are still required for each candidate release; they do not replace the post-publication physical QA or explicit owner approval:
 
 - Windows CI builds a host-only Setup.exe and a separate Finder ZIP with a matching VERSION.txt.
 - The Windows-hosted installer smoke test performs a fresh install, same-AppId reinstall/upgrade, legacy Finder cleanup, startup/shortcut checks and uninstall; settings/sounds sentinel files survive ordinary uninstall.
@@ -69,12 +71,19 @@ The actual public release must still be revalidated after its final version/asse
 - [ ] Privacy, security, support and release notes are reviewed.
 - [ ] Final user-supplied sound and icon replace the provisional bundled assets.
 
-## Sign-off
+## First preview-alpha publication sign-off
 
-- [ ] Clean Windows 11 x64 machine test completed.
-- [ ] Second-machine discovery-only test completed; remote pairing/controller tests are deferred until the secure-transport future update.
-- [ ] Defender/SmartScreen status reviewed; no attempt is made to bypass security tools. Any false positive is submitted to Microsoft/vendor for review, and the released binaries are code-signed when a legitimate signing certificate is available.
-- [ ] Repository owner explicitly approves public alpha publication.
+- [ ] The exact `ALPHA-TESTING-DEFERRED` acknowledgement is supplied for the initial `preview` alpha; no claim is made that physical/manual QA has passed.
+- [ ] Release notes and the website clearly label the build as an experimental, not-yet-validated alpha and explain the host-only scope.
+- [ ] Repository owner explicitly reviews the known risks and approves public alpha publication.
+
+## Post-publication validation — complete before any stable release
+
+- [ ] Clean Windows 11 x64 machine test completed, including install, startup, core playback, settings, update and uninstall.
+- [ ] Second-machine discovery-only test completed; remote pairing/controller tests remain deferred until trusted HTTPS exists.
+- [ ] Audio/mute restoration, tray/Explorer recovery, input hooks, tint overlays, sleep/resume and sustained-operation checks completed.
+- [ ] Defender/SmartScreen status reviewed; no attempt is made to bypass security tools. Any false positive is submitted to Microsoft/vendor for review.
+- [ ] All post-release defects affecting security, data integrity, installation or core functionality are fixed before a stable release.
 
 ## Deferred to a future update — not alpha release blockers
 
