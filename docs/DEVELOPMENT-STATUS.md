@@ -1,3 +1,5 @@
+> **Document role:** This is a historical verification/evidence snapshot from the consolidated development period. The active developer assignment and live task/progress tracker are now [MASTER-DEVELOPER-ASSIGNMENT.md](MASTER-DEVELOPER-ASSIGNMENT.md) and [MASTER-DEVELOPMENT-STATUS.md](MASTER-DEVELOPMENT-STATUS.md). Keep this file only for its technical verification history; do not use it as the active task tracker.
+
 > **First-alpha scope decision (10 December 2026):** the first release is host-only, with a local dashboard on the Windows host. Remote LAN control, pairing and phone-as-controller are deferred until HTTPS/certificate trust is implemented and tested. Remote-control endpoints must be disabled and fail closed; Finder is discovery-only. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
 
 # FartClock development status
