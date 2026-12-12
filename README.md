@@ -71,7 +71,7 @@ The network details below describe the current development branch, not remote-co
 - Lives in the Windows notification area; there is no normal main window.
 - A named mutex prevents accidental duplicate instances.
 - Uses a single scheduler timer and no recurring network polling.
-- The dashboard listens on TCP port `47821` and is restricted to the host's actual local subnets.
+- The HTTP listener binds to TCP port `47821` on the host's IPv4 interfaces for local-network discovery/future transport support. In the current HTTP-only build, dashboard HTML/assets and controller API access are restricted to the host computer; host device-management APIs are loopback-only. Remote dashboard control and pairing are unavailable until trusted HTTPS is implemented and tested.
 - Local discovery uses UDP port `47822`; `.local` name resolution is attempted through mDNS on UDP port `5353`.
 - Each installation has a persistent unique mDNS hostname (`http://fartclock-<id>.local:47821`). The name is derived from the saved installation ID, so it stays stable after app/device restarts and DHCP address changes, and separate FartClock computers do not collide. The current development Finder can open a discovered host's LAN IP. That is development-build behaviour, not first-alpha remote-control support; the alpha must keep remote dashboard access unavailable.
 - The keyboard trigger uses `RegisterHotKey`, not a keylogger or low-level keyboard hook. It receives only the configured hotkey. Windows reserves that exact key while the trigger is enabled, so choose a key that will not disrupt normal typing (prefer a function key). The mouse hook is installed only while mouse triggers are enabled.
