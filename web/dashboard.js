@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const $ = (id) => document.getElementById(id);
-  const toastEl = $('toast');
+  let toastEl = $('toast');
   let state = null;
   let playRequestPending = false;
   let playbackStatusTimer = null;
@@ -30,6 +30,21 @@
   $('logoutButton').hidden = isHostBrowser;
 
   function toast(message, error=false) {
+    // The dashboard can be initialised while its live-region node is not yet
+    // available (for example, during an embedded/reloaded document). Resolve
+    // it lazily and create a safe status node rather than letting a notice
+    // crash the caller's command flow.
+    if (!toastEl || !toastEl.isConnected) {
+      toastEl = $('toast');
+      if (!toastEl) {
+        toastEl = document.createElement('div');
+        toastEl.id = 'toast';
+        toastEl.className = 'toast';
+        toastEl.setAttribute('role', 'status');
+        toastEl.setAttribute('aria-live', 'polite');
+        (document.body || document.documentElement).appendChild(toastEl);
+      }
+    }
     toastEl.textContent = message;
     toastEl.classList.toggle('error', error);
     toastEl.classList.add('show');
