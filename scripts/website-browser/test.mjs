@@ -126,6 +126,8 @@ async function assertUnavailable(page) {
     const link = page.locator('#' + id);
     assert.equal(await link.getAttribute('aria-disabled'), 'true', id + ' must be disabled');
     assert.equal(await link.getAttribute('href'), null, id + ' must not contain a placeholder or stale URL');
+    assert.equal(await link.getAttribute('data-release-status'), null, id + ' must not display a status-message replacement');
+    assert.equal(await link.evaluate((element) => element.tabIndex), -1, id + ' must not be keyboard-focusable');
     assert.ok((await link.getAttribute('class') || '').includes('disabled'), id + ' must retain its disabled class');
   }
 
@@ -133,7 +135,13 @@ async function assertUnavailable(page) {
   assert.equal(await page.locator('#finderDownload').textContent(), 'villain');
   assert.equal(await page.locator('#installerDownload').isVisible(), true);
   assert.equal(await page.locator('#finderDownload').isVisible(), true);
-  assert.equal(await page.locator('#checksumsDownload').getAttribute('tabindex'), '-1');
+  assert.equal(await page.locator('#releaseDetails').isVisible(), false,
+    'Release diagnostics and package details must never appear in the visible page.');
+  assert.equal(await page.locator('#checksumsDownload').isVisible(), false);
+
+  const currentUrl = page.url();
+  await page.locator('#installerDownload').click();
+  assert.equal(page.url(), currentUrl, 'Clicking a disabled download label must do nothing.');
 }
 
 async function assertAvailable(page, tag, channel) {
@@ -342,57 +350,80 @@ async function testResponsiveLayouts(browser, baseUrl) {
 }
 
 async function testCharacterHover(browser, baseUrl) {
-  const site = await openSite(browser, baseUrl, [], { viewport: { width: 1648, height: 928 } });
+  const site = await openSite(browser, baseUrl, [], { viewport: { width: 1920, height: 1080 } });
   try {
     const page = site.page;
-    const firstVictimCharacter = page.locator('#installerDownload .character').first();
-    const bounds = await firstVictimCharacter.boundingBox();
-    assert.ok(bounds, 'The victim download label must be split into hoverable characters.');
-    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
 
-    const levels = await page.evaluate(() => {
-      const target = document.querySelector('#installerDownload .character');
-      const index = Number(target.dataset.hoverIndex);
-      const characterAt = (position) => document.querySelector('.hero-text .character[data-hover-index="' + position + '"]');
-      return {
-        target: getComputedStyle(target).fontWeight,
-        near: getComputedStyle(characterAt(index + 2)).fontWeight,
-        outer: getComputedStyle(characterAt(index + 3)).fontWeight,
-        beyond: getComputedStyle(characterAt(index + 6)).fontWeight
-      };
-    });
-    assert.deepEqual(levels, { target: '700', near: '600', outer: '500', beyond: '400' });
+    async function assertEmphasis(characterLocator, scopeSelector) {
+      const bounds = await characterLocator.boundingBox();
+      assert.ok(bounds, 'Every visible text area must contain hoverable character spans.');
+      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+
+      const levels = await page.evaluate(({ scopeSelector, targetSelector }) => {
+        const target = document.querySelector(targetSelector);
+        const index = Number(target.dataset.hoverIndex);
+        const root = document.querySelector(scopeSelector);
+        const characterAt = (position) => root.querySelector('.character[data-hover-index="' + position + '"]');
+        return {
+          target: getComputedStyle(target).fontWeight,
+          near: getComputedStyle(characterAt(index + 2)).fontWeight,
+          outer: getComputedStyle(characterAt(index + 3)).fontWeight,
+          beyond: getComputedStyle(characterAt(index + 6)).fontWeight
+        };
+      }, {
+        scopeSelector,
+        targetSelector: await characterLocator.evaluate((element) => {
+          if (!element.id) element.id = 'hover-test-target';
+          return '#' + element.id;
+        })
+      });
+
+      assert.deepEqual(levels, { target: '700', near: '600', outer: '500', beyond: '400' });
+    }
+
+    assert.ok(await page.locator('#heroText .character').count() > 20,
+      'All visible headline characters, not just the two download words, must be wrapped.');
+    assert.ok(await page.locator('#footerText .character').count() > 3,
+      'The copyright footer must receive the same hover treatment.');
+
+    await assertEmphasis(page.locator('#heroText .character').first(), '#heroText');
+    await page.mouse.move(10, 10);
+    await assertEmphasis(page.locator('#installerDownload .character').first(), '#heroText');
+    await page.mouse.move(10, 10);
+    await assertEmphasis(page.locator('#footerText .character').first(), '#footerText');
 
     await page.mouse.move(10, 10);
-    const resetWeight = await firstVictimCharacter.evaluate((element) => getComputedStyle(element).fontWeight);
+    const resetWeight = await page.locator('#footerText .character').first()
+      .evaluate((element) => getComputedStyle(element).fontWeight);
     assert.equal(resetWeight, '400', 'Emphasis must reset when the pointer leaves the text.');
   } finally {
     await closeSite(site);
   }
-  console.log('PASS: character emphasis uses +3, +2 for two neighbours and +1 for the next three.');
+  console.log('PASS: the entire headline, both download labels and footer use +3 / +2 / +1 character emphasis.');
 }
 
 async function testKeyboardAndAccessibility(browser, baseUrl) {
   const site = await openSite(browser, baseUrl, []);
   try {
     const page = site.page;
-    await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'installerDownload');
-    assert.equal(await page.locator('#installerDownload').getAttribute('aria-disabled'), 'true');
-    const focusStyle = await page.locator('#installerDownload').evaluate((element) => ({
-      outlineStyle: getComputedStyle(element).outlineStyle,
-      outlineWidth: parseFloat(getComputedStyle(element).outlineWidth)
-    }));
-    assert.equal(focusStyle.outlineStyle, 'solid');
-    assert.ok(focusStyle.outlineWidth >= 2);
+    for (const id of ['installerDownload', 'finderDownload']) {
+      const link = page.locator('#' + id);
+      assert.equal(await link.getAttribute('aria-disabled'), 'true');
+      assert.equal(await link.getAttribute('href'), null);
+      assert.equal(await link.evaluate((element) => element.tabIndex), -1);
+      assert.equal(await link.getAttribute('data-release-status'), null);
+    }
+    assert.equal(await page.locator('#releaseDetails').isVisible(), false);
+    assert.equal(await page.locator('#checksumsDownload').isVisible(), false);
 
     await page.keyboard.press('Tab');
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'finderDownload');
-    assert.equal(await page.locator('#checksumsDownload').getAttribute('tabindex'), '-1');
+    const focusedId = await page.evaluate(() => document.activeElement.id);
+    assert.notEqual(focusedId, 'installerDownload');
+    assert.notEqual(focusedId, 'finderDownload');
   } finally {
     await closeSite(site);
   }
-  console.log('PASS: download words remain keyboard-discoverable and hidden checksum link is not a tab stop.');
+  console.log('PASS: unavailable download labels remain visible, inert and out of the keyboard tab order.');
 }
 
 async function testReducedMotion(browser, baseUrl) {
