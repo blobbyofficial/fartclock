@@ -8,7 +8,7 @@
 
 This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
 
-**Integration update (12 December 2026):** PR [#11](https://github.com/blobbyofficial/fartclock/pull/11) is merged to `main` at `208695add50c1634fea345f9d5d600559daadc1c`; the active `development` branch was created from that commit. Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package CI [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) both passed on the exact merge commit. This proves the automated checks they ran, not physical Windows behaviour or release readiness. The default WAV, GitHub Pages reviewer protection and explicit owner publication approval remain outstanding.
+**Integration update (12 December 2026):** PR [#11](https://github.com/blobbyofficial/fartclock/pull/11) is merged to `main` at `208695add50c1634fea345f9d5d600559daadc1c`; PR [#13](https://github.com/blobbyofficial/fartclock/pull/13) subsequently merged the development-branch workflow, CI filters and scheduler timer-race fix. Four creator-supplied SFX were received on 12 December 2026 and verified as valid stereo PCM-16 WAVs at 44.1 kHz; packaging, level matching and the default choice remain pending. Hosted CI does not establish physical Windows behaviour or release readiness. GitHub Pages reviewer protection and explicit owner publication approval remain outstanding.
 
 ## Release gates
 
@@ -350,7 +350,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 - [x] Use the approved website FartClock icon for the host application's tray icon. The tray loads `assets/icon.ico`, which is identical to the website favicon.
 - [x] Use that same approved icon in the Finder window; no separate Finder design is required.
-- [ ] Replace the provisional default WAV with the final creator-supplied sound.
+- [ ] Integrate the four supplied WAV effects as built-in selectable sounds; preserve existing user sounds, level-match the clips and choose the default.
 - [ ] Verify the default WAV is PCM and passes the application's own validator.
 - [ ] Verify the sound is not clipped, corrupted or unexpectedly loud.
 - [ ] Ensure the sound is licensed/owned and suitable for distribution.

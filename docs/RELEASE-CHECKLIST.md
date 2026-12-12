@@ -2,7 +2,7 @@
 
 > **Host-only alpha scope:** the first alpha ships the Windows host and its local dashboard. LAN remote control, pairing and phone-as-controller are deferred until a tested HTTPS/certificate-trust solution exists. Remote control must be disabled/fail-closed; plain HTTP is not an acceptable temporary substitute. Finder is discovery-only in this release. The eight proposed extra triggers are deferred.
 
-**Shared icon selection (12 December 2026):** The existing website FartClock icon is the canonical product icon. The host tray and Finder window both load `assets/icon.ico`; Inno Setup uses it for the installer, installed app and Start Menu shortcut; the Finder package contains the same ICO. The website favicon uses the same ICO, and CI checks the ICO and SVG copies for parity. No separate icon handoff is outstanding. The provisional default WAV remains a separate outstanding creator asset.
+**Shared icon selection (12 December 2026):** The existing website FartClock icon is the canonical product icon. The host tray and Finder window both load `assets/icon.ico`; Inno Setup uses it for the installer, installed app and Start Menu shortcut; the Finder package contains the same ICO. The website favicon uses the same ICO, and CI checks the ICO and SVG copies for parity. No separate icon handoff is outstanding. Four creator-supplied SFX WAVs were received on 12 December 2026; they are not yet integrated into the app, level-matched or assigned as the default.
 
 **First preview-alpha sequencing decision (12 December 2026):** physical Windows, second-device and manual runtime QA will be completed after the first preview-alpha publication. This is an explicit owner-directed deferral, not a passed test or a claim that the build is validated. The release workflow permits this only when the exact `ALPHA-TESTING-DEFERRED` acknowledgement is supplied for a `preview` release. A stable release must use `WINDOWS-TESTED` and complete the outstanding QA. Do not weaken the host-only HTTP security boundary.
 
@@ -29,7 +29,7 @@ The actual public release must still be revalidated after its final version and 
 - [x] Post-merge Linux CI passed on the exact `main` merge commit: [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295).
 - [x] Post-merge Windows package workflow passed on the exact `main` merge commit: [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275).
 - [x] The release workflow generates channel-specific customer-facing notes. The initial preview path prominently states that the build is experimental and not a validated stable release, explains the host-only scope, and lists the physical QA still outstanding. Later previews and stable releases use distinct wording. The generator and its invalid-input cases are covered by automated tests.
-**Publication status:** PR #11 is integrated, but no application release has been published and no Pages deployment was triggered as part of this work. These are hosted CI/package checks, not evidence of physical Windows behaviour, a real-world second-device network test, or validation of the final default WAV asset. The alpha remains blocked on the creator-supplied default WAV, verified `github-pages` required-reviewer protection and explicit owner publication approval.
+**Publication status:** PR #11 and the development-branch/CI follow-up are integrated, but no application release has been published. These are hosted CI/package checks, not evidence of physical Windows behaviour or a real-world second-device network test. The four supplied SFX still need to be bundled, level-matched and assigned a default; the alpha also requires verified `github-pages` required-reviewer protection and explicit owner publication approval.
 
 These checks demonstrate the current code candidate is buildable and its automated gates are green. The latest Windows package check also verifies that the website ICO/SVG, app icon and embedded copies remain in parity. They do not complete owner configuration, final default-sound handoff, release sign-off or post-publication physical QA.
 
@@ -85,7 +85,7 @@ These checks demonstrate the current code candidate is buildable and its automat
 - [ ] GitHub Pages is enabled for GitHub Actions after the repository is public.
 - [ ] Privacy, security and support copy receive final owner review. The release-note generator is implemented and tested, but the exact candidate notes and final release communication still require owner review.
 - [x] The approved website icon is reused by the host tray, Finder window and installer; CI checks its ICO/SVG copies against website and embedded assets.
-- [ ] The final creator-supplied default WAV replaces the provisional bundled sound.
+- [ ] Integrate all four supplied SFX as built-in selectable sounds without overwriting user-added sounds on upgrade; level-match them and choose the default sound.
 
 ## First preview-alpha publication sign-off
 

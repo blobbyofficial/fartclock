@@ -65,7 +65,7 @@ These are diagnostic tracks and are **not added a second time** to the weighted 
 
 | Track | Estimate | Evidence / limitation |
 |---|---:|---|
-| Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Recent work also hardens host-only access, preview-release sequencing and dashboard contrast. The provisional default WAV and owner-side release configuration remain; the application icon now uses the approved website icon across the host, Finder and installer. |
+| Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Recent work also hardens host-only access, preview-release sequencing and dashboard contrast. Four creator-supplied sound effects have been received but are not yet embedded into the built-in library; the default choice and level matching remain. The application icon uses the approved website icon across the host, Finder and installer. |
 | Automated verification | 74% | Latest PR Linux CI and Windows package workflows pass on `e844f3d` (runs 48987129084 and 48987129097). Coverage includes release-note generation tests, Go tests, static analysis, race detector, Windows cross-build, public-site and dashboard Chromium suites, updater manifest tests, ICO/SVG and dashboard asset parity, native Windows package build and hosted installer smoke tests. Additional failure-injection/stress and physical edge-case checks remain. |
 | Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
 
@@ -148,8 +148,8 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 - [x] Release and Pages workflows are manual-dispatch only; release publishing requires the default branch, validation acknowledgements and explicit `PUBLISH` confirmation. **COMPLETE**
 - [x] Release manifest generation, version/channel validation and package/checksum integrity checks exist and run in CI. **COMPLETE**
 - [x] Reuse the approved website icon as the canonical application/Finder icon. The host tray, Finder window, installer and shortcut all use `assets/icon.ico`; the website favicon is byte-identical and the SVG copies are checked by CI. **COMPLETE; physical DPI/rendering QA remains post-preview**
-- [ ] Replace provisional `assets/default.wav` with the final creator-supplied sound. **OWNER ASSET OUTSTANDING**
-- [ ] Complete final release evidence, verify external Pages environment protection, obtain the final sound asset and owner approval for the first preview. **NOT STARTED / BLOCKED on owner/configuration actions and final sound asset**. Physical/device QA is post-preview and mandatory before stable.
+- [ ] Integrate the four creator-supplied WAV effects into the built-in sound library, check their relative loudness on Windows and choose the default sound. **ASSETS RECEIVED 12 DECEMBER 2026; INTEGRATION / DEFAULT CHOICE PENDING**. Seed missing files on upgrade without overwriting existing user sounds.
+- [ ] Complete final release evidence, verify external Pages environment protection and obtain owner approval for the first preview. **BLOCKED on owner/configuration actions and audio-library integration/default choice**. Physical/device QA is post-preview and mandatory before stable.
 
 ## Integrated development change
 
@@ -215,7 +215,7 @@ Changes on the feature branch:
 | Priority | Task | Expected outcome | Verification | Status |
 |---:|---|---|---|---|
 | 1 | Finish the module-by-module source/security audit | Review remaining routes, file operations, updater failure paths, concurrency boundaries and recovery behaviour; add regression coverage only where a concrete gap is found. | Reviewed-path inventory, focused tests and hosted CI. | IN PROGRESS |
-| 2 | Obtain and validate the final default WAV | Replace the provisional bundled sound with the creator-supplied asset and verify its RIFF/container length, PCM format, playback, loudness and distribution rights. | Asset validation and Windows playback review. | BLOCKED — OWNER ASSET |
+| 2 | Integrate the four supplied sound effects | Add all four as built-in selectable sounds, preserve user uploads on upgrade, assess level matching and choose the default. | Built-in asset tests, Windows preview/listening and packaging CI. | ASSETS RECEIVED — INTEGRATION PENDING |
 | 3 | Verify GitHub Pages approval protection | Confirm the `github-pages` environment requires owner review (and prevents self-review where available) before any deployment. | Repository environment configuration inspection; no deploy needed to verify setting. | OWNER CONFIGURATION OUTSTANDING |
 | 4 | Complete first preview-alpha sign-off | Review the exact packages, release notes, public-site state and risks; record the first-preview `ALPHA-TESTING-DEFERRED` acknowledgement and explicit publication approval. | Owner sign-off and manual release workflow preflight. | BLOCKED — OWNER APPROVAL / GATES |
 | 5 | Complete post-preview physical validation | Test Windows audio/tray/session, clean-machine install/update/uninstall, second-device discovery and Defender/SmartScreen. | Physical Windows 11 and second-device evidence; all required before stable. | DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA |
@@ -259,7 +259,7 @@ Changes on the feature branch:
 - Full module-by-module code audit beyond the authentication, HTTP server, updater and settings paths reviewed during this pass.
 - Physical Windows runtime validation: audio devices, tray/Explorer recovery, input hooks, tint, sleep/resume and sustained operation — **deferred until after first preview; required before stable**.
 - Rendered dashboard accessibility, DPI and responsive review — **deferred until after first preview; required before stable**.
-- Final creator-supplied default WAV, GitHub Pages required-reviewer configuration and owner publication approval.
+- Integrate the four supplied SFX into the built-in sound library, level-match them and choose the default; verify GitHub Pages required-reviewer configuration and obtain owner publication approval.
 
 ## Verification log
 
@@ -299,7 +299,7 @@ Changes on the feature branch:
 - Physical Windows 11 and second-device validation remain outstanding by owner decision; these are post-first-preview QA tasks and must be completed before stable.
 - Dashboard source contrast correction is complete. Rendered focus, border, DPI, zoom and responsive checks remain post-preview QA.
 - The website's GitHub Pages required-reviewer environment setting is external to the workflow and still needs owner verification; no Pages deployment was triggered.
-- The final creator-supplied default WAV is still outstanding. The icon is no longer a blocker: the approved website icon is used by the host tray, Finder window and installer, with website/embedded copies checked for parity. PR #11's final reviewed head `7d1e725` passed both PR workflows, and merge commit `208695a` passed post-merge Linux and Windows checks (runs 49006400295 and 49006400275).
+- Four creator-supplied WAV effects were received on 12 December 2026. All four are valid stereo PCM-16 WAVs at 44.1 kHz, with durations of 1.927 s, 0.998 s, 1.858 s and 4.249 s; no clipped samples were detected. Their average levels differ (Fart 2 is loudest; Fart 3 is quietest), so level matching and a Windows listening check are still required. They are not yet committed into the app's built-in asset library, and the default choice is not yet made. The icon is no longer a blocker: the approved website icon is used by the host tray, Finder window and installer, with website/embedded copies checked for parity. PR #11's final reviewed head `7d1e725` passed both PR workflows, and merge commit `208695a` passed post-merge Linux and Windows checks (runs 49006400295 and 49006400275).
 - Release binaries are unsigned. Code signing and Defender/SmartScreen reputation checks remain open.
 - Remote LAN control, pairing and phone-as-controller remain unavailable; do not weaken the HTTP-only restrictions. A proper HTTPS and certificate-trust model is future work.
 - The release workflow accepts `ALPHA-TESTING-DEFERRED` only for the repository's first preview release. Preview remains explicitly unvalidated; no alpha release is approved or published from this session.
