@@ -55,7 +55,8 @@ The first alpha does not expose remote controller access. Remote pairing, remote
 Record the reproduction steps, expected behaviour, actual behaviour, affected Windows version and the commit that fixes each issue. Do not close a bug merely because the code compiles.
 
 ### Known user-reported bug
-- [ ] **BUG-001 — repeated Play clicks restart the same audio.** When the Play Fart button is clicked repeatedly in quick succession, playback appears to restart the same sound instead of treating each accepted click as a new playback. Reproduce this from the dashboard and tray, inspect the Windows audio backend and concurrency state, then choose and document the intended playback policy. The expected result is that a new accepted request does not unexpectedly restart/cut off the currently playing sound. Test rapid clicks, slower clicks, different sound files and clicks during scheduled playback. Avoid an unbounded request queue.
+- [x] **BUG-001 — repeated Play clicks / playback restart.** The core reserves one playback at a time and returns `ErrPlaybackBusy` for a second request; the dashboard now disables Play while a request or sound is active, announces starting/playing state, and refreshes state only during playback so the control becomes available again. Regression coverage: core concurrency test, API-level rapid-request test and Chromium dashboard interaction test. No queue is added.
+- [ ] **BUG-001 physical Windows verification.** Confirm rapid clicks from the real dashboard and tray, including clicks during scheduled playback, on Windows 11 with actual audio devices. This remains part of post-preview physical QA.
 - [ ] **BUG-002 — scheduler tick while a WAV is already playing.** Decide whether such a tick should be skipped, queued with a deliberate queue limit, or handled through a genuine multi-voice audio engine. Display/document the actual policy; do not imply that a 1 ms schedule guarantees a new audible clip every millisecond.
 - [ ] **BUG-003 — rapid command feedback.** Verify rapid dashboard clicks cannot make the UI claim that a sound played when the server rejected or skipped the request.
 - [ ] **BUG-004 — playback state recovery.** Verify the UI and core state recover correctly after audio-device failure, invalid WAV playback, device removal or a failed audio API call.
@@ -418,7 +419,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Verify installer input checks pass.
 - [ ] Verify dashboard source and embedded copies are byte-identical.
 - [ ] Add tests for every newly implemented trigger.
-- [ ] Add regression tests for BUG-001 and every other fixed issue.
+- [x] Add automated regression tests for BUG-001 at core, API and browser-interaction levels; add tests for every other fixed issue as fixes are made.
 - [ ] Verify no CI workflow publishes a release on an ordinary push.
 
 ### Clean Windows 11 x64 machine
