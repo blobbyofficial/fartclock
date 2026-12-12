@@ -82,7 +82,7 @@ The following 40 packages are the denominator. Their scope and phase weights are
 
 ### 2. Core application and runtime — 17%
 
-**IMPLEMENTATION AND AUTOMATED VERIFICATION COMPLETE — PHYSICAL QA OPEN**
+**IMPLEMENTATION AND AUTOMATED VERIFICATION COMPLETE — PHYSICAL QA DEFERRED**
 
 **Core application status:** implementation and existing automated test coverage are complete for the audited Phase 2 scope. The phase is **87.50%**, not 100%, because the remaining package is physical Windows runtime validation, now explicitly deferred until after the first preview alpha.
 
@@ -155,7 +155,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 **Branch:** `fix/host-only-dashboard-access`  
 **PR:** https://github.com/blobbyofficial/fartclock/pull/11  
-**Current PR head:** `bdc14b800c42d12165e0c4f408839b7e0dae7735` (status update follows). Previously verified runtime code head: `da4bd8e4aac7b1e46a2b0d228c98c28a4449a5c9`.
+**Latest website/release implementation head:** `d53ff9ab71790dbe9ac798aa2adf8098186811e8` (subsequent commits update progress/docs only). Earlier core-runtime verification head: `da4bd8e4aac7b1e46a2b0d228c98c28a4449a5c9`.
 
 Finding: the HTTP-only host already blocked non-loopback controller API requests and kept host-management APIs loopback-only, but the dashboard root page and static assets were exempted from controller authentication. A LAN peer could therefore fetch the UI even though its controller API requests were denied. This was inconsistent with the host-only alpha requirement and the previous public security wording overstated the remaining API exposure.
 
@@ -196,7 +196,7 @@ Changes on the feature branch:
 
 **Completed in this session**
 - Read the two master documents and the required project/security/workflow/readiness/release/design documentation.
-- Inspected the full 107-path repository tree and major application, server/authentication, discovery, dashboard, website, installer, update and workflow surfaces.
+- Inspected the full 107-file repository tree and major application, server/authentication, discovery, dashboard, website, installer, update and workflow surfaces.
 - Fixed the HTTP dashboard HTML/static asset exposure on the feature branch and corrected the related security wording and website assertion.
 - Hardened core input handling so a queued keyboard/mouse event is revalidated under the playback-reservation lock after settings changes.
 - Restricted sound preview requests to WAV files.
