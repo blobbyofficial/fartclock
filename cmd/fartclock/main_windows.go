@@ -109,9 +109,16 @@ func run() error {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	inputEvents := windows.RunInputHooks(ctx, settings)
+	inputEventsDone := make(chan struct{})
+	// Stop the hook thread and wait for the input consumer before Manager.Close.
+	// Otherwise an event already in flight can race the core shutdown path.
+	defer func() {
+		cancel()
+		<-inputEventsDone
+	}()
 	go func() {
+		defer close(inputEventsDone)
 		for event := range inputEvents {
 			if event.Kind == "status" {
 				manager.RecordEvent("input", event.Key)
