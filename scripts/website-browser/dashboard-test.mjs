@@ -102,6 +102,7 @@ const state = {
 let playRequests = 0;
 let playbackCompletionTimer = null;
 const diagnostics = [];
+const networkTrace = [];
 let browser;
 
 async function main() {
@@ -122,7 +123,7 @@ async function main() {
   });
   page.on('requestfailed', request => diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
   page.on('response', response => {
-    if (response.url().includes('/api/')) diagnostics.push('api: ' + response.status() + ' ' + response.url());
+    if (response.url().includes('/api/')) networkTrace.push('api: ' + response.status() + ' ' + response.url());
   });
 
   await page.route('**/api/**', async route => {
@@ -196,7 +197,7 @@ async function main() {
       bodyText: document.body.innerText.slice(0, 1000)
     }));
     throw new Error('Dashboard did not initialise: ' + JSON.stringify(debug) +
-      '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\n' + error.message);
+      '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\nNetwork trace: ' + networkTrace.join(' | ') + '\\n' + error.message);
   }
 
   const playButton = page.locator('#playButton');
