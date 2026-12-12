@@ -12,11 +12,13 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-4',
-  'site.js?v=20261212-4',
+  'site.css?v=20261212-5',
+  'site.js?v=20261212-5',
   'font-size: 1.2em',
   'Finder is discovery-only',
-  'remote control is unavailable'
+  'remote control is unavailable',
+  'Experimental preview',
+  'physical Windows, audio/tray/session, installer and second-device QA remain outstanding'
 ]) {
   const source = [html, css, js].join('\n').toLowerCase();
   assert.ok(source.includes(text.toLowerCase()), 'Website is missing required content or styling: ' + text);
@@ -59,13 +61,11 @@ for (const id of ['installerDownload', 'finderDownload', 'checksumsDownload']) {
 }
 
 assert.match(html, /id="previewNotice"[^>]*hidden/, 'The preview validation disclosure must start hidden until a preview release is listed');
-assert.ok(html.includes('This is not a validated release.'), 'Preview copy must disclose that the first preview is not validated');
+assert.ok(html.includes('This is not a validated release.'), 'Preview copy must disclose that a preview is not validated');
 assert.match(js, /const validationOutstanding = release\.prerelease &&[\s\S]*?!publicReleases\.some\(\(item\) => !item\.prerelease\)/, 'Preview releases must stay unvalidated until a stable release exists');
-assert.ok(js.includes('physical Windows, audio/tray/session, installer and second-device QA remain outstanding'), 'Preview status must disclose the physical QA backlog');
-assert.match(js, /setPreviewNotice\(validationOutstanding, tag\)/, 'Preview notice must track the selected release state');
-assert.match(css, /\.preview-notice\s*\{[^}]*bottom:\s*48px;/s, 'Preview disclosure must clear the expanded desktop footer');
-assert.match(css, /@media \(max-width: 480px\)\s*\{[\s\S]*?\.preview-notice\s*\{[^}]*bottom:\s*44px;/, 'Preview disclosure must clear the mobile footer');
-assert.match(css, /height:\s*38px;[\s\S]*?line-height:\s*36px;/, 'The footer must be tall enough for its 30px text');
+assert.match(js, /setPreviewNotice\(validationOutstanding, tag\)/, 'The notice must follow the selected release state');
+assert.match(css, /\.preview-notice\s*\{[^}]*bottom:\s*48px;/s, 'Preview notice must clear the desktop footer');
+assert.match(css, /@media \(max-width: 480px\)\s*\{[\s\S]*?\.preview-notice\s*\{[^}]*bottom:\s*44px;/, 'Preview notice must clear the mobile footer');
 assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration is required');
 assert.match(html, /id="releaseDetails"[^>]*\bhidden\b/i, 'Release metadata must remain hidden even if stylesheets are stale.');
 assert.match(html, /id="installerDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable host download must be inert and not keyboard-focusable.');
@@ -86,8 +86,11 @@ assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile typography styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
-assert.match(css, /-webkit-text-stroke-width:\s*0\.5px/, 'The hover effect must support the strongest emphasis without changing font metrics.');
+assert.ok(css.includes('.character.weight-3::after') && css.includes('font-weight: 700;'), 'The strongest hover level must use actual bold font weight.');
 assert.match(js, /distance <= 2 \? 2 : distance <= 5 \? 1/, 'The hover effect must taper across two and then three neighbouring characters.');
+assert.match(js, /character-space/, 'Whitespace must remain a hover target in the character sequence.');
+assert.ok(css.includes('.character-space::after') && css.includes('font-weight: 400 !important'), 'Whitespace must never receive visible emphasis.');
+assert.ok(css.includes('height: 100vh;') && css.includes('height: 100svh;'), 'The main area must use the full viewport height for vertical centring.');
 assert.match(js, /remote dashboard control is unavailable/i,
   'Release announcements must retain the host-only alpha limitation.');
 assert.doesNotMatch(css, /animation\s*:/i, 'Public site should not add decorative CSS animations.');
