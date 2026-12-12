@@ -2,7 +2,7 @@
 
 > **Host-only alpha scope:** the first alpha ships the Windows host and its local dashboard. LAN remote control, pairing and phone-as-controller are deferred until a tested HTTPS/certificate-trust solution exists. Remote control must be disabled/fail-closed; plain HTTP is not an acceptable temporary substitute. Finder is discovery-only in this release. The eight proposed extra triggers are deferred.
 
-**Shared icon selection (12 December 2026):** The existing website FartClock icon is the canonical product icon. The host tray and Finder window both load `assets/icon.ico`; Inno Setup uses it for the installer, installed app and Start Menu shortcut; the Finder package contains the same ICO. The website favicon uses the same ICO, and CI checks the ICO and SVG copies for parity. No separate icon handoff is outstanding. Four creator-supplied SFX WAVs were received on 12 December 2026; they are not yet integrated into the app, level-matched or assigned as the default.
+**Shared icon selection (12 December 2026):** The existing website FartClock icon is the canonical product icon. The host tray and Finder window both load `assets/icon.ico`; Inno Setup uses it for the installer, installed app and Start Menu shortcut; the Finder package contains the same ICO. The website favicon uses the same ICO, and CI checks the ICO and SVG copies for parity. No separate icon handoff is outstanding. Four creator-supplied SFX WAVs were received and processed into mono 22.05 kHz PCM-16 at approximately -20 LUFS, with peaks below 0 dBTP. Fart 1 is selected as the intended embedded default. The WAV assets are not yet integrated into the repository or Setup.exe. The simple installer approach is an Inno Setup component, checked by default, that copies the four extra sounds into the per-user sound folder using `onlyifdoesntexist`; it is not implemented yet.
 
 **First preview-alpha sequencing decision (12 December 2026):** physical Windows, second-device and manual runtime QA will be completed after the first preview-alpha publication. This is an explicit owner-directed deferral, not a passed test or a claim that the build is validated. The release workflow permits this only when the exact `ALPHA-TESTING-DEFERRED` acknowledgement is supplied for a `preview` release. A stable release must use `WINDOWS-TESTED` and complete the outstanding QA. Do not weaken the host-only HTTP security boundary.
 
@@ -19,6 +19,12 @@ The following items are demonstrated by the recorded hosted CI runs. They are st
 - CI tests exercise stable and preview manifest generation, exact package-byte hashing and rejection of malformed/tampered manifest values. The Windows package workflow generates and validates a preview manifest candidate from the actual Setup.exe without publishing a release or update feed. Before a future manifest commit, the release workflow checks GitHub's published release tag/channel and confirms exactly the expected three uploaded assets, URLs and byte sizes. This does not replace verification against a real approved release.
 
 The actual public release must still be revalidated after its final version and default WAV are chosen. Clean-machine and standard-user testing remains mandatory.
+
+
+
+## Development source/security review — 12 December 2026
+
+The static source review covered the host-only HTTP access boundary, Host/Origin validation, trust-store persistence and pairing/authentication gates, updater feed/download verification, WAV upload and RIFF parsing, discovery/mDNS packet validation, dashboard HTML insertion points, Windows input/tray/audio integration and CI/release workflow permissions. No Critical or High source-level vulnerability was confirmed. Two lower-severity Windows lifecycle issues were corrected in development commit `c83d337`: Finder now serializes the final scan-result post with window destruction, and the tray releases its process-owned icon handle if Explorer rejects tray registration. Linux CI [run 49035687481](https://github.com/blobbyofficial/fartclock/actions/runs/49035687481) and native Windows package CI [run 49035687394](https://github.com/blobbyofficial/fartclock/actions/runs/49035687394) passed. This is a static source review, not an independent penetration test or physical network/audio assessment.
 
 ## Integrated candidate CI evidence — PR #11
 

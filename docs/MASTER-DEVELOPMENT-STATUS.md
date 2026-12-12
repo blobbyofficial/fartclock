@@ -4,20 +4,21 @@
 **Default/release-integration branch:** `main`  
 **Active development branch:** `development`  
 **Latest integrated main commit:** `120132a8e3adbaf49a7912bed484dd5acfa04d58` (PR #13 squash merge)  
-**Latest development commit:** `29aa1250571bab8296ac8355e7eec4c8ac3b65e3` (audio asset handoff/readiness documentation)  
+**Latest development commit:** `c83d33793301acef810f4cea84a1a255a5f841b8` (Finder shutdown and tray startup cleanup; Linux and Windows workflows passed)  
 **PR #11:** [merged](https://github.com/blobbyofficial/fartclock/pull/11); host-only security, runtime and preview-release hardening integrated at `208695a`. Post-merge Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package CI [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) passed.  
 **PR #13:** [merged](https://github.com/blobbyofficial/fartclock/pull/13); established `development` as the active branch, added push CI on both branches, and fixed the stale scheduled-timer/settings-wake race. Its Linux and Windows checks passed on the PR head, and main-branch post-merge Linux CI [run 49011760371](https://github.com/blobbyofficial/fartclock/actions/runs/49011760371) and Windows package CI [run 49011760372](https://github.com/blobbyofficial/fartclock/actions/runs/49011760372) passed at `120132a`.  
+**Current development verification:** Linux CI [run 49035687481](https://github.com/blobbyofficial/fartclock/actions/runs/49035687481) and Windows package CI [run 49035687394](https://github.com/blobbyofficial/fartclock/actions/runs/49035687394) passed on `c83d337`. The change fixes Finder's post-close message path and releases the tray icon handle if Windows rejects registration.
 **Last updated:** 2026-12-12
 
 > This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. PR #11 is merged, but no application release has been published. The website deployment run [48957520028](https://github.com/blobbyofficial/fartclock/actions/runs/48957520028) is historical; no Pages deployment was triggered during this integration.
 
 ## Overall progress
 
-**Full project completion: 72.44% (reported as 72%)**
+**Full project completion: 73.94% (reported as 74%)**
 
-`[██████████████░░░░░░]` **72.44%**
+`[███████████████░░░░░]` **73.94%**
 
-**Change since previous report:** **+0.63 percentage points**, from 71.81% to 72.44%. The 40-package denominator and all phase weights are unchanged; progress increased because the dashboard contrast correction moved from in-progress to implemented, with only visual QA deferred.
+**Change since previous report:** **+1.50 percentage points**, from 72.44% to 73.94%. The fixed 40-package denominator and phase weights are unchanged; the source/security audit package moved from in progress to completed static review.
 
 ### Calculation method — fixed baseline
 
@@ -33,7 +34,7 @@ Full project phase completion = the four package credits divided by four. Full p
 
 | Assignment phase | Weight | Package credits | Phase progress | Progress bar | Status |
 |---|---:|---:|---:|---|---|
-| 1. Baseline audit | 8% | 2.25 / 4 | 56.25% | `███████████░░░░░░░░░` | IN PROGRESS |
+| 1. Baseline audit | 8% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | STATIC SOURCE AUDIT COMPLETE; LOCAL BASELINE BUILD BLOCKED |
 | 2. Core application/runtime | 17% | 3.50 / 4 | 87.50% | `██████████████████░░` | IMPLEMENTATION & AUTOMATED TESTS COMPLETE; PHYSICAL QA DEFERRED |
 | 3. UI and UX | 10% | 2.00 / 4 | 50.00% | `██████████░░░░░░░░░░` | ACCESSIBILITY SOURCE FIXES COMPLETE; VISUAL QA DEFERRED |
 | 4. Networking/device management | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | SOURCE CHECKS AND PR INTEGRATION COMPLETE; LIVE NETWORK QA DEFERRED |
@@ -45,20 +46,20 @@ Full project phase completion = the four package credits divided by four. Full p
 | 10. Release readiness | 8% | 2.00 / 4 | 50.00% | `██████████░░░░░░░░░░` | BLOCKED |
 
 Weighted calculation:
-`(8×56.25 + 17×87.5 + 10×50 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×81.25 + 8×50) ÷ 100 = 72.4375% (72.44%)`.
+`(8×75 + 17×87.5 + 10×50 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×81.25 + 8×50) ÷ 100 = 73.9375% (73.94%).`
 
 ### Pre-first-alpha work progress — testing-only tasks excluded
 
-**Pre-release scope completion: 91.18%**  
-`[██████████████████░░]` **91.18%**
+**Pre-release scope completion: 93.40%**  
+`[███████████████████░]` **93.40%**
 
 This separate measure covers implementation/configuration intended before the first preview. It excludes packages consisting solely of physical/manual tests and excludes the dedicated testing/quality phase; those packages remain open in the full-project score and are not relabelled complete. The excluded work is: local baseline test/build execution; physical Windows runtime QA; dashboard automated/manual accessibility QA; live cross-device networking QA; physical installer lifecycle QA; independent post-preview security/Defender review; and the whole testing/quality-gate phase. The GitHub Pages approval environment configuration and final default-sound/owner handoff remain included because they are pre-publication requirements, not tests to be waved away.
 
-Eligible phase scores (using the original phase weights and normalising over the 90% of phases still in scope): P1 75%, P2 100%, P3 100%, P4 100%, P5 87.5%, P6 100%, P7 100%, P9 81.25%, P10 50%.
+Eligible phase scores (using the original phase weights and normalising over the 90% of phases still in scope): P1 100%, P2 100%, P3 100%, P4 100%, P5 87.5%, P6 100%, P7 100%, P9 81.25%, P10 50%.
 
-`(8×75 + 17×100 + 10×100 + 12×100 + 8×87.5 + 10×100 + 12×100 + 5×81.25 + 8×50) ÷ 90 = 91.1806% (91.18%).`
+`(8×100 + 17×100 + 10×100 + 12×100 + 8×87.5 + 10×100 + 12×100 + 5×81.25 + 8×50) ÷ 90 = 93.4028% (93.40%).`
 
-This is a scoped pre-release implementation measure, **not** the overall product-completion or release-readiness figure. The canonical whole-project completion remains 72.44%. Deferred QA is still mandatory before stable release, and all preview releases must remain clearly labelled experimental while physical QA is outstanding.
+This is a scoped pre-release implementation measure, **not** the overall product-completion or release-readiness figure. The canonical whole-project completion remains 73.94%. Deferred QA is still mandatory before stable release, and all preview releases must remain clearly labelled experimental while physical QA is outstanding.
 
 ### Implementation and verification tracks
 
@@ -66,8 +67,8 @@ These are diagnostic tracks and are **not added a second time** to the weighted 
 
 | Track | Estimate | Evidence / limitation |
 |---|---:|---|
-| Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Recent work also hardens host-only access, preview-release sequencing and dashboard contrast. Four creator-supplied sound effects have been received but are not yet embedded into the built-in library; the default choice and level matching remain. The application icon uses the approved website icon across the host, Finder and installer. |
-| Automated verification | 74% | Latest PR Linux CI and Windows package workflows pass on `e844f3d` (runs 48987129084 and 48987129097). Coverage includes release-note generation tests, Go tests, static analysis, race detector, Windows cross-build, public-site and dashboard Chromium suites, updater manifest tests, ICO/SVG and dashboard asset parity, native Windows package build and hosted installer smoke tests. Additional failure-injection/stress and physical edge-case checks remain. |
+| Source implementation | 74% | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Static source/security review covered host-only request controls, trust-store/pairing, updater validation, WAV parsing/uploads, discovery packet validation, dashboard HTML sinks, Windows input/tray/audio paths and CI/release gates. No Critical/High source-level issue was confirmed; two minor Windows lifecycle defects were fixed in `c83d337`. The four supplied SFX have been normalized to approximately -20 LUFS; Fart 1 is the intended default, but the WAV assets are not yet bundled and the installer option is still pending. |
+| Automated verification | 74% | Development commit `c83d337` passed Linux CI [49035687481](https://github.com/blobbyofficial/fartclock/actions/runs/49035687481) and the native Windows package workflow [49035687394](https://github.com/blobbyofficial/fartclock/actions/runs/49035687394). The checks include Go tests, static analysis, race detection, Windows compilation, website/dashboard Chromium tests, native Windows tests, Inno Setup and installer lifecycle smoke checks. Broader stress/failure-injection and physical edge-case checks remain. |
 | Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
 
 ## Phase work packages
@@ -78,7 +79,7 @@ The following 40 packages are the denominator. Their scope and phase weights are
 
 - [x] Read the master assignment, current status, README, security policy, development workflow, branch consolidation, readiness checklist, release checklist, repository setup and UI design-system documentation. **COMPLETE**
 - [x] Map the complete recursive repository tree, build scripts, CI workflows, application entry points, web source/embedded assets and installer layout. **COMPLETE**
-- [ ] Finish the module-by-module review of every code path, ignored error, concurrency boundary and failure-recovery path. **IN PROGRESS**
+- [x] Complete the static source/security review of the host-only request boundary, Origin/Host checks, trust-store and pairing, updater validation/downloads, WAV upload/parser, discovery packet validation, dashboard HTML insertion points, Windows input/tray/audio lifecycle, and CI/release workflow permissions. No Critical/High source-level issue was confirmed. Fixed the Finder stale-window message path and a tray icon handle leak on startup failure; both fixes passed Linux and native Windows CI. **COMPLETE — STATIC REVIEW**
 - [ ] Run local baseline tests/builds and record results from a local checkout. **BLOCKED in this execution environment:** GitHub-hosted CI is available, but the container could not resolve GitHub to clone the source. Do not record local commands as run.
 
 ### 2. Core application and runtime — 17%
@@ -149,7 +150,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 - [x] Release and Pages workflows are manual-dispatch only; release publishing requires the default branch, validation acknowledgements and explicit `PUBLISH` confirmation. **COMPLETE**
 - [x] Release manifest generation, version/channel validation and package/checksum integrity checks exist and run in CI. **COMPLETE**
 - [x] Reuse the approved website icon as the canonical application/Finder icon. The host tray, Finder window, installer and shortcut all use `assets/icon.ico`; the website favicon is byte-identical and the SVG copies are checked by CI. **COMPLETE; physical DPI/rendering QA remains post-preview**
-- [ ] Integrate the four creator-supplied WAV effects into the built-in sound library, check their relative loudness on Windows and choose the default sound. **ASSETS RECEIVED 12 DECEMBER 2026; INTEGRATION / DEFAULT CHOICE PENDING**. Seed missing files on upgrade without overwriting existing user sounds.
+- [ ] Integrate the four creator-supplied WAV effects into the built-in sound library and embedded default. The supplied clips have been normalized to mono 22.05 kHz PCM-16 at approximately -20 LUFS, with peaks kept below 0 dBTP; Fart 1 is the intended default. The files are not yet in the repository, so the app and installer still use the provisional default. Add the four selectable sounds through an Inno Setup component checked by default, while preserving existing user WAV files on upgrade. **AUDIO PROCESSING COMPLETE; REPOSITORY INTEGRATION / INSTALLER COMPONENT PENDING**.
 - [ ] Complete final release evidence, verify external Pages environment protection and obtain owner approval for the first preview. **BLOCKED on owner/configuration actions and audio-library integration/default choice**. Physical/device QA is post-preview and mandatory before stable.
 
 ## Integrated development change

@@ -97,7 +97,7 @@ Builds are not packed or obfuscated. The Finder is a normal Windows GUI executab
 
 ## Assets
 
-The existing website FartClock icon is the approved canonical product icon. The host tray, Finder, installer, Start Menu shortcut and website favicon use the shared icon assets, with ICO/SVG and embedded-copy parity checked in CI. Four creator-supplied sound effects were received on 12 December 2026 and verified as valid stereo PCM-16 WAV files at 44.1 kHz. They still need to be added to the built-in sound library, level-matched and reviewed for the default-sound choice before the first public alpha.
+The existing website FartClock icon is the approved canonical product icon. The host tray, Finder, installer, Start Menu shortcut and website favicon use the shared icon assets, with ICO/SVG and embedded-copy parity checked in CI. Four creator-supplied sound effects were received and normalized to mono 22.05 kHz PCM-16 at approximately -20 LUFS, with peaks kept below 0 dBTP. Fart 1 is the intended fresh-install default. The four selectable WAVs and embedded default have not yet been added to the repository; the installer sound-library component is also pending. The planned Inno Setup component will be checked by default but allow users to deselect the four additional sounds, while preserving existing WAV files on upgrade.
 
 ## Release gate
 
