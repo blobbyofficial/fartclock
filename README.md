@@ -102,17 +102,16 @@ The bundled sound and icon are provisional project assets. Replace them with the
 Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the installer and uninstaller on clean Windows 11 x64 devices, verify tray restart behaviour, check muted-volume restoration, validate Finder discovery-only on a second Windows device across Wi-Fi/Ethernet, test monitor overlays and input triggers, and review Defender/SmartScreen results on a clean machine.
 
 
-## Integrated multi-developer development
+## Development
 
-The complete project is maintained together on the canonical `main` branch. Developer branches are short-lived work-in-progress branches; they are not separate project copies. All new pull requests target `main` and must be updated against its latest commit before merge.
+FartClock now has one active development workstream with full-project ownership. The previous multi-developer assignments and per-developer checklists have been retired.
 
-- [Integrated development workflow and five developer ownership boundaries](docs/DEVELOPMENT-WORKFLOW.md)
-- [Branch consolidation record and historical branch audit](docs/BRANCH-CONSOLIDATION.md)
-- [Developer 1 — Runtime & Windows checklist](docs/CHAT-1-RUNTIME-CHECKLIST.md)
-- [Developer 2 — Security, networking & dashboard checklist](docs/CHAT-2-NETWORK-DASHBOARD-CHECKLIST.md)
-- [Developer 3 — Website, installer & release checklist](docs/CHAT-3-RELEASE-WEBSITE-CHECKLIST.md)
-- [Developer 4 — Visual UI & UX checklist](docs/CHAT-4-UI-UX-CHECKLIST.md)
-- [Developer 5 — Website structure & content checklist](docs/CHAT-5-WEBSITE-STRUCTURE-CHECKLIST.md)
-- [Next development round](docs/NEXT-DEVELOPMENT-ROUND.md)
+- [Master developer assignment](docs/MASTER-DEVELOPER-ASSIGNMENT.md)
+- [Master development status and task tracker](docs/MASTER-DEVELOPMENT-STATUS.md)
+- [Single-developer workflow](docs/DEVELOPMENT-WORKFLOW.md)
+- [Branch consolidation record and historical integration audit](docs/BRANCH-CONSOLIDATION.md)
+- [Project readiness checklist](docs/PROJECT-READINESS-CHECKLIST.md)
+- [Release checklist](docs/RELEASE-CHECKLIST.md)
+- [UI/UX design system](docs/UI-UX-DESIGN-SYSTEM.md)
 
-Read the integrated workflow before starting or resuming work. Do not base new work on an old developer branch, assume an open PR is already integrated, merge your own PR, or publish a release. The project owner coordinates merges and release approval.
+All new work must start from the latest `main` and be integrated back into `main`. Do not recreate the retired multi-developer workstreams. Public releases and production deployments still require explicit project-owner approval.
