@@ -12,7 +12,7 @@ The Windows host currently serves plain HTTP only. The integrated server rejects
 
 ## Current verification status
 
-See [`docs/DEVELOPMENT-STATUS.md`](docs/DEVELOPMENT-STATUS.md) for the exact checks completed in the current build environment and the remaining Windows/GitHub release blockers.
+See [`docs/MASTER-DEVELOPMENT-STATUS.md`](docs/MASTER-DEVELOPMENT-STATUS.md) for the live progress tracker, exact checks completed and remaining release gaps. [`docs/DEVELOPMENT-STATUS.md`](docs/DEVELOPMENT-STATUS.md) is a historical evidence snapshot.
 
 ## Release readiness
 
