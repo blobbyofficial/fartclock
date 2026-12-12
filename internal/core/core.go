@@ -197,11 +197,17 @@ func pauseMessage(d time.Duration) string {
 func (m *Manager) Play(reason string) error { return m.play(reason, false, false) }
 
 func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error {
-	return m.playWithPolicy(reason, bypassMaster, bypassRateLimits, false)
+	return m.playWithPolicy(reason, bypassMaster, bypassRateLimits, false, nil)
 }
 
 func (m *Manager) playScheduled() error {
-	return m.playWithPolicy("scheduled", false, true, true)
+	return m.playWithPolicy("scheduled", false, true, true, nil)
+}
+
+type inputTrigger struct {
+	kind          string
+	key           string
+	foregroundApp string
 }
 
 // runVisualEffect isolates optional desktop effects from the audio lifecycle.
@@ -235,12 +241,38 @@ func (m *Manager) runVisualEffect(settings config.Settings) {
 	m.effect(settings)
 }
 
-func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, scheduled bool) error {
+func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, scheduled bool, trigger *inputTrigger) error {
 	now := time.Now()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return errors.New("FartClock is shutting down")
+	}
+	// Input eligibility and the playback reservation share this lock. Checking
+	// settings in HandleInput and then calling Play separately allowed an input
+	// event already queued by Windows to slip through after its trigger was
+	// disabled.
+	if trigger != nil {
+		if !inputTriggerEnabled(m.settings, trigger.kind, trigger.key) {
+			m.mu.Unlock()
+			return nil
+		}
+		switch m.settings.TriggerScope {
+		case "global":
+		case "foreground":
+			if !inputForegroundAllowed(m.settings, trigger.foregroundApp) {
+				m.mu.Unlock()
+				return nil
+			}
+		default:
+			m.mu.Unlock()
+			return nil
+		}
+		if !m.lastInput.IsZero() && now.Sub(m.lastInput) < 700*time.Millisecond {
+			m.mu.Unlock()
+			return nil
+		}
+		m.lastInput = now
 	}
 	if scheduled {
 		// A scheduled tick is a one-shot opportunity. Skip it while the
@@ -338,7 +370,8 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 // total-fart count or rolling hourly quota. It still respects global disable,
 // quiet hours, pause state and overlap protection.
 func (m *Manager) PreviewSound(name string) error {
-	if name == "" || filepath.Base(name) != name || strings.Contains(name, "..") {
+	if name == "" || filepath.Base(name) != name || strings.Contains(name, "..") ||
+		!strings.EqualFold(filepath.Ext(name), ".wav") {
 		return errors.New("invalid sound filename")
 	}
 	path := filepath.Join(m.soundDir, name)
@@ -397,69 +430,51 @@ func (m *Manager) PreviewSound(name string) error {
 	return nil
 }
 
-func (m *Manager) InputMatches(kind, key string) bool {
-	s := m.Settings()
+func inputTriggerEnabled(s config.Settings, kind, key string) bool {
 	if !s.Enabled {
 		return false
 	}
-	if kind == "keyboard" {
+	switch kind {
+	case "keyboard":
 		return s.KeyboardEnabled && (s.KeyboardKey == "" || strings.EqualFold(s.KeyboardKey, key))
-	}
-	if kind == "mouse" {
+	case "mouse":
 		return s.MouseEnabled && (s.MouseButton == "" || strings.EqualFold(s.MouseButton, key))
+	default:
+		return false
 	}
-	return false
+}
+
+func inputForegroundAllowed(s config.Settings, foregroundApp string) bool {
+	base := strings.ToLower(filepath.Base(strings.TrimSpace(foregroundApp)))
+	if base == "" {
+		return false
+	}
+	allowed := false
+	for _, app := range s.AllowedApps {
+		if strings.EqualFold(base, strings.TrimSpace(app)) {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return false
+	}
+	for _, excluded := range s.ExcludedApps {
+		if strings.EqualFold(base, strings.TrimSpace(excluded)) {
+			return false
+		}
+	}
+	return true
+}
+
+func (m *Manager) InputMatches(kind, key string) bool {
+	return inputTriggerEnabled(m.Settings(), kind, key)
 }
 
 func (m *Manager) HandleInput(kind, key, foregroundApp string) {
-	m.mu.RLock()
-	s := m.settings
-	m.mu.RUnlock()
-	if !s.Enabled {
-		return
-	}
-	if kind == "keyboard" && !s.KeyboardEnabled {
-		return
-	}
-	if kind == "mouse" && !s.MouseEnabled {
-		return
-	}
-	if kind == "keyboard" && s.KeyboardKey != "" && !strings.EqualFold(s.KeyboardKey, key) {
-		return
-	}
-	if kind == "mouse" && s.MouseButton != "" && !strings.EqualFold(s.MouseButton, key) {
-		return
-	}
-	if s.TriggerScope == "foreground" {
-		base := strings.ToLower(filepath.Base(strings.TrimSpace(foregroundApp)))
-		if base == "" {
-			return
-		}
-		allowed := false
-		for _, app := range s.AllowedApps {
-			if strings.EqualFold(base, strings.TrimSpace(app)) {
-				allowed = true
-				break
-			}
-		}
-		if !allowed {
-			return
-		}
-		for _, excluded := range s.ExcludedApps {
-			if strings.EqualFold(base, strings.TrimSpace(excluded)) {
-				return
-			}
-		}
-	}
-	m.mu.Lock()
-	now := time.Now()
-	if !m.lastInput.IsZero() && now.Sub(m.lastInput) < 700*time.Millisecond {
-		m.mu.Unlock()
-		return
-	}
-	m.lastInput = now
-	m.mu.Unlock()
-	_ = m.Play("input: " + kind)
+	_ = m.playWithPolicy("input: "+kind, false, false, false, &inputTrigger{
+		kind: kind, key: key, foregroundApp: foregroundApp,
+	})
 }
 
 func (m *Manager) State() State {
