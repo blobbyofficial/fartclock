@@ -20,14 +20,16 @@ The following items are demonstrated by the recorded hosted CI runs. They are st
 
 The actual public release must still be revalidated after its final version and default WAV are chosen. Clean-machine and standard-user testing remains mandatory.
 
-## Current candidate CI evidence — PR #11
+## Integrated candidate CI evidence — PR #11
 
-**Latest verified code candidate:** commit `e844f3d1c6bd13ffcc0e4529ddab49c85fbfc88c` on `fix/host-only-dashboard-access`, synchronised with `main` (0 commits behind). PR #11 remains open and unmerged.
+**Latest reviewed PR head:** `7d1e7252cf9d622d22b2c7d777c5e4c145280cab`. PR #11 was merged into `main` on 12 December 2026 as merge commit `208695add50c1634fea345f9d5d600559daadc1c`. The active `development` branch was created from that exact commit.
 
 - [x] Linux CI passed on this candidate: [run 48987129084](https://github.com/blobbyofficial/fartclock/actions/runs/48987129084). This includes release workflow/static checks, the five channel-specific release-note tests, website Chromium checks, updater manifest tests, Go unit tests, static analysis, the race detector, Windows x64 compilation and Windows-target vet.
-- [x] Windows package workflow passed on this candidate: [run 48987129097](https://github.com/blobbyofficial/fartclock/actions/runs/48987129097). This includes expanded ICO/SVG/favicon and dashboard source/embedded asset parity, Go tests and Windows-aware vet, host/Finder builds, Inno Setup, installer validation, hosted install/upgrade/legacy-cleanup/uninstall smoke tests, separate package/checksum validation and artifact creation.
+- [x] Windows package workflow passed on the PR head: [run 49005091548](https://github.com/blobbyofficial/fartclock/actions/runs/49005091548). This includes expanded ICO/SVG/favicon and dashboard source/embedded asset parity, Go tests and Windows-aware vet, host/Finder builds, Inno Setup, installer validation, hosted install/upgrade/legacy-cleanup/uninstall smoke tests, separate package/checksum validation and artifact creation.
+- [x] Post-merge Linux CI passed on the exact `main` merge commit: [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295).
+- [x] Post-merge Windows package workflow passed on the exact `main` merge commit: [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275).
 - [x] The release workflow generates channel-specific customer-facing notes. The initial preview path prominently states that the build is experimental and not a validated stable release, explains the host-only scope, and lists the physical QA still outstanding. Later previews and stable releases use distinct wording. The generator and its invalid-input cases are covered by automated tests.
-**Publication status:** No release has been published from this candidate. These are hosted CI/package checks, not evidence of physical Windows behaviour, a real-world second-device network test, or validation of the final default WAV asset.
+**Publication status:** PR #11 is integrated, but no application release has been published and no Pages deployment was triggered as part of this work. These are hosted CI/package checks, not evidence of physical Windows behaviour, a real-world second-device network test, or validation of the final default WAV asset. The alpha remains blocked on the creator-supplied default WAV, verified `github-pages` required-reviewer protection and explicit owner publication approval.
 
 These checks demonstrate the current code candidate is buildable and its automated gates are green. The latest Windows package check also verifies that the website ICO/SVG, app icon and embedded copies remain in parity. They do not complete owner configuration, final default-sound handoff, release sign-off or post-publication physical QA.
 

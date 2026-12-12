@@ -275,6 +275,18 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 		m.lastInput = now
 	}
 	if scheduled {
+		// A timer can expire while a settings writer holds m.mu. The writer
+		// queues wake before releasing this lock, but the scheduler may already
+		// have selected timer.C and be waiting to enter this method. Re-check
+		// the wake here, under the same lock as the settings snapshot and
+		// playback reservation, so a stale deadline cannot fire immediately
+		// after an interval change has been committed.
+		select {
+		case <-m.wake:
+			m.mu.Unlock()
+			return nil
+		default:
+		}
 		// A scheduled tick is a one-shot opportunity. Skip it while the
 		// scheduler, master switch, pause or quiet hours block playback.
 		if !m.settings.HourlyEnabled || !m.settings.Enabled ||

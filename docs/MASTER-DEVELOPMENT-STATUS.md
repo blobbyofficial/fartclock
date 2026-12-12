@@ -1,14 +1,14 @@
 # FartClock — Master Development Status
 
-**Status:** Active development; initial quantified baseline established  
-**Canonical branch:** `main`  
-**Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
-**Audit branch:** `fix/host-only-dashboard-access`  
-**Latest verified implementation revision:** `e844f3d1c6bd13ffcc0e4529ddab49c85fbfc88c`. PR #11 contains a genuine two-parent merge of `main` commit `2cf6692779ea017da619bb017e5dafb88fe10faa` and is synchronised with `main` (0 commits behind). Linux CI [run 48987129084](https://github.com/blobbyofficial/fartclock/actions/runs/48987129084) and Windows package workflow [run 48987129097](https://github.com/blobbyofficial/fartclock/actions/runs/48987129097) both completed successfully on this revision. This candidate adopts the approved website icon across the host, Finder and installer, and adds an ICO/SVG asset-parity check including the website SVG. The five channel-specific release-note tests remain green. Physical/manual QA remains deferred until after the first preview alpha and is not marked complete.
-**Open PR:** [#11 — harden host-only app and preview release path](https://github.com/blobbyofficial/fartclock/pull/11)  
+**Status:** Active development; PR #11 integrated and the ongoing development branch established  
+**Default/release-integration branch:** `main`  
+**Active development branch:** `development`  
+**Latest integrated main commit:** `208695add50c1634fea345f9d5d600559daadc1c` (PR #11 merge)  
+**Latest reviewed PR head:** `7d1e7252cf9d622d22b2c7d777c5e4c145280cab`. PR #11 was merged on 12 December 2026. Linux CI [run 49005091531](https://github.com/blobbyofficial/fartclock/actions/runs/49005091531) and Windows package workflow [run 49005091548](https://github.com/blobbyofficial/fartclock/actions/runs/49005091548) passed on the exact PR head. Post-merge Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package workflow [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) also passed on merge commit `208695a`. Physical/manual QA remains deferred until after the first preview alpha and is not marked complete.  
+**PR #11:** [merged](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
-> This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. No release has been published from PR #11. The repository owner manually triggered the main-branch Pages deployment [run 48957520028](https://github.com/blobbyofficial/fartclock/actions/runs/48957520028), which completed successfully.
+> This is the single active development status record. A green CI run is evidence for the checks it actually ran; it is not evidence of physical Windows behaviour or release readiness. PR #11 is merged, but no application release has been published. The website deployment run [48957520028](https://github.com/blobbyofficial/fartclock/actions/runs/48957520028) is historical; no Pages deployment was triggered during this integration.
 
 ## Overall progress
 
@@ -35,7 +35,7 @@ Full project phase completion = the four package credits divided by four. Full p
 | 1. Baseline audit | 8% | 2.25 / 4 | 56.25% | `███████████░░░░░░░░░` | IN PROGRESS |
 | 2. Core application/runtime | 17% | 3.50 / 4 | 87.50% | `██████████████████░░` | IMPLEMENTATION & AUTOMATED TESTS COMPLETE; PHYSICAL QA DEFERRED |
 | 3. UI and UX | 10% | 2.00 / 4 | 50.00% | `██████████░░░░░░░░░░` | ACCESSIBILITY SOURCE FIXES COMPLETE; VISUAL QA DEFERRED |
-| 4. Networking/device management | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | SOURCE CHECKS COMPLETE; LIVE NETWORK QA DEFERRED |
+| 4. Networking/device management | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | SOURCE CHECKS AND PR INTEGRATION COMPLETE; LIVE NETWORK QA DEFERRED |
 | 5. Website | 8% | 3.50 / 4 | 87.50% | `██████████████████░░` | IMPLEMENTED; PAGES APPROVAL CONFIG OUTSTANDING |
 | 6. Installer/packaging | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | PACKAGING IMPLEMENTED; PHYSICAL INSTALL QA DEFERRED |
 | 7. Security/reliability | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | SOURCE CONTROLS COMPLETE; INDEPENDENT REVIEW DEFERRED |
@@ -103,7 +103,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 ### 4. Networking and device management — 12%
 
-- [x] Host/Origin/subnet checks, host-only host-management endpoints and HTTP fail-closed controller API restrictions have source and regression tests. Host self-connections through mDNS are admitted only when the peer IP equals the listener's own local IP; other LAN peers remain denied. **SOURCE AND AUTOMATED TESTS COMPLETE on the PR branch; awaiting review/integration**
+- [x] Host/Origin/subnet checks, host-only host-management endpoints and HTTP fail-closed controller API restrictions have source and regression tests. Host self-connections through mDNS are admitted only when the peer IP equals the listener's own local IP; other LAN peers remain denied. **SOURCE AND AUTOMATED TESTS MERGED TO `main` in PR #11; LIVE NETWORK QA DEFERRED**
 - [x] Controller trust-store, pairing approval/denial, credential validation, revocation and rate-limiting logic have source and automated tests. Remote use remains unavailable over current HTTP. **COMPLETE**
 - [x] UDP discovery, mDNS name resolution and Finder discovery-only behaviour have source and unit tests. **COMPLETE**
 - [ ] Verify Wi-Fi/Ethernet combinations, multiple hosts, firewall/client isolation, DHCP changes and discovery after reboot on real devices. **DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA; REQUIRED BEFORE STABLE**. A trusted HTTPS/certificate model remains future work.
@@ -124,7 +124,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 ### 7. Security and reliability — 12%
 
-- [x] Host-only HTTP restrictions, loopback and verified host-interface self-connection boundaries for host-management APIs, request validation and relevant regression tests are implemented. **COMPLETE on the PR branch**
+- [x] Host-only HTTP restrictions, loopback and verified host-interface self-connection boundaries for host-management APIs, request validation and relevant regression tests are implemented. **MERGED TO `main` in PR #11; post-merge CI passed**
 - [x] Updater validates channels/versions/URLs, limits download size, constrains redirects and verifies SHA-256 before installer launch; Go tests cover these boundaries. **COMPLETE**
 - [x] CI/release workflows include restrictive job permissions, pinned actions and manual release/deployment gates, with static checks. **COMPLETE**
 - [ ] Complete the independent security review and Windows Defender/SmartScreen checks. **DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA; REQUIRED BEFORE STABLE**. Release binaries remain unsigned; trusted HTTPS/certificate trust for remote control is not implemented.
@@ -139,7 +139,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 ### 9. Documentation and project hygiene — 5%
 
 - [x] README, SECURITY.md and the single-developer workflow describe the host-only alpha boundary and current development limitations. **COMPLETE**
-- [x] Reviewed the readiness/release checklists and branch consolidation record; `main` is the only remote branch and the previous developer workstreams are retired. **COMPLETE**
+- [x] Reviewed the readiness/release checklists and branch consolidation record; `main` remains the default/release-integration branch and `development` is the active working branch. The previous developer workstreams remain retired. **COMPLETE**
 - [x] Establish this single authoritative progress tracker with fixed task inventory, weights, calculation and evidence log. **COMPLETE**
 - [ ] Finish the broader cross-document consistency and end-user troubleshooting review after the code audit. **IN PROGRESS**
 
@@ -151,13 +151,13 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 - [ ] Replace provisional `assets/default.wav` with the final creator-supplied sound. **OWNER ASSET OUTSTANDING**
 - [ ] Complete final release evidence, verify external Pages environment protection, obtain the final sound asset and owner approval for the first preview. **NOT STARTED / BLOCKED on owner/configuration actions and final sound asset**. Physical/device QA is post-preview and mandatory before stable.
 
-## Immediate development change
+## Integrated development change
 
 ### PR #11 — host-only application and preview-release hardening
 
 **Branch:** `fix/host-only-dashboard-access`  
 **PR:** https://github.com/blobbyofficial/fartclock/pull/11  
-**Main synchronisation merge commit:** `e5ad44373dc732c9f90b873473b76b8c8cb83709` (two parents: previous feature head `942963913a81913feb52b30f56f6684dbbe0e17b` and `main` `2cf6692779ea017da619bb017e5dafb88fe10faa`). Latest implementation revision before this document update: `21978a334ac56414d875ff7defdfa0b535349fea`; feature branch is 0 commits behind `main`.
+**Outcome:** merged into default branch `main` on 12 December 2026 as commit `208695add50c1634fea345f9d5d600559daadc1c`, with PR head `7d1e7252cf9d622d22b2c7d777c5e4c145280cab`. The `development` branch was created from this exact merge commit and is now the active working branch. PR-head and post-merge Linux/Windows workflows passed.
 
 Finding: the original HTTP host-only guard treated every non-loopback peer as remote. That also blocked the tray's own `http://fartclock-<id>.local:<port>` URL when mDNS resolved it to the host's LAN interface address. The correction permits that request only when the TCP peer IP equals the accepted socket's actual local interface IP and Host matches the configured mDNS name or that same interface IP. Other LAN peers and forged Host headers remain rejected; this is a host self-connection exception, not remote access.
 
@@ -208,21 +208,23 @@ Changes on the feature branch:
 - Windows package run [48950119477](https://github.com/blobbyofficial/fartclock/actions/runs/48950119477): **passed**. This includes dashboard asset parity, Go tests (including the new mutex and installation-ID tests), Windows-aware vet, native host/Finder builds, Inno Setup compilation, package/checksum validation and installer lifecycle smoke test.
 - The first PR attempt at `cf09293` failed because the website checker still required superseded security wording. The assertion was corrected; subsequent CI passed.
 - Local Go tests/builds were not run because a local checkout could not be obtained in this environment.
-- PR #11 remains **open and unmerged**. No release or website deployment was triggered. Physical Windows audio/session/network checks remain outstanding by owner direction and are not recorded as passed.
+- This verification note predates PR #11's integration. PR #11 was subsequently merged to `main` as `208695a`; post-merge Linux and Windows workflows passed (runs 49006400295 and 49006400275). No application release or Pages deployment was triggered during this task. Physical Windows audio/session/network checks remain outstanding by owner direction and are not recorded as passed.
 
 ## Five highest-priority outstanding tasks
 
 | Priority | Task | Expected outcome | Verification | Status |
 |---:|---|---|---|---|
-| 1 | Review and integrate PR #11 | Land the host-only dashboard and core-runtime hardening after owner review. | Owner review; inspect PR diff; post-merge CI. | NEEDS REVIEW |
-| 2 | Finish the remaining source/security audit | Review remaining routes, file operations, updater failure paths, concurrency boundaries and recovery behaviour. | Source review, focused regression coverage and hosted CI. | IN PROGRESS |
-| 3 | Finish pre-release configuration and default-sound handoff | Configure GitHub Pages required-reviewer protection, obtain the final default WAV and confirm owner approval. | Repository environment configuration and exact asset checks. | NOT STARTED |
-| 4 | Prepare the post-preview Windows QA backlog | Verify audio/mute restoration, tray/Explorer recovery, hotkeys/mouse filters, tint, sleep/resume and sustained operation. | Physical Windows 11 evidence after preview; complete before stable. | DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA |
-| 5 | Prepare the post-preview installer and network QA backlog | Verify clean install/update/rollback/uninstall and supported Wi-Fi/Ethernet/Finder discovery. | Clean Windows 11 and second-device evidence after preview; complete before stable. | DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA |
+| 1 | Finish the module-by-module source/security audit | Review remaining routes, file operations, updater failure paths, concurrency boundaries and recovery behaviour; add regression coverage only where a concrete gap is found. | Reviewed-path inventory, focused tests and hosted CI. | IN PROGRESS |
+| 2 | Obtain and validate the final default WAV | Replace the provisional bundled sound with the creator-supplied asset and verify its RIFF/container length, PCM format, playback, loudness and distribution rights. | Asset validation and Windows playback review. | BLOCKED — OWNER ASSET |
+| 3 | Verify GitHub Pages approval protection | Confirm the `github-pages` environment requires owner review (and prevents self-review where available) before any deployment. | Repository environment configuration inspection; no deploy needed to verify setting. | OWNER CONFIGURATION OUTSTANDING |
+| 4 | Complete first preview-alpha sign-off | Review the exact packages, release notes, public-site state and risks; record the first-preview `ALPHA-TESTING-DEFERRED` acknowledgement and explicit publication approval. | Owner sign-off and manual release workflow preflight. | BLOCKED — OWNER APPROVAL / GATES |
+| 5 | Complete post-preview physical validation | Test Windows audio/tray/session, clean-machine install/update/uninstall, second-device discovery and Defender/SmartScreen. | Physical Windows 11 and second-device evidence; all required before stable. | DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA |
 
 ## Completed work and current work
 
 **Completed in this session**
+- Merged PR #11 into `main` as `208695a` after confirming the current PR head was unchanged, mergeability was true, latest review had no major findings and PR-head Linux/Windows CI passed.
+- Created the previously missing `development` branch from the exact PR #11 merge commit; verified both post-merge Linux CI and Windows package workflows passed at that commit.
 - Read the two master documents and the required project/security/workflow/readiness/release/design documentation.
 - Inspected the full 107-file repository tree and major application, server/authentication, discovery, dashboard, website, installer, update and workflow surfaces.
 - Fixed the HTTP dashboard HTML/static asset exposure on the feature branch and corrected the related security wording and website assertion.
@@ -254,16 +256,17 @@ Changes on the feature branch:
 - Added five regression tests for initial-preview disclosure, later-preview wording, stable wording, invalid version/acknowledgement combinations and CLI file generation. Wired them into Linux CI, Windows package validation, Pages validation and the release preflight; all passed on PR head `b586933`.
 
 **Currently in progress**
-- Full module-by-module code audit beyond the audited core paths.
+- Full module-by-module code audit beyond the authentication, HTTP server, updater and settings paths reviewed during this pass.
 - Physical Windows runtime validation: audio devices, tray/Explorer recovery, input hooks, tint, sleep/resume and sustained operation — **deferred until after first preview; required before stable**.
 - Rendered dashboard accessibility, DPI and responsive review — **deferred until after first preview; required before stable**.
-- PR #11 review/integration.
-- Remaining source/security audit, final creator-supplied default WAV, GitHub Pages required-reviewer configuration and owner approval.
+- Final creator-supplied default WAV, GitHub Pages required-reviewer configuration and owner publication approval.
 
 ## Verification log
 
 | Date | Commit / ref | Command or procedure | Environment | Result |
 |---|---|---|---|---|
+| 2026-12-12 | `main` / `development` `208695a` | Post-merge Linux CI, including website/security/release checks, Chromium suites, Go tests, vet, race detector and Windows cross-build/vet | GitHub-hosted Ubuntu runner | PASS — run [49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) |
+| 2026-12-12 | `main` / `development` `208695a` | Post-merge Windows Go tests/vet, asset parity, native host/Finder builds, Inno Setup, installer smoke tests and package/checksum validation | GitHub-hosted Windows runner | PASS — run [49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) |
 | 2026-12-12 | main `2cb6367` | Main CI workflow: website/release checks, Node/Chromium tests, `go test ./...`, `go vet ./...`, Windows x64 build and Windows-target vet | GitHub-hosted Ubuntu runner | PASS — run [48947978329](https://github.com/blobbyofficial/fartclock/actions/runs/48947978329) |
 | 2026-12-12 | PR #11 `cf09293` | PR CI | GitHub-hosted Ubuntu runner | FAIL at website copy assertion before Go tests; corrected in `822e2e9` |
 | 2026-12-12 | PR #11 `822e2e9` | CI including `go test ./...`, both vet paths, website/Chromium checks and cross-build | GitHub-hosted Ubuntu runner | PASS — run [48948424054](https://github.com/blobbyofficial/fartclock/actions/runs/48948424054) |
@@ -296,14 +299,14 @@ Changes on the feature branch:
 - Physical Windows 11 and second-device validation remain outstanding by owner decision; these are post-first-preview QA tasks and must be completed before stable.
 - Dashboard source contrast correction is complete. Rendered focus, border, DPI, zoom and responsive checks remain post-preview QA.
 - The website's GitHub Pages required-reviewer environment setting is external to the workflow and still needs owner verification; no Pages deployment was triggered.
-- The final creator-supplied default WAV is still outstanding. The icon is no longer a blocker: the approved website icon is used by the host tray, Finder window and installer, with website/embedded copies checked for parity. The latest candidate `e844f3d` passed both Linux CI and Windows package validation (runs 48987129084 and 48987129097).
+- The final creator-supplied default WAV is still outstanding. The icon is no longer a blocker: the approved website icon is used by the host tray, Finder window and installer, with website/embedded copies checked for parity. PR #11's final reviewed head `7d1e725` passed both PR workflows, and merge commit `208695a` passed post-merge Linux and Windows checks (runs 49006400295 and 49006400275).
 - Release binaries are unsigned. Code signing and Defender/SmartScreen reputation checks remain open.
 - Remote LAN control, pairing and phone-as-controller remain unavailable; do not weaken the HTTP-only restrictions. A proper HTTPS and certificate-trust model is future work.
 - The release workflow accepts `ALPHA-TESTING-DEFERRED` only for the repository's first preview release. Preview remains explicitly unvalidated; no alpha release is approved or published from this session.
 
 ## Constraints to preserve
 
-- `main` is the only canonical branch; use short-lived feature branches and PRs.
+- Commit ongoing work to `development`; promote reviewed, CI-passing work to default/release branch `main` through a pull request.
 - Do not recreate the retired developer branches or separate workstreams.
 - Keep host-management APIs host-only: allow localhost/loopback, and permit a non-loopback mDNS/interface request only when its TCP peer IP exactly matches the socket's local IP and Host is allow-listed.
 - Do not permit non-loopback controller API access or remote pairing over plain HTTP.
