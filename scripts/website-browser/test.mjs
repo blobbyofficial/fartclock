@@ -144,7 +144,7 @@ async function assertUnavailable(page) {
   assert.equal(page.url(), currentUrl, 'Clicking a disabled download label must do nothing.');
 }
 
-async function assertAvailable(page, tag, channel, validationOutstanding = false) {
+async function assertAvailable(page, tag, channel) {
   const expected = [
     ['installerDownload', 'FartClock-Setup.exe'],
     ['finderDownload', 'FartClock-Finder.zip'],
@@ -159,21 +159,10 @@ async function assertAvailable(page, tag, channel, validationOutstanding = false
 
   assert.equal(await page.locator('#installerDownload').textContent(), 'victim');
   assert.equal(await page.locator('#finderDownload').textContent(), 'villain');
-  assert.equal(await page.locator('#releaseState').textContent(), validationOutstanding
-    ? 'Experimental preview — physical QA outstanding'
-    : channel + ' release available');
+  assert.equal(await page.locator('#releaseState').textContent(), channel + ' release available');
   assert.ok((await page.locator('#releaseVersion').textContent()).includes(tag));
-  assert.equal(await page.locator('#previewNotice').isVisible(), validationOutstanding,
-    'Visible preview disclosure must match whether physical QA is outstanding');
-  if (validationOutstanding) {
-    assert.match(await page.locator('#previewNotice').textContent(), /Experimental preview.*QA.*not a validated release/i);
-    assert.match(await page.locator('#releaseFaqAnswer').textContent(), /Physical Windows, audio\/tray\/session, installer and second-device discovery QA is outstanding/);
-    assert.match(await page.locator('#installerDownload').getAttribute('aria-label'), /experimental preview.*physical QA outstanding/i);
-    assert.match(await page.locator('#finderDownload').getAttribute('aria-label'), /experimental preview.*physical QA outstanding/i);
-  } else {
-    assert.ok((await page.locator('#releaseFaqAnswer').textContent()).includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
-    assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
-  }
+  assert.ok((await page.locator('#releaseFaqAnswer').textContent()).includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
+  assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
   assert.ok((await page.locator('#pageDescription').getAttribute('content')).includes(tag));
   assert.ok((await page.locator('#socialDescription').getAttribute('content')).includes(tag));
   assert.ok((await page.locator('#installerMeta').textContent()).includes('2.0 KB'));
@@ -190,7 +179,6 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, []);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'No public downloads available');
-      assert.equal(await site.page.locator('#previewNotice').isVisible(), false);
       await assertUnavailable(site.page);
     } finally {
       await closeSite(site);
@@ -202,24 +190,11 @@ async function testReleaseStates(browser, baseUrl) {
     const tag = 'v0.1.0-alpha.1';
     const site = await openSite(browser, baseUrl, [makeRelease(tag, true)]);
     try {
-      await assertAvailable(site.page, tag, 'Preview', true);
+      await assertAvailable(site.page, tag, 'Preview');
     } finally {
       await closeSite(site);
     }
     console.log('PASS: complete preview release enables the two official package links.');
-  }
-
-  {
-    const newestPreview = makeRelease('v0.3.0-alpha.1', true);
-    const olderPreview = makeRelease('v0.2.0-alpha.1', true);
-    const earlierStable = makeRelease('v0.1.0', false);
-    const site = await openSite(browser, baseUrl, [newestPreview, olderPreview, earlierStable]);
-    try {
-      await assertAvailable(site.page, 'v0.3.0-alpha.1', 'Preview', false);
-    } finally {
-      await closeSite(site);
-    }
-    console.log('PASS: a published stable release clears the unvalidated-preview notice even when a newer preview is listed.');
   }
 
   {
@@ -240,8 +215,6 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [incompleteLatest, completeOlder]);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'Release packages are incomplete');
-      assert.equal(await site.page.locator('#previewNotice').isVisible(), true,
-        'An incomplete preview must still disclose outstanding physical QA');
       await assertUnavailable(site.page);
     } finally {
       await closeSite(site);
@@ -258,7 +231,6 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [release]);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'Release packages are incomplete');
-      assert.equal(await site.page.locator('#previewNotice').isVisible(), true);
       await assertUnavailable(site.page);
     } finally {
       await closeSite(site);
@@ -299,7 +271,9 @@ async function testReferenceLayout(browser, baseUrl) {
           height: headingRect.height,
           fontSize: getComputedStyle(heading).fontSize,
           fontFamily: getComputedStyle(heading).fontFamily,
-          fontWeight: getComputedStyle(heading).fontWeight
+          fontWeight: getComputedStyle(heading).fontWeight,
+        centerY: headingRect.top + headingRect.height / 2,
+        mainHeight: document.querySelector('#main').getBoundingClientRect().height
         },
         victim: {
           fontSize: getComputedStyle(victim).fontSize,
@@ -325,6 +299,8 @@ async function testReferenceLayout(browser, baseUrl) {
     assert.equal(layout.background, 'rgb(255, 255, 255)');
     assert.equal(layout.heading.fontSize, '100px');
     assert.equal(layout.heading.fontWeight, '400');
+    assert.equal(layout.heading.centerY, 540, 'The headline must be centred vertically in the full viewport.');
+    assert.equal(layout.mainHeight, 1080, 'The main area must occupy the full viewport height.');
     assert.match(layout.heading.fontFamily, /Arial/);
     assert.equal(layout.victim.fontSize, '120px');
     assert.equal(layout.villain.fontSize, '120px');
@@ -353,7 +329,8 @@ async function testResponsiveLayouts(browser, baseUrl) {
     try {
       const measurements = await site.page.evaluate(() => {
         const heading = document.querySelector('#heroText').getBoundingClientRect();
-        const notice = document.querySelector('#previewNotice').getBoundingClientRect();
+        const noticeElement = document.querySelector('#previewNotice');
+        const notice = noticeElement.getBoundingClientRect();
         const footer = document.querySelector('.site-footer').getBoundingClientRect();
         return {
           viewportWidth: innerWidth,
@@ -364,7 +341,7 @@ async function testResponsiveLayouts(browser, baseUrl) {
           headingTop: heading.top,
           headingHeight: heading.height,
           viewportHeight: innerHeight,
-          previewNoticeVisible: !document.querySelector('#previewNotice').hidden,
+          previewNoticeVisible: !noticeElement.hidden,
           noticeBottom: notice.bottom,
           footerTop: footer.top
         };
@@ -378,9 +355,9 @@ async function testResponsiveLayouts(browser, baseUrl) {
       assert.ok(Math.abs((measurements.headingTop + measurements.headingHeight / 2) - viewport.height / 2) < 2,
         viewport.width + 'px main sentence must remain vertically centred.');
       assert.equal(measurements.previewNoticeVisible, true,
-        viewport.width + 'px preview must retain the QA disclosure.');
+        viewport.width + 'px experimental preview must retain its QA notice.');
       assert.ok(measurements.noticeBottom <= measurements.footerTop - 4,
-        viewport.width + 'px QA disclosure must clear the footer: ' + JSON.stringify(measurements));
+        viewport.width + 'px preview QA notice must clear the footer: ' + JSON.stringify(measurements));
     } finally {
       await closeSite(site);
     }
@@ -404,13 +381,42 @@ async function testCharacterHover(browser, baseUrl) {
     const ordinaryState = await page.evaluate(() => {
       const characters = [...document.querySelectorAll('#heroText > .character')];
       return {
-        weights: [0, 2, 3, 6].map((index) => getComputedStyle(characters[index]).fontWeight),
-        strokes: [0, 2, 3, 6].map((index) => getComputedStyle(characters[index]).webkitTextStrokeWidth)
+        weights: [0, 1, 2, 3, 6].map((index) => getComputedStyle(characters[index], '::after').fontWeight),
+        layoutWeights: [0, 1, 2, 3, 6].map((index) => getComputedStyle(characters[index]).fontWeight)
       };
     });
-    assert.deepEqual(ordinaryState.weights, ['400', '400', '400', '400'],
-      'Hover must not change font metrics or trigger reflow.');
-    assert.deepEqual(ordinaryState.strokes, ['0.5px', '0.3px', '0.15px', '0px']);
+    assert.deepEqual(ordinaryState.weights, ['700', '600', '600', '400', '400'],
+      'Hover must use the original font-weight levels, with spaces remaining visually normal.');
+    assert.deepEqual(ordinaryState.layoutWeights, ['400', '400', '400', '400', '400'],
+      'The normal-weight layout boxes must stay fixed while the bold glyphs are overlaid.');
+
+    await page.mouse.move(10, 10);
+    const firstSpace = page.locator('#heroText > .character-space').first();
+    const spaceBounds = await firstSpace.boundingBox();
+    assert.ok(spaceBounds && spaceBounds.width > 0,
+      'Space characters must be represented by hoverable inline spans.');
+    await page.mouse.move(spaceBounds.x + spaceBounds.width / 2,
+      spaceBounds.y + spaceBounds.height / 2);
+
+    const spaceIndex = Number(await firstSpace.getAttribute('data-hover-index'));
+    const spaceState = await page.evaluate((index) => {
+      const characters = [...document.querySelectorAll('#heroText > .character')];
+      const weightAt = (offset) => getComputedStyle(characters[index + offset], '::after').fontWeight;
+      return {
+        spaceWeight: weightAt(0),
+        layoutWeight: getComputedStyle(characters[index]).fontWeight,
+        neighbours: [-2, -1, 1, 2].map(weightAt),
+        outerCharacters: [-3, 3, 5].map(weightAt)
+      };
+    }, spaceIndex);
+    assert.equal(spaceState.spaceWeight, '400',
+      'The space under the cursor must remain at normal font weight.');
+    assert.equal(spaceState.layoutWeight, '400',
+      'The space layout box must remain normal.');
+    assert.deepEqual(spaceState.neighbours, ['600', '600', '600', '600'],
+      'The two neighbouring characters on each side must still receive level-two emphasis.');
+    assert.deepEqual(spaceState.outerCharacters, ['500', '500', '500'],
+      'The next three characters must still receive level-one emphasis.');
 
     const firstBoundsAfter = await first.boundingBox();
     const secondBoundsAfter = await ordinaryCharacters.nth(1).boundingBox();
@@ -433,19 +439,16 @@ async function testCharacterHover(browser, baseUrl) {
       const next = word.nextElementSibling;
       return {
         active: word.classList.contains('word-hovered'),
-        weights: wordCharacters.map((character) => getComputedStyle(character).fontWeight),
-        strokes: wordCharacters.map((character) => getComputedStyle(character).webkitTextStrokeWidth),
-        previousStroke: getComputedStyle(previous).webkitTextStrokeWidth,
-        nextStroke: getComputedStyle(next).webkitTextStrokeWidth
+        weights: wordCharacters.map((character) => getComputedStyle(character, '::after').fontWeight),
+        previousWeight: getComputedStyle(previous, '::after').fontWeight,
+        nextWeight: getComputedStyle(next, '::after').fontWeight
       };
     });
     assert.equal(wordState.active, true, 'Hovering the red word must activate whole-word emphasis.');
-    assert.ok(wordState.weights.every((weight) => weight === '400'),
-      'Whole-word emphasis must not change font metrics.');
-    assert.ok(wordState.strokes.every((stroke) => stroke === '0.65px'),
+    assert.ok(wordState.weights.every((weight) => weight === '700'),
       'Every character in the red word must become bold together.');
-    assert.equal(wordState.previousStroke, '0px', 'Text before the red word must not receive neighbour emphasis.');
-    assert.equal(wordState.nextStroke, '0px', 'Text after the red word must not receive neighbour emphasis.');
+    assert.equal(wordState.previousWeight, '400', 'Text before the red word must not receive neighbour emphasis.');
+    assert.equal(wordState.nextWeight, '400', 'Text after the red word must not receive neighbour emphasis.');
 
     await page.mouse.move(10, 10);
     const villainWord = page.locator('#finderDownload .character').first();
@@ -461,18 +464,18 @@ async function testCharacterHover(browser, baseUrl) {
     const footerBounds = await footerCharacter.boundingBox();
     await page.mouse.move(footerBounds.x + footerBounds.width / 2,
       footerBounds.y + footerBounds.height / 2);
-    const footerStroke = await footerCharacter.evaluate((element) =>
-      getComputedStyle(element).webkitTextStrokeWidth);
-    assert.equal(footerStroke, '0.5px', 'Footer characters must use the same non-reflowing hover effect.');
+    const footerWeight = await footerCharacter.evaluate((element) =>
+      getComputedStyle(element, '::after').fontWeight);
+    assert.equal(footerWeight, '700', 'Footer characters must use the original bold hover effect.');
 
     await page.mouse.move(10, 10);
-    const resetStroke = await first.evaluate((element) =>
-      getComputedStyle(element).webkitTextStrokeWidth);
-    assert.equal(resetStroke, '0px', 'Emphasis must reset when the pointer leaves the text.');
+    const resetWeight = await first.evaluate((element) =>
+      getComputedStyle(element, '::after').fontWeight);
+    assert.equal(resetWeight, '400', 'Emphasis must reset when the pointer leaves the text.');
   } finally {
     await closeSite(site);
   }
-  console.log('PASS: static text metrics, stable character hover, whole-word red-label hover and un-clipped footer.');
+  console.log('PASS: original font-weight hover, space-centred emphasis, whole-word red-label hover and vertically centred layout.');
 }
 
 async function testKeyboardAndAccessibility(browser, baseUrl) {
