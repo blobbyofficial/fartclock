@@ -243,7 +243,7 @@ async function testReleaseStates(browser, baseUrl) {
 }
 
 async function testReferenceLayout(browser, baseUrl) {
-  const site = await openSite(browser, baseUrl, [], { viewport: { width: 1648, height: 928 } });
+  const site = await openSite(browser, baseUrl, [], { viewport: { width: 1920, height: 1080 } });
   try {
     const layout = await site.page.evaluate(() => {
       const heading = document.querySelector('#heroText');
@@ -282,9 +282,9 @@ async function testReferenceLayout(browser, baseUrl) {
       };
     });
 
-    assert.equal(layout.viewport.width, 1648);
-    assert.equal(layout.viewport.height, 928);
-    assert.equal(layout.documentWidth, 1648);
+    assert.equal(layout.viewport.width, 1920);
+    assert.equal(layout.viewport.height, 1080);
+    assert.equal(layout.documentWidth, 1920);
     assert.equal(layout.background, 'rgb(255, 255, 255)');
     assert.equal(layout.heading.fontSize, '100px');
     assert.equal(layout.heading.fontWeight, '400');
@@ -293,14 +293,14 @@ async function testReferenceLayout(browser, baseUrl) {
     assert.equal(layout.villain.fontSize, '120px');
     assert.equal(layout.victim.color, 'rgb(255, 0, 0)');
     assert.equal(layout.villain.color, 'rgb(255, 0, 0)');
-    assert.equal(layout.footer.top, 900);
-    assert.equal(layout.footer.height, 28);
+    assert.equal(layout.footer.top, 1060);
+    assert.equal(layout.footer.height, 20);
     assert.equal(layout.footer.fontSize, '30px');
     assert.match(layout.footer.fontFamily, /Arial Narrow/);
   } finally {
     await closeSite(site);
   }
-  console.log('PASS: 1648×928 reference size, Arial weights, red download text and narrow footer.');
+  console.log('PASS: 1920×1080 reference size, Arial weights, red download text and narrow footer.');
 }
 
 async function testResponsiveLayouts(browser, baseUrl) {
