@@ -2,7 +2,12 @@
 
 package main
 
-import "testing"
+import (
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestDashboardURLsKeepAdvertisedAndHostOnlyDestinationsSeparate(t *testing.T) {
 	tests := []struct {
@@ -28,5 +33,50 @@ func TestDashboardURLsKeepAdvertisedAndHostOnlyDestinationsSeparate(t *testing.T
 		if got := hostDevicesURL(tt.port); got != tt.hostOnly {
 			t.Errorf("hostDevicesURL() = %q, want %q", got, tt.hostOnly)
 		}
+	}
+}
+
+func TestLoadOrCreateIDPersistsStableInstallationID(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "instance.id")
+	first, err := loadOrCreateID(path)
+	if err != nil {
+		t.Fatalf("create installation ID: %v", err)
+	}
+	if len(first) != 24 {
+		t.Fatalf("installation ID length=%d, want 24 hexadecimal characters", len(first))
+	}
+	if _, err := hex.DecodeString(first); err != nil {
+		t.Fatalf("installation ID is not hexadecimal: %v", err)
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read persisted installation ID: %v", err)
+	}
+	if string(saved) != first {
+		t.Fatalf("persisted installation ID=%q, want %q", saved, first)
+	}
+	second, err := loadOrCreateID(path)
+	if err != nil {
+		t.Fatalf("reload installation ID: %v", err)
+	}
+	if second != first {
+		t.Fatalf("installation ID changed between runs: first=%q second=%q", first, second)
+	}
+}
+
+func TestLoadOrCreateIDReplacesInvalidStoredValue(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "instance.id")
+	if err := os.WriteFile(path, []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	id, err := loadOrCreateID(path)
+	if err != nil {
+		t.Fatalf("replace invalid installation ID: %v", err)
+	}
+	if len(id) != 24 {
+		t.Fatalf("replacement ID length=%d, want 24 hexadecimal characters", len(id))
+	}
+	if id == "short" {
+		t.Fatal("invalid installation ID was retained")
 	}
 }
