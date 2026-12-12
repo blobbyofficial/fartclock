@@ -39,7 +39,7 @@ body {
   margin: 0;
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
-  font-size: 100px;
+  font-size: clamp(28px, 5.208333vw, 100px);
   font-weight: 400;
   line-height: 1.15;
   letter-spacing: 0;
@@ -100,7 +100,7 @@ body {
   right: 0;
   bottom: 0;
   left: 0;
-  height: 28px;
+  height: 20px;
   overflow: hidden;
   border-top: 1px solid #777777;
   background: var(--background);
