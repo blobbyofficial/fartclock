@@ -182,11 +182,12 @@ async function main() {
     });
   });
 
-  await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
+  await page.goto(baseUrl, { waitUntil: 'load' });
+  await page.locator('.nav-item[data-view="overview"]').click();
   try {
     await page.waitForFunction(() => {
       const button = document.querySelector('#playButton');
-      return button && !button.disabled && document.querySelector('#heroStatus')?.textContent === 'Farting enabled';
+      return button && button.getClientRects().length > 0 && !button.disabled && document.querySelector('#heroStatus')?.textContent === 'Farting enabled';
     }, null, { timeout: 10000 });
   } catch (error) {
     const debug = await page.evaluate(() => ({
