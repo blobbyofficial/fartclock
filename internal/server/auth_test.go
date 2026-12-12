@@ -2,8 +2,10 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -112,6 +114,137 @@ func runRemoteAuthGate(api *Server, cookie *http.Cookie) *httptest.ResponseRecor
 		w.WriteHeader(http.StatusNoContent)
 	})).ServeHTTP(res, req)
 	return res
+}
+
+func TestDashboardBlocksNonLoopbackHTTPClients(t *testing.T) {
+	api := newPairingTestServer(t)
+	for _, path := range []string{"/", "/assets/dashboard.css", "/assets/dashboard.js"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://fartclock.local:47821"+path, nil)
+			req.RemoteAddr = "192.0.2.20:45678"
+			res := httptest.NewRecorder()
+			api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(res, req)
+			if res.Code != http.StatusForbidden {
+				t.Fatalf("remote HTTP request for %s returned %d, wanted 403: %s", path, res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestDashboardAllowsHostHTTPAndRemoteHTTPSRequests(t *testing.T) {
+	api := newPairingTestServer(t)
+	tests := []struct {
+		name       string
+		url        string
+		remoteAddr string
+	}{
+		{name: "host loopback", url: "http://127.0.0.1:47821/", remoteAddr: "127.0.0.1:45678"},
+		{name: "trusted future TLS transport", url: "https://fartclock.local:47821/", remoteAddr: "192.0.2.20:45678"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, test.url, nil)
+			req.RemoteAddr = test.remoteAddr
+			res := httptest.NewRecorder()
+			api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(res, req)
+			if res.Code != http.StatusNoContent {
+				t.Fatalf("dashboard request returned %d, wanted 204: %s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestConnectUsesInstallationHostnameForHostInterfaceSelfConnection(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+
+	localIP := net.ParseIP("192.168.1.20")
+	req := httptest.NewRequest(http.MethodGet, "http://192.168.1.20:47821/api/connect", nil)
+	req.RemoteAddr = "192.168.1.20:45678"
+	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey,
+		&net.TCPAddr{IP: localIP, Port: 47821}))
+
+	res := httptest.NewRecorder()
+	api.connect(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("host-interface connect returned %d: %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"url":"http://fartclock-0123456789ab.local:47821"`) {
+		t.Fatalf("host self-connection did not receive the persistent installation hostname: %s", res.Body.String())
+	}
+}
+
+func TestHostInterfaceCanOpenItsAdvertisedDashboardWithoutTrustingLANPeers(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+
+	localIP := net.ParseIP("192.168.1.20")
+	localAddress := &net.TCPAddr{IP: localIP, Port: 47821}
+	newRequest := func(host, remote string, includeLocalAddress bool) *http.Request {
+		req := httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil)
+		req.RemoteAddr = remote
+		if includeLocalAddress {
+			req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey, localAddress))
+		}
+		return req
+	}
+	serve := func(req *http.Request) int {
+		res := httptest.NewRecorder()
+		api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(res, req)
+		return res.Code
+	}
+
+	for _, path := range []string{"/", "/assets/dashboard.css", "/api/host/devices"} {
+		t.Run("host self-connection "+path, func(t *testing.T) {
+			req := newRequest("fartclock-0123456789ab.local:47821", "192.168.1.20:45678", true)
+			req.URL.Path = path
+			if got := serve(req); got != http.StatusNoContent {
+				t.Fatalf("host self-connection returned %d, wanted 204", got)
+			}
+		})
+
+		t.Run("LAN peer denied "+path, func(t *testing.T) {
+			req := newRequest("fartclock-0123456789ab.local:47821", "192.168.1.21:45678", true)
+			req.URL.Path = path
+			if got := serve(req); got != http.StatusForbidden {
+				t.Fatalf("LAN peer returned %d, wanted 403", got)
+			}
+		})
+	}
+
+	t.Run("host interface address is accepted when used directly", func(t *testing.T) {
+		req := newRequest("192.168.1.20:47821", "192.168.1.20:45678", true)
+		if got := serve(req); got != http.StatusNoContent {
+			t.Fatalf("direct host-interface request returned %d, wanted 204", got)
+		}
+	})
+
+	t.Run("a peer cannot spoof the host interface in Host", func(t *testing.T) {
+		req := newRequest("192.168.1.20:47821", "192.168.1.21:45678", true)
+		if got := serve(req); got != http.StatusForbidden {
+			t.Fatalf("spoofed host-interface request returned %d, wanted 403", got)
+		}
+	})
+
+	t.Run("an unrelated hostname is rejected even from the host", func(t *testing.T) {
+		req := newRequest("attacker.local:47821", "192.168.1.20:45678", true)
+		if got := serve(req); got != http.StatusForbidden {
+			t.Fatalf("unrecognised host header returned %d, wanted 403", got)
+		}
+	})
+
+	t.Run("non-loopback requests without local socket metadata fail closed", func(t *testing.T) {
+		req := newRequest("fartclock-0123456789ab.local:47821", "192.168.1.20:45678", false)
+		if got := serve(req); got != http.StatusForbidden {
+			t.Fatalf("request without local socket metadata returned %d, wanted 403", got)
+		}
+	})
 }
 
 func TestRemoteControlDisabledByDefault(t *testing.T) {

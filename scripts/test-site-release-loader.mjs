@@ -68,18 +68,19 @@ function assertHostOnlyAlphaCopy(elements, label) {
 }
 
 function makeRelease(overrides = {}) {
-  const tag = 'v0.1.0-alpha.1';
+  const tag = overrides.tag_name || 'v0.1.0-alpha.1';
   const base = 'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/';
+  const defaultAssets = [
+    { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: 1024 * 2 },
+    { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: 1024 },
+    { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: 160 }
+  ];
   return {
     draft: false,
     prerelease: true,
     tag_name: tag,
-    assets: [
-      { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: 1024 * 2 },
-      { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: 1024 },
-      { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: 160 }
-    ],
-    ...overrides
+    ...overrides,
+    assets: overrides.assets ?? defaultAssets
   };
 }
 
@@ -115,12 +116,23 @@ test('enables only the two separate packages and checksum file from the selected
   assert.equal(elements.checksumsDownload.getAttribute('aria-disabled'), 'false');
   assert.match(elements.installerMeta.textContent, /2\.0 KB/);
   assert.match(elements.finderMeta.textContent, /1\.0 KB/);
-  assert.equal(elements.releaseState.textContent, 'Preview release available');
-  assert.match(elements.releaseFaqAnswer.textContent, /v0.1.0-alpha.1 is available as a preview release/);
-  assert.match(elements.footerReleaseState.textContent, /v0.1.0-alpha.1 preview release available/);
+  assert.equal(elements.releaseState.textContent, 'Experimental preview — physical QA outstanding');
+  assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
+  assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
+  assert.match(elements.footerReleaseState.textContent, /experimental preview.*physical QA outstanding/i);
   assert.match(elements.pageDescription.content, /v0.1.0-alpha.1/);
   assert.match(elements.socialDescription.content, /v0.1.0-alpha.1/);
   assertHostOnlyAlphaCopy(elements, 'Preview-release');
+});
+
+test('keeps the QA warning on later previews until a stable release exists', async () => {
+  const newer = makeRelease({tag_name: 'v0.2.0-alpha.1'});
+  const older = makeRelease();
+  const elements = await runSite([newer, older]);
+  assert.equal(elements.releaseState.textContent, 'Experimental preview — physical QA outstanding');
+  assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
+  assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
+  assert.match(elements.footerReleaseState.textContent, /experimental preview.*physical QA outstanding/i);
 });
 
 test('labels a complete stable release and updates all release copy', async () => {
@@ -129,8 +141,10 @@ test('labels a complete stable release and updates all release copy', async () =
     ...asset,
     browser_download_url: asset.browser_download_url.replace('v0.1.0-alpha.1', 'v1.0.0')
   }));
-  const elements = await runSite([release]);
+  const earlierPreview = makeRelease();
+  const elements = await runSite([release, earlierPreview]);
   assert.equal(elements.releaseState.textContent, 'Stable release available');
+  assert.doesNotMatch(elements.releaseVersion.textContent, /physical QA outstanding/);
   assert.match(elements.releaseFaqAnswer.textContent, /v1.0.0 is available as a stable release/);
   assert.match(elements.footerReleaseState.textContent, /v1.0.0 stable release available/);
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'false');

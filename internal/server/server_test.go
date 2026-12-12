@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -308,6 +309,52 @@ func TestLocalOnlyRejectsUntrustedHostOnLoopback(t *testing.T) {
 	api.Handler().ServeHTTP(res, req)
 	if res.Code != 403 {
 		t.Fatalf("untrusted Host returned %d, wanted 403", res.Code)
+	}
+}
+
+func TestLocalOnlyRejectsDNSRebindingHostFromLocalInterfaceAddress(t *testing.T) {
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var localIP net.IP
+	for _, address := range addresses {
+		ipNet, ok := address.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip := ipNet.IP.To4()
+		if ip != nil && !ip.IsLoopback() {
+			localIP = ip
+			break
+		}
+	}
+	if localIP == nil {
+		t.Skip("no non-loopback IPv4 interface is available on this runner")
+	}
+
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	api := New(manager, sounds, "test", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://attacker.example:47821/", nil)
+	// Use an address assigned to this computer so the source-IP/subnet check
+	// would pass. The untrusted Host must still be rejected independently.
+	req.RemoteAddr = net.JoinHostPort(localIP.String(), "12345")
+	res := httptest.NewRecorder()
+	api.localOnly(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("DNS-rebinding Host from local interface address returned %d, wanted 403: %s", res.Code, res.Body.String())
 	}
 }
 
@@ -808,6 +855,74 @@ func TestSettingsRejectsMalformedAndOversizedRequestsWithoutMutation(t *testing.
 	}
 }
 
+func TestCommandRejectsRapidPlayRequestsWhilePlaybackIsActive(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), pcmWAV(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finish := func() { releaseOnce.Do(func() { close(release) }) }
+	var calls atomic.Int32
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		if calls.Add(1) == 1 {
+			close(started)
+		}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		finish()
+		manager.Close()
+	}()
+
+	api := New(manager, sounds, "test", nil)
+	first := hostRequest(t, api, http.MethodPost, "/api/command", `{"action":"play"}`)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first play command returned %d: %s", first.Code, first.Body.String())
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("first play command did not reach the audio player")
+	}
+
+	second := hostRequest(t, api, http.MethodPost, "/api/command", `{"action":"play"}`)
+	if second.Code != http.StatusBadRequest {
+		t.Fatalf("rapid second play command returned %d, wanted 400: %s", second.Code, second.Body.String())
+	}
+	if !strings.Contains(second.Body.String(), core.ErrPlaybackBusy.Error()) {
+		t.Fatalf("rapid second play response does not explain the busy state: %s", second.Body.String())
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("audio player called %d times while first request was active, want exactly 1", got)
+	}
+	if !manager.State().Playing {
+		t.Fatal("rejected second request changed the active playback state")
+	}
+
+	finish()
+	deadline := time.Now().Add(time.Second)
+	for manager.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if manager.State().Playing {
+		t.Fatal("playback did not finish after the player was released")
+	}
+	if got := manager.State().TotalFarts; got != 1 {
+		t.Fatalf("completed playback count = %d, want 1", got)
+	}
+}
+
 func TestCommandRejectsMalformedInputAndWrongMethods(t *testing.T) {
 	api := newPairingTestServer(t)
 	before := api.manager.State()
@@ -1041,6 +1156,11 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 	js, err := webContent.ReadFile("web/assets/dashboard.js")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !strings.Contains(string(html), `id="playButtonLabel"`) ||
+		!strings.Contains(string(html), `id="toast"`) ||
+		!strings.Contains(string(js), `$('playButtonLabel').textContent`) {
+		t.Fatal("dashboard Play button label or live notification region is missing from the embedded document")
 	}
 	if !strings.Contains(string(html), `id="hostIdentity"`) ||
 		!strings.Contains(string(js), `$('hostIdentity').textContent`) {

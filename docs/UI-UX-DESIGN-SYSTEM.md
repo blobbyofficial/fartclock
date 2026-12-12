@@ -1,7 +1,7 @@
 # FartClock UI/UX design system
 
-**Owner:** Developer 4 — Visual UI, icons & UX  
-**Status:** working baseline; values are grounded in the current dashboard stylesheet on `main`. This document describes intended conventions, not a claim that every surface currently conforms.
+**Owner:** Sole lead developer  
+**Status:** active design baseline; values are grounded in the audited dashboard source on `fix/host-only-dashboard-access`. This document describes intended conventions, not a claim that every surface currently conforms.
 
 ## Design direction
 
@@ -21,7 +21,7 @@ The dashboard currently defines these values:
 | `--line` | `#30302a` | Borders and separators |
 | `--text` | `#f5f1e6` | Primary text |
 | `--muted` | `#a5a093` | Secondary text |
-| `--dim` | `#777469` | Tertiary text only; not essential instructions |
+| `--dim` | `#969184` | Secondary/tertiary text with normal-text contrast on dashboard surfaces |
 | `--accent` | `#e8b84f` | Primary action and accent |
 | `--accent2` | `#f2cf7b` | Active/highlighted content |
 | `--green` | `#82c79a` | Positive status, paired with text/icon |
@@ -102,7 +102,7 @@ Design from the narrow layout upward. Test at 320, 360 and 390 px, landscape pho
 
 ## Ownership and integration
 
-Developer 4 owns presentation-only CSS and UI icon files listed in `docs/CHAT-4-UI-UX-CHECKLIST.md`. HTML, JavaScript, server/runtime behaviour, installer logic and release workflows remain with their existing owners. Do not edit dashboard CSS until PR #5 is merged or website CSS until PR #4 is merged. Keep canonical and embedded dashboard CSS byte-identical after any permitted stylesheet work; do not modify the sync script.
+The sole lead developer owns presentation, UI icons, dashboard HTML/JavaScript, server/runtime behaviour, installer logic and release workflows. The earlier PR #4/#5 ownership gates have been superseded: both integrations are recorded as merged in `docs/BRANCH-CONSOLIDATION.md`. Keep canonical and embedded dashboard CSS byte-identical after stylesheet work; do not modify the sync script.
 
 ## Verification standard
 
@@ -117,15 +117,15 @@ WCAG relative-luminance contrast ratios were calculated from the documented hex 
 |---|---:|---:|---:|
 | Text `#f5f1e6` | 16.75:1 | 15.45:1 | 14.48:1 |
 | Muted `#a5a093` | 7.25:1 | 6.69:1 | 6.27:1 |
-| Dim `#777469` | 4.04:1 | 3.73:1 | 3.49:1 |
+| Dim `#969184` | 6.01:1 | 5.55:1 | 5.20:1 |
 | Accent `#e8b84f` | 10.26:1 | 9.47:1 | 8.87:1 |
 | Accent light `#f2cf7b` | 12.59:1 | 11.62:1 | 10.89:1 |
 | Green `#82c79a` | 9.53:1 | 8.79:1 | 8.24:1 |
 | Red `#df8276` | 6.83:1 | 6.31:1 | 5.91:1 |
 
-**Confirmed dashboard source uses:** the canonical dashboard stylesheet currently applies `--dim` to `.stat-card small`, `.quick-tile small`, `.hint`, `.sound-meta small` and `.event-time`. Several of these are rendered inside panel/card surfaces, where the measured token is below 4.5:1. The footer also uses `--dim` on the page background (4.04:1), which is still below 4.5:1 for normal-size text. These are concrete source-level findings, not a claim about every runtime state. Dashboard CSS cannot be edited until PR #5 merges; the planned fix is to replace essential small-copy uses with a measured passing token such as `--muted`, then verify the actual rendered surfaces.
+**Dashboard source fix:** the initial audit found that `.stat-card small`, `.quick-tile small`, `.hint`, `.sound-meta small`, `.event-time` and the footer used a colour below 4.5:1 on one or more backgrounds. The shared `--dim` token is now `#969184`, measuring 6.01:1 on the page, 5.55:1 on `--panel` and 5.20:1 on `--panel2`. `.panel-mark` also uses this token instead of the previous low-contrast `#666154`. Both the canonical and embedded stylesheets were updated together and remain byte-identical.
 
-**Finding:** the dim token passes the 4.5:1 normal-text threshold on the page background only, and falls below it on both panel surfaces. Do not use `--dim` for essential small/normal-size text on panels. Prefer `--muted` for essential secondary copy; reserve `--dim` for non-essential decoration or large text only after checking its actual background. This does not establish that all other component combinations pass; measure focus rings, borders, disabled controls, icon strokes and translucent states separately.
+These are source-token calculations, not a complete audit of every rendered component or overlay. Focus rings, borders, disabled controls, icon strokes and translucent states still need visual review; no full rendered-surface or physical-display claim is made.
 
 
 ### SVG colour integration caveat

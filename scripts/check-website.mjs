@@ -12,8 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-9',
-  'site.js?v=20261212-9',
+  'site.css?v=20261212-10',
+  'site.js?v=20261212-10',
   'favicon.ico?v=20261212-13',
   'font-size: 1.2em',
   'Finder is discovery-only',
@@ -23,7 +23,7 @@ for (const text of [
   assert.ok(source.includes(text.toLowerCase()), 'Website is missing required content or styling: ' + text);
 }
 
-for (const id of ['siteNav', 'repoLink', 'main', 'heroText', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
+for (const id of ['siteNav', 'repoLink', 'previewNotice', 'main', 'heroText', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
   assert.match(html, new RegExp('id="' + id + '"'), 'Website is missing element id: ' + id);
 }
 
@@ -64,6 +64,20 @@ assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration 
 assert.match(html, /id="releaseDetails"[^>]*\bhidden\b/i, 'Release metadata must remain hidden even if stylesheets are stale.');
 assert.match(html, /id="installerDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable host download must be inert and not keyboard-focusable.');
 assert.match(html, /id="finderDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable control-panel download must be inert and not keyboard-focusable.');
+
+assert.match(html, /id="previewNotice"[^>]*hidden/, 'The preview validation disclosure must start hidden until a preview release is listed');
+assert.ok(html.includes('This is not a validated release.'), 'Preview copy must disclose that a preview is not validated');
+assert.ok(
+  js.includes('const validationOutstanding = release.prerelease &&') &&
+    js.includes('!publicReleases.some((item) => !item.prerelease)'),
+  'Preview releases must stay unvalidated until a stable release exists'
+);
+assert.ok(js.includes('setPreviewNotice(validationOutstanding, tag)'), 'The notice must follow the selected release state');
+assert.ok(
+  css.includes('.preview-notice {') && css.includes('bottom: 48px;') && css.includes('bottom: 44px;'),
+  'Preview notice must clear both desktop and mobile footers'
+);
+assert.ok(css.includes('.character-space::after') && css.includes('font-weight: 400 !important'), 'Whitespace must never receive visible emphasis');
 assert.equal([...html.matchAll(/<nav\b/gi)].length, 1,
   'The page must contain exactly one minimal navigation element.');
 assert.match(html, /<nav class="site-nav" id="siteNav" aria-label="Site navigation">/i,

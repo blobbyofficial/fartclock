@@ -1,0 +1,393 @@
+import assert from 'node:assert/strict';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const repositoryDirectory = path.resolve(scriptDirectory, '../..');
+const dashboardDirectory = path.join(repositoryDirectory, 'internal', 'server', 'web');
+const staticFailures = [];
+const mimeTypes = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml'
+};
+
+const server = createServer(async (request, response) => {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.writeHead(405, { Allow: 'GET, HEAD' }).end();
+    return;
+  }
+
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://127.0.0.1').pathname);
+  } catch {
+    response.writeHead(400).end('Bad request');
+    return;
+  }
+
+  const relativePath = pathname === '/' ? 'index.html' : pathname.slice(1);
+  const filename = path.resolve(dashboardDirectory, relativePath);
+  const relative = path.relative(dashboardDirectory, filename);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    response.writeHead(403).end('Forbidden');
+    return;
+  }
+
+  try {
+    const info = await stat(filename);
+    if (!info.isFile()) {
+      response.writeHead(404).end('Not found');
+      return;
+    }
+    response.writeHead(200, {
+      'Content-Type': mimeTypes[path.extname(filename).toLowerCase()] ?? 'application/octet-stream',
+      'Content-Length': info.size,
+      'Cache-Control': 'no-store'
+    });
+    if (request.method === 'HEAD') response.end();
+    else createReadStream(filename).pipe(response);
+  } catch (error) {
+    staticFailures.push({ filename, code: error?.code || 'unknown', message: error?.message || String(error) });
+    response.writeHead(404).end('Not found');
+  }
+});
+
+const settings = {
+  enabled: true,
+  keyboardEnabled: false,
+  keyboardKey: 'F8',
+  mouseEnabled: false,
+  mouseButton: 'left',
+  triggerScope: 'global',
+  allowedApps: [],
+  excludedApps: [],
+  hourlyEnabled: false,
+  intervalMilliseconds: 3600000,
+  randomInterval: false,
+  intervalMinMilliseconds: 1800000,
+  intervalMaxMilliseconds: 3600000,
+  maxPerHour: 0,
+  cooldownSeconds: 0,
+  quietHoursEnabled: false,
+  quietStart: '22:00',
+  quietEnd: '08:00',
+  tintEnabled: false,
+  tintColour: '#775533',
+  tintOpacity: 25,
+  tintFadeInMs: 250,
+  tintFadeOutMs: 250,
+  tintMonitor: 'primary',
+  volumeProtection: false,
+  updateMode: 'manual',
+  updateChannel: 'preview',
+  currentSound: 'default.wav'
+};
+const state = {
+  version: '0.1.0',
+  enabled: true,
+  playing: false,
+  totalFarts: 0,
+  fartsThisHour: 0,
+  currentSound: 'default.wav',
+  nextFart: null,
+  pauseUntil: null,
+  settings,
+  sounds: [{ name: 'default.wav', size: 46 }],
+  events: []
+};
+
+let playRequests = 0;
+let rejectNextPlay = false;
+let playbackCompletionTimer = null;
+const diagnostics = [];
+const networkTrace = [];
+let expectingSimulatedPlayFailure = false;
+let expectedPlayFailureResponses = 0;
+let expectedPlayFailureConsoleErrors = 0;
+let browser;
+
+async function main() {
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Dashboard test server did not bind.');
+
+  const baseUrl = 'http://127.0.0.1:' + address.port + '/';
+  browser = await chromium.launch({ headless: true });
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.on('pageerror', error => diagnostics.push('pageerror: ' + error.message));
+  page.on('console', message => {
+    if (message.type() !== 'error') return;
+    const text = message.text();
+    // Chromium reports an HTTP 500 as a console resource error even though
+    // this test deliberately simulates and handles one rejected playback.
+    if (expectingSimulatedPlayFailure && text.includes('status of 500 (Internal Server Error)')) {
+      expectedPlayFailureConsoleErrors += 1;
+      return;
+    }
+    diagnostics.push('console.error: ' + text);
+  });
+  page.on('requestfailed', request => diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
+  page.on('response', response => {
+    if (response.url().includes('/api/')) networkTrace.push('api: ' + response.status() + ' ' + response.url());
+    const url = new URL(response.url());
+    if (response.status() >= 500) {
+      if (expectingSimulatedPlayFailure && response.status() === 500 &&
+          url.pathname === '/api/command' && response.request().method() === 'POST') {
+        expectedPlayFailureResponses += 1;
+      } else {
+        diagnostics.push('unexpected HTTP ' + response.status() + ' ' + response.url());
+      }
+    }
+  });
+
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const pathname = new URL(request.url()).pathname;
+    const method = request.method();
+    let status = 200;
+    let payload;
+
+    if (method === 'GET' && pathname === '/api/state') {
+      payload = state;
+    } else if (method === 'GET' && pathname === '/api/connect') {
+      payload = { hostname: 'FartClock-Test', url: baseUrl };
+    } else if (method === 'GET' && pathname === '/api/host/devices') {
+      payload = {
+        remoteControlAvailable: false,
+        remoteControlEnabled: false,
+        pending: [],
+        controllers: [],
+        storageError: '',
+        storageWarning: ''
+      };
+    } else if (method === 'GET' && pathname === '/api/update/status') {
+      payload = { checking: false, installing: false, checked: false, error: '' };
+    } else if (method === 'POST' && pathname === '/api/command') {
+      const body = request.postDataJSON();
+      if (body.action !== 'play') {
+        status = 400;
+        payload = { error: 'Unexpected dashboard action in this test.' };
+      } else {
+        playRequests += 1;
+        if (rejectNextPlay) {
+          rejectNextPlay = false;
+          status = 500;
+          payload = { error: 'simulated-audio-device-failure-cannot-be-reached-' + 'device-unavailable-'.repeat(12) };
+        } else if (state.playing) {
+          status = 400;
+          payload = { error: 'a sound is already playing; this request was not started' };
+        } else {
+          state.playing = true;
+          playbackCompletionTimer = setTimeout(() => {
+            state.playing = false;
+            state.totalFarts += 1;
+          }, 1400);
+          payload = { ok: true, state };
+        }
+      }
+    } else {
+      status = 404;
+      payload = { error: 'Unexpected API request: ' + method + ' ' + pathname };
+    }
+
+    await route.fulfill({
+      status,
+      contentType: 'application/json; charset=utf-8',
+      body: JSON.stringify(payload)
+    });
+  });
+
+  await page.goto(baseUrl, { waitUntil: 'load' });
+  await page.locator('.nav-item[data-view="overview"]').click();
+  try {
+    await page.waitForFunction(() => {
+      const button = document.querySelector('#playButton');
+      const label = document.querySelector('#playButtonLabel');
+      const toast = document.querySelector('#toast');
+      return button && label && toast &&
+        button.getClientRects().length > 0 &&
+        !button.disabled &&
+        label.textContent === 'PLAY FART' &&
+        document.querySelector('#heroStatus')?.textContent === 'Farting enabled';
+    }, null, { timeout: 10000 });
+  } catch (error) {
+    const debug = await page.evaluate(() => ({
+      readyState: document.readyState,
+      title: document.title,
+      buttonExists: !!document.querySelector('#playButton'),
+      buttonDisabled: document.querySelector('#playButton')?.disabled ?? null,
+      buttonLabel: document.querySelector('#playButtonLabel')?.textContent ?? null,
+      heroStatus: document.querySelector('#heroStatus')?.textContent ?? null,
+      statusPill: document.querySelector('#statusPill')?.textContent ?? null,
+      bodyText: document.body.innerText.slice(0, 1000)
+    }));
+    throw new Error('Dashboard did not initialise: ' + JSON.stringify(debug) +
+      '\\nDashboard directory: ' + dashboardDirectory + '\\nStatic failures: ' + JSON.stringify(staticFailures) +
+      '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\nNetwork trace: ' + networkTrace.join(' | ') + '\\n' + error.message);
+  }
+
+  const playButton = page.locator('#playButton');
+  const playLabel = page.locator('#playButtonLabel');
+  await playButton.click();
+
+  try {
+    await page.waitForFunction(() => {
+      const button = document.querySelector('#playButton');
+      return button?.disabled && document.querySelector('#playButtonLabel')?.textContent === 'PLAYING…';
+    }, null, { timeout: 3000 });
+  } catch (error) {
+    const debug = await page.evaluate(() => ({
+      buttonExists: !!document.querySelector('#playButton'),
+      buttonDisabled: document.querySelector('#playButton')?.disabled ?? null,
+      buttonLabel: document.querySelector('#playButtonLabel')?.textContent ?? null,
+      buttonAriaLabel: document.querySelector('#playButton')?.getAttribute('aria-label') ?? null,
+      heroStatus: document.querySelector('#heroStatus')?.textContent ?? null,
+      toast: document.querySelector('#toast')?.textContent ?? null,
+      toastVisible: document.querySelector('#toast')?.classList.contains('show') ?? null
+    }));
+    throw new Error('Playback did not enter PLAYING state: ' + JSON.stringify({
+      ...debug,
+      playRequests,
+      hostStatePlaying: state.playing,
+      networkTrace,
+      diagnostics,
+      timeout: error.message
+    }));
+  }
+
+  assert.equal(await playButton.getAttribute('aria-label'), 'Sound playback in progress');
+  assert.equal(await page.locator('#heroStatus').textContent(), 'Sound playing');
+
+  // Simulate a second click dispatched by stale UI code or an automation bug.
+  // The handler must still guard the request, not merely rely on the disabled
+  // attribute preventing ordinary pointer clicks.
+  await playButton.evaluate(element => {
+    element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+  });
+
+  assert.equal(playRequests, 1, 'a second click must not send another play request');
+  assert.equal(await playButton.isDisabled(), true, 'the button stays disabled during playback');
+
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#playButton');
+    return button && !button.disabled &&
+      document.querySelector('#playButtonLabel')?.textContent === 'PLAY FART' &&
+      document.querySelector('#heroStatus')?.textContent === 'Farting enabled';
+  }, null, { timeout: 5000 });
+
+  assert.equal(playRequests, 1, 'playback completion must not trigger another command');
+  assert.equal(state.totalFarts, 1, 'only one completed playback should be counted');
+
+  // A real audio failure must release the pending UI reservation and surface
+  // the host error rather than leaving the dashboard stuck in "Starting".
+  expectingSimulatedPlayFailure = true;
+  rejectNextPlay = true;
+  await playButton.click();
+  await page.waitForFunction(() => {
+    const button = document.querySelector('#playButton');
+    const toast = document.querySelector('#toast');
+    return button && !button.disabled &&
+      document.querySelector('#playButtonLabel')?.textContent === 'PLAY FART' &&
+      toast?.textContent.includes('simulated-audio-device-failure');
+  }, null, { timeout: 3000 });
+  expectingSimulatedPlayFailure = false;
+  assert.equal(expectedPlayFailureResponses, 1,
+    'the simulated audio failure must be the only HTTP 500 and must come from POST /api/command');
+  assert.ok(expectedPlayFailureConsoleErrors <= 1,
+    'the simulated HTTP 500 may produce at most one expected Chromium console message');
+  assert.equal(playRequests, 2, 'the simulated failed attempt should reach the API exactly once');
+  assert.equal(await page.locator('#heroStatus').textContent(), 'Farting enabled',
+    'a failed play request must reconcile the UI with the host state');
+  assert.equal(state.totalFarts, 1, 'a failed play request must not count as completed playback');
+
+  // Long intervals and future scheduled dates must render without integer/date
+  // overflow, while exceptionally long names and messages must wrap on mobile.
+  const longSoundName = 'custom-' + 'very-long-sound-name-'.repeat(8) + '.wav';
+  const longActivityMessage = 'scheduled-playback-skipped-' + 'because-a-sound-is-still-playing-'.repeat(8);
+  state.settings.hourlyEnabled = true;
+  state.settings.intervalMilliseconds = 292 * 365 * 24 * 60 * 60 * 1000;
+  state.nextFart = '2318-12-12T15:30:00.000Z';
+  state.sounds = [{ name: longSoundName, size: 46 }];
+  state.events = [{ at: '2318-12-12T15:30:00.000Z', kind: 'scheduled', message: longActivityMessage }];
+  await page.locator('#refreshBtn').click();
+  await page.waitForFunction(() => document.querySelector('#summarySchedule')?.textContent === 'Every 292 years');
+  assert.match(await page.locator('#nextFart').textContent(), /^Next scheduled sound /,
+    'a valid far-future timestamp must not be rendered as an invalid date');
+
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.locator('#refreshBtn').click();
+  const overviewLayout = await page.evaluate(() => {
+    const offenders = [...document.querySelectorAll('body *')].map(element => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        tag: element.tagName.toLowerCase(),
+        id: element.id,
+        className: typeof element.className === 'string' ? element.className : '',
+        left: Math.round(rect.left * 100) / 100,
+        right: Math.round(rect.right * 100) / 100,
+        width: Math.round(rect.width * 100) / 100,
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+        display: style.display,
+        overflowX: style.overflowX,
+        minWidth: style.minWidth,
+        gridTemplateColumns: style.gridTemplateColumns
+      };
+    }).filter(item => item.right > innerWidth + 1 || item.left < -1)
+      .sort((a, b) => b.right - a.right)
+      .slice(0, 20);
+    return {
+      viewport: innerWidth,
+      scrollX,
+      documentWidth: document.documentElement.scrollWidth,
+      bodyWidth: document.body.scrollWidth,
+      activity: document.querySelector('#recentEvents .event-message')?.getBoundingClientRect().toJSON(),
+      offenders
+    };
+  });
+  assert.ok(overviewLayout.documentWidth <= overviewLayout.viewport,
+    'long activity messages must not create horizontal page overflow at 320px: ' + JSON.stringify(overviewLayout));
+  assert.ok(overviewLayout.activity && overviewLayout.activity.right <= overviewLayout.viewport + 1,
+    'long activity messages must stay inside the mobile viewport');
+
+  await page.locator('.nav-item[data-view="sounds"]').click();
+  const soundLayout = await page.locator('#soundList .sound-meta b').evaluate(element => ({
+    viewport: innerWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+    right: element.getBoundingClientRect().right
+  }));
+  assert.ok(soundLayout.documentWidth <= soundLayout.viewport,
+    'long sound filenames must not create horizontal page overflow at 320px');
+  assert.ok(soundLayout.scrollWidth <= soundLayout.clientWidth + 1,
+    'long sound filenames must wrap within their grid column');
+  assert.ok(soundLayout.right <= soundLayout.viewport + 1,
+    'long sound filename must stay inside the mobile viewport');
+
+  assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
+
+  console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
+  await context.close();
+}
+
+try {
+  await main();
+} finally {
+  if (playbackCompletionTimer !== null) clearTimeout(playbackCompletionTimer);
+  if (browser) await browser.close();
+  if (server.listening) {
+    await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  }
+}

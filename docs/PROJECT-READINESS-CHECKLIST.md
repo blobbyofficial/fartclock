@@ -10,13 +10,13 @@ This is a working checklist, not a claim that every test has passed. A feature b
 
 ## Release gates
 
-Do not publish a public alpha until all Critical items below are complete, the clean-machine and second-device tests have passed, the website points at the exact release assets, and the repository owner has explicitly approved publication.
+For the first preview alpha, all Critical source/security controls, automated CI and package-integrity checks, exact release assets/site metadata, and explicit owner approval must be complete. At the owner's direction, physical Windows and second-device runtime QA will follow the first preview-alpha publication; this is an explicitly unvalidated alpha, not a test pass. The exact `ALPHA-TESTING-DEFERRED` acknowledgement is required, and all outstanding QA must be completed before a stable release.
 
 - [ ] **Gate A — security:** the dashboard is available only on the host computer; all remote-control routes are disabled and fail closed; Finder discovery grants no control.
-- [ ] **Gate B — application:** playback, schedule, input triggers, audio protection, tray lifecycle and settings recovery pass their tests.
-- [ ] **Gate C — connectivity:** Finder discovery works on supported private Windows networks without granting dashboard access. Remote pairing, remote API control and phone-as-controller are deferred.
-- [ ] **Gate D — distribution:** separate, correctly labelled Victim and Villain downloads install/run/uninstall as documented.
-- [ ] **Gate E — validation:** clean Windows 11 x64 and second-device test plans are completed and recorded.
+- [ ] **Gate B — application:** playback, schedule, input-trigger, audio-protection, tray-lifecycle and settings-recovery implementations plus their existing regression coverage are present; physical runtime QA is scheduled post-publication.
+- [ ] **Gate C — connectivity:** Finder discovery implementation preserves the discovery-only boundary and remote access remains fail-closed. Real Wi-Fi/Ethernet/client-isolation validation is scheduled post-publication. Remote pairing, remote API control and phone-as-controller are deferred.
+- [ ] **Gate D — distribution:** separate, correctly labelled Victim and Villain packages build and pass hosted package-integrity checks; physical install/update/uninstall validation is scheduled post-publication.
+- [ ] **Gate E — validation:** the unvalidated-alpha risk is explicitly acknowledged, the physical QA plan is recorded, and the owner accepts that these tests will follow the first preview-alpha publication.
 - [ ] **Gate F — publication:** release assets, checksums, update manifests, privacy/security copy and website links all agree with the published version.
 
 ---
@@ -27,12 +27,13 @@ Do not publish a public alpha until all Critical items below are complete, the c
 
 The first alpha does not expose remote controller access. Remote pairing, remote API control and phone-as-controller are deferred until HTTPS/certificate trust can be implemented and tested. Do not use plain HTTP for reusable controller credentials.
 
-- [ ] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build.
-- [ ] Keep the dashboard restricted to the host computer for the first alpha; verify remote peers cannot invoke dashboard actions.
-- [ ] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions as defence in depth.
-- [ ] Ensure Finder discovery does not grant permission or control.
-- [ ] Keep security/privacy claims accurate for the host-only alpha.
-- [ ] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog.
+- [x] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build. Source and automated coverage: disabled by default, enablement refused over HTTP, pairing refused without TLS, every remote API gated by HTTPS + approved credential.
+- [x] Keep the dashboard restricted to the host computer for the first alpha. Source and automated coverage: loopback requests require a localhost/loopback Host; the host's own mDNS/interface-address request is allowed only when its TCP peer IP equals the accepted socket's local IP and Host matches the configured mDNS name or that same local IP; other LAN peers and spoofed Host headers are denied. Remote controller APIs and pairing remain fail-closed over plain HTTP.
+- [x] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions as defence in depth. Includes exact installation-host/host-interface validation, same-subnet source checks, same-origin mutation checks and regression coverage for an attacker-controlled Host sent from a host-assigned LAN address.
+- [x] Ensure Finder discovery does not grant permission or control. Finder only discovers a host and opens its dashboard URL; every remote controller API still requires approved pairing credentials over TLS.
+- [x] Keep security/privacy claims accurate for the host-only alpha in README.md and SECURITY.md; both state that Finder is discovery-only and remote dashboard control/pairing are unavailable.
+- [x] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog and release scope; plain HTTP is never used for reusable remote credentials.
+- [ ] **Post-preview live network QA:** validate a second Windows machine, routed subnet, guest/client-isolated Wi-Fi, Wi-Fi/Ethernet combinations, DHCP changes, mDNS fallback and remote dashboard denial using real network interfaces. This remains required before stable release.
 
 ### Consent, privacy and safety
 - [ ] Make every enabled trigger explicitly opt-in.
@@ -55,22 +56,27 @@ The first alpha does not expose remote controller access. Remote pairing, remote
 Record the reproduction steps, expected behaviour, actual behaviour, affected Windows version and the commit that fixes each issue. Do not close a bug merely because the code compiles.
 
 ### Known user-reported bug
-- [ ] **BUG-001 — repeated Play clicks restart the same audio.** When the Play Fart button is clicked repeatedly in quick succession, playback appears to restart the same sound instead of treating each accepted click as a new playback. Reproduce this from the dashboard and tray, inspect the Windows audio backend and concurrency state, then choose and document the intended playback policy. The expected result is that a new accepted request does not unexpectedly restart/cut off the currently playing sound. Test rapid clicks, slower clicks, different sound files and clicks during scheduled playback. Avoid an unbounded request queue.
-- [ ] **BUG-002 — scheduler tick while a WAV is already playing.** Decide whether such a tick should be skipped, queued with a deliberate queue limit, or handled through a genuine multi-voice audio engine. Display/document the actual policy; do not imply that a 1 ms schedule guarantees a new audible clip every millisecond.
-- [ ] **BUG-003 — rapid command feedback.** Verify rapid dashboard clicks cannot make the UI claim that a sound played when the server rejected or skipped the request.
-- [ ] **BUG-004 — playback state recovery.** Verify the UI and core state recover correctly after audio-device failure, invalid WAV playback, device removal or a failed audio API call.
-- [ ] **BUG-005 — mute/volume restoration.** Verify the exact original mute state and scalar volume are restored after successful playback, failed playback, device changes and shutdown.
-- [ ] **BUG-006 — scheduler settings changes.** Verify saving a new interval resets the pending timer without leaving an old timer running.
-- [ ] **BUG-007 — settings migration.** Verify old minute-based settings migrate without losing unrelated preferences.
-- [ ] **BUG-008 — corrupt settings recovery.** Verify the backup is restored, the corrupt file is handled safely and the app explains recovery where appropriate.
-- [ ] **BUG-009 — sound deletion races.** Verify a selected or currently playing file cannot be deleted while in use.
-- [ ] **BUG-010 — duplicate instances.** Verify a second launch cannot create a second scheduler, tray icon or dashboard listener.
-- [ ] **BUG-011 — tray/Explorer recovery.** Verify the tray icon reappears after Windows Explorer restarts.
-- [ ] **BUG-012 — stale remote state.** Verify a controller notices a host disconnect/restart and does not keep displaying stale values as live.
-- [ ] **BUG-013 — upload collisions.** Verify two simultaneous uploads with the same filename cannot overwrite one another or leave temporary files behind.
-- [ ] **BUG-014 — update state races.** Verify settings changes, repeated update checks and installer startup cannot leave contradictory status in the dashboard.
-- [ ] **BUG-015 — long-duration display.** Verify a scheduled date far in the future is formatted correctly and does not overflow or display an invalid date.
-- [ ] **BUG-016 — accessibility and narrow layouts.** Verify long sound names, long controller names and error messages wrap correctly on narrow screens.
+- [x] **BUG-001 — repeated Play clicks / playback restart.** The core reserves one playback at a time and returns `ErrPlaybackBusy` for a second request; the dashboard now disables Play while a request or sound is active, announces starting/playing state, and refreshes state only during playback so the control becomes available again. Regression coverage: core concurrency test, API-level rapid-request test and Chromium dashboard interaction test. No queue is added.
+- [ ] **BUG-001 physical Windows verification.** Confirm rapid clicks from the real dashboard and tray, including clicks during scheduled playback, on Windows 11 with actual audio devices. This remains part of post-preview physical QA.
+- [x] **BUG-002 — scheduler tick while a WAV is already playing (source and automated tests).** The deliberate policy is skip, never queue or overlap. Only one blocked event is recorded during the current playback, and the scheduler re-arms using the current configured interval after the audio worker finishes. `TestSchedulerSkipsBusyTicksAndResumesAfterPlayback` covers 32 skipped ticks, one event, interval changes during playback and resumption after completion. README now documents that 1 ms is a requested cadence, not an audible real-time guarantee.
+- [ ] **BUG-002 physical Windows timing verification.** Test short and long WAVs, 1 ms/normal intervals, quiet hours, pause and interval changes with real Windows timers and output devices after the first preview.
+- [x] **BUG-003 — rapid command feedback (source and automated tests).** The dashboard now distinguishes “Starting” and “Playing”, says “Playback started” only after the host accepts the request, and shows the server error when a request is rejected. The button is disabled while busy, and playback state is refreshed only while a sound is active.
+- [ ] **BUG-003 physical Windows verification.** Confirm the real tray/dashboard feedback remains correct during rapid clicks, scheduled playback and output-device failures.
+- [x] **BUG-004 — playback state recovery (source and automated tests).** Core failure paths do not consume counters/cooldown, panic recovery releases busy state, shutdown waits for audio restoration, and the dashboard's Chromium test now verifies a failed host playback request restores the Play control and displays the error. Physical device removal/native audio failure testing remains open.
+- [x] **BUG-005 — mute/volume restoration (source and automated tests).** Windows audio tests cover exact original mute/scalar restoration, already-unmuted no-op, playback failure, temporary volume/unmute failure, both restoration failures, unavailable endpoint state and zero endpoint handles. Physical device-change/shutdown verification remains open.
+- [x] **BUG-006 — scheduler settings changes (source and automated tests).** `TestSchedulerIntervalChangeResetsPendingTimer` verifies a changed interval cancels the old deadline, waits for the new duration and fires only once; scheduler reconfiguration during active playback is covered separately.
+- [x] **BUG-007 — settings migration (source and automated tests).** `TestLegacyMinuteIntervalsMigrateToMilliseconds` and `TestLegacyKeyboardSettingMigratesWithoutLosingOtherSettings` verify legacy fields are migrated/cleared while unrelated preferences are preserved.
+- [x] **BUG-008 — corrupt settings recovery (source and automated tests).** Tests cover interrupted replacement, corrupt primary with backup restore, oversized primary recovery, no-backup corruption preservation, both files corrupt and non-overwriting diagnostic copies. Startup recovery emits a visible dashboard activity warning.
+- [x] **BUG-009 — sound deletion races (source and automated tests).** The manager serialises selection/deletion/playback reservation and refuses deletion of the selected or actively previewing sound; `TestSoundCannotBeDeletedWhileSelectedOrPreviewing` verifies rejection during use and deletion after completion.
+- [x] **BUG-010 — duplicate instances (source and automated tests).** The process acquires a Windows named single-instance mutex before startup; `TestAcquireSingleInstanceRejectsDuplicateAndCanBeReacquired` verifies duplicate launch rejection and safe reacquisition. End-to-end tray/listener verification remains part of physical Windows QA.
+- [x] **BUG-011 — tray/Explorer recovery (source and automated test).** The tray window registers the Windows `TaskbarCreated` message and re-adds its existing notification icon when Explorer recreates the notification area. The recovery decision and add-result are now unit-tested; a failed re-add is logged.
+- [ ] **BUG-011 physical Windows verification.** Restart Explorer on Windows 11 and confirm the icon/menu returns, tray actions still work and no duplicate icon is left behind.
+- [ ] **Post-preview physical QA remainder:** confirm audio-device unplug/replug and real native playback failure; original volume/mute restoration across device changes/shutdown; actual tray/Explorer recovery; process-level duplicate-launch behaviour; device/touch/assistive technology behaviour; and real Windows 11 narrow-screen/DPI layout.
+- [ ] **BUG-012 — stale remote state (deferred / not in host-only alpha).** Remote controller sessions are unavailable in this plain-HTTP host-only build. This behaviour must be implemented and tested only alongside the future trusted-HTTPS controller feature; do not expose remote state in the current alpha.
+- [x] **BUG-013 — upload collisions (source and automated tests).** A server upload mutex serialises uploads, duplicate names are allocated uniquely, writes use an exclusive temporary file and atomic rename, and `TestSoundUploadSerialisesDuplicateFilenames` verifies both concurrent uploads succeed as `same.wav` and `same-2.wav`.
+- [x] **BUG-014 — update state races (source and automated tests).** Tests cover concurrent update-check rejection/cooldown, retry-after, settings/channel changes invalidating older checks, preventing stale-manifest installs during a new check, serialising installer startup and refusing settings writes while installation is active.
+- [x] **BUG-015 — long-duration display (automated browser coverage).** The Chromium dashboard test verifies a 292-year timer renders as `Every 292 years` and a scheduled timestamp in year 2318 renders as a valid next-time label without becoming an invalid date.
+- [x] **BUG-016 — accessibility and narrow layouts (source and automated browser coverage).** The dashboard uses accessible live-status labels, visible keyboard focus, 44px mobile controls, and explicit wrapping for device names, sound filenames, activity messages and error toasts. Chromium now checks long sound/activity content at 320px; real-device touch/assistive-technology QA remains open.
 
 ### General reliability
 - [ ] Review every ignored error in startup, audio, network discovery, tray and shutdown code.
@@ -404,9 +410,9 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 ---
 
-## 13. Automated tests and physical QA
+## 13. Automated checks and post-release physical QA
 
-**Priority: Critical — release blocker**
+**Priority: Critical — automated checks before publication; physical QA after the first preview alpha**
 
 ### Automated
 - [ ] Run `go test ./...`.
@@ -418,7 +424,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Verify installer input checks pass.
 - [ ] Verify dashboard source and embedded copies are byte-identical.
 - [ ] Add tests for every newly implemented trigger.
-- [ ] Add regression tests for BUG-001 and every other fixed issue.
+- [x] Add automated regression tests for BUG-001 at core, API and browser-interaction levels; add tests for every other fixed issue as fixes are made.
 - [ ] Verify no CI workflow publishes a release on an ordinary push.
 
 ### Clean Windows 11 x64 machine
@@ -492,9 +498,8 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Every Critical release gate above is complete.
 - [ ] Every known Critical bug is fixed and regression-tested.
 - [ ] The user-reported repeated-click playback bug has a documented resolution.
-- [ ] Windows clean-machine testing is complete.
-- [ ] Second-device and mobile-browser testing is complete.
-- [ ] Pairing and revocation have passed negative tests.
+- [ ] The initial preview-alpha risk and `ALPHA-TESTING-DEFERRED` acknowledgement are recorded.
+- [ ] Windows clean-machine, second-device discovery, audio/tray/session and installer lifecycle QA are completed after publication and before any stable release.
 - [ ] Final sound and icon assets have replaced provisional assets.
 - [ ] Victim and Villain packages are separate and correctly named.
 - [ ] Setup and Finder packages have checksums.
@@ -503,10 +508,11 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Privacy, security, FAQ and support copy are live.
 - [ ] Release notes clearly explain what is alpha and what is not yet supported.
 - [ ] The repository owner has reviewed the final package and explicitly approved publication.
-- [ ] Publish the preview/alpha release only after the manual release gates pass.
-- [ ] Verify a fresh user can download, install, pair, trigger a test sound, update and uninstall using only the public instructions.
+- [ ] Publish the first preview/alpha only after all pre-release implementation, security, automated CI/package and owner-approval gates pass; record the testing deferral honestly.
+- [ ] After publication, verify a fresh user can download, install, launch and use the host-only application, update it and uninstall it using only the public instructions.
 
 ### After publication
+- [ ] Complete the outstanding Windows 11, audio/tray/session, installer and second-device discovery QA listed in Section 13 before any stable release.
 - [ ] Monitor issue reports and false-positive antivirus reports.
 - [ ] Prioritise security and data-loss reports immediately.
 - [ ] Reproduce bugs before assigning them a fix.
@@ -525,4 +531,4 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - The host must approve controllers before they can act.
 - Every trigger remains opt-in and visible.
 - The scheduler supports millisecond precision and long intervals; operating-system timer accuracy and the single-playback audio path remain real-world constraints.
-- No public alpha is published just because CI compiles. Physical Windows, network, security and installer tests are required.
+- No public alpha is published just because CI compiles. The first preview alpha may precede physical Windows/network/installer QA only under the explicit owner-approved `ALPHA-TESTING-DEFERRED` gate; security restrictions and automated CI/package checks remain pre-release requirements, and the physical QA backlog must be completed before stable.

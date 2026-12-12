@@ -144,7 +144,7 @@ async function assertUnavailable(page) {
   assert.equal(page.url(), currentUrl, 'Clicking a disabled download label must do nothing.');
 }
 
-async function assertAvailable(page, tag, channel) {
+async function assertAvailable(page, tag, channel, validationOutstanding = false) {
   const expected = [
     ['installerDownload', 'FartClock-Setup.exe'],
     ['finderDownload', 'FartClock-Finder.zip'],
@@ -159,10 +159,21 @@ async function assertAvailable(page, tag, channel) {
 
   assert.equal(await page.locator('#installerDownload').textContent(), 'victim');
   assert.equal(await page.locator('#finderDownload').textContent(), 'villain');
-  assert.equal(await page.locator('#releaseState').textContent(), channel + ' release available');
+  assert.equal(await page.locator('#releaseState').textContent(),
+    validationOutstanding ? 'Experimental preview — physical QA outstanding' : channel + ' release available');
   assert.ok((await page.locator('#releaseVersion').textContent()).includes(tag));
-  assert.ok((await page.locator('#releaseFaqAnswer').textContent()).includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
-  assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
+
+  const faq = await page.locator('#releaseFaqAnswer').textContent();
+  const footer = await page.locator('#footerReleaseState').textContent();
+  if (validationOutstanding) {
+    assert.ok(faq.includes(tag + ' is an experimental preview'));
+    assert.ok(faq.includes('Physical Windows, audio/tray/session, installer and second-device discovery QA is outstanding and must be completed before a stable release'));
+    assert.ok(footer.includes(tag + ' experimental preview — physical QA outstanding'));
+  } else {
+    assert.ok(faq.includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
+    assert.ok(footer.includes(tag + ' ' + channel.toLowerCase() + ' release available'));
+  }
+
   assert.ok((await page.locator('#pageDescription').getAttribute('content')).includes(tag));
   assert.ok((await page.locator('#socialDescription').getAttribute('content')).includes(tag));
   assert.ok((await page.locator('#installerMeta').textContent()).includes('2.0 KB'));
@@ -179,6 +190,8 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, []);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'No public downloads available');
+      assert.equal(await site.page.locator('#previewNotice').isVisible(), false,
+        'The experimental QA notice must remain hidden when no release is listed.');
       await assertUnavailable(site.page);
     } finally {
       await closeSite(site);
@@ -190,7 +203,9 @@ async function testReleaseStates(browser, baseUrl) {
     const tag = 'v0.1.0-alpha.1';
     const site = await openSite(browser, baseUrl, [makeRelease(tag, true)]);
     try {
-      await assertAvailable(site.page, tag, 'Preview');
+      await assertAvailable(site.page, tag, 'Preview', true);
+      assert.equal(await site.page.locator('#previewNotice').isVisible(), true,
+        'The first preview must visibly disclose outstanding physical QA.');
     } finally {
       await closeSite(site);
     }
@@ -202,6 +217,8 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [makeRelease(tag, false)]);
     try {
       await assertAvailable(site.page, tag, 'Stable');
+      assert.equal(await site.page.locator('#previewNotice').isVisible(), false,
+        'A stable release must clear the experimental preview notice.');
     } finally {
       await closeSite(site);
     }
@@ -346,11 +363,14 @@ async function testResponsiveLayouts(browser, baseUrl) {
     { width: 1280, height: 900 },
     { width: 1648, height: 928 }
   ]) {
-    const site = await openSite(browser, baseUrl, [], { viewport });
+    const site = await openSite(browser, baseUrl, [makeRelease('v0.1.0-alpha.1', true)], { viewport });
     try {
       const measurements = await site.page.evaluate(() => {
         const heading = document.querySelector('#heroText').getBoundingClientRect();
         const repo = document.querySelector('#repoLink').getBoundingClientRect();
+        const noticeElement = document.querySelector('#previewNotice');
+        const notice = noticeElement.getBoundingClientRect();
+        const footer = document.querySelector('.site-footer').getBoundingClientRect();
         return {
           repoLeft: repo.left,
           repoRight: repo.right,
@@ -361,7 +381,10 @@ async function testResponsiveLayouts(browser, baseUrl) {
           headingRight: heading.right,
           headingTop: heading.top,
           headingHeight: heading.height,
-          viewportHeight: innerHeight
+          viewportHeight: innerHeight,
+          previewNoticeVisible: !noticeElement.hidden,
+          noticeBottom: notice.bottom,
+          footerTop: footer.top
         };
       });
       assert.ok(measurements.repoLeft >= 0 && measurements.repoRight <= viewport.width,
@@ -374,6 +397,10 @@ async function testResponsiveLayouts(browser, baseUrl) {
         viewport.width + 'px heading must fit the viewport: ' + JSON.stringify(measurements));
       assert.ok(Math.abs((measurements.headingTop + measurements.headingHeight / 2) - viewport.height / 2) < 2,
         viewport.width + 'px main sentence must remain vertically centred.');
+      assert.equal(measurements.previewNoticeVisible, true,
+        viewport.width + 'px experimental preview must retain its QA notice.');
+      assert.ok(measurements.noticeBottom <= measurements.footerTop - 4,
+        viewport.width + 'px preview QA notice must clear the footer: ' + JSON.stringify(measurements));
     } finally {
       await closeSite(site);
     }
@@ -417,21 +444,25 @@ async function testCharacterHover(browser, baseUrl) {
     await page.mouse.move(spaceBounds.x + spaceBounds.width / 2,
       spaceBounds.y + spaceBounds.height / 2);
 
-    const spaceIndex = Number(await firstSpace.getAttribute('data-hover-index'));
-    const spaceState = await page.evaluate((index) => {
-      const characters = [...document.querySelectorAll('#heroText > .character')];
+    const spaceState = await firstSpace.evaluate((space) => {
+      // Use the selected span itself rather than reconstructing its position in
+      // a direct-child-only list. Character spans inside the download anchors
+      // are descendants too, so the full descendant order is the stable index.
+      const characters = [...document.querySelectorAll('#heroText .character')];
+      const index = characters.indexOf(space);
       const weightAt = (offset) => getComputedStyle(characters[index + offset], '::after').fontWeight;
       const opacityAt = (offset) => getComputedStyle(characters[index + offset], '::after').opacity;
       return {
-        spaceWeight: weightAt(0),
-        spaceOpacity: opacityAt(0),
-        layoutWeight: getComputedStyle(characters[index]).fontWeight,
+        className: space.className,
+        spaceWeight: getComputedStyle(space, '::after').fontWeight,
+        spaceOpacity: getComputedStyle(space, '::after').opacity,
+        layoutWeight: getComputedStyle(space).fontWeight,
         neighbours: [-2, -1, 1, 2].map(weightAt),
         neighbourOpacities: [-2, -1, 1, 2].map(opacityAt),
         outerCharacters: [-3, 3, 5].map(weightAt),
         outerOpacities: [-3, 3, 5].map(opacityAt)
       };
-    }, spaceIndex);
+    });
     assert.equal(spaceState.spaceWeight, '400',
       'The space under the cursor must remain at normal font weight.');
     assert.equal(spaceState.spaceOpacity, '1',
@@ -523,7 +554,7 @@ async function testRepositoryNavigation(browser, baseUrl) {
     assert.equal(await link.getAttribute('href'), 'https://github.com/blobbyofficial/fartclock');
     assert.equal(await link.getAttribute('target'), '_blank');
     assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
-    assert.equal(await page.locator('#siteNav .character').count(), 4,
+    assert.equal(await page.locator('#siteNav .character:not(.character-space)').count(), 4,
       'The repo label must receive the shared per-character wrapping.');
 
     const linkBox = await link.boundingBox();

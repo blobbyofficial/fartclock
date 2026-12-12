@@ -29,6 +29,8 @@ jobs:
         run: scripts/website-browser/node_modules/.bin/playwright install --with-deps chromium
       - name: Exercise the public website in Chromium
         run: node scripts/website-browser/test.mjs
+      - name: Exercise dashboard playback controls in Chromium
+        run: node scripts/website-browser/dashboard-test.mjs
       - name: Test updater manifest generation and validation
         run: node --test scripts/test-release-manifest.cjs
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -40,6 +42,8 @@ jobs:
         run: go test ./...
       - name: Static analysis
         run: go vet ./...
+      - name: Race detector
+        run: go test -race ./...
       - name: Windows x64 compile check
         env:
           GOOS: windows
