@@ -122,7 +122,7 @@
           <h2 id="safety-title">Local network does not mean trusted.</h2>
         </div>
         <div class="safety-copy">
-          <p>Current development builds do not authenticate individual controllers. A device on an allowed local subnet may be able to control the host. This is a development-build security risk; the first alpha must not expose remote dashboard control.</p>
+          <p>The HTTP-only development build listens on the host's network interfaces for discovery, but blocks dashboard pages, assets and controller API access from other devices. Finder can identify a host; it cannot pair a controller or grant control. Keep development builds on a trusted private network and never forward the dashboard or discovery ports to the internet. Remote dashboard access remains unavailable until trusted HTTPS and device authentication are implemented and tested.</p>
           <p>Keep development builds on a trusted private network. Do not forward the dashboard port or expose it to the internet. The current HTTP-only host already rejects non-loopback remote-controller API requests and pairing attempts; its host-management APIs are loopback-only. HTTPS, remote pairing and phone-as-controller remain unavailable until a trusted HTTPS transport is implemented and tested.</p>
           <p>FartClock has no cloud account requirement. Settings and uploaded sounds are stored on the host computer.</p>
         </div>
