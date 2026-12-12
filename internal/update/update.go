@@ -133,8 +133,9 @@ func checkManifest(ctx context.Context, current, channel, feedURL string, client
 	if !m.Published {
 		return Result{Current: current, Latest: current, Manifest: m}, nil
 	}
-	if !validVersion(m.Version) || !trustedInstallerURLForVersion(m.InstallerURL, m.Version) || !validSHA256(m.SHA256) {
-		return Result{}, errors.New("update manifest is missing a valid semantic version, trusted HTTPS installer URL or SHA-256 digest")
+	if !versionMatchesChannel(m.Version, channel) ||
+		!trustedInstallerURLForVersion(m.InstallerURL, m.Version) || !validSHA256(m.SHA256) {
+		return Result{}, errors.New("update manifest version does not match its channel or is missing a trusted HTTPS installer URL or SHA-256 digest")
 	}
 	return Result{Available: compareVersion(m.Version, current) > 0, Current: current, Latest: m.Version, Notes: m.Notes, Manifest: m}, nil
 }
@@ -144,7 +145,7 @@ func DownloadVerified(ctx context.Context, m Manifest, targetDir string) (string
 }
 
 func downloadVerified(ctx context.Context, m Manifest, targetDir string, client *http.Client) (string, error) {
-	if !m.Published || !validVersion(m.Version) || !trustedInstallerURLForVersion(m.InstallerURL, m.Version) || !validSHA256(m.SHA256) {
+	if !m.Published || !versionMatchesChannel(m.Version, m.Channel) || !trustedInstallerURLForVersion(m.InstallerURL, m.Version) || !validSHA256(m.SHA256) {
 		return "", errors.New("manifest is not suitable for installation")
 	}
 	if err := os.MkdirAll(targetDir, 0o700); err != nil {
@@ -270,6 +271,23 @@ func validIdentifiers(s string, rejectNumericLeadingZero bool) bool {
 		}
 	}
 	return true
+}
+
+// versionMatchesChannel keeps preview prereleases out of the stable feed
+// and prevents a stable version being advertised as a preview build.
+func versionMatchesChannel(version, channel string) bool {
+	parsed, ok := parseVersion(version)
+	if !ok {
+		return false
+	}
+	switch channel {
+	case "stable":
+		return len(parsed.pre) == 0
+	case "preview":
+		return len(parsed.pre) > 0
+	default:
+		return false
+	}
 }
 
 func validVersion(s string) bool { _, ok := parseVersion(s); return ok }
