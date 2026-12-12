@@ -2,7 +2,7 @@
 
 FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and a local dashboard. Current development builds include experimental local-network interfaces; the intended first alpha is host-only. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
 
-> **Development status:** public source project in active development. There is no published alpha yet. Do not install or distribute development builds as a validated release; complete the release checklist and physical Windows test plan first.
+> **Development status:** public source project in active development. There is no published alpha yet. Do not mistake development builds for a validated release. The first preview alpha is intentionally scheduled for publication before physical Windows QA; it will be explicitly labelled unvalidated, and the release workflow requires an owner acknowledgement. Physical QA must be completed before a stable release.
 
 ## First alpha scope
 
@@ -99,7 +99,7 @@ The bundled sound and icon are provisional project assets. Replace them with the
 
 ## Release gate
 
-Before publishing an alpha, complete `docs/RELEASE-CHECKLIST.md`, test the installer and uninstaller on clean Windows 11 x64 devices, verify tray restart behaviour, check muted-volume restoration, validate Finder discovery-only on a second Windows device across Wi-Fi/Ethernet, test monitor overlays and input triggers, and review Defender/SmartScreen results on a clean machine.
+Before publishing the first preview alpha, complete the pre-release implementation, security, automated CI/package and owner-approval gates in `docs/RELEASE-CHECKLIST.md`. Physical Windows, audio/tray/session, clean-machine installer, second-device discovery and Defender/SmartScreen checks are deliberately post-publication tasks and must be completed before any stable release. The alpha must remain clearly labelled unvalidated; remote control stays disabled over plain HTTP.
 
 
 ## Development
