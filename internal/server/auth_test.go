@@ -114,6 +114,48 @@ func runRemoteAuthGate(api *Server, cookie *http.Cookie) *httptest.ResponseRecor
 	return res
 }
 
+func TestDashboardBlocksNonLoopbackHTTPClients(t *testing.T) {
+	api := newPairingTestServer(t)
+	for _, path := range []string{"/", "/assets/dashboard.css", "/assets/dashboard.js"} {
+		t.Run(path, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "http://fartclock.local:47821"+path, nil)
+			req.RemoteAddr = "192.0.2.20:45678"
+			res := httptest.NewRecorder()
+			api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(res, req)
+			if res.Code != http.StatusForbidden {
+				t.Fatalf("remote HTTP request for %s returned %d, wanted 403: %s", path, res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
+func TestDashboardAllowsHostHTTPAndRemoteHTTPSRequests(t *testing.T) {
+	api := newPairingTestServer(t)
+	tests := []struct {
+		name       string
+		url        string
+		remoteAddr string
+	}{
+		{name: "host loopback", url: "http://127.0.0.1:47821/", remoteAddr: "127.0.0.1:45678"},
+		{name: "trusted future TLS transport", url: "https://fartclock.local:47821/", remoteAddr: "192.0.2.20:45678"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, test.url, nil)
+			req.RemoteAddr = test.remoteAddr
+			res := httptest.NewRecorder()
+			api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusNoContent)
+			})).ServeHTTP(res, req)
+			if res.Code != http.StatusNoContent {
+				t.Fatalf("dashboard request returned %d, wanted 204: %s", res.Code, res.Body.String())
+			}
+		})
+	}
+}
+
 func TestRemoteControlDisabledByDefault(t *testing.T) {
 	api := newPairingTestServer(t)
 	res := runRemoteAuthGate(api, nil)
