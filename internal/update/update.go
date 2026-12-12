@@ -44,11 +44,25 @@ type Result struct {
 var manifestHTTPClient = &http.Client{
 	Timeout: 15 * time.Second,
 	CheckRedirect: func(req *http.Request, via []*http.Request) error {
-		if len(via) >= 3 || !strings.EqualFold(req.URL.Scheme, "https") || !strings.EqualFold(req.URL.Hostname(), "blobbyofficial.github.io") {
+		if len(via) >= 3 || !trustedManifestRedirect(req.URL) {
 			return errors.New("update feed redirect was not trusted")
 		}
 		return nil
 	},
+}
+
+// trustedManifestRedirect only permits the canonical project update-feed paths.
+// Trusting the hostname alone would also allow a redirect to a different port,
+// URL path or user-info URL on that host.
+func trustedManifestRedirect(u *url.URL) bool {
+	if u == nil || !strings.EqualFold(u.Scheme, "https") ||
+		!strings.EqualFold(u.Hostname(), "blobbyofficial.github.io") ||
+		(u.Port() != "" && u.Port() != "443") || u.User != nil ||
+		u.RawPath != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
+		return false
+	}
+	return u.Path == "/fartclock/updates/stable.json" ||
+		u.Path == "/fartclock/updates/preview.json"
 }
 
 // Installer downloads can be substantially larger than the small JSON feed.
