@@ -120,6 +120,10 @@ async function main() {
   page.on('console', message => {
     if (message.type() === 'error') diagnostics.push('console.error: ' + message.text());
   });
+  page.on('requestfailed', request => diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
+  page.on('response', response => {
+    if (response.url().includes('/api/')) diagnostics.push('api: ' + response.status() + ' ' + response.url());
+  });
 
   await page.route('**/api/**', async route => {
     const request = route.request();
@@ -175,10 +179,25 @@ async function main() {
   });
 
   await page.goto(baseUrl, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => {
-    const button = document.querySelector('#playButton');
-    return button && !button.disabled && document.querySelector('#heroStatus')?.textContent === 'Farting enabled';
-  }, null, { timeout: 10000 });
+  try {
+    await page.waitForFunction(() => {
+      const button = document.querySelector('#playButton');
+      return button && !button.disabled && document.querySelector('#heroStatus')?.textContent === 'Farting enabled';
+    }, null, { timeout: 10000 });
+  } catch (error) {
+    const debug = await page.evaluate(() => ({
+      readyState: document.readyState,
+      title: document.title,
+      buttonExists: !!document.querySelector('#playButton'),
+      buttonDisabled: document.querySelector('#playButton')?.disabled ?? null,
+      buttonLabel: document.querySelector('#playButtonLabel')?.textContent ?? null,
+      heroStatus: document.querySelector('#heroStatus')?.textContent ?? null,
+      statusPill: document.querySelector('#statusPill')?.textContent ?? null,
+      bodyText: document.body.innerText.slice(0, 1000)
+    }));
+    throw new Error('Dashboard did not initialise: ' + JSON.stringify(debug) +
+      '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\n' + error.message);
+  }
 
   const playButton = page.locator('#playButton');
   const playLabel = page.locator('#playButtonLabel');
