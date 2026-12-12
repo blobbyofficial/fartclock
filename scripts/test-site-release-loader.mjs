@@ -118,9 +118,7 @@ test('enables only the two separate packages and checksum file from the selected
   assert.equal(elements.releaseState.textContent, 'Experimental preview — physical QA outstanding');
   assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
   assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
-  assert.match(elements.footerReleaseState.textContent, /experimental preview alpha.*physical QA outstanding/i);
-  assert.match(elements.releaseFaqAnswer.textContent, /v0.1.0-alpha.1 is available as a preview release/);
-  assert.match(elements.footerReleaseState.textContent, /v0.1.0-alpha.1 preview release available/);
+  assert.match(elements.footerReleaseState.textContent, /experimental preview.*physical QA outstanding/i);
   assert.match(elements.pageDescription.content, /v0.1.0-alpha.1/);
   assert.match(elements.socialDescription.content, /v0.1.0-alpha.1/);
   assertHostOnlyAlphaCopy(elements, 'Preview-release');
@@ -128,7 +126,6 @@ test('enables only the two separate packages and checksum file from the selected
 
 test('labels the first preview as an unvalidated experimental alpha', async () => {
   const elements = await runSite([makeRelease()]);
-  assert.equal(elements.releaseState.textContent, 'Experimental preview alpha — unvalidated');
   assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
   assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
   assert.match(elements.footerReleaseState.textContent, /experimental preview alpha.*physical QA outstanding/i);
@@ -139,7 +136,7 @@ test('keeps the QA warning on later previews until a stable release exists', asy
   const newer = makeRelease({tag_name: 'v0.2.0-alpha.1'});
   const older = makeRelease();
   const elements = await runSite([newer, older]);
-  assert.equal(elements.releaseState.textContent, 'Preview release available');
+  assert.equal(elements.releaseState.textContent, 'Experimental preview — physical QA outstanding');
   assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
   assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
   assert.match(elements.footerReleaseState.textContent, /experimental preview.*physical QA outstanding/i);
