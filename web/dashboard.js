@@ -51,7 +51,12 @@
   function switchView(name) {
     if (!views.includes(name)) return;
     document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === `view-${name}`));
-    document.querySelectorAll('.nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === name));
+    document.querySelectorAll('.nav-item').forEach(el => {
+      const active = el.dataset.view === name;
+      el.classList.toggle('active', active);
+      if (active) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+    });
     $('pageTitle').textContent = pageNames[name];
     if (name === 'activity') renderEvents('allEvents', state?.events || []);
     if (deviceRefreshTimer !== null) {
@@ -132,7 +137,7 @@
     if (!sounds.length) { list.innerHTML = '<div class="empty-state">No WAV sounds found. Upload one to get started.</div>'; return; }
     list.innerHTML = sounds.map(sound => {
       const selected = sound.name === state.settings.currentSound;
-      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${(sound.size/1024).toFixed(1)} KB${selected?' · Currently selected':''}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':'Use'}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound">×</button>`:''}</div></div>`;
+      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${(sound.size/1024).toFixed(1)} KB${selected?' · Currently selected':''}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound" aria-label="Preview ${esc(sound.name)}">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':'Use'}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
     }).join('');
   }
   function applySettings(s) {
