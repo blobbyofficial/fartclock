@@ -12,8 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-5',
-  'site.js?v=20261212-5',
+  'site.css?v=20261212-6',
+  'site.js?v=20261212-6',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
@@ -79,6 +79,7 @@ assert.match(css, /@media\s*\(max-width:/, 'Mobile typography styles are require
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
 assert.ok(css.includes('.character.weight-3::after') && css.includes('font-weight: 700;'), 'The strongest hover level must use actual bold font weight.');
+assert.ok(css.includes('opacity: 0.72;') && css.includes('opacity: 0.45;'), 'The two surrounding hover levels must fade progressively.');
 assert.match(js, /distance <= 2 \? 2 : distance <= 5 \? 1/, 'The hover effect must taper across two and then three neighbouring characters.');
 assert.match(js, /character-space/, 'Whitespace must remain a hover target in the character sequence.');
 assert.ok(css.includes('.character-space::after') && css.includes('font-weight: 400 !important'), 'Whitespace must never receive visible emphasis.');
