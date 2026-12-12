@@ -4,9 +4,9 @@
 
 FartClock is still in active development and has no public alpha release. Do not treat source code or CI workflow artifacts as validated public downloads.
 
-The current development dashboard does not provide individual controller authentication or host-approved pairing. It checks the request host, browser origin and local peer network, but those checks do not establish which person or device is authorised. A device on an allowed local subnet may be able to issue playback commands, change settings or upload WAV files.
+The current Windows host listens on all IPv4 interfaces so it can participate in local-network discovery and support a future trusted transport. The listener is HTTP-only, however, and server-side gates reject non-loopback dashboard HTML/assets and controller API requests over plain HTTP. Host device-management APIs are loopback-only. The local Host, Origin and subnet checks are defence in depth; they are not a substitute for authenticating a remote device. Remote dashboard access and control are unavailable in this build.
 
-**Do not expose development builds to an untrusted network.** Do not forward TCP `47821`, UDP `47822` or mDNS UDP `5353` to the internet, and do not assume that discovering a host with Finder grants or limits access.
+**Do not expose development builds to an untrusted network.** Do not forward TCP `47821`, UDP `47822` or mDNS UDP `5353` to the internet, and do not assume that discovering a host with Finder grants access or control.
 
 ### First alpha transport boundary
 
