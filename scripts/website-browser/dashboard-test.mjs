@@ -211,7 +211,7 @@ async function main() {
 
   await page.waitForFunction(() => {
     const button = document.querySelector('#playButton');
-    return button?.disabled && /^(STARTING…|PLAYING…)$/.test(document.querySelector('#playButtonLabel')?.textContent || '');
+    return button?.disabled && document.querySelector('#playButtonLabel')?.textContent === 'PLAYING…';
   }, null, { timeout: 3000 });
 
   assert.equal(await playButton.getAttribute('aria-label'), 'Sound playback in progress');
