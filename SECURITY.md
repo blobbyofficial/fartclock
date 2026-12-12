@@ -22,7 +22,7 @@ Please report security issues privately to the repository owner rather than publ
 
 ## Update security
 
-The updater requires HTTPS, validates semantic versions and update channels, permits only this project's GitHub release asset hosts, limits downloads to 120 MB and verifies SHA-256 before launching the Setup installer.
+The updater requires HTTPS, accepts only the canonical stable/preview manifest paths on the project website, rejects untrusted manifest redirects, and enforces that stable feeds contain stable SemVer versions while preview feeds contain prereleases. Installer URLs must match this project's exact release tag and Setup filename; redirects are restricted to trusted GitHub release-asset hosts. Downloads are limited to 120 MB and SHA-256 is verified before launching the Setup installer.
 
 The updater manifest is repository-managed and the published checksum is generated from the built Setup file. SHA-256 detects accidental or malicious changes to the downloaded bytes but is not a digital signature and does not independently prove who built the file. Release binaries are currently unsigned; code signing and stronger release provenance remain recommended before a public stable release.
 
