@@ -45,7 +45,8 @@ assert.match(releaseWorkflow, /context\.ref !== expectedRef/, 'Release must reje
 assert.match(releaseWorkflow, /const fail = \(message\) => core\.setFailed\(message\)/, 'Release preflight must fail explicitly on invalid acknowledgements');
 
 assert.match(releaseWorkflow, /^permissions:\n  contents: read$/m, 'Workflow-level token permissions should be read-only');
-assert.match(releaseWorkflow, /^  release:\n    permissions:\n      contents: write$/m, 'Only the release job should receive content write permission');
+assert.match(releaseWorkflow, /^  preflight:\n    permissions:\n      contents: read\n      pages: read$/m, 'Preflight must use read-only repository and Pages permissions');
+assert.match(releaseWorkflow, /^  release:\n    needs: preflight\n    if: needs\.preflight\.result == 'success'\n    permissions:\n      contents: write$/m, 'Only the release job should receive content write permission, and only after preflight succeeds');
 assert.match(releaseWorkflow, /^  deploy-site:[\s\S]*?permissions:\n      actions: read\n      contents: read\n      pages: write\n      id-token: write/m, 'Pages deployment must receive only deployment permissions');
 
 for (const asset of ['FartClock-Setup.exe', 'FartClock-Finder.zip', 'SHA256SUMS.txt', 'VERSION.txt']) {
