@@ -12,8 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-2',
-  'site.js?v=20261212-2',
+  'site.css?v=20261212-3',
+  'site.js?v=20261212-3',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
@@ -117,4 +117,9 @@ for (const channel of ['stable', 'preview']) {
   if (channel === 'preview') assert.ok(manifest.version.includes('-'), 'Preview manifest must use a prerelease version');
 }
 
-console.log('Website layout, character-weight interaction, official downloads and update manifests verified.');
+assert.ok(js.includes("installCharacterHover(byId('main'))"), 'The entire main text must receive the hover effect.');
+assert.ok(js.includes("word-hovered"), 'Red download labels must use whole-word hover emphasis.');
+assert.ok(css.includes('.download-link.word-hovered .character'), 'Whole-word emphasis must be isolated to the hovered download label.');
+assert.ok(css.includes('height: 38px;') && css.includes('line-height: 36px;'), 'The copyright footer must have enough height for its text.');
+assert.doesNotMatch(css, /\.character\.weight-[123]\s*\{[^}]*font-weight/i, 'Hover emphasis must not change font metrics.');
+console.log('Website layout, stable hover, whole-word download hover and update manifests verified.');
