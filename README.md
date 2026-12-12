@@ -97,7 +97,7 @@ Builds are not packed or obfuscated. The Finder is a normal Windows GUI executab
 
 ## Assets
 
-The bundled sound and icon are provisional project assets. Replace them with the creator-supplied final sound and icon before the public alpha. The original user-provided attachments were not present in this working session, so they could not be restored into this source tree.
+The existing website FartClock icon is the approved canonical product icon. The host tray, Finder, installer, Start Menu shortcut and website favicon use the shared icon assets, with ICO/SVG and embedded-copy parity checked in CI. The bundled default WAV remains provisional and must be replaced with the final creator-supplied sound before the first public alpha.
 
 ## Release gate
 
@@ -116,4 +116,4 @@ FartClock now has one active development workstream with full-project ownership.
 - [Release checklist](docs/RELEASE-CHECKLIST.md)
 - [UI/UX design system](docs/UI-UX-DESIGN-SYSTEM.md)
 
-All new work must start from the latest `main` and be integrated back into `main`. Do not recreate the retired multi-developer workstreams. Public releases and production deployments still require explicit project-owner approval.
+All ongoing development work must start from and be committed to `development`. Keep `main` as the default/release-integration branch; promote reviewed, CI-passing development changes into `main` through a pull request. Do not commit routine development work directly to `main` or recreate the retired multi-developer workstreams. Public releases and production deployments still require explicit project-owner approval.

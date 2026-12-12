@@ -2,11 +2,13 @@
 
 # FartClock — project readiness and public alpha checklist
 
-**Last reviewed:** 6 December 2026  
+**Last reviewed:** 12 December 2026  
 **Repository:** [blobbyofficial/fartclock](https://github.com/blobbyofficial/fartclock)  
 **Purpose:** one durable, end-to-end checklist for turning the current development project into a safe, reliable and understandable public Windows alpha.
 
 This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
+
+**Integration update (12 December 2026):** PR [#11](https://github.com/blobbyofficial/fartclock/pull/11) is merged to `main` at `208695add50c1634fea345f9d5d600559daadc1c`; the active `development` branch was created from that commit. Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package CI [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) both passed on the exact merge commit. This proves the automated checks they ran, not physical Windows behaviour or release readiness. The default WAV, GitHub Pages reviewer protection and explicit owner publication approval remain outstanding.
 
 ## Release gates
 

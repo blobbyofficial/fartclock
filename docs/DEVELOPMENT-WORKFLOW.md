@@ -1,21 +1,22 @@
 # FartClock — Single-Developer Workflow
 
 **Repository:** https://github.com/blobbyofficial/fartclock  
-**Canonical branch:** `main`  
+**Default/release-integration branch:** `main`  
+**Active development branch:** `development`  
 **Active development model:** one sole lead developer with responsibility for the complete product.
 
 ## Source of truth
 
-- `main` is the only canonical project branch.
+- `main` remains the default branch and release-integration baseline. `development` is the active working branch for ongoing implementation.
 - The sole active assignment is [MASTER-DEVELOPER-ASSIGNMENT.md](MASTER-DEVELOPER-ASSIGNMENT.md).
 - The sole active progress record is [MASTER-DEVELOPMENT-STATUS.md](MASTER-DEVELOPMENT-STATUS.md).
 - Existing project references remain useful: [BRANCH-CONSOLIDATION.md](BRANCH-CONSOLIDATION.md), [PROJECT-READINESS-CHECKLIST.md](PROJECT-READINESS-CHECKLIST.md), [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md), [UI-UX-DESIGN-SYSTEM.md](UI-UX-DESIGN-SYSTEM.md), [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md) and [SECURITY.md](../SECURITY.md).
 
 ## Working rules
 
-1. Start from the latest `main`; inspect the working tree before editing.
-2. Use a short-lived feature branch for substantial work and open a pull request to `main`.
-3. Keep commits focused and reviewable. Never force-push shared history or overwrite unrelated work.
+1. Start from the latest `development`; inspect the branch head and working tree before editing.
+2. Commit focused, reviewable changes directly to `development` for small tasks. Use a short-lived topic branch from `development` and open a pull request back to `development` for larger or risky changes.
+3. Promote a reviewed, CI-passing `development` state into `main` with a pull request when it is ready for release integration. Never force-push shared history or overwrite unrelated work.
 4. Inspect existing implementations before replacing them. Preserve integrated functionality.
 5. Add or update tests for behavioural changes and run relevant checks before requesting review.
 6. Review the complete diff, generated/embedded asset parity and security implications.
@@ -27,14 +28,14 @@
 ## Integration checks
 
 Before a pull request is ready:
-- Confirm it is based on current `main`.
+- Confirm it is based on current `development`.
 - Review all changed files and ensure unrelated work is preserved.
 - Run relevant tests, builds and CI workflows.
 - Confirm source and embedded copies remain synchronized.
 - Document remaining physical Windows or clean-machine checks.
 - Preserve the current fail-closed HTTP security boundary: remote pairing and non-loopback controller API access must not be enabled over plain HTTP; host-management APIs remain loopback-only.
 
-After integration, verify the new `main` head and post-merge checks. Branch cleanup is separate and must never remove `main`.
+After integration into `development`, verify its new head and push-triggered checks. When promoting to `main`, verify the merge commit and its checks as well. Branch cleanup is separate and must never remove `main` or `development`.
 
 ## Release boundary
 

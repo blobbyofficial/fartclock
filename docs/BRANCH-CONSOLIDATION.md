@@ -1,14 +1,15 @@
 # FartClock — branch consolidation record
 
 **Consolidation date:** 11 December 2026  
-**Canonical branch:** `main`  
+**Default/release-integration branch:** `main`  
+**Active development branch:** `development`  
 **Integration code merge head:** `ce1b83a60c52c1abc0e91f9bff75b5e1bcbcfaf2`  
 **Branch ledger first committed:** `d44299d07727874dcc836103a8091c79cebfa468`  
 **Repository:** https://github.com/blobbyofficial/fartclock
 
 ## Outcome
 
-The accepted implementation from the five developer workstreams has been consolidated into the canonical `main` branch. There is one supported development base: the latest `main`. The old developer branches are historical snapshots and must not receive new work.
+The accepted implementation from the five former developer workstreams was consolidated into `main`. On 12 December 2026, PR #11 added the host-only alpha hardening and preview-release safeguards to `main` in merge commit `208695add50c1634fea345f9d5d600559daadc1c`. The `development` branch was then created from that exact verified main commit as the active working branch. Keep `main` as the default/release-integration branch and use `development` for ongoing implementation; historical feature/fix branches must not receive new work.
 
 The consolidation was about preserving all accepted code, tests, assets and documentation, not making every old branch tip the new project. Several branch tips were older than 120 commits and contained stale copies of files that had since been changed on `main`; those tips were audited against their merged PRs and current source rather than merged wholesale.
 
@@ -25,7 +26,16 @@ The consolidation was about preserving all accepted code, tests, assets and docu
 | [#8](https://github.com/blobbyofficial/fartclock/pull/8) | Visual design system and original UI icons | Merged; merge commit `f91c51a20250b30b5ee3070460b3ebc784e73bba`. |
 | [#9](https://github.com/blobbyofficial/fartclock/pull/9) | Retry-safe, manual-only Pages workflow and release hardening | Merged; merge commit `ce1b83a60c52c1abc0e91f9bff75b5e1bcbcfaf2`. |
 | [#10](https://github.com/blobbyofficial/fartclock/pull/10) | Developer 4 integration audit and documentation reconciliation | Merged; merge commit `a7d57b7664545c601d724e8aa4d5ce1434be78de`. |
+| [#11](https://github.com/blobbyofficial/fartclock/pull/11) | Host-only dashboard/core hardening, playback reliability, canonical icon parity and preview-release safeguards | Merged on 12 December 2026; merge commit `208695add50c1634fea345f9d5d600559daadc1c`. PR-head Linux and Windows checks passed; post-merge Linux and Windows checks passed on the merge commit. |
 | [#7](https://github.com/blobbyofficial/fartclock/pull/7) | Older Developer 4 planning/documentation branch | Closed as superseded, not merged. The visual baseline and icons are in PR #8; the later checklist/report are in PR #10; the multi-chat plan was identical to the current main copy. No unique implementation was discarded. |
+
+## Current branch model
+
+- `main` is the repository default branch and release-integration baseline. The manual release workflow must continue to run from this default branch.
+- `development` is the active implementation branch. It was created from verified merge commit `208695a` after PR #11 merged; it is not a replacement for `main`.
+- Larger changes should use short-lived topic branches based on `development` and merge back into `development` after review and CI.
+- The old developer workstream model remains retired. Do not create multiple permanent developer branches.
+- Historical feature/fix refs are not active development bases and should not be deleted unless explicitly authorised and checked against the live remote branch list.
 
 ## How conflicts and history were handled
 
@@ -72,28 +82,7 @@ The following non-main refs were audited. Their accepted work is present in `mai
 
 ## Remote branch deletion
 
-The project owner explicitly authorised deleting every non-main branch after the integration audit. **The branch refs have not been deleted by this session.** The connected GitHub operations available here can inspect and update refs but do not expose a delete-branch/delete-ref operation, so I could not safely perform that final GitHub operation. No code or commit was discarded to simulate cleanup.
-
-Once the final `main` checks are green, run this from a local clone with push permission to remove only the ten audited historical remote refs:
-
-```bash
-git fetch origin
-git push origin --delete \
-  feature/release-readiness-and-scheduler \
-  fix/reliability-actions-pages \
-  plan/developer-4-ui-ux \
-  work/chat-1-host-device-menu \
-  work/chat-1-runtime \
-  work/chat-2-network-dashboard \
-  work/chat-3-release-hardening-followup \
-  work/chat-3-release-website \
-  work/chat-4-integration-audit \
-  work/chat-4-visual-ux
-git fetch origin --prune
-git branch -r
-```
-
-Verify that `origin/main` is the only remaining remote branch. Never delete or rewrite `main`.
+Older cleanup notes refer to a previous branch inventory and should not be used as a current delete list. The active `development` branch must be retained. At the PR #11 integration point, the live repository branch inventory contained `main`, `development`, `feature/minimal-fartclock-homepage` and `fix/host-only-dashboard-access`. The last two refs are historical snapshots, not development bases. No branch was deleted during this integration; any future cleanup must first re-read the live remote branch list and must never delete `main` or `development`.
 
 
 ## Final main-branch check
