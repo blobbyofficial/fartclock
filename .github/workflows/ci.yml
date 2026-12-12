@@ -15,6 +15,8 @@ jobs:
         run: node scripts/check-website.mjs
       - name: Validate release workflow gate and permissions
         run: node scripts/check-release-workflow.mjs
+      - name: Test customer-facing release-note generation
+        run: node --test scripts/test-release-notes.cjs
       - name: Test release download state handling
         run: node --test scripts/test-site-release-loader.mjs
 
