@@ -300,13 +300,37 @@ async function main() {
 
   await page.setViewportSize({ width: 320, height: 740 });
   await page.locator('#refreshBtn').click();
-  const overviewLayout = await page.evaluate(() => ({
-    viewport: innerWidth,
-    documentWidth: document.documentElement.scrollWidth,
-    activity: document.querySelector('#recentEvents .event-message')?.getBoundingClientRect().toJSON()
-  }));
+  const overviewLayout = await page.evaluate(() => {
+    const offenders = [...document.querySelectorAll('body *')].map(element => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        tag: element.tagName.toLowerCase(),
+        id: element.id,
+        className: typeof element.className === 'string' ? element.className : '',
+        left: Math.round(rect.left * 100) / 100,
+        right: Math.round(rect.right * 100) / 100,
+        width: Math.round(rect.width * 100) / 100,
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+        display: style.display,
+        overflowX: style.overflowX,
+        minWidth: style.minWidth,
+        gridTemplateColumns: style.gridTemplateColumns
+      };
+    }).filter(item => item.right > innerWidth + 1 || item.left < -1)
+      .sort((a, b) => b.right - a.right)
+      .slice(0, 20);
+    return {
+      viewport: innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+      bodyWidth: document.body.scrollWidth,
+      activity: document.querySelector('#recentEvents .event-message')?.getBoundingClientRect().toJSON(),
+      offenders
+    };
+  });
   assert.ok(overviewLayout.documentWidth <= overviewLayout.viewport,
-    'long activity messages must not create horizontal page overflow at 320px');
+    'long activity messages must not create horizontal page overflow at 320px: ' + JSON.stringify(overviewLayout));
   assert.ok(overviewLayout.activity && overviewLayout.activity.right <= overviewLayout.viewport + 1,
     'long activity messages must stay inside the mobile viewport');
 
