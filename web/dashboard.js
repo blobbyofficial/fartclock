@@ -214,7 +214,6 @@
     $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
     $('statusPill').classList.toggle('off',!state.enabled);
     $('statusPill').innerHTML=`<i aria-hidden="true"></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
-    $('heroStatus').textContent=state.enabled?'Farting enabled':'Farting disabled';
     $('toggleButton').textContent=state.enabled?'Disable farting':'Enable farting';
     $('statTotal').textContent=state.totalFarts.toLocaleString(); $('statHour').textContent=state.fartsThisHour;
     $('statSound').textContent=state.currentSound; $('statAddress').textContent=dashboardAddress;
