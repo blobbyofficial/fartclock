@@ -134,7 +134,7 @@ async function assertUnavailable(page, expectedLabel) {
   }
 }
 
-async function assertAvailable(page, tag, channel, initialUnvalidatedAlpha = false) {
+async function assertAvailable(page, tag, channel, validationOutstanding = false) {
   const expected = [
     ['installerDownload', 'FartClock-Setup.exe'],
     ['finderDownload', 'FartClock-Finder.zip'],
@@ -155,7 +155,7 @@ async function assertAvailable(page, tag, channel, initialUnvalidatedAlpha = fal
   if (initialUnvalidatedAlpha) {
     assert.match(await page.locator('#releaseVersion').textContent(), /physical QA outstanding/);
     assert.match(await page.locator('#releaseFaqAnswer').textContent(), /Physical Windows.*QA is outstanding/);
-    assert.match(await page.locator('#footerReleaseState').textContent(), /experimental preview alpha.*physical QA outstanding/i);
+    assert.match(await page.locator('#footerReleaseState').textContent(), /experimental preview.*physical QA outstanding/i);
   } else {
     assert.ok((await page.locator('#releaseFaqAnswer').textContent()).includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
     assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
@@ -208,12 +208,12 @@ async function testReleaseStates(browser, baseUrl) {
     const older = makeRelease('v0.1.0-alpha.1', true);
     const site = await openSite(browser, baseUrl, [newer, older]);
     try {
-      await assertAvailable(site.page, 'v0.2.0-alpha.1', 'Preview');
+      await assertAvailable(site.page, 'v0.2.0-alpha.1', 'Preview', true);
       assert.match(await site.page.locator('#releaseFaqAnswer').textContent(), /Physical Windows.*QA is outstanding/);
     } finally {
       await closeSite(site);
     }
-    console.log('PASS: later preview releases do not retain the initial unvalidated-alpha warning.');
+    console.log('PASS: later preview releases keep the QA warning until a stable release exists.');
   }
 
   {
