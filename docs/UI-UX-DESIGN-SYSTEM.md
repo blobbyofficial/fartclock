@@ -138,3 +138,16 @@ When the owning HTML developer integrates the artwork, use either:
 2. Use the external SVG as a CSS mask and set the mask element's `background-color: currentColor` (including the `-webkit-mask` equivalent where needed). A mask uses the SVG's alpha silhouette rather than relying on inherited SVG stroke colour.
 
 Do not change SVG strokes to hard-coded colours merely to make an `img` appear correctly. Verify actual browser support and contrast after integration.
+
+## Public homepage reference override — 12 December 2026
+
+The public homepage now follows the project owner's supplied minimal white reference, rather than the earlier dark marketing-page treatment. This is a deliberate surface-specific override and does not change the dashboard's dark utility design system.
+
+- Use a pure white page with black Arial regular text.
+- The central single-line question uses a 100 px desktop base size; the two red download words use 120 px.
+- Keep the question centred in the available page area. On smaller viewports, scale the type down to prevent horizontal overflow rather than introducing extra sections or cards.
+- Use Arial Narrow for the small footer, with a fine full-width top border and the copyright label aligned left.
+- Apply the pointer-weight effect per character: the character under the pointer uses weight 700, the two characters either side use 600, the next three either side use 500, and all other characters remain 400. Reset the effect when the pointer leaves; honour reduced-motion preferences.
+- Apply the same interaction to the footer text. Keyboard focus on an enabled download link should expose the same weight feedback and a visible focus indicator.
+- Keep the two red words visible when releases are unavailable, but do not give either an href or keyboard activation. Enable them only when the latest official release contains the exact host Setup package, Finder ZIP and checksum file from the same release.
+- The first-alpha Villain package is FartClock Finder and is discovery-only. The word is a visual role label, not a claim that remote control or pairing is available. Remote control remains unavailable until a secure HTTPS/certificate-trust design is implemented and tested.

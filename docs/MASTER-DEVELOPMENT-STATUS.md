@@ -1,6 +1,6 @@
 # FartClock — Master Development Status
 
-**Status:** Baseline audit required  
+**Status:** Baseline audit required; homepage reference work implemented on feature branch and awaiting CI/manual visual verification  
 **Canonical branch:** `main`  
 **Owner:** Sole Lead Developer  
 **Last verified:** 2026-12-12
@@ -18,7 +18,7 @@ Do not assign a percentage until the audit establishes a defensible task invento
 | Core Windows application and runtime | Not assessed | Not assessed | Not assessed | NOT STARTED |
 | UI and UX | Not assessed | Not assessed | Not assessed | NOT STARTED |
 | Networking and device management | Not assessed | Not assessed | Not assessed | NOT STARTED |
-| Website | Not assessed | Not assessed | Not assessed | NOT STARTED |
+| Website | Minimal reference implementation committed on feature branch | PR CI pending | Browser/visual owner review pending | NEEDS TESTING |
 | Installer and packaging | Not assessed | Not assessed | Not assessed | NOT STARTED |
 | Security and reliability | Not assessed | Not assessed | Not assessed | NOT STARTED |
 | Documentation and release engineering | Not assessed | Not assessed | Not assessed | NOT STARTED |
@@ -47,9 +47,19 @@ Populate this section after the baseline audit. Every item must identify the aff
 | 4 | Pending baseline audit | Evidence-based fourth priority | To be defined | NOT STARTED |
 | 5 | Pending baseline audit | Evidence-based fifth priority | To be defined | NOT STARTED |
 
+## Website reference implementation — 12 December 2026
+
+- Replaced the previous multi-section dark marketing homepage with the supplied minimal white Victim/Villain composition.
+- Main text uses Arial regular at a 100 px desktop base size; red download words use 120 px; the footer uses Arial Narrow with a thin top rule.
+- Added symmetric per-character pointer/focus emphasis: 700 for the active character, 600 for two neighbouring characters on each side, 500 for the next three on each side, and 400 elsewhere. The footer uses the same effect; reduced-motion preference disables the transition.
+- Preserved the exact-release gate. The two words have no href and are not keyboard-activatable until the latest official release contains Setup.exe, Finder.zip and SHA256SUMS.txt together with official GitHub release URLs.
+- Clarification: Villain currently downloads Finder, which is discovery-only. It is not a remote-control panel; remote control and pairing remain deferred pending secure HTTPS/certificate-trust implementation and testing.
+- Updated website source checks, release-loader tests and Playwright browser checks to target the new design. Results are pending the PR CI run; no local browser/manual visual inspection has been claimed.
+- Changes are confined to the short-lived branch `feature/minimal-fartclock-homepage`. The production Pages site has not been deployed.
+
 ## Verification log
 
-No new verification results have been recorded in this status file yet. Add entries with:
+No new verification results have been recorded yet for this feature branch. The PR CI run is pending. Add entries with:
 - Date and commit SHA.
 - Exact command or manual procedure.
 - Environment (including Windows version where relevant).
