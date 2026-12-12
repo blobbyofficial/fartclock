@@ -148,11 +148,11 @@ async function assertAvailable(page, tag, channel, validationOutstanding = false
     assert.equal(await link.evaluate((element) => element.matches('a[href]')), true);
   }
 
-  assert.equal(await page.locator('#releaseState').textContent(), initialUnvalidatedAlpha
+  assert.equal(await page.locator('#releaseState').textContent(), validationOutstanding
     ? 'Experimental preview — physical QA outstanding'
     : channel + ' release available');
   assert.ok((await page.locator('#releaseVersion').textContent()).includes(tag));
-  if (initialUnvalidatedAlpha) {
+  if (validationOutstanding) {
     assert.match(await page.locator('#releaseVersion').textContent(), /physical QA outstanding/);
     assert.match(await page.locator('#releaseFaqAnswer').textContent(), /Physical Windows.*QA is outstanding/);
     assert.match(await page.locator('#footerReleaseState').textContent(), /experimental preview.*physical QA outstanding/i);
@@ -218,7 +218,7 @@ async function testReleaseStates(browser, baseUrl) {
 
   {
     const tag = 'v1.0.0';
-    const site = await openSite(browser, baseUrl, [makeRelease(tag, false)]);
+    const site = await openSite(browser, baseUrl, [makeRelease(tag, false), makeRelease('v0.1.0-alpha.1', true)]);
     try {
       await assertAvailable(site.page, tag, 'Stable');
     } finally {
