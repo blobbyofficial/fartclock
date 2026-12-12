@@ -32,7 +32,7 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const relativePath = pathname === '/' ? 'index.html' : pathname.replace(/^\\/+/, '');
+  const relativePath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
   const filename = path.resolve(siteDirectory, relativePath);
   const relative = path.relative(siteDirectory, filename);
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
