@@ -100,29 +100,36 @@ body {
   line-height: inherit;
   white-space: pre;
   pointer-events: none;
+  opacity: 1;
 }
 
+/* Keep the hovered glyph strongest, then fade the surrounding six characters. */
 .character.weight-1::after {
   font-weight: 500;
+  opacity: 0.45;
 }
 
 .character.weight-2::after {
   font-weight: 600;
+  opacity: 0.72;
 }
 
 .character.weight-3::after {
   font-weight: 700;
+  opacity: 1;
 }
 
 /* A space participates in the distance calculation but never becomes bold. */
 .character-space::after,
 .download-link.word-hovered .character-space::after {
   font-weight: 400 !important;
+  opacity: 1 !important;
 }
 
 /* A download word becomes bold as one unit, with no neighbouring emphasis. */
 .download-link.word-hovered .character::after {
   font-weight: 700;
+  opacity: 1;
 }
 
 .preview-notice {
