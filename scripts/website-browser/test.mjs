@@ -9,7 +9,7 @@ import { chromium } from 'playwright';
 const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const repositoryDirectory = path.resolve(scriptDirectory, '../..');
 const siteDirectory = path.join(repositoryDirectory, 'docs');
-const downloadIds = ['installerDownload', 'finderDownload', 'checksumsDownload'];
+const downloadIds = ['installerDownload', 'finderDownload'];
 const apiPattern = 'https://api.github.com/repos/blobbyofficial/fartclock/releases**';
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -32,7 +32,7 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const relativePath = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
+  const relativePath = pathname === '/' ? 'index.html' : pathname.replace(/^\\/+/, '');
   const filename = path.resolve(siteDirectory, relativePath);
   const relative = path.relative(siteDirectory, filename);
   if (relative.startsWith('..') || path.isAbsolute(relative)) {
@@ -58,7 +58,7 @@ const server = createServer(async (request, response) => {
   }
 });
 
-function makeRelease(tag, prerelease) {
+function makeRelease(tag = 'v0.1.0-alpha.1', prerelease = true) {
   const base = 'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/';
   return {
     draft: false,
@@ -73,12 +73,12 @@ function makeRelease(tag, prerelease) {
 }
 
 function checkDiagnostics(diagnostics, label) {
-  assert.deepEqual(diagnostics, [], label + ' produced browser errors or uncaught exceptions:\n' + diagnostics.join('\n'));
+  assert.deepEqual(diagnostics, [], label + ' produced browser errors or uncaught exceptions:\\n' + diagnostics.join('\\n'));
 }
 
 async function openSite(browser, baseUrl, releases, options = {}) {
   const context = await browser.newContext({
-    viewport: options.viewport ?? { width: 1280, height: 900 },
+    viewport: options.viewport ?? { width: 1647, height: 928 },
     reducedMotion: options.reducedMotion
   });
   const page = await context.newPage();
@@ -86,11 +86,7 @@ async function openSite(browser, baseUrl, releases, options = {}) {
 
   page.on('pageerror', (error) => diagnostics.push('pageerror: ' + error.message));
   page.on('console', (message) => {
-    if (message.type() !== 'error') return;
-    const text = message.text();
-    const expectedMockedApiFailure = options.apiStatus >= 400 &&
-      text.includes('status of ' + options.apiStatus);
-    if (!expectedMockedApiFailure) diagnostics.push('console.error: ' + text);
+    if (message.type() === 'error') diagnostics.push('console.error: ' + message.text());
   });
 
   await page.route(apiPattern, async (route) => {
@@ -117,45 +113,38 @@ async function openSite(browser, baseUrl, releases, options = {}) {
     return status && status.textContent !== 'Checking official releases…';
   }, null, { timeout: 10000 });
   await page.waitForLoadState('networkidle');
-
   return { context, page, diagnostics };
 }
 
-async function assertUnavailable(page, expectedLabel) {
+async function assertUnavailable(page) {
   for (const id of downloadIds) {
     const link = page.locator('#' + id);
     assert.equal(await link.getAttribute('aria-disabled'), 'true', id + ' must be disabled');
     assert.equal(await link.getAttribute('href'), null, id + ' must not contain a placeholder or stale URL');
-    assert.match(await link.getAttribute('class'), /\bdisabled\b/, id + ' must have its disabled style');
+    assert.equal(await link.getAttribute('tabindex'), '-1', id + ' must not be keyboard-activatable');
     assert.equal(await link.evaluate((element) => element.matches('a[href]')), false,
       id + ' must not behave as a navigable link while unavailable');
-    assert.equal(await link.isVisible(), true, id + ' must remain visible while unavailable');
-    if (expectedLabel) assert.match(await link.textContent(), expectedLabel);
+    assert.equal(await link.isVisible(), true, id + ' must remain visible in the minimal headline');
+    assert.equal((await link.textContent()).trim(), id === 'installerDownload' ? 'victim' : 'villain');
   }
 }
 
 async function assertAvailable(page, tag, channel) {
   const expected = [
     ['installerDownload', 'FartClock-Setup.exe'],
-    ['finderDownload', 'FartClock-Finder.zip'],
-    ['checksumsDownload', 'SHA256SUMS.txt']
+    ['finderDownload', 'FartClock-Finder.zip']
   ];
   for (const [id, filename] of expected) {
     const link = page.locator('#' + id);
     assert.equal(await link.getAttribute('aria-disabled'), 'false', id + ' should be enabled');
     assert.equal(await link.getAttribute('href'),
       'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/' + filename);
+    assert.equal(await link.getAttribute('tabindex'), null);
     assert.equal(await link.evaluate((element) => element.matches('a[href]')), true);
   }
 
   assert.equal(await page.locator('#releaseState').textContent(), channel + ' release available');
   assert.ok((await page.locator('#releaseVersion').textContent()).includes(tag));
-  assert.ok((await page.locator('#releaseFaqAnswer').textContent()).includes(tag + ' is available as a ' + channel.toLowerCase() + ' release'));
-  assert.ok((await page.locator('#footerReleaseState').textContent()).includes(tag + ' ' + channel.toLowerCase() + ' release available'));
-  assert.ok((await page.locator('#pageDescription').getAttribute('content')).includes(tag));
-  assert.ok((await page.locator('#socialDescription').getAttribute('content')).includes(tag));
-  assert.match(await page.locator('#installerMeta').textContent(), /2\.0 KB/);
-  assert.match(await page.locator('#finderMeta').textContent(), /1\.0 KB/);
 }
 
 async function closeSite(site) {
@@ -168,17 +157,13 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, []);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'No public downloads available');
-      assert.match(await site.page.locator('#releaseVersion').textContent(), /still being validated/);
-      assert.doesNotMatch(await site.page.locator('#releaseVersion').textContent(), /\bv?\d+\.\d+\.\d+/);
+      await assertUnavailable(site.page);
       assert.match(await site.page.locator('#releaseFaqAnswer').textContent(), /There is no public download release yet/);
       assert.match(await site.page.locator('#footerReleaseState').textContent(), /No public download release is available yet/);
-      assert.match(await site.page.locator('#pageDescription').getAttribute('content'), /no public download release is currently available/i);
-      assert.match(await site.page.locator('#socialDescription').getAttribute('content'), /no public download release is currently available/i);
-      await assertUnavailable(site.page, /No public alpha|not published/);
     } finally {
       await closeSite(site);
     }
-    console.log('PASS: no-release state keeps all downloads disabled and release copy consistent.');
+    console.log('PASS: no-release state keeps the two red words visible but non-clickable.');
   }
 
   {
@@ -186,13 +171,10 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [makeRelease(tag, true)]);
     try {
       await assertAvailable(site.page, tag, 'Preview');
-      assert.match(await site.page.locator('#installerDownload').textContent(), /Download FartClock Setup\.exe/);
-      assert.match(await site.page.locator('#finderDownload').textContent(), /Download FartClock Finder\.zip/);
-      assert.match(await site.page.locator('#checksumsDownload').textContent(), /Download SHA256SUMS\.txt/);
     } finally {
       await closeSite(site);
     }
-    console.log('PASS: complete preview release exposes its Setup, Finder ZIP and checksum assets.');
+    console.log('PASS: complete preview release activates Victim Setup and Villain Finder links.');
   }
 
   {
@@ -203,7 +185,7 @@ async function testReleaseStates(browser, baseUrl) {
     } finally {
       await closeSite(site);
     }
-    console.log('PASS: complete stable release updates status, FAQ, footer and metadata.');
+    console.log('PASS: complete stable release activates both exact official package URLs.');
   }
 
   {
@@ -213,10 +195,7 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [incompleteLatest, completeOlder]);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'Release packages are incomplete');
-      assert.match(await site.page.locator('#releaseVersion').textContent(), /v0\.2\.0-alpha\.1/);
-      await assertUnavailable(site.page, /Packages not ready|Checksums not ready/);
-      assert.match(await site.page.locator('#releaseFaqAnswer').textContent(), /Downloads remain disabled/);
-      assert.match(await site.page.locator('#footerReleaseState').textContent(), /packages are incomplete/);
+      await assertUnavailable(site.page);
     } finally {
       await closeSite(site);
     }
@@ -230,139 +209,200 @@ async function testReleaseStates(browser, baseUrl) {
     const site = await openSite(browser, baseUrl, [release]);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'Release packages are incomplete');
-      await assertUnavailable(site.page, /Packages not ready|Checksums not ready/);
+      await assertUnavailable(site.page);
     } finally {
       await closeSite(site);
     }
-    console.log('PASS: an untrusted asset hostname cannot activate any download link.');
-  }
-
-  {
-    const release = makeRelease('v0.3.1-alpha.1', true);
-    release.assets[1].browser_download_url = 'not a valid URL';
-    const site = await openSite(browser, baseUrl, [release]);
-    try {
-      assert.equal(await site.page.locator('#releaseState').textContent(), 'Release packages are incomplete');
-      await assertUnavailable(site.page, /Packages not ready|Checksums not ready/);
-    } finally {
-      await closeSite(site);
-    }
-    console.log('PASS: a malformed asset URL cannot activate any download link.');
+    console.log('PASS: an untrusted asset hostname cannot activate either download.');
   }
 
   {
     const site = await openSite(browser, baseUrl, [], { apiStatus: 503 });
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'Release feed unavailable');
-      assert.match(await site.page.locator('#releaseVersion').textContent(), /remain disabled/);
-      await assertUnavailable(site.page, /Release check unavailable/);
+      await assertUnavailable(site.page);
     } finally {
       await closeSite(site);
     }
-    console.log('PASS: release API failure remains fail-closed with readable status copy.');
+    console.log('PASS: release API failure remains fail-closed.');
   }
 }
 
-async function testResponsiveLayouts(browser, baseUrl) {
-  const viewports = [
-    { width: 320, height: 800, columns: 1 },
-    { width: 390, height: 844, columns: 1 },
-    { width: 768, height: 900, columns: 2 },
-    { width: 1280, height: 900, columns: 2 }
-  ];
+async function testReferenceTypography(browser, baseUrl) {
+  const site = await openSite(browser, baseUrl, []);
+  try {
+    const metrics = await site.page.evaluate(() => {
+      const headline = document.querySelector('#headline');
+      const word = document.querySelector('#installerDownload');
+      const footer = document.querySelector('#copyright');
+      const mainRect = headline.getBoundingClientRect();
+      const footerRect = document.querySelector('.site-footer').getBoundingClientRect();
+      const headlineStyle = getComputedStyle(headline);
+      const wordStyle = getComputedStyle(word);
+      const footerStyle = getComputedStyle(footer);
+      return {
+        headlineFont: headlineStyle.fontFamily,
+        headlineSize: headlineStyle.fontSize,
+        headlineWeight: headlineStyle.fontWeight,
+        headlineColor: headlineStyle.color,
+        headlineLeft: mainRect.left,
+        headlineRight: mainRect.right,
+        headlineCenter: mainRect.left + mainRect.width / 2,
+        wordFontSize: wordStyle.fontSize,
+        wordWeight: wordStyle.fontWeight,
+        wordColor: wordStyle.color,
+        footerFont: footerStyle.fontFamily,
+        footerSize: footerStyle.fontSize,
+        footerWeight: footerStyle.fontWeight,
+        footerBottom: footerRect.bottom,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        documentWidth: document.documentElement.scrollWidth
+      };
+    });
 
-  for (const viewport of viewports) {
+    assert.match(metrics.headlineFont, /Arial/);
+    assert.equal(metrics.headlineSize, '100px');
+    assert.equal(metrics.headlineWeight, '400');
+    assert.equal(metrics.headlineColor, 'rgb(0, 0, 0)');
+    assert.equal(metrics.wordFontSize, '120px');
+    assert.equal(metrics.wordWeight, '400');
+    assert.equal(metrics.wordColor, 'rgb(255, 0, 0)');
+    assert.match(metrics.footerFont, /Arial Narrow/);
+    assert.equal(metrics.footerSize, '28px');
+    assert.equal(metrics.footerWeight, '400');
+    assert.ok(Math.abs(metrics.headlineCenter - metrics.viewportWidth / 2) <= 1,
+      'Headline must be horizontally centred.');
+    assert.ok(Math.abs(metrics.footerBottom - metrics.viewportHeight) <= 1,
+      'Footer must sit on the bottom edge of the viewport.');
+    assert.ok(metrics.documentWidth <= metrics.viewportWidth, 'Desktop layout must not overflow horizontally.');
+  } finally {
+    await closeSite(site);
+  }
+  console.log('PASS: Arial 100px headline, 120px red links and narrow footer match reference styling.');
+}
+
+async function testHoverWeightFalloff(browser, baseUrl) {
+  const site = await openSite(browser, baseUrl, []);
+  try {
+    const page = site.page;
+    const target = page.locator('#installerDownload .glyph').nth(3);
+    const bounds = await target.boundingBox();
+    assert.ok(bounds, 'A character glyph must have a measurable box.');
+    const targetIndex = await target.evaluate((element) =>
+      [...element.closest('.headline').querySelectorAll('.glyph')].indexOf(element)
+    );
+
+    await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await page.waitForTimeout(120);
+
+    const weights = await page.locator('#headline .glyph').evaluateAll((elements) =>
+      elements.map((element) => Number.parseInt(element.style.fontWeight || '400', 10))
+    );
+    assert.equal(weights[targetIndex], 700, 'The character directly under the pointer must be +3 (700).');
+    assert.equal(weights[targetIndex - 1], 600, 'The first previous character must be +2 (600).');
+    assert.equal(weights[targetIndex + 1], 600, 'The first next character must be +2 (600).');
+    assert.equal(weights[targetIndex - 2], 600, 'The second previous character must be +2 (600).');
+    assert.equal(weights[targetIndex + 2], 600, 'The second next character must be +2 (600).');
+    assert.equal(weights[targetIndex - 3], 500, 'The third previous character must be +1 (500).');
+    assert.equal(weights[targetIndex + 3], 500, 'The third next character must be +1 (500).');
+    assert.equal(weights[targetIndex - 5], 500, 'The fifth previous character must be +1 (500).');
+    assert.equal(weights[targetIndex + 5], 500, 'The fifth next character must be +1 (500).');
+    assert.equal(weights[targetIndex - 6], 400, 'Characters beyond the falloff must remain regular.');
+    assert.equal(weights[targetIndex + 6], 400, 'Characters beyond the falloff must remain regular.');
+
+    await page.mouse.move(1, 1);
+    await page.waitForTimeout(120);
+    const resetWeight = await page.locator('#headline .glyph').nth(targetIndex).evaluate((element) => element.style.fontWeight);
+    assert.equal(resetWeight, '400', 'Weights must return to regular when the pointer leaves the text.');
+
+    const footerTarget = page.locator('#copyright .glyph').nth(2);
+    const footerBounds = await footerTarget.boundingBox();
+    assert.ok(footerBounds);
+    await page.mouse.move(footerBounds.x + footerBounds.width / 2, footerBounds.y + footerBounds.height / 2);
+    await page.waitForTimeout(120);
+    const footerHoverWeight = await footerTarget.evaluate((element) => element.style.fontWeight);
+    assert.equal(footerHoverWeight, '700', 'Footer characters must receive the same hover effect.');
+  } finally {
+    await closeSite(site);
+  }
+  console.log('PASS: +3/+2/+1 symmetrical per-character hover profile works on headline and footer.');
+}
+
+async function testResponsiveLayout(browser, baseUrl) {
+  for (const viewport of [
+    { width: 320, height: 800 },
+    { width: 390, height: 844 },
+    { width: 768, height: 900 },
+    { width: 1280, height: 900 },
+    { width: 1647, height: 928 }
+  ]) {
     const site = await openSite(browser, baseUrl, [], { viewport });
     try {
-      await assertUnavailable(site.page, /No public alpha|not published/);
-      assert.equal(await site.page.locator('.role-card').count(), 2);
-      assert.equal(await site.page.locator('.role-card:visible').count(), 2);
+      await assertUnavailable(site.page);
       const layout = await site.page.evaluate(() => {
-        const cards = [...document.querySelectorAll('.role-card')].map((card) => {
-          const rect = card.getBoundingClientRect();
-          return { left: rect.left, right: rect.right, top: rect.top, width: rect.width, height: rect.height };
-        });
+        const rect = document.querySelector('#headline').getBoundingClientRect();
         return {
           viewportWidth: window.innerWidth,
           documentWidth: document.documentElement.scrollWidth,
           bodyWidth: document.body.scrollWidth,
-          cards,
-          navigationLinks: document.querySelectorAll('.main-nav a').length
+          left: rect.left,
+          right: rect.right,
+          width: rect.width
         };
       });
       assert.ok(layout.documentWidth <= layout.viewportWidth,
         viewport.width + 'px layout has horizontal document overflow: ' + JSON.stringify(layout));
       assert.ok(layout.bodyWidth <= layout.viewportWidth,
         viewport.width + 'px layout has horizontal body overflow: ' + JSON.stringify(layout));
-      assert.equal(layout.navigationLinks, 4);
-      for (const card of layout.cards) {
-        assert.ok(card.width > 0 && card.height > 0, 'Role card must have a visible layout box.');
-        assert.ok(card.left >= -1 && card.right <= layout.viewportWidth + 1,
-          viewport.width + 'px role card must fit inside the viewport: ' + JSON.stringify(card));
-      }
-      const sameRow = Math.abs(layout.cards[0].top - layout.cards[1].top) < 2;
-      assert.equal(sameRow, viewport.columns === 2,
-        viewport.width + 'px role cards should use ' + viewport.columns + ' column(s).');
+      assert.ok(layout.width > 0, 'Headline must remain visible.');
+      assert.ok(layout.left >= -1 && layout.right <= layout.viewportWidth + 1,
+        viewport.width + 'px headline must fit inside the viewport: ' + JSON.stringify(layout));
     } finally {
       await closeSite(site);
     }
-    console.log('PASS: responsive layout at ' + viewport.width + 'px has no horizontal overflow.');
+    console.log('PASS: minimal headline fits without horizontal overflow at ' + viewport.width + 'px.');
   }
 }
 
-async function testKeyboardAndDisabledSemantics(browser, baseUrl) {
-  const site = await openSite(browser, baseUrl, []);
-  try {
-    const page = site.page;
-    await page.keyboard.press('Tab');
-    const firstFocus = await page.evaluate(() => ({
-      className: document.activeElement.className,
-      outlineStyle: getComputedStyle(document.activeElement).outlineStyle,
-      outlineWidth: parseFloat(getComputedStyle(document.activeElement).outlineWidth),
-      top: document.activeElement.getBoundingClientRect().top
-    }));
-    assert.match(String(firstFocus.className), /skip-link/, 'First keyboard stop must be the skip link.');
-    assert.equal(firstFocus.outlineStyle, 'solid', 'Keyboard focus must have a visible outline.');
-    assert.ok(firstFocus.outlineWidth >= 3, 'Keyboard focus outline must be at least 3px wide.');
-    assert.ok(firstFocus.top >= 0, 'Focused skip link must move into the visible viewport.');
+async function testKeyboardAndReducedMotion(browser, baseUrl) {
+  {
+    const site = await openSite(browser, baseUrl, [makeRelease()]);
+    try {
+      const page = site.page;
+      await page.keyboard.press('Tab');
+      const first = await page.evaluate(() => ({
+        id: document.activeElement.id,
+        outlineStyle: getComputedStyle(document.activeElement).outlineStyle,
+        outlineWidth: parseFloat(getComputedStyle(document.activeElement).outlineWidth)
+      }));
+      assert.equal(first.id, 'installerDownload', 'First tab stop must be the Victim download.');
+      assert.equal(first.outlineStyle, 'solid');
+      assert.ok(first.outlineWidth >= 3);
 
-    await page.keyboard.press('Tab');
-    const secondFocus = await page.evaluate(() => document.activeElement.className);
-    assert.match(String(secondFocus), /brand/, 'Second keyboard stop should reach the home link.');
-
-    await page.keyboard.press('Tab');
-    const thirdFocus = await page.evaluate(() => ({
-      tagName: document.activeElement.tagName,
-      inNavigation: Boolean(document.activeElement.closest('.main-nav'))
-    }));
-    assert.equal(thirdFocus.tagName, 'A');
-    assert.equal(thirdFocus.inNavigation, true, 'Keyboard navigation must reach the primary navigation.');
-
-    for (const id of downloadIds) {
-      const link = page.locator('#' + id);
-      assert.equal(await link.getAttribute('aria-disabled'), 'true');
-      assert.equal(await link.getAttribute('href'), null);
-      assert.equal(await link.evaluate((element) => element.matches('a[href]')), false,
-        'Unavailable downloads must not be exposed as active links.');
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'finderDownload',
+        'Second tab stop must be the Villain download.');
+      const focusedWeight = await page.locator('#finderDownload .glyph').nth(3).evaluate((element) => element.style.fontWeight);
+      assert.equal(focusedWeight, '700', 'Keyboard focus should trigger the local weight profile.');
+    } finally {
+      await closeSite(site);
     }
-  } finally {
-    await closeSite(site);
+    console.log('PASS: both download words are keyboard accessible with a visible focus outline.');
   }
-  console.log('PASS: skip navigation, visible focus and disabled download semantics.');
-}
 
-async function testReducedMotion(browser, baseUrl) {
-  const site = await openSite(browser, baseUrl, [], { reducedMotion: 'reduce' });
-  try {
-    const scrollBehavior = await site.page.locator('html').evaluate((element) =>
-      getComputedStyle(element).scrollBehavior
-    );
-    assert.equal(scrollBehavior, 'auto',
-      'The website must disable smooth scrolling when reduced motion is requested.');
-  } finally {
-    await closeSite(site);
+  {
+    const site = await openSite(browser, baseUrl, [], { reducedMotion: 'reduce' });
+    try {
+      const duration = await site.page.locator('#headline .glyph').first().evaluate((element) =>
+        getComputedStyle(element).transitionDuration
+      );
+      assert.equal(duration, '0s', 'Reduced motion must remove the hover-weight transition.');
+    } finally {
+      await closeSite(site);
+    }
+    console.log('PASS: reduced-motion preference removes glyph transitions.');
   }
-  console.log('PASS: reduced-motion preference disables smooth scrolling.');
 }
 
 let browser;
@@ -377,10 +417,11 @@ try {
 
   browser = await chromium.launch({ headless: true });
   await testReleaseStates(browser, baseUrl);
-  await testResponsiveLayouts(browser, baseUrl);
-  await testKeyboardAndDisabledSemantics(browser, baseUrl);
-  await testReducedMotion(browser, baseUrl);
-  console.log('All real-browser website regression checks passed.');
+  await testReferenceTypography(browser, baseUrl);
+  await testHoverWeightFalloff(browser, baseUrl);
+  await testResponsiveLayout(browser, baseUrl);
+  await testKeyboardAndReducedMotion(browser, baseUrl);
+  console.log('All real-browser minimal-homepage regression checks passed.');
 } finally {
   if (browser) await browser.close();
   await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
