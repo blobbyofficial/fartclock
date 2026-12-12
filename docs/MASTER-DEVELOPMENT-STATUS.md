@@ -4,7 +4,7 @@
 **Canonical branch:** `main`  
 **Baseline `main` commit:** `2cb6367517c1254259913594da27c1199d0bfecc`  
 **Audit branch:** `fix/host-only-dashboard-access`  
-**Latest verified implementation/documentation head:** `855c142642b8dcaafeb234ec3f27b5c06eafb0c3` (Linux CI and Windows package workflows pass; this tracker revision follows).  
+**Latest verified PR head:** `b6363482dd245daf4be7c84db4324482f9950638` (Linux CI and Windows package workflows pass). PR #11 includes a two-parent merge of current `main` commit `1deb942ab2cfe94885769be5a6797ef610ee5b4b`; it is now 0 commits behind `main`.
 **Open PR:** [#11 — harden host-only app and preview release path](https://github.com/blobbyofficial/fartclock/pull/11)  
 **Last updated:** 2026-12-12
 
@@ -156,7 +156,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 **Branch:** `fix/host-only-dashboard-access`  
 **PR:** https://github.com/blobbyofficial/fartclock/pull/11  
-**Latest audited PR head:** `855c142642b8dcaafeb234ec3f27b5c06eafb0c3`. Relevant implementation commits include: updater redirect hardening `89914c4`; settings-read limit `ac6e084`; release preflight separation `2e28545`; SemVer/channel enforcement `1e1ed68`; input shutdown lifecycle `3795e09`/`9e519df`; and dashboard accessibility labels `a558214`/`e99b758`.
+**Merged website/release integration commit:** `2d5594f6e6b8c0246522f9c665a3e23d65728bbc` (two parents: feature branch `5a2d4a0` and current `main` `1deb942`). Latest verified branch head: `b6363482dd245daf4be7c84db4324482f9950638`.
 
 Finding: the HTTP-only host already blocked non-loopback controller API requests and kept host-management APIs loopback-only, but the dashboard root page and static assets were exempted from controller authentication. A LAN peer could therefore fetch the UI even though its controller API requests were denied. This was inconsistent with the host-only alpha requirement and the previous public security wording overstated the remaining API exposure.
 
@@ -182,6 +182,7 @@ Changes on the feature branch:
 - `SECURITY.md` and `README.md`: document the stricter updater redirect, channel/version and installer verification rules.
 - `web/dashboard.css` and `internal/server/web/assets/dashboard.css`: correct the shared dashboard text contrast token and preserve byte-identical canonical/embedded CSS.
 - `docs/site.js`, `docs/index.html` and website regression checks: visibly disclose experimental preview status and outstanding physical QA until stable.
+- Merge current `main` into PR #11 without overwriting its changes; retain the redesigned minimal “victim or villain?” landing page, reference typography, character hover weighting, responsive layout and reduced-motion support. Add a visible, screen-reader-announced preview QA notice that appears only while a preview is unvalidated and clears once a stable release exists. Extend browser coverage for preview/incomplete/stable states and mobile notice/footer separation.
 - Update the master assignment, release checklist, readiness checklist, repository setup, README and UI design-system guidance to preserve the owner-approved testing sequence.
 
 
@@ -218,11 +219,12 @@ Changes on the feature branch:
 - Bounded settings-file reads to 1 MiB while preserving corrupt-file backup recovery.
 - Made release preflight failures explicit and require preflight success before the content-write publishing job.
 - Improved dashboard semantics for active navigation and icon-only sound actions.
+- Preserved the latest minimal reference-style homepage from `main` while adding a visible experimental-preview/physical-QA notice and dynamic screen-reader link labels.
 - Restricted sound preview requests to WAV files.
 - Validated persisted installation IDs and regenerate malformed/truncated values.
 - Added regression tests for the preview extension check, single-instance mutex lifecycle and installation-ID persistence/recovery.
 - Added `go test -race ./...` to Linux CI.
-- Passed Linux CI and Windows package workflows on verified implementation/documentation head `855c142`; those runs include race detection, browser/updater checks, Windows tests, native builds and installer smoke tests.
+- Passed Linux CI and Windows package workflows on merged-homepage head `b636348`; those runs include preview-disclosure browser checks, updater/release checks, Go tests and race detector, Windows tests, native builds and installer smoke tests.
 - Fixed dashboard small-text contrast and updated design-system measurements; canonical and embedded dashboard CSS remain byte-identical.
 - Added a preview-only testing deferral acknowledgement, restricted to the repository's first published release; the workflow paginates all releases and ignores drafts, while stable and later releases still require `WINDOWS-TESTED`.
 - Updated site release-state logic and regression coverage so previews stay labelled experimental while physical QA is outstanding.
@@ -256,6 +258,8 @@ Changes on the feature branch:
 | 2026-12-12 | PR #11 `9e519df` | Windows input lifecycle test, full Windows tests/vet, native host/Finder build and installer smoke test | GitHub-hosted Windows runner | PASS — run [48954294991](https://github.com/blobbyofficial/fartclock/actions/runs/48954294991) |
 | 2026-12-12 | PR #11 `855c142` | Final README/SECURITY copy consistency plus website, release-gate, Node/Chromium, updater, Go/race, Windows cross-build and vet checks | GitHub-hosted Ubuntu runner | PASS — run [48954322468](https://github.com/blobbyofficial/fartclock/actions/runs/48954322468) |
 | 2026-12-12 | PR #11 `855c142` | README/SECURITY copy consistency, Windows tests/vet, dashboard asset parity, native builds, Inno Setup, package/checksum and installer smoke checks | GitHub-hosted Windows runner | PASS — run [48954322428](https://github.com/blobbyofficial/fartclock/actions/runs/48954322428) |
+| 2026-12-12 | PR #11 `b636348` | Merged main landing page and visible preview QA notice; static website/release checks, Node release-loader tests, Chromium layout/hover/preview/mobile disclosure tests, updater tests, Go tests/vet/race detector, Windows cross-build and vet | GitHub-hosted Ubuntu runner | PASS — run [48955918590](https://github.com/blobbyofficial/fartclock/actions/runs/48955918590) |
+| 2026-12-12 | PR #11 `b636348` | Merged landing-page parity, Windows Go tests/vet, native host/Finder builds, Inno Setup, package/checksum generation and install/upgrade/uninstall smoke test | GitHub-hosted Windows runner | PASS — run [48955918513](https://github.com/blobbyofficial/fartclock/actions/runs/48955918513) |
 | 2026-12-12 | PR #11 branch | `go test ./...`, build commands locally | Current execution environment | NOT RUN — GitHub DNS/network access prevented obtaining a local checkout |
 | 2026-12-12 | PR #11 branch | Physical tray/audio/network/clean-machine checks | Physical Windows 11 hardware | NOT RUN in this session |
 
