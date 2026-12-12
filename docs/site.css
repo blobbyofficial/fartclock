@@ -30,12 +30,14 @@ body {
 }
 
 #main {
-  display: grid;
+  display: flex;
   width: 100%;
-  min-height: 100vh;
-  min-height: 100svh;
-  place-items: center;
-  padding: 16px 24px;
+  height: 100vh;
+  height: 100svh;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 24px;
 }
 
 .hero-text {
@@ -75,37 +77,52 @@ body {
   outline-offset: 4px;
 }
 
+/* Keep each glyph's normal-width layout box fixed. The heavier glyph is drawn
+   over it, so changing font weight never pushes adjacent characters around. */
 .character {
+  position: relative;
+  display: inline-block;
   font-weight: 400;
-  -webkit-text-stroke-color: currentColor;
-  -webkit-text-stroke-width: 0;
+  line-height: inherit;
+  white-space: pre;
+  -webkit-text-fill-color: transparent;
 }
 
-.character.weight-1 {
-  -webkit-text-stroke-width: 0.15px;
+.character::after {
+  content: attr(data-character);
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  color: currentColor;
+  -webkit-text-fill-color: currentColor;
+  font-weight: 400;
+  line-height: inherit;
+  white-space: pre;
+  pointer-events: none;
 }
 
-.character.weight-2 {
-  -webkit-text-stroke-width: 0.3px;
+.character.weight-1::after {
+  font-weight: 500;
 }
 
-.character.weight-3 {
-  -webkit-text-stroke-width: 0.5px;
+.character.weight-2::after {
+  font-weight: 600;
 }
 
-/* Spaces remain visually normal but still act as the centre of the hover effect. */
-.character-space,
-.character-space.weight-1,
-.character-space.weight-2,
-.character-space.weight-3,
-.download-link.word-hovered .character-space {
+.character.weight-3::after {
+  font-weight: 700;
+}
+
+/* A space participates in the distance calculation but never becomes bold. */
+.character-space::after,
+.download-link.word-hovered .character-space::after {
   font-weight: 400 !important;
-  -webkit-text-stroke-width: 0 !important;
 }
 
 /* A download word becomes bold as one unit, with no neighbouring emphasis. */
-.download-link.word-hovered .character {
-  -webkit-text-stroke-width: 0.65px;
+.download-link.word-hovered .character::after {
+  font-weight: 700;
 }
 
 .site-footer {

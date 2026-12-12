@@ -28,6 +28,7 @@
         const character = document.createElement('span');
         character.className = isSpace ? 'character character-space' : 'character';
         character.dataset.hoverIndex = String(characters.length);
+        character.dataset.character = glyph;
         character.textContent = glyph;
         characters.push(character);
         fragment.appendChild(character);

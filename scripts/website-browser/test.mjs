@@ -271,7 +271,9 @@ async function testReferenceLayout(browser, baseUrl) {
           height: headingRect.height,
           fontSize: getComputedStyle(heading).fontSize,
           fontFamily: getComputedStyle(heading).fontFamily,
-          fontWeight: getComputedStyle(heading).fontWeight
+          fontWeight: getComputedStyle(heading).fontWeight,
+        centerY: headingRect.top + headingRect.height / 2,
+        mainHeight: document.querySelector('#main').getBoundingClientRect().height
         },
         victim: {
           fontSize: getComputedStyle(victim).fontSize,
@@ -297,6 +299,8 @@ async function testReferenceLayout(browser, baseUrl) {
     assert.equal(layout.background, 'rgb(255, 255, 255)');
     assert.equal(layout.heading.fontSize, '100px');
     assert.equal(layout.heading.fontWeight, '400');
+    assert.equal(layout.heading.centerY, 540, 'The headline must be centred vertically in the full viewport.');
+    assert.equal(layout.mainHeight, 1080, 'The main area must occupy the full viewport height.');
     assert.match(layout.heading.fontFamily, /Arial/);
     assert.equal(layout.victim.fontSize, '120px');
     assert.equal(layout.villain.fontSize, '120px');
@@ -367,14 +371,14 @@ async function testCharacterHover(browser, baseUrl) {
     const ordinaryState = await page.evaluate(() => {
       const characters = [...document.querySelectorAll('#heroText > .character')];
       return {
-        weights: [0, 2, 3, 6].map((index) => getComputedStyle(characters[index]).fontWeight),
-        strokes: [0, 2, 3, 6].map((index) => getComputedStyle(characters[index]).webkitTextStrokeWidth)
+        weights: [0, 1, 2, 3, 6].map((index) => getComputedStyle(characters[index], '::after').fontWeight),
+        layoutWeights: [0, 1, 2, 3, 6].map((index) => getComputedStyle(characters[index]).fontWeight)
       };
     });
-    assert.deepEqual(ordinaryState.weights, ['400', '400', '400', '400'],
-      'Hover must not change font metrics or trigger reflow.');
-    assert.deepEqual(ordinaryState.strokes, ['0.5px', '0.3px', '0px', '0px'],
-      'Whitespace must count towards the hover distance but never receive visible emphasis.');
+    assert.deepEqual(ordinaryState.weights, ['700', '600', '600', '400', '400'],
+      'Hover must use the original font-weight levels, with spaces remaining visually normal.');
+    assert.deepEqual(ordinaryState.layoutWeights, ['400', '400', '400', '400', '400'],
+      'The normal-weight layout boxes must stay fixed while the bold glyphs are overlaid.');
 
     await page.mouse.move(10, 10);
     const firstSpace = page.locator('#heroText > .character-space').first();
@@ -387,22 +391,21 @@ async function testCharacterHover(browser, baseUrl) {
     const spaceIndex = Number(await firstSpace.getAttribute('data-hover-index'));
     const spaceState = await page.evaluate((index) => {
       const characters = [...document.querySelectorAll('#heroText > .character')];
-      const strokeAt = (offset) => getComputedStyle(characters[index + offset]).webkitTextStrokeWidth;
-      const weightAt = (offset) => getComputedStyle(characters[index + offset]).fontWeight;
+      const weightAt = (offset) => getComputedStyle(characters[index + offset], '::after').fontWeight;
       return {
-        spaceStroke: strokeAt(0),
         spaceWeight: weightAt(0),
-        neighbours: [-2, -1, 1, 2].map(strokeAt),
-        outerCharacters: [-3, 3, 5].map(strokeAt)
+        layoutWeight: getComputedStyle(characters[index]).fontWeight,
+        neighbours: [-2, -1, 1, 2].map(weightAt),
+        outerCharacters: [-3, 3, 5].map(weightAt)
       };
     }, spaceIndex);
-    assert.equal(spaceState.spaceStroke, '0px',
-      'The space under the cursor must not become bold.');
     assert.equal(spaceState.spaceWeight, '400',
-      'The space under the cursor must retain its normal font weight.');
-    assert.deepEqual(spaceState.neighbours, ['0.3px', '0.3px', '0.3px', '0.3px'],
+      'The space under the cursor must remain at normal font weight.');
+    assert.equal(spaceState.layoutWeight, '400',
+      'The space layout box must remain normal.');
+    assert.deepEqual(spaceState.neighbours, ['600', '600', '600', '600'],
       'The two neighbouring characters on each side must still receive level-two emphasis.');
-    assert.deepEqual(spaceState.outerCharacters, ['0.15px', '0.15px', '0.15px'],
+    assert.deepEqual(spaceState.outerCharacters, ['500', '500', '500'],
       'The next three characters must still receive level-one emphasis.');
 
     const firstBoundsAfter = await first.boundingBox();
@@ -426,19 +429,16 @@ async function testCharacterHover(browser, baseUrl) {
       const next = word.nextElementSibling;
       return {
         active: word.classList.contains('word-hovered'),
-        weights: wordCharacters.map((character) => getComputedStyle(character).fontWeight),
-        strokes: wordCharacters.map((character) => getComputedStyle(character).webkitTextStrokeWidth),
-        previousStroke: getComputedStyle(previous).webkitTextStrokeWidth,
-        nextStroke: getComputedStyle(next).webkitTextStrokeWidth
+        weights: wordCharacters.map((character) => getComputedStyle(character, '::after').fontWeight),
+        previousWeight: getComputedStyle(previous, '::after').fontWeight,
+        nextWeight: getComputedStyle(next, '::after').fontWeight
       };
     });
     assert.equal(wordState.active, true, 'Hovering the red word must activate whole-word emphasis.');
-    assert.ok(wordState.weights.every((weight) => weight === '400'),
-      'Whole-word emphasis must not change font metrics.');
-    assert.ok(wordState.strokes.every((stroke) => stroke === '0.65px'),
+    assert.ok(wordState.weights.every((weight) => weight === '700'),
       'Every character in the red word must become bold together.');
-    assert.equal(wordState.previousStroke, '0px', 'Text before the red word must not receive neighbour emphasis.');
-    assert.equal(wordState.nextStroke, '0px', 'Text after the red word must not receive neighbour emphasis.');
+    assert.equal(wordState.previousWeight, '400', 'Text before the red word must not receive neighbour emphasis.');
+    assert.equal(wordState.nextWeight, '400', 'Text after the red word must not receive neighbour emphasis.');
 
     await page.mouse.move(10, 10);
     const villainWord = page.locator('#finderDownload .character').first();
@@ -454,18 +454,18 @@ async function testCharacterHover(browser, baseUrl) {
     const footerBounds = await footerCharacter.boundingBox();
     await page.mouse.move(footerBounds.x + footerBounds.width / 2,
       footerBounds.y + footerBounds.height / 2);
-    const footerStroke = await footerCharacter.evaluate((element) =>
-      getComputedStyle(element).webkitTextStrokeWidth);
-    assert.equal(footerStroke, '0.5px', 'Footer characters must use the same non-reflowing hover effect.');
+    const footerWeight = await footerCharacter.evaluate((element) =>
+      getComputedStyle(element, '::after').fontWeight);
+    assert.equal(footerWeight, '700', 'Footer characters must use the original bold hover effect.');
 
     await page.mouse.move(10, 10);
-    const resetStroke = await first.evaluate((element) =>
-      getComputedStyle(element).webkitTextStrokeWidth);
-    assert.equal(resetStroke, '0px', 'Emphasis must reset when the pointer leaves the text.');
+    const resetWeight = await first.evaluate((element) =>
+      getComputedStyle(element, '::after').fontWeight);
+    assert.equal(resetWeight, '400', 'Emphasis must reset when the pointer leaves the text.');
   } finally {
     await closeSite(site);
   }
-  console.log('PASS: static text metrics, stable character hover, whole-word red-label hover and un-clipped footer.');
+  console.log('PASS: original font-weight hover, space-centred emphasis, whole-word red-label hover and vertically centred layout.');
 }
 
 async function testKeyboardAndAccessibility(browser, baseUrl) {
