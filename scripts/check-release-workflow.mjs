@@ -34,7 +34,7 @@ assert.doesNotMatch(releaseWorkflow, /uses: actions\/upload-pages-artifact@[^\n]
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
 assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
 assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit testing deferral input is required');
-assert.match(releaseWorkflow, /^  preflight:[\s\S]*?runs-on: ubuntu-latest[\s\S]*?Verify publication gate and acknowledgements/, 'A preflight job must always execute and report invalid release inputs');
+assert.match(releaseWorkflow, /^  preflight:[\s\S]*?runs-on: ubuntu-latest[\s\S]*?Verify publication gate and acknowledgements/m, 'A preflight job must always execute and report invalid release inputs');
 assert.match(releaseWorkflow, /release:[\s\S]*?needs: preflight[\s\S]*?if: needs\.preflight\.result == 'success'/, 'Publishing must only run after explicit preflight success');
 assert.doesNotMatch(releaseWorkflow, /^  release:[\s\S]*?^    if: inputs\./m, 'The publishing job must not be silently skipped by an input predicate');
 assert.match(releaseWorkflow, /const alphaTestingDeferred = channel === 'preview' && validation === 'ALPHA-TESTING-DEFERRED'/, 'Testing deferral must only apply to preview releases');
