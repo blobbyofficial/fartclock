@@ -4,6 +4,56 @@ package windows
 
 import "testing"
 
+func TestHandleTaskbarCreatedReAddsTrayIcon(t *testing.T) {
+	registered := uint32(0xC123)
+	calls := 0
+	handled, restored := handleTaskbarCreated(registered, registered, func() bool {
+		calls++
+		return true
+	})
+	if !handled || !restored || calls != 1 {
+		t.Fatalf("handleTaskbarCreated() = handled %t restored %t calls %d; want true, true, 1",
+			handled, restored, calls)
+	}
+}
+
+func TestHandleTaskbarCreatedReportsFailedIconRestoration(t *testing.T) {
+	registered := uint32(0xC124)
+	calls := 0
+	handled, restored := handleTaskbarCreated(registered, registered, func() bool {
+		calls++
+		return false
+	})
+	if !handled || restored || calls != 1 {
+		t.Fatalf("handleTaskbarCreated() = handled %t restored %t calls %d; want true, false, 1",
+			handled, restored, calls)
+	}
+}
+
+func TestHandleTaskbarCreatedIgnoresUnrelatedOrUnregisteredMessages(t *testing.T) {
+	tests := []struct {
+		name       string
+		message    uint32
+		registered uint32
+	}{
+		{name: "unrelated message", message: 0xC125, registered: 0xC126},
+		{name: "message registration failed", message: 0xC125, registered: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			calls := 0
+			handled, restored := handleTaskbarCreated(tt.message, tt.registered, func() bool {
+				calls++
+				return true
+			})
+			if handled || restored || calls != 0 {
+				t.Fatalf("handleTaskbarCreated() = handled %t restored %t calls %d; want false, false, 0",
+					handled, restored, calls)
+			}
+		})
+	}
+}
+
 func TestTrayActionForCommandMapsEveryMenuCommand(t *testing.T) {
 	tests := []struct {
 		name    string
