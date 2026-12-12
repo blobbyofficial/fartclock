@@ -178,10 +178,21 @@ try {
         $stream.Flush($true)
       }
       finally { $stream.Dispose() }
-      if (Test-Path -LiteralPath $target -PathType Leaf) { [System.IO.File]::Replace($temporary, $target, $null) }
-      else { [System.IO.File]::Move($temporary, $target) }
+      if (Test-Path -LiteralPath $target -PathType Leaf) {
+        # File.Replace on Windows requires an explicit backup path; keep it in
+        # the same directory so replacement stays on the same volume.
+        $backup = Join-Path $directory ('.sound-import-backup-' + [guid]::NewGuid().ToString('N') + '.tmp')
+        [System.IO.File]::Replace($temporary, $target, $backup)
+        if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Force }
+      }
+      else {
+        [System.IO.File]::Move($temporary, $target)
+      }
     }
-    finally { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force } }
+    finally {
+      if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force }
+      if ($backup -and (Test-Path -LiteralPath $backup)) { Remove-Item -LiteralPath $backup -Force }
+    }
   }
 
   Write-Host 'Imported four normalized FartClock sounds and synchronized the proposed Fart 1 default.' -ForegroundColor Green
