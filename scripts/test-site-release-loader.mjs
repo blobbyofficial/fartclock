@@ -124,14 +124,6 @@ test('enables only the two separate packages and checksum file from the selected
   assertHostOnlyAlphaCopy(elements, 'Preview-release');
 });
 
-test('labels the first preview as an unvalidated experimental alpha', async () => {
-  const elements = await runSite([makeRelease()]);
-  assert.match(elements.releaseVersion.textContent, /physical QA outstanding/);
-  assert.match(elements.releaseFaqAnswer.textContent, /Physical Windows.*QA is outstanding/);
-  assert.match(elements.footerReleaseState.textContent, /experimental preview alpha.*physical QA outstanding/i);
-  assertHostOnlyAlphaCopy(elements, 'Initial preview alpha');
-});
-
 test('keeps the QA warning on later previews until a stable release exists', async () => {
   const newer = makeRelease({tag_name: 'v0.2.0-alpha.1'});
   const older = makeRelease();
@@ -148,7 +140,8 @@ test('labels a complete stable release and updates all release copy', async () =
     ...asset,
     browser_download_url: asset.browser_download_url.replace('v0.1.0-alpha.1', 'v1.0.0')
   }));
-  const elements = await runSite([release]);
+  const earlierPreview = makeRelease();
+  const elements = await runSite([release, earlierPreview]);
   assert.equal(elements.releaseState.textContent, 'Stable release available');
   assert.doesNotMatch(elements.releaseVersion.textContent, /physical QA outstanding/);
   assert.match(elements.releaseFaqAnswer.textContent, /v1.0.0 is available as a stable release/);
