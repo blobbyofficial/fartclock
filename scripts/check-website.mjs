@@ -11,7 +11,7 @@ for (const text of [
   '>villain</a>?',
   '© FartClock',
   'Arial Narrow',
-  'font-size: clamp(28px, 5.208333vw, 100px)',
+  'font-size: 100px',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
