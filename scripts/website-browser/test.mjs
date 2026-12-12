@@ -554,7 +554,7 @@ async function testRepositoryNavigation(browser, baseUrl) {
     assert.equal(await link.getAttribute('href'), 'https://github.com/blobbyofficial/fartclock');
     assert.equal(await link.getAttribute('target'), '_blank');
     assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
-    assert.equal(await page.locator('#siteNav .character').count(), 4,
+    assert.equal(await page.locator('#siteNav .character:not(.character-space)').count(), 4,
       'The repo label must receive the shared per-character wrapping.');
 
     const linkBox = await link.boundingBox();
