@@ -285,7 +285,8 @@ async function testReferenceLayout(browser, baseUrl) {
           top: footerRect.top,
           height: footerRect.height,
           fontSize: getComputedStyle(footer).fontSize,
-          fontFamily: getComputedStyle(footer).fontFamily
+          fontFamily: getComputedStyle(footer).fontFamily,
+          lineHeight: getComputedStyle(footer).lineHeight
         }
       };
     });
@@ -301,9 +302,10 @@ async function testReferenceLayout(browser, baseUrl) {
     assert.equal(layout.villain.fontSize, '120px');
     assert.equal(layout.victim.color, 'rgb(255, 0, 0)');
     assert.equal(layout.villain.color, 'rgb(255, 0, 0)');
-    assert.equal(layout.footer.top, 1060);
-    assert.equal(layout.footer.height, 20);
+    assert.equal(layout.footer.top, 1042);
+    assert.equal(layout.footer.height, 38);
     assert.equal(layout.footer.fontSize, '30px');
+    assert.equal(layout.footer.lineHeight, '36px');
     assert.match(layout.footer.fontFamily, /Arial Narrow/);
   } finally {
     await closeSite(site);
@@ -353,46 +355,87 @@ async function testCharacterHover(browser, baseUrl) {
   const site = await openSite(browser, baseUrl, [], { viewport: { width: 1920, height: 1080 } });
   try {
     const page = site.page;
+    const ordinaryCharacters = page.locator('#heroText > .character');
+    const first = ordinaryCharacters.first();
+    const firstBoundsBefore = await first.boundingBox();
+    const secondBoundsBefore = await ordinaryCharacters.nth(1).boundingBox();
+    assert.ok(firstBoundsBefore && secondBoundsBefore, 'Ordinary headline text must be hoverable.');
 
-    async function assertEmphasis(characterLocator, scopeSelector) {
-      const bounds = await characterLocator.boundingBox();
-      assert.ok(bounds, 'Every visible text area must contain hoverable character spans.');
-      await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    await page.mouse.move(firstBoundsBefore.x + firstBoundsBefore.width / 2,
+      firstBoundsBefore.y + firstBoundsBefore.height / 2);
 
-      const index = Number(await characterLocator.getAttribute('data-hover-index'));
-      const levels = await page.evaluate(({ scopeSelector, index }) => {
-        const root = document.querySelector(scopeSelector);
-        const characterAt = (position) => root.querySelector('.character[data-hover-index="' + position + '"]');
-        return {
-          target: getComputedStyle(characterAt(index)).fontWeight,
-          near: getComputedStyle(characterAt(index + 2)).fontWeight,
-          outer: getComputedStyle(characterAt(index + 3)).fontWeight,
-          beyond: getComputedStyle(characterAt(index + 6)).fontWeight
-        };
-      }, { scopeSelector, index });
+    const ordinaryState = await page.evaluate(() => {
+      const characters = [...document.querySelectorAll('#heroText > .character')];
+      return {
+        weights: [0, 2, 3, 6].map((index) => getComputedStyle(characters[index]).fontWeight),
+        strokes: [0, 2, 3, 6].map((index) => getComputedStyle(characters[index]).webkitTextStrokeWidth)
+      };
+    });
+    assert.deepEqual(ordinaryState.weights, ['400', '400', '400', '400'],
+      'Hover must not change font metrics or trigger reflow.');
+    assert.deepEqual(ordinaryState.strokes, ['0.5px', '0.3px', '0.15px', '0px']);
 
-      assert.deepEqual(levels, { target: '700', near: '600', outer: '500', beyond: '400' });
-    }
-
-    assert.ok(await page.locator('#heroText .character').count() > 20,
-      'All visible headline characters, not just the two download words, must be wrapped.');
-    assert.ok(await page.locator('#footerText .character').count() > 3,
-      'The copyright footer must receive the same hover treatment.');
-
-    await assertEmphasis(page.locator('#heroText .character').first(), '#heroText');
-    await page.mouse.move(10, 10);
-    await assertEmphasis(page.locator('#installerDownload .character').first(), '#heroText');
-    await page.mouse.move(10, 10);
-    await assertEmphasis(page.locator('#footerText .character').first(), '#footerText');
+    const firstBoundsAfter = await first.boundingBox();
+    const secondBoundsAfter = await ordinaryCharacters.nth(1).boundingBox();
+    assert.equal(firstBoundsAfter.x, firstBoundsBefore.x);
+    assert.equal(firstBoundsAfter.width, firstBoundsBefore.width);
+    assert.equal(secondBoundsAfter.x, secondBoundsBefore.x);
+    assert.equal(secondBoundsAfter.width, secondBoundsBefore.width);
 
     await page.mouse.move(10, 10);
-    const resetWeight = await page.locator('#footerText .character').first()
-      .evaluate((element) => getComputedStyle(element).fontWeight);
-    assert.equal(resetWeight, '400', 'Emphasis must reset when the pointer leaves the text.');
+    const victimWord = page.locator('#installerDownload .character').first();
+    const victimBounds = await victimWord.boundingBox();
+    assert.ok(victimBounds, 'The red victim label must remain visible without a release.');
+    await page.mouse.move(victimBounds.x + victimBounds.width / 2,
+      victimBounds.y + victimBounds.height / 2);
+
+    const wordState = await page.evaluate(() => {
+      const word = document.querySelector('#installerDownload');
+      const wordCharacters = [...word.querySelectorAll('.character')];
+      const previous = word.previousElementSibling;
+      const next = word.nextElementSibling;
+      return {
+        active: word.classList.contains('word-hovered'),
+        weights: wordCharacters.map((character) => getComputedStyle(character).fontWeight),
+        strokes: wordCharacters.map((character) => getComputedStyle(character).webkitTextStrokeWidth),
+        previousStroke: getComputedStyle(previous).webkitTextStrokeWidth,
+        nextStroke: getComputedStyle(next).webkitTextStrokeWidth
+      };
+    });
+    assert.equal(wordState.active, true, 'Hovering the red word must activate whole-word emphasis.');
+    assert.ok(wordState.weights.every((weight) => weight === '400'),
+      'Whole-word emphasis must not change font metrics.');
+    assert.ok(wordState.strokes.every((stroke) => stroke === '0.65px'),
+      'Every character in the red word must become bold together.');
+    assert.equal(wordState.previousStroke, '0px', 'Text before the red word must not receive neighbour emphasis.');
+    assert.equal(wordState.nextStroke, '0px', 'Text after the red word must not receive neighbour emphasis.');
+
+    await page.mouse.move(10, 10);
+    const villainWord = page.locator('#finderDownload .character').first();
+    const villainBounds = await villainWord.boundingBox();
+    await page.mouse.move(villainBounds.x + villainBounds.width / 2,
+      villainBounds.y + villainBounds.height / 2);
+    assert.equal(await page.locator('#finderDownload').evaluate((element) =>
+      element.classList.contains('word-hovered')), true,
+      'The villain label must use the same whole-word emphasis.');
+
+    await page.mouse.move(10, 10);
+    const footerCharacter = page.locator('#footerText .character').first();
+    const footerBounds = await footerCharacter.boundingBox();
+    await page.mouse.move(footerBounds.x + footerBounds.width / 2,
+      footerBounds.y + footerBounds.height / 2);
+    const footerStroke = await footerCharacter.evaluate((element) =>
+      getComputedStyle(element).webkitTextStrokeWidth);
+    assert.equal(footerStroke, '0.5px', 'Footer characters must use the same non-reflowing hover effect.');
+
+    await page.mouse.move(10, 10);
+    const resetStroke = await first.evaluate((element) =>
+      getComputedStyle(element).webkitTextStrokeWidth);
+    assert.equal(resetStroke, '0px', 'Emphasis must reset when the pointer leaves the text.');
   } finally {
     await closeSite(site);
   }
-  console.log('PASS: the entire headline, both download labels and footer use +3 / +2 / +1 character emphasis.');
+  console.log('PASS: static text metrics, stable character hover, whole-word red-label hover and un-clipped footer.');
 }
 
 async function testKeyboardAndAccessibility(browser, baseUrl) {
