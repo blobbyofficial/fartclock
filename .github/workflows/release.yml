@@ -76,6 +76,9 @@ jobs:
               if (match[4] && match[4].split('.').some(id => /^0[0-9]+$/.test(id))) fail('Numeric prerelease identifiers must not contain leading zeroes.');
               if (channel === 'preview' && !match[4]) fail('Preview releases must use a prerelease SemVer suffix, such as -alpha.1.');
               if (channel === 'stable' && match[4]) fail('Stable releases cannot use a prerelease SemVer suffix.');
+              if (alphaTestingDeferred && match[4] && match[4].split('.')[0] !== 'alpha') {
+                fail('ALPHA-TESTING-DEFERRED requires an -alpha prerelease version, such as 0.1.0-alpha.1.');
+              }
               try {
                 await github.rest.git.getRef({owner: context.repo.owner, repo: context.repo.repo, ref: `tags/v${version}`});
                 fail(`Tag v${version} already exists. Select a new version rather than replacing a published tag.`);
