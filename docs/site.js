@@ -72,9 +72,9 @@
     }
 
     function handlePointerPosition(event) {
-      const hit = typeof document.elementFromPoint === 'function'
-        ? document.elementFromPoint(event.clientX, event.clientY)
-        : event.target;
+      // The per-character spans are the actual event targets. Avoid elementFromPoint:
+      // on narrow whitespace boxes it can resolve to an adjacent glyph.
+      const hit = event.target;
 
       const word = hit && typeof hit.closest === 'function'
         ? hit.closest('.download-link')

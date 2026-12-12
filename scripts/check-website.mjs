@@ -12,8 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-8',
-  'site.js?v=20261212-8',
+  'site.css?v=20261212-9',
+  'site.js?v=20261212-9',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
