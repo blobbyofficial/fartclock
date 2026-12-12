@@ -120,7 +120,11 @@
       const target = event.target && typeof event.target.closest === 'function'
         ? event.target.closest('.character')
         : null;
-      emphasize(target ? Number(target.dataset.hoverIndex) : -1);
+      const firstCharacter = !target && event.target && typeof event.target.querySelector === 'function'
+        ? event.target.querySelector('.character')
+        : null;
+      const focusedCharacter = target || firstCharacter;
+      emphasize(focusedCharacter ? Number(focusedCharacter.dataset.hoverIndex) : -1);
     });
 
     root.addEventListener('focusout', () => {
@@ -131,6 +135,7 @@
   // All visible text is covered, including the sentence, both download labels and the footer.
   installCharacterHover(byId('main'));
   installCharacterHover(byId('footerText'));
+  installCharacterHover(byId('siteNav'));
 
   function setUnavailable(link) {
     link.removeAttribute('href');

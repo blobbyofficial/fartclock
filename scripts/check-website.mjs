@@ -12,8 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-6',
-  'site.js?v=20261212-6',
+  'site.css?v=20261212-7',
+  'site.js?v=20261212-7',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
@@ -22,7 +22,7 @@ for (const text of [
   assert.ok(source.includes(text.toLowerCase()), 'Website is missing required content or styling: ' + text);
 }
 
-for (const id of ['main', 'heroText', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
+for (const id of ['siteNav', 'repoLink', 'main', 'heroText', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
   assert.match(html, new RegExp('id="' + id + '"'), 'Website is missing element id: ' + id);
 }
 
@@ -45,7 +45,8 @@ for (const match of html.matchAll(/\b(?:href|src)="([^"]+)"/gi)) {
 
 for (const match of html.matchAll(/<a\b([^>]*)>/gi)) {
   const attributes = match[1];
-  if (/\bhref=/i.test(attributes)) {
+  const id = attributes.match(/\bid="([^"]+)"/i)?.[1];
+  if (['installerDownload', 'finderDownload', 'checksumsDownload'].includes(id) && /\bhref=/i.test(attributes)) {
     assert.match(attributes, /\baria-disabled="false"|\btabindex="-1"/i,
       'Download anchors must start without an active URL.');
   }
@@ -62,8 +63,21 @@ assert.match(html, /<meta name="viewport"/i, 'A responsive viewport declaration 
 assert.match(html, /id="releaseDetails"[^>]*\bhidden\b/i, 'Release metadata must remain hidden even if stylesheets are stale.');
 assert.match(html, /id="installerDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable host download must be inert and not keyboard-focusable.');
 assert.match(html, /id="finderDownload"[^>]*aria-disabled="true"[^>]*tabindex="-1"/i, 'Unavailable control-panel download must be inert and not keyboard-focusable.');
-assert.doesNotMatch(html, /<header\b|<nav\b|<section\b|role-card/i,
-  'The public landing page should not add visible navigation or content sections.');
+assert.equal([...html.matchAll(/<nav\b/gi)].length, 1,
+  'The page must contain exactly one minimal navigation element.');
+assert.match(html, /<nav class="site-nav" id="siteNav" aria-label="Site navigation">/i,
+  'A single top-right navigation element is required.');
+assert.match(html, /id="repoLink"[\s\S]*?href="https:\/\/github\.com\/blobbyofficial\/fartclock"/i,
+  'The repo link must point to the official FartClock GitHub repository.');
+assert.match(html, /id="repoLink"[\s\S]*?target="_blank"[\s\S]*?rel="noopener noreferrer"/i,
+  'The external repository link must open safely in a new tab.');
+assert.match(css, /\.site-nav[\s\S]*?font-family:\s*"Arial Narrow"/i,
+  'The repo link must use Arial Narrow.');
+assert.ok(js.includes("installCharacterHover(byId('siteNav'))"),
+  'The repo link must use the shared character hover behaviour.');
+assert.doesNotMatch(html, /<header\b|<section\b|role-card/i,
+  'The landing page must not add extra sections or cards.');
+
 const csp = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || '';
 for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "img-src 'self'", 'connect-src https://api.github.com', "base-uri 'none'", "object-src 'none'", "form-action 'none'"]) {
   assert.ok(csp.includes(directive), 'The website CSP is missing required directive: ' + directive);
