@@ -214,7 +214,7 @@
             ? 'FartClock is a host-only Windows tray utility. This experimental preview has incomplete packages and has not completed physical Windows or second-device QA. Finder is discovery-only and remote control is unavailable.'
             : 'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. A release is listed, but its packages have not all passed the website checks.',
           validationOutstanding
-            ? tag + ' is an experimental preview with incomplete packages. Physical Windows, audio/tray/session, installer and second-device discovery QA remains outstanding and must be completed before stable release. Verify all package hashes before installation.'
+            ? tag + ' is an experimental preview with incomplete packages. Downloads remain disabled until all required package assets and the checksum file are present. Physical Windows, audio/tray/session, installer and second-device discovery QA remains outstanding and must be completed before stable release. Verify all package hashes before installation.'
             : 'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
           validationOutstanding
             ? tag + ' experimental preview — packages incomplete; physical QA outstanding.'
@@ -233,7 +233,7 @@
         (validationOutstanding ? ' · physical QA outstanding' : '');
       setReleaseContext(
         validationOutstanding
-          ? 'FartClock is a host-only Windows tray utility with a local dashboard. Preview releases remain experimental until a stable release is available; physical Windows and second-device QA is outstanding. Finder is discovery-only and remote control is unavailable.'
+          ? 'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' is an experimental preview; physical Windows and second-device QA is outstanding until a stable release is available. Finder is discovery-only and remote control is unavailable.'
           : 'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
         validationOutstanding
           ? tag + ' is an experimental preview. Physical Windows, audio/tray/session, installer and second-device discovery QA is outstanding and must be completed before a stable release. The host-only security boundary remains in force. Verify packages with the published SHA-256 checksum file.'
