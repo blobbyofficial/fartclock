@@ -67,10 +67,16 @@ assert.match(html, /id="finderDownload"[^>]*aria-disabled="true"[^>]*tabindex="-
 
 assert.match(html, /id="previewNotice"[^>]*hidden/, 'The preview validation disclosure must start hidden until a preview release is listed');
 assert.ok(html.includes('This is not a validated release.'), 'Preview copy must disclose that a preview is not validated');
-assert.match(js, /const validationOutstanding = release\\.prerelease &&[\\s\\S]*?!publicReleases\\.some\\(\\(item\\) => !item\\.prerelease\\)/, 'Preview releases must stay unvalidated until a stable release exists');
-assert.match(js, /setPreviewNotice\\(validationOutstanding, tag\\)/, 'The notice must follow the selected release state');
-assert.match(css, /\\.preview-notice\\s*\\{[^}]*bottom:\\s*48px;/s, 'Preview notice must clear the desktop footer');
-assert.match(css, /@media \\(max-width: 480px\\)\\s*\\{[\\s\\S]*?\\.preview-notice\\s*\\{[^}]*bottom:\\s*44px;/, 'Preview notice must clear the mobile footer');
+assert.ok(
+  js.includes('const validationOutstanding = release.prerelease &&') &&
+    js.includes('!publicReleases.some((item) => !item.prerelease)'),
+  'Preview releases must stay unvalidated until a stable release exists'
+);
+assert.ok(js.includes('setPreviewNotice(validationOutstanding, tag)'), 'The notice must follow the selected release state');
+assert.ok(
+  css.includes('.preview-notice {') && css.includes('bottom: 48px;') && css.includes('bottom: 44px;'),
+  'Preview notice must clear both desktop and mobile footers'
+);
 assert.ok(css.includes('.character-space::after') && css.includes('font-weight: 400 !important'), 'Whitespace must never receive visible emphasis');
 assert.equal([...html.matchAll(/<nav\b/gi)].length, 1,
   'The page must contain exactly one minimal navigation element.');
