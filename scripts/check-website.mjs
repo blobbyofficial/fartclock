@@ -78,7 +78,7 @@ assert.match(html, /<link rel="icon"/i, 'A favicon declaration is required');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile typography styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
-assert.match(css, /font-weight:\s*700/, 'The hover effect must support the strongest emphasis level.');
+assert.match(css, /-webkit-text-stroke-width:\s*0\.5px/, 'The hover effect must support the strongest emphasis without changing font metrics.');
 assert.match(js, /distance <= 2 \? 2 : distance <= 5 \? 1/, 'The hover effect must taper across two and then three neighbouring characters.');
 assert.match(js, /remote dashboard control is unavailable/i,
   'Release announcements must retain the host-only alpha limitation.');
