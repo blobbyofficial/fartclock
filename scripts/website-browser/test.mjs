@@ -321,7 +321,7 @@ async function testReferenceLayout(browser, baseUrl) {
     assert.equal(layout.heading.fontSize, '100px');
     assert.equal(layout.heading.fontWeight, '400');
     assert.equal(layout.heading.centerY, 540, 'The headline must be centred vertically in the full viewport.');
-    assert.equal(layout.mainHeight, 1080, 'The main area must occupy the full viewport height.');
+    assert.equal(layout.heading.mainHeight, 1080, 'The main area must occupy the full viewport height.');
     assert.match(layout.heading.fontFamily, /Arial/);
     assert.equal(layout.victim.fontSize, '120px');
     assert.equal(layout.villain.fontSize, '120px');
