@@ -93,6 +93,16 @@ body {
   -webkit-text-stroke-width: 0.5px;
 }
 
+/* Spaces remain visually normal but still act as the centre of the hover effect. */
+.character-space,
+.character-space.weight-1,
+.character-space.weight-2,
+.character-space.weight-3,
+.download-link.word-hovered .character-space {
+  font-weight: 400 !important;
+  -webkit-text-stroke-width: 0 !important;
+}
+
 /* A download word becomes bold as one unit, with no neighbouring emphasis. */
 .download-link.word-hovered .character {
   -webkit-text-stroke-width: 0.65px;

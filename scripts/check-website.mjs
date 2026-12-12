@@ -12,8 +12,8 @@ for (const text of [
   '© FartClock',
   'Arial Narrow',
   'font-size: clamp(28px, 5.208333vw, 100px)',
-  'site.css?v=20261212-3',
-  'site.js?v=20261212-3',
+  'site.css?v=20261212-4',
+  'site.js?v=20261212-4',
   'font-size: 1.2em',
   'Finder is discovery-only',
   'remote control is unavailable'
@@ -80,6 +80,8 @@ assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required'
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
 assert.match(css, /-webkit-text-stroke-width:\s*0\.5px/, 'The hover effect must support the strongest emphasis without changing font metrics.');
 assert.match(js, /distance <= 2 \? 2 : distance <= 5 \? 1/, 'The hover effect must taper across two and then three neighbouring characters.');
+assert.match(js, /character-space/, 'Whitespace must remain a hover target in the character sequence.');
+assert.ok(css.includes('character-space.weight-3') && css.includes('-webkit-text-stroke-width: 0 !important'), 'Whitespace must never receive visible emphasis.');
 assert.match(js, /remote dashboard control is unavailable/i,
   'Release announcements must retain the host-only alpha limitation.');
 assert.doesNotMatch(css, /animation\s*:/i, 'Public site should not add decorative CSS animations.');

@@ -24,13 +24,9 @@
     for (const textNode of textNodes) {
       const fragment = document.createDocumentFragment();
       for (const glyph of Array.from(textNode.nodeValue || '')) {
-        if (/\s/u.test(glyph)) {
-          fragment.appendChild(document.createTextNode(glyph));
-          continue;
-        }
-
+        const isSpace = /\s/u.test(glyph);
         const character = document.createElement('span');
-        character.className = 'character';
+        character.className = isSpace ? 'character character-space' : 'character';
         character.dataset.hoverIndex = String(characters.length);
         character.textContent = glyph;
         characters.push(character);

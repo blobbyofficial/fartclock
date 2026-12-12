@@ -373,7 +373,37 @@ async function testCharacterHover(browser, baseUrl) {
     });
     assert.deepEqual(ordinaryState.weights, ['400', '400', '400', '400'],
       'Hover must not change font metrics or trigger reflow.');
-    assert.deepEqual(ordinaryState.strokes, ['0.5px', '0.3px', '0.15px', '0px']);
+    assert.deepEqual(ordinaryState.strokes, ['0.5px', '0.3px', '0px', '0px'],
+      'Whitespace must count towards the hover distance but never receive visible emphasis.');
+
+    await page.mouse.move(10, 10);
+    const firstSpace = page.locator('#heroText > .character-space').first();
+    const spaceBounds = await firstSpace.boundingBox();
+    assert.ok(spaceBounds && spaceBounds.width > 0,
+      'Space characters must be represented by hoverable inline spans.');
+    await page.mouse.move(spaceBounds.x + spaceBounds.width / 2,
+      spaceBounds.y + spaceBounds.height / 2);
+
+    const spaceIndex = Number(await firstSpace.getAttribute('data-hover-index'));
+    const spaceState = await page.evaluate((index) => {
+      const characters = [...document.querySelectorAll('#heroText > .character')];
+      const strokeAt = (offset) => getComputedStyle(characters[index + offset]).webkitTextStrokeWidth;
+      const weightAt = (offset) => getComputedStyle(characters[index + offset]).fontWeight;
+      return {
+        spaceStroke: strokeAt(0),
+        spaceWeight: weightAt(0),
+        neighbours: [-2, -1, 1, 2].map(strokeAt),
+        outerCharacters: [-3, 3, 5].map(strokeAt)
+      };
+    }, spaceIndex);
+    assert.equal(spaceState.spaceStroke, '0px',
+      'The space under the cursor must not become bold.');
+    assert.equal(spaceState.spaceWeight, '400',
+      'The space under the cursor must retain its normal font weight.');
+    assert.deepEqual(spaceState.neighbours, ['0.3px', '0.3px', '0.3px', '0.3px'],
+      'The two neighbouring characters on each side must still receive level-two emphasis.');
+    assert.deepEqual(spaceState.outerCharacters, ['0.15px', '0.15px', '0.15px'],
+      'The next three characters must still receive level-one emphasis.');
 
     const firstBoundsAfter = await first.boundingBox();
     const secondBoundsAfter = await ordinaryCharacters.nth(1).boundingBox();
