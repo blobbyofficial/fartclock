@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"errors"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -12,6 +13,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -165,6 +167,73 @@ func TestCheckManifestRejectsTrailingJSONAndWrongChannel(t *testing.T) {
 				t.Fatal("expected invalid manifest to be rejected")
 			}
 		})
+	}
+}
+
+func TestVersionMustMatchUpdateChannel(t *testing.T) {
+	tests := []struct {
+		name    string
+		version string
+		channel string
+		want    bool
+	}{
+		{name: "stable version on stable channel", version: "0.2.0", channel: "stable", want: true},
+		{name: "preview version on preview channel", version: "0.2.0-alpha.1", channel: "preview", want: true},
+		{name: "prerelease cannot enter stable channel", version: "0.2.0-alpha.1", channel: "stable", want: false},
+		{name: "stable version cannot enter preview channel", version: "0.2.0", channel: "preview", want: false},
+		{name: "unknown channel rejected", version: "0.2.0", channel: "nightly", want: false},
+		{name: "invalid version rejected", version: "not-semver", channel: "stable", want: false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := versionMatchesChannel(tt.version, tt.channel); got != tt.want {
+				t.Fatalf("versionMatchesChannel(%q, %q) = %t, want %t", tt.version, tt.channel, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCheckManifestRejectsVersionChannelMismatch(t *testing.T) {
+	tests := []struct {
+		name, version, channel string
+	}{
+		{name: "stable feed contains a prerelease", version: "0.2.0-alpha.1", channel: "stable"},
+		{name: "preview feed contains a stable version", version: "0.2.0", channel: "preview"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			payload := Manifest{
+				Version: tt.version, Channel: tt.channel, Published: true,
+				InstallerURL: "https://github.com/blobbyofficial/fartclock/releases/download/v" + tt.version + "/FartClock-Setup.exe",
+				SHA256: strings.Repeat("a", 64),
+			}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				_ = json.NewEncoder(w).Encode(payload)
+			}))
+			defer server.Close()
+			if _, err := checkManifest(context.Background(), "0.1.0", tt.channel, server.URL, server.Client()); err == nil {
+				t.Fatal("mismatched version/channel manifest was accepted")
+			}
+		})
+	}
+}
+
+func TestDownloadVerifiedRejectsVersionChannelMismatch(t *testing.T) {
+	manifest := Manifest{
+		Version: "0.2.0", Channel: "preview", Published: true,
+		InstallerURL: "https://github.com/blobbyofficial/fartclock/releases/download/v0.2.0/FartClock-Setup.exe",
+		SHA256: strings.Repeat("a", 64),
+	}
+	var requested atomic.Bool
+	client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		requested.Store(true)
+		return nil, errors.New("download should not start for a channel mismatch")
+	})}
+	if _, err := downloadVerified(context.Background(), manifest, t.TempDir(), client); err == nil {
+		t.Fatal("mismatched version/channel installer was accepted")
+	}
+	if requested.Load() {
+		t.Fatal("installer request started despite a version/channel mismatch")
 	}
 }
 
