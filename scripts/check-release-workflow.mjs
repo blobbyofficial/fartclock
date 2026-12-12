@@ -11,12 +11,13 @@ const soundImporterTests = await readFile('scripts/test-sound-importer.ps1', 'ut
 assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test must hold the real single-instance mutex while attempting uninstall');
 assert.match(installerSmoke, /Uninstall removed program files while FartClock\.SingleInstance was held/, 'Windows smoke test must confirm uninstall refusal preserves the installation');
 
-assert.match(buildWorkflow, /Test sound asset handoff importer[\\s\\S]*?test-sound-importer\\.ps1/, 'Windows package workflow must test the sound handoff importer');
-assert.match(soundImporter, /SHA-256 mismatch/, 'Sound importer must verify the supplied checksum manifest');
-assert.match(soundImporter, /Assert-PCM-WAV/, 'Sound importer must reject invalid or unsupported WAV assets');
-assert.match(soundImporter, /-not \\$Force/, 'Sound importer must protect differing working-tree assets unless explicitly forced');
-assert.match(soundImporterTests, /Explicit -Force/, 'Sound importer tests must cover the explicit overwrite path');
-assert.match(soundImporterTests, /without -Force/, 'Sound importer tests must cover protection of existing assets');
+assert.ok(buildWorkflow.includes('Test sound asset handoff importer') && buildWorkflow.includes('test-sound-importer.ps1'),
+  'Windows package workflow must test the sound handoff importer');
+assert.ok(soundImporter.includes('SHA-256 mismatch'), 'Sound importer must verify the supplied checksum manifest');
+assert.ok(soundImporter.includes('Assert-PCM-WAV'), 'Sound importer must reject invalid or unsupported WAV assets');
+assert.ok(soundImporter.includes('-not $Force'), 'Sound importer must protect differing working-tree assets unless explicitly forced');
+assert.ok(soundImporterTests.includes('Explicit -Force'), 'Sound importer tests must cover the explicit overwrite path');
+assert.ok(soundImporterTests.includes('without -Force'), 'Sound importer tests must cover protection of existing assets');
 const manifestBuilder = await readFile('scripts/release-manifest.cjs', 'utf8');
 const manifestTests = await readFile('scripts/test-release-manifest.cjs', 'utf8');
 const publicationHelper = await readFile('scripts/release-publication.cjs', 'utf8');
