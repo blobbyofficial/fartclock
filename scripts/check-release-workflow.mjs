@@ -89,6 +89,11 @@ assert.match(releaseWorkflow, /^  deploy-site:[\s\S]*?permissions:\n      action
 for (const asset of ['FartClock-Setup.exe', 'FartClock-Villain.zip', 'SHA256SUMS.txt', 'VERSION.txt']) {
   assert.ok(release.includes(asset), 'Release workflow is missing package asset: ' + asset);
 }
+
+assert.match(releaseWorkflow, /go build[^\n]*main\.version=\$env:RELEASE_VERSION[^\n]*build\/FartClock\.exe/,
+  'Release host executable must embed the selected release version.');
+assert.match(releaseWorkflow, /go build[^\n]*main\.version=\$env:RELEASE_VERSION[^\n]*build\/FartClock-Villain\.exe/,
+  'Release Villain executable must embed the selected release version.');
 assert.match(releaseWorkflow, /Get-FileHash[^\n]*SHA256/, 'Release workflow must generate package checksums');
 assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Villain version');
 assert.match(releaseWorkflow, /test-installer-smoke\.ps1/, 'Release workflow must smoke-test fresh install and uninstall before publication');
