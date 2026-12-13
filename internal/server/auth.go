@@ -440,7 +440,7 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 		// only the separate, certificate-pinned HTTPS listener reaches this
 		// authenticated controller/API path.
 		if r.TLS == nil {
-			writeError(w, http.StatusForbidden, "remote control requires HTTPS; this host currently serves plain HTTP")
+			writeError(w, http.StatusForbidden, "remote controller requests must use the dedicated HTTPS endpoint on TCP 47823")
 			return
 		}
 		if !s.auth.remoteEnabled() {
