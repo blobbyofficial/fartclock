@@ -129,7 +129,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 ### 5. Website — 8%
 
 - [x] Product, installation, host-only scope, security warnings and release-state content are implemented. **COMPLETE**
-- [x] Release loader checks the expected official installer, Finder ZIP and checksum assets and fails closed on incomplete releases. **COMPLETE**
+- [x] Release loader checks the expected official installer, Villain ZIP and checksum assets and fails closed on incomplete releases. The published alpha.1's legacy Finder asset remains unchanged. **COMPLETE**
 - [x] CI validates local links/assets, CSP and release state, and runs the website browser test. **COMPLETE**
 - [ ] Confirm GitHub Pages environment required-reviewer protection and inspect the deployed site at desktop/mobile widths after owner-approved deployment. **OWNER CONFIGURATION / VERIFICATION OUTSTANDING** — no deployment was triggered.
 
@@ -137,7 +137,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 
 - [x] Inno Setup per-user host installer, startup registration, shortcuts, upgrade handling and preservation of user settings/sounds are implemented. **COMPLETE**
 - [x] The legacy Finder package was used for the alpha.1 release. PR #16 replaces it on development with a separate Villain ZIP containing its own executable, icon and matching `VERSION.txt`; Windows CI validates package contents and hashes. **DEVELOPMENT PACKAGE COMPLETE; PHYSICAL QA OPEN**
-- [x] Windows CI builds Setup.exe and Finder ZIP and smoke-tests fresh install, upgrade, legacy cleanup and uninstall/data preservation. **COMPLETE on hosted runner**
+- [x] Windows CI builds Setup.exe and the separate Villain ZIP, and smoke-tests fresh install, upgrade, legacy cleanup and uninstall/data preservation. The alpha.1 legacy Finder asset remains historical. **COMPLETE on hosted runner; physical QA open**
 - [ ] Verify clean standard-user Windows 11 install, update, interrupted upgrade/rollback, uninstall and preservation on physical machines. **DEFERRED UNTIL AFTER FIRST PREVIEW ALPHA; REQUIRED BEFORE STABLE**
 
 ### 7. Security and reliability — 12%
