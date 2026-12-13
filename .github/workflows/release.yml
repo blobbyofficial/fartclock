@@ -44,6 +44,11 @@ jobs:
               return;
             }
             const repo = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
+            const ownerLogin = repo.data.owner.login;
+            if (!ownerLogin || String(context.actor || '').toLowerCase() !== String(ownerLogin).toLowerCase()) {
+              fail('Only the repository owner (@' + ownerLogin + ') may dispatch a public release; the owner must supply the PUBLISH confirmation and testing acknowledgement.');
+              return;
+            }
             if (repo.data.visibility !== 'public') fail('The repository must be public before publishing a public alpha/release.');
             try {
               const pages = await github.rest.repos.getPages({owner: context.repo.owner, repo: context.repo.repo});
