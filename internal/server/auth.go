@@ -423,7 +423,7 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			return
 		}
 		switch r.URL.Path {
-		case "/", "/api/connect", "/api/pair/request", "/api/pair/complete":
+		case "/", "/api/connect", "/api/pair/request", "/api/pair/complete", "/api/pair/cancel":
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -546,6 +546,45 @@ func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
 		"ok": true, "requestId": id, "expiresAt": pending.ExpiresAt,
 		"expiresInMs": time.Until(pending.ExpiresAt).Milliseconds(),
 	})
+}
+
+func (s *Server) pairCancel(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if r.TLS == nil {
+		writeError(w, http.StatusForbidden, "remote pairing cancellation requires HTTPS")
+		return
+	}
+	var req pairingCompletionBody
+	if err := decodeJSON(w, r, &req, 4<<10); err != nil || req.RequestID == "" {
+		writeError(w, http.StatusBadRequest, "invalid pairing cancellation request")
+		return
+	}
+	remoteIP := remoteAddressIP(r)
+	if !s.auth.allowPairingPoll(remoteIP, time.Now()) {
+		writeError(w, http.StatusTooManyRequests, "too many pairing status requests; try again shortly")
+		return
+	}
+	s.auth.mu.Lock()
+	pending := s.auth.pending[req.RequestID]
+	if pending == nil {
+		// Idempotent cancellation: a host approval may already have timed out
+		// or been completed. No other device can discover a request by ID.
+		s.auth.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	if pending.RemoteIP != remoteIP {
+		// Do not reveal whether a request ID belongs to another device.
+		s.auth.mu.Unlock()
+		writeError(w, http.StatusGone, "pairing request expired or already used")
+		return
+	}
+	delete(s.auth.pending, req.RequestID)
+	s.auth.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *Server) pairComplete(w http.ResponseWriter, r *http.Request) {
