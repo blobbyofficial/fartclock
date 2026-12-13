@@ -108,3 +108,29 @@ func TestSendTrayDeliversManageDevicesEvent(t *testing.T) {
 		t.Fatal("Manage devices event was not delivered")
 	}
 }
+
+func TestVillainTrayActionForCommandMapsControllerActionsOnly(t *testing.T) {
+	previous := activeTrayVillain
+	activeTrayVillain = true
+	t.Cleanup(func() { activeTrayVillain = previous })
+	tests := []struct {
+		name string
+		command uintptr
+		want string
+	}{
+		{name: "open Villain", command: cmdVillainOpen, want: "open"},
+		{name: "scan for hosts", command: cmdVillainScan, want: "scan"},
+		{name: "exit Villain", command: cmdVillainExit, want: "exit"},
+		{name: "host playback action is not in the Villain menu", command: cmdPlay, want: ""},
+		{name: "host startup action is not in the Villain menu", command: cmdStartup, want: ""},
+		{name: "unknown controller action", command: 0xffff, want: ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := trayActionForCommand(test.command); got != test.want {
+				t.Fatalf("trayActionForCommand(%d) = %q, want %q", test.command, got, test.want)
+			}
+		})
+	}
+}
+
