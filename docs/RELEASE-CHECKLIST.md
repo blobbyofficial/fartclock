@@ -17,12 +17,12 @@ Before the first preview alpha, all source-level security restrictions, automate
 
 ## Historical CI evidence — PR #4
 
-The following items are demonstrated by the recorded hosted CI runs. They are still required for each candidate release; they do not replace the post-publication physical QA or explicit owner approval:
+The following items are historical evidence from the original host-only/Finder packaging pipeline. PR #16 replaces the discovery-only Finder companion on development with the standalone Villain controller ZIP; the next candidate must use the current Villain package, not copy the old artifact. These automated checks do not replace post-publication physical QA or explicit owner approval:
 
-- Windows CI builds a host-only Setup.exe and a separate Finder ZIP with a matching VERSION.txt.
+- Historical baseline: Windows CI built the host-only Setup.exe and a separate legacy Finder ZIP with a matching VERSION.txt. On current development, PR #16 builds a separate Villain ZIP instead.
 - The Windows-hosted installer smoke test performs a fresh install, same-AppId reinstall/upgrade, legacy Finder cleanup, startup/shortcut checks and uninstall; settings/sounds sentinel files survive ordinary uninstall.
 - The smoke test also verifies uninstall is refused while a separate process holds the `FartClock.SingleInstance` named mutex, preserving host files, shortcut and startup registration. It releases the mutex and then completes normal uninstall; a physical test with the actual tray process is still required.
-- The latest Windows workflow artifact [16677640345](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556/artifacts/16677640345) was downloaded and inspected. The archive contains only Setup.exe, Finder.zip and SHA256SUMS.txt; both package hashes match the checksum file. Finder.zip contains only the Finder executable, icon and matching VERSION.txt. Its version is `0.0.0-dev`, so this is a development artifact, not a publishable preview.
+- Historical artifact [16677640345](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556/artifacts/16677640345) was downloaded and inspected. It contains only Setup.exe, the legacy Finder.zip and SHA256SUMS.txt, with matching package hashes. Its version is `0.0.0-dev`, so it is not a publishable preview and must not be reused for the next candidate.
 - CI tests exercise stable and preview manifest generation, exact package-byte hashing and rejection of malformed/tampered manifest values. The Windows package workflow generates and validates a preview manifest candidate from the actual Setup.exe without publishing a release or update feed. Before a future manifest commit, the release workflow checks GitHub's published release tag/channel and confirms exactly the expected three uploaded assets, URLs and byte sizes. This does not replace verification against a real approved release.
 
 The actual public release must still be rebuilt and revalidated using the owner-selected alpha version and the exact release assets. The creator default WAV is already selected and committed; no further audio import is required. Clean-machine and standard-user testing remains mandatory.
@@ -67,16 +67,16 @@ These checks demonstrate that the development source change and hosted package p
 ## Build and installer
 
 - [x] Victim Setup contains only the FartClock host executable and required host icon/assets; it does not bundle Finder. Static installer validation and the Windows hosted installer smoke test verify the separate host-only install (run 48980973534).
-- [x] Villain Finder ZIP contains only the standalone Finder executable, required icon and a `VERSION.txt` matching the build version; it does not contain the host executable or require Setup. The Windows package validator inspects the ZIP entries and version (run 48980973534).
-- [x] `SHA256SUMS.txt` contains matching SHA-256 values for Setup.exe and Finder.zip, verified against the exact build package files (run 48980973534). Final released-file hashes will be regenerated and checked during publication.
+- [x] Historical Finder ZIP validation confirms the old discovery-only companion contained only its executable, icon and matching `VERSION.txt`. The current development Villain ZIP has its own package-validation gate in PR #16's Windows workflow.
+- [x] The historical `SHA256SUMS.txt` matched Setup.exe and the legacy Finder.zip on run 48980973534. Current development candidate checksums must cover Setup.exe and the Villain ZIP; final hashes are regenerated and checked during publication.
 - [x] Release workflow rejects non-default-branch and non-owner dispatches (including non-owner re-runs). Candidate preparation is read-only; only the separate publish job gets content-write permission after the exact successful owner-built candidate has been selected and revalidated. Static workflow-gate tests and the full Linux/Windows CI passed on `661a3829`.
 - [x] Windows x64 CI passes tests, Windows-aware `go vet` and native host/Finder builds (run 48980973534).
-- [x] Inno Setup produces `FartClock-Setup.exe` with the configured candidate version and icon. The `prepare` operation builds the owner-versioned installer and Finder ZIP once, uploads the unpublished candidate and records its hashes; the separate `publish` operation downloads and revalidates that exact reviewed artifact instead of silently rebuilding different binaries.
+- [x] Inno Setup produces `FartClock-Setup.exe` with the configured candidate version and icon. The current development `prepare` operation builds the owner-versioned installer and Villain ZIP once, uploads the unpublished candidate and records its hashes; the separate `publish` operation downloads and revalidates that exact reviewed artifact instead of silently rebuilding different binaries.
 - [ ] Fresh install works as a standard user without elevation.
 - [ ] Upgrade over an older build works without duplicate Run entries or shortcuts.
 - [x] The hosted installer smoke test verifies uninstall removes program files and the startup entry while preserving user settings and uploaded-sound sentinel files (run 48980973534). This is CI smoke-test evidence, not a physical clean-machine test.
 - [ ] Silent update install closes the existing app, upgrades it, then starts exactly one new instance.
-- [ ] Setup and Finder checksums are attached to the release.
+- [ ] Setup and Villain checksums are attached to the next release; retain the alpha.1 legacy Finder assets unchanged.
 
 ## Application behaviour
 
@@ -112,7 +112,7 @@ These checks demonstrate that the development source change and hosted package p
 - [x] Updater validation distinguishes prerelease and stable versions; regression tests pass in Linux and Windows CI.
 - [x] Wrong hash, wrong host, malformed manifest and oversized downloads are rejected by source validation/regression tests in CI.
 - [ ] Update installer rollback/recovery is tested after interruption.
-- [ ] Website download cards resolve to the exact installer and Finder assets attached to the public release.
+- [ ] Website download cards resolve to the exact installer and Villain assets attached to the next public release; keep the existing alpha.1 links unchanged.
 - [ ] GitHub Pages is enabled for GitHub Actions after the repository is public.
 - [ ] Privacy, security and support copy receive final owner review. The release-note generator is implemented and tested, but the exact candidate notes and final release communication still require owner review.
 - [x] The canonical icon is reused by website favicon, installer, Start Menu shortcut, host/Villain tray and native PE application resources. CI checks the 256px artwork across ICO/SVG and extracts/verifies the native icon resources from both Windows executables. High-DPI rendering still needs physical Windows verification.
