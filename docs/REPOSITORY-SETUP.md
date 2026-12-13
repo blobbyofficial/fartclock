@@ -71,4 +71,12 @@ The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` 
 
 ## Required approval protection
 
-Before the first manually dispatched deployment, open **Settings → Environments → github-pages** and configure the repository owner as a required reviewer. Enable the environment's self-review restriction where available. Manual dispatch prevents automatic docs-push deployment; the protected environment is the separate approval gate that prevents another maintainer from deploying without owner review. Confirm the protection rule in repository settings before dispatching. The workflow files name the `github-pages` environment, but its required-reviewer rule is external repository configuration and has not been verified or configured through this development work.
+Before the first manually dispatched deployment, open **Settings → Environments → github-pages** and configure an appropriate required reviewer. This setting is external repository configuration and has not been verified through this development work.
+
+**Important: this environment approval gates the website deployment, not the GitHub release itself.** In the current workflow, the owner-approved publish job creates the GitHub release and updates the matching feed first. The later `deploy-site` job references `github-pages`; that is where the environment approval is requested. If it is rejected or never approved, the GitHub release assets may already be public, but the updated website/feed will not be deployed by that run. The owner-only `PUBLISH` confirmation remains the gate for publishing the release assets.
+
+GitHub prevents a user from approving a deployment they initiated when **Prevent self-review** is enabled—even when that user is on the required-reviewer list. Therefore:
+- If another trusted maintainer/reviewer is available, add them as a required reviewer and enable **Prevent self-review**.
+- If the repository owner is the only reviewer, leave **Prevent self-review** disabled so the owner can approve the website deployment. Otherwise the workflow will wait for an approval the owner cannot give.
+
+Manual dispatch prevents automatic docs-push deployment; the protected environment is an additional approval gate for the website job. The workflow files name the `github-pages` environment, but the required-reviewer rule has not been verified or configured through this development work. See the [GitHub environment approval documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers).
