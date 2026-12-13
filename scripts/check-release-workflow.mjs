@@ -65,6 +65,8 @@ assert.match(releaseWorkflow, /Wait for release Pages artifact registration[\s\S
 assert.doesNotMatch(releaseWorkflow, /uses: actions\/upload-pages-artifact@[^\n]*\n\s+with:\n\s+name:\s*github-pages(?:\r?\n|$)/, 'Release upload must not use the shared default artifact name');
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
 assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
+assert.match(releaseWorkflow, /const ownerLogin = repo\.data\.owner\.login;[\s\S]*?String\(context\.actor \|\| ''\)\.toLowerCase\(\) !== String\(ownerLogin\)\.toLowerCase\(\)/,
+  'Release preflight must require the authenticated dispatcher to be the repository owner');
 assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit testing deferral input is required');
 assert.match(releaseWorkflow, /^  preflight:[\s\S]*?runs-on: ubuntu-latest[\s\S]*?Verify publication gate and acknowledgements/m, 'A preflight job must always execute and report invalid release inputs');
 assert.match(releaseWorkflow, /release:[\s\S]*?needs: preflight[\s\S]*?if: needs\.preflight\.result == 'success'/, 'Publishing must only run after explicit preflight success');
