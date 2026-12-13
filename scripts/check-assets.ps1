@@ -16,7 +16,12 @@ $required = @(
   'internal/server/web/index.html',
   'internal/server/web/assets/dashboard.css',
   'internal/server/web/assets/dashboard.js',
-  'internal/server/web/assets/icon.svg'
+  'internal/server/web/assets/icon.svg',
+  'internal/controller/ui/index.html',
+  'internal/controller/ui/dashboard.css',
+  'internal/controller/ui/dashboard.js',
+  'internal/controller/ui/assets/controller-config.js',
+  'internal/controller/ui/assets/icon.svg'
 )
 foreach ($path in $required) {
   if (!(Test-Path $path)) { throw "Required asset missing: $path" }
@@ -37,6 +42,27 @@ foreach ($pair in $pairs) {
   $left = (Get-FileHash $pair[0] -Algorithm SHA256).Hash
   $right = (Get-FileHash $pair[1] -Algorithm SHA256).Hash
   if ($left -ne $right) { throw "Asset copies differ: $($pair[0]) and $($pair[1]). Run scripts/sync-dashboard.ps1 if the dashboard source changed." }
+}
+
+# The Villain has its own UI package. It intentionally shares visual assets
+# with the host dashboard but must boot through its controller-only API, not
+# the Victim's dashboard server or browser pairing flow.
+$villainHtml = Get-Content 'internal/controller/ui/index.html' -Raw
+$villainJs = Get-Content 'internal/controller/ui/dashboard.js' -Raw
+$villainConfig = Get-Content 'internal/controller/ui/assets/controller-config.js' -Raw
+if ($villainHtml -notmatch 'id="controllerGate"' -or
+    $villainHtml -notmatch 'id="appShell"' -or
+    $villainHtml -notmatch '/assets/controller-config\.js') {
+  throw 'Villain UI is missing its standalone connection gate or controller bootstrap.'
+}
+if ($villainJs -notmatch 'FARTCLOCK_ROLE === .controller.' -or
+    $villainJs -notmatch '/api/local/scan' -or
+    $villainJs -notmatch '/api/local/pair/confirm' -or
+    $villainJs -notmatch '/api/local/disconnect') {
+  throw 'Villain UI must use its own local controller API for discovery, pairing and disconnect.'
+}
+if ($villainConfig -notmatch "FARTCLOCK_ROLE = 'controller'") {
+  throw 'Villain controller role bootstrap is missing.'
 }
 if ($RequireSoundLibrary) {
   $soundRoot = 'assets/sound-library'
