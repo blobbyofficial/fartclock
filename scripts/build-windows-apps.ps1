@@ -76,9 +76,9 @@ try {
   [Environment]::SetEnvironmentVariable("GOARCH", $null, "Process")
   Invoke-Checked "go" @("install", "github.com/tc-hib/go-winres@v0.3.3")
 
-  $goBin = (& go env GOBIN).Trim()
+  $goBin = (& go env GOBIN | Out-String).Trim()
   if ([string]::IsNullOrWhiteSpace($goBin)) {
-    $goPath = (& go env GOPATH).Trim()
+    $goPath = (& go env GOPATH | Out-String).Trim()
     $goBin = Join-Path $goPath "bin"
   }
   $toolName = if ($env:OS -eq "Windows_NT") { "go-winres.exe" } else { "go-winres" }
