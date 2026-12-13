@@ -236,18 +236,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Go tests failed.' }
           go vet -unsafeptr=false ./...
           if ($LASTEXITCODE -ne 0) { throw 'Windows-aware go vet failed.' }
-      - name: Build application and Villain
+      - name: Build application and Villain with canonical native icons
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          New-Item -ItemType Directory -Force build | Out-Null
           New-Item -ItemType Directory -Force build/installer | Out-Null
-          # Keep normal PE/debug metadata; do not pack or obfuscate the apps.
-          go build -trimpath -ldflags="-H=windowsgui -X main.version=$env:RELEASE_VERSION" -o build/FartClock.exe ./cmd/fartclock
-          if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
-          go build -trimpath -ldflags="-H=windowsgui -X main.version=$env:RELEASE_VERSION" -o build/FartClock-Villain.exe ./cmd/fartclock-villain
-          if ($LASTEXITCODE -ne 0) { throw 'FartClock Villain build failed.' }
+          # The shared builder embeds and extracts the canonical icon in both PE executables.
+          ./scripts/build-windows-apps.ps1 -OutputDirectory build -Version $env:RELEASE_VERSION
       - name: Install Inno Setup
         shell: pwsh
         run: |
