@@ -1,5 +1,54 @@
 # FartClock development handover — 13 December 2026
 
+## Follow-up audit and release-guard hardening — 13 December 2026
+
+This section supersedes earlier handover statements below where the verification baseline, progress figures or remaining release gates have since changed.
+
+### Repository and CI state
+
+- The live `development` pointer at the start of this audit was `0624ae856dc3d793615e42fa9f9c939e71e7c685`; `main` remains unchanged at `120132a8e3adbaf49a7912bed484dd5acfa04d58`.
+- Documentation-only Linux CI [run 49115517931](https://github.com/blobbyofficial/fartclock/actions/runs/49115517931) completed successfully on `0624ae8`.
+- A release-preflight owner-identity check and static regression assertion were committed on `development` in [`909da0f`](https://github.com/blobbyofficial/fartclock/commit/909da0f07e84d5d1e40c7e7160f880c77c180fc6). Only the authenticated GitHub Actions actor whose login matches the repository owner's login may proceed through release preflight; a `PUBLISH` input from another writer is insufficient.
+- Both workflows passed on that code commit: Linux CI [49116458567](https://github.com/blobbyofficial/fartclock/actions/runs/49116458567) and Windows package CI [49116458556](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556). Windows logs confirm the release-workflow guard and package contracts passed, the creator-WAV asset gate passed, the installer lifecycle smoke passed, checksums were verified and an unpublished preview-manifest candidate was generated and validated.
+- The later commits updating this handover and related project documents are documentation-only. Always query the live branch pointer before the next source change.
+
+**Important default-branch limitation:** release dispatch is required to run from the repository's default branch, `main`. The owner-identity check is currently on `development` only. It must be reviewed and merged to `main` through a PR before the actual default-branch release workflow benefits from this protection. Do not dispatch publication while that integration is outstanding. `main` was not modified directly.
+
+### Downloaded Windows artifact review
+
+Artifact: [FartClock-Windows-x64, ID 16677640345](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556/artifacts/16677640345), from run 49116458556 and commit `909da0f`. Size: 10,150,564 bytes. GitHub's artifact digest and the locally downloaded archive both matched SHA-256:
+
+`3255d95804415e056818aa97d090cf24edc435a00cc7520492a8ed8c12e8bea3`
+
+The archive contains exactly three files:
+
+| File | Bytes | SHA-256 |
+|---|---:|---|
+| `FartClock-Setup.exe` | 7,966,684 | `e872180b4a9e63ae3ec5e47df2d0a156dc94eb84fc73aa46ad4fcbb8e6ba8ffb` |
+| `FartClock-Finder.zip` | 2,688,800 | `efee5154b8c60210b0e91f302ce729f7152ef31f5b41684e15ed1c3d745cd262` |
+| `SHA256SUMS.txt` | 175 | `e363ab49a40e8f0d4cf454e896c74223c7d370bc62e11f55945c8594013e324f` |
+
+Both package hashes match the checksum file. Finder.zip contains only `FartClock-Finder.exe` (4,580,864 bytes), `assets/icon.ico` (9,830 bytes) and `VERSION.txt` (9 bytes). Its version is exactly `0.0.0-dev`; the Setup executable also contains `0.0.0-dev` version metadata. This is a development CI artifact, not a preview release and not a candidate to publish. The build workflow generated/validated an unpublished manifest candidate but did not upload it or change an update feed.
+
+On the inspected `development` branch, `docs/updates/preview.json` and `docs/updates/stable.json` both remain `published: false`, with empty installer URLs, hashes and publication timestamps. The deployed public website and GitHub Releases API could not be independently reached during this audit; live visual/download review remains part of the versioned preview-candidate review.
+
+### Recalculated progress — fixed 40-package rubric
+
+The 40-package denominator, four packages per phase, ten phase weights and all non-audio package credits remain fixed. In Phase 10, the creator-audio integration package moved from IN PROGRESS (0.25) to COMPLETE (1.00): the four creator WAVs are committed, the regular Windows workflow requires the real sound library and the actual WAVs passed the installer lifecycle smoke. This adds 0.75 credit to the previous Phase 10 score of 2.25, producing 3.00 / 4 (75.00%). No physical listening or hardware QA credit was awarded.
+
+- Full project: `(8×75 + 17×87.5 + 10×50 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×100 + 8×75) ÷ 100 = 76.875% (76.88%)`.
+- First-preview implementation/configuration scope: the testing-only Phase 8 and testing-only packages elsewhere remain excluded; eligible phase scores are P1 100%, P2 100%, P3 100%, P4 100%, P5 87.5%, P6 100%, P7 100%, P9 100% and P10 75%. `(8×100 + 17×100 + 10×100 + 12×100 + 8×87.5 + 10×100 + 12×100 + 5×100 + 8×75) ÷ 90 = 96.6667% (96.67%)`.
+
+These are weighted project-progress measures, not a release-readiness declaration. Remaining first-preview gates include required-reviewer/self-review verification for the external `github-pages` environment, the owner-versioned candidate and live-site review, owner-only guard integration into `main`, and explicit owner publication approval. Physical Windows 11, audio/tray/session, clean-machine installer, second-device and Defender/SmartScreen QA remain post-preview tasks and mandatory before stable.
+
+### Updated owner-controlled blockers
+
+1. Verify `Settings → Environments → github-pages` has the repository owner as a required reviewer and self-review prevention enabled where available. This setting is external to workflow YAML and remains unverified.
+2. Review and merge the owner-identity release-preflight guard from `development` to `main` via a reviewed PR. No direct main-branch update was made.
+3. Choose the exact alpha SemVer, review the exact rebuilt packages, checksums, generated release notes, preview manifest and public website state.
+4. The owner alone must supply the exact `ALPHA-TESTING-DEFERRED` first-preview acknowledgement and `PUBLISH` confirmation. No release or Pages deployment was triggered during this work.
+5. After preview publication, complete physical/manual QA and fix critical issues before any stable release.
+
 ## Current verified repository state
 
 Repository: https://github.com/blobbyofficial/fartclock  
