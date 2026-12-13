@@ -502,26 +502,27 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 ---
 
-## 15. Public alpha publication
+## 15. Public alpha publication and subsequent release sign-off
 
-**Priority: Critical — final gate**
+**Priority: Critical — publication / stable-release gates**
 
-- [ ] Every Critical release gate above is complete.
-- [ ] Every known Critical bug is fixed and regression-tested.
-- [ ] The user-reported repeated-click playback bug has a documented resolution.
-- [ ] The initial preview-alpha risk and `ALPHA-TESTING-DEFERRED` acknowledgement are recorded.
-- [ ] Windows clean-machine, second-device discovery, audio/tray/session and installer lifecycle QA are completed after publication and before any stable release.
-- [x] The canonical icon is reused across website, host, Villain, installer and native Windows EXE resources; hosted CI validates cross-format artwork and extracts/verifies both EXE icon resources. Physical high-DPI rendering remains open.
-- [ ] The final approved WAV has replaced the provisional default sound.
-- [ ] Victim and Villain packages are separate and correctly named.
-- [ ] Setup and Villain packages have checksums (the alpha.1 legacy Finder ZIP remains a historical release asset).
-- [ ] Website download links point to the exact release assets.
-- [ ] Stable/preview manifests are correct.
-- [ ] Privacy, security, FAQ and support copy are live.
-- [ ] Release notes clearly explain what is alpha and what is not yet supported.
-- [ ] The repository owner has reviewed the final package and explicitly approved publication.
-- [ ] Publish the first preview/alpha only after all pre-release implementation, security, automated CI/package and owner-approval gates pass; record the testing deferral honestly.
-- [ ] After publication, verify a fresh user can download, install, launch and use the host-only application, update it and uninstall it using only the public instructions.
+The first preview, `v0.1.0-alpha.1`, was published on 13 December 2026 under the explicit `ALPHA-TESTING-DEFERRED` acknowledgement. That narrow permission applies only to the already-published host-only alpha; it does not mark physical QA as passed and must not be reused automatically for alpha.2 or a stable release. PR #16 is still open on `development`; the next version must be reviewed and built from the approved `main` commit.
+
+- [x] Complete the first-preview pre-publication implementation, security, automated CI/package and owner-approval gates under the recorded alpha1 testing deferral. This does not close the physical QA gates below.
+- [x] Fix the source-level rapid-Play/repeated-click issue and cover it with core, API and browser regression tests. Real Windows/audio-device testing remains open.
+- [x] Record the initial preview-alpha risk and the `ALPHA-TESTING-DEFERRED` acknowledgement.
+- [ ] Complete Windows clean-machine, second-device discovery, audio/tray/session and installer lifecycle QA before any stable release.
+- [x] Reuse the canonical icon across website, host, Villain, installer and native Windows EXE resources; hosted CI validates cross-format artwork and extracts/verifies both EXE icon resources. Physical high-DPI rendering remains open.
+- [x] Replace the provisional default with the selected creator-supplied Fart 1 WAV; real files pass the packaging and installer lifecycle checks. Physical listening/device verification remains open.
+- [x] Build separate Victim Setup and Villain ZIP packages on development. The published alpha.1 retains its original host installer and legacy discovery-only Finder ZIP.
+- [x] Generate and validate SHA-256 checksums for the development Setup and Villain packages. Final release hashes must still be checked against the owner-approved candidate.
+- [ ] Verify the public website download links resolve to the exact assets for each published version; preserve the existing alpha.1 links until a future release is approved.
+- [x] Validate stable/preview manifests and package checksums in hosted CI; inspect the exact candidate manifest again before publication.
+- [ ] Complete owner review of privacy, security, FAQ and support copy for the next release.
+- [x] The alpha.1 release notes explain its experimental host-only scope and the outstanding physical validation.
+- [ ] Review PR #16, configure the outstanding repository protections, and obtain explicit owner approval for any later candidate. PR #16 remains unmerged.
+- [x] Publish the first preview/alpha only after the recorded pre-release gates and explicit owner approval; the alpha.1 publication and testing deferral are documented above.
+- [ ] After publication, verify a fresh user can download, install, launch, use, update and uninstall the host/Villain release using only the public instructions.
 
 ### After publication
 - [ ] Complete the outstanding Windows 11, audio/tray/session, installer and second-device discovery QA listed in Section 13 before any stable release.
