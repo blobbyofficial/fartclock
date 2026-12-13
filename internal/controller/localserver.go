@@ -216,8 +216,8 @@ func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
 		return
 	case "/api/local/pair/cancel":
 		if r.Method!=http.MethodPost{localMethodNotAllowed(w);return}
-		s.app.CancelPairing()
-		writeLocalJSON(w,http.StatusOK,map[string]bool{"ok":true})
+		hostNotified := s.app.CancelPairing(r.Context())
+		writeLocalJSON(w,http.StatusOK,map[string]bool{"ok":true,"hostNotified":hostNotified})
 		return
 	case "/api/local/disconnect":
 		if r.Method!=http.MethodPost{localMethodNotAllowed(w);return}
