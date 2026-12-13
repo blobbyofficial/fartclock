@@ -225,24 +225,41 @@ func (a *Application) PollPairing(ctx context.Context)(bool,error){
 		a.mu.Unlock()
 		// The local pairing flow was cancelled while the host was responding.
 		// The returned token is never persisted; explicitly revoke it if possible.
-		_ = client.Logout(ctx)
-		return false,errors.New("the selected host changed while approval was completing; the controller credential was not saved")
+		cause := errors.New("the selected host changed while approval was completing; the controller credential was not saved")
+		return false, revokeUnstoredCredential(ctx, client, cause)
 	}
 	if err:=a.vault.Upsert(saved);err!=nil{
 		a.mu.Unlock()
-		_ = client.Logout(ctx)
-		return false,err
+		return false, revokeUnstoredCredential(ctx, client, err)
 	}
 	if err:=a.vault.Save(a.vaultPath);err!=nil{
 		a.vault.Remove(saved.ID)
 		a.mu.Unlock()
-		_ = client.Logout(ctx)
-		return false,fmt.Errorf("host approved the pairing, but the protected credential could not be saved: %w",err)
+		cause := fmt.Errorf("host approved the pairing, but the protected credential could not be saved: %w", err)
+		return false, revokeUnstoredCredential(ctx, client, cause)
 	}
 	a.selectedPaired=true
 	a.pairing=nil
 	a.mu.Unlock()
 	return true,nil
+}
+
+type credentialRevoker interface {
+	Logout(context.Context) error
+}
+
+// revokeUnstoredCredential prevents a successfully issued host credential from
+// being silently orphaned when the controller cannot persist it locally.
+func revokeUnstoredCredential(ctx context.Context, revoker credentialRevoker, cause error) error {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	revokeCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+	if err := revoker.Logout(revokeCtx); err != nil {
+		return fmt.Errorf("%w; automatic host-side revocation also failed, so open the host's local Devices page and revoke this controller before pairing again (%v)", cause, err)
+	}
+	return cause
 }
 
 func (a *Application) Status() map[string]any {
@@ -292,12 +309,16 @@ func (a *Application) Logout(ctx context.Context)error{
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.vault.Remove(ad.ID)
-	if err:=a.vault.Save(a.vaultPath);err!=nil{return fmt.Errorf("host access was revoked, but local vault cleanup failed: %w",err)}
+	saveErr := a.vault.Save(a.vaultPath)
 	if a.selected==client {
 		a.selected.Close()
 		a.selected=nil
 		a.selectedAd=discovery.Advertisement{}
 		a.selectedPaired=false
+		a.pairing=nil
+	}
+	if saveErr != nil {
+		return fmt.Errorf("host access was revoked and this controller was disconnected, but the local protected vault could not be updated; the stale saved entry may reappear after restart: %w", saveErr)
 	}
 	return nil
 }
