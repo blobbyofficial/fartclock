@@ -86,11 +86,11 @@ assert.match(releaseWorkflow, /^  release:\n    needs: preflight\n    if: needs\
 assert.match(releaseWorkflow, /^  prepare:\n    needs: preflight\n    if: needs\.preflight\.result == 'success' && inputs\.operation == 'prepare'\n    permissions:\n      contents: read$/m, 'Preparation must be a read-only build and must not publish');
 assert.match(releaseWorkflow, /^  deploy-site:[\s\S]*?permissions:\n      actions: read\n      contents: read\n      pages: write\n      id-token: write/m, 'Pages deployment must receive only deployment permissions');
 
-for (const asset of ['FartClock-Setup.exe', 'FartClock-Finder.zip', 'SHA256SUMS.txt', 'VERSION.txt']) {
+for (const asset of ['FartClock-Setup.exe', 'FartClock-Villain.zip', 'SHA256SUMS.txt', 'VERSION.txt']) {
   assert.ok(release.includes(asset), 'Release workflow is missing package asset: ' + asset);
 }
 assert.match(releaseWorkflow, /Get-FileHash[^\n]*SHA256/, 'Release workflow must generate package checksums');
-assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Finder version');
+assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Villain version');
 assert.match(releaseWorkflow, /test-installer-smoke\.ps1/, 'Release workflow must smoke-test fresh install and uninstall before publication');
 assert.match(buildWorkflow, /test-installer-smoke\.ps1/, 'Windows package workflow must smoke-test fresh install and uninstall');
 assert.match(releaseWorkflow, /check-assets\.ps1\s+-RequireSoundLibrary/, 'Release workflow must refuse publication until all supplied sounds and the Fart 1 default are committed');

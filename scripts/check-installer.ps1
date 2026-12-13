@@ -20,7 +20,6 @@ $setup = Remove-InnoComments (Get-InnoSection 'Setup')
 $files = Remove-InnoComments (Get-InnoSection 'Files')
 $components = Remove-InnoComments (Get-InnoSection 'Components')
 $icons = Remove-InnoComments (Get-InnoSection 'Icons')
-$registry = Remove-InnoComments (Get-InnoSection 'Registry')
 $run = Remove-InnoComments (Get-InnoSection 'Run')
 $installDelete = Remove-InnoComments (Get-InnoSection 'InstallDelete')
 $uninstallDelete = Remove-InnoComments (Get-InnoSection 'UninstallDelete')
@@ -77,10 +76,19 @@ if ($iconEntries.Count -ne 1 -or $iconEntries[0] -ne '{group}\FartClock') {
     throw 'Victim Setup must create only the FartClock Start Menu shortcut; Finder must remain separate.'
 }
 
-if ($registry -notmatch 'Software\\Microsoft\\Windows\\CurrentVersion\\Run' -or
-    $registry -notmatch 'ValueName:\s*"FartClock"' -or
-    $registry -notmatch 'uninsdeletevalue') {
-    throw 'Installer must register the per-user Run entry and remove it on uninstall.'
+if ($code -notmatch 'CreateInputOptionPage\(wpSelectComponents' -or
+    $code -notmatch 'StartupOptionsPage\.Add\(''Start FartClock automatically when I sign in to Windows''\)' -or
+    $code -notmatch 'RegKeyExists\(HKCU,\s*PreviousInstallKey\)' -or
+    $code -notmatch 'RegValueExists\(HKCU,\s*StartupRunKey,\s*''FartClock''\)') {
+    throw 'Installer must provide a startup options page that preserves the existing per-user preference on upgrades.'
+}
+if ($code -notmatch 'StartupOptionsPage\.Values\[0\]\s*:=\s*True' -or
+    $code -notmatch 'RegWriteStringValue\(HKCU,\s*StartupRunKey,\s*''FartClock''') {
+    throw 'New installations must default to startup enabled and save the selected Run entry.'
+}
+if ($code -notmatch 'RegDeleteValue\(HKCU,\s*StartupRunKey,\s*''FartClock''\)' -or
+    $code -notmatch 'CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\)') {
+    throw 'Installer must remove only FartClock''s startup value when disabled or uninstalled.'
 }
 if ($run -notmatch 'Parameters:\s*"--background"') {
     throw 'Installer must launch the host in the tray.'

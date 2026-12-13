@@ -1,4 +1,4 @@
-> **First-alpha scope decision (10 December 2026):** the first release is host-only, with a local dashboard on the Windows host. Remote LAN control, pairing and phone-as-controller are deferred until HTTPS/certificate trust is implemented and tested. Remote-control endpoints must be disabled and fail closed; Finder is discovery-only. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
+> **Published `0.1.0-alpha.1` scope (10 December 2026):** that first preview is host-only, with a local dashboard on the Windows host. It remains host-only and is not retroactively changed by later development. The legacy Finder companion is discovery-only in that release. The standalone Villain controller and secure HTTPS transport are being implemented separately on `development`. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
 
 # FartClock — project readiness and public alpha checklist
 
@@ -8,26 +8,28 @@
 
 This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
 
-**Integration update (13 December 2026; current development state):** PRs [#11](https://github.com/blobbyofficial/fartclock/pull/11) and [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`; `main` remains at `120132a8e3adbaf49a7912bed484dd5acfa04d58`. The latest release-workflow source implementation is `09b23d60e3ff50abbd463ecfe8c4e7084008ff53`; it passed Linux/Windows push and PR CI ([49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622), [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616), [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336), [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343)). The two-stage owner-only workflow first prepares a versioned unpublished candidate, then requires a second owner-run publication with the exact run ID and `PUBLISH`; it rechecks source/actor/artifact/hash/manifest/release-note integrity and verifies the release tag points to the candidate source. The pinned v8.0.2 artifact downloader fails on digest mismatch. A prepare-only run cannot publish or deploy. The integration is open and ready for review in [PR #15](https://github.com/blobbyofficial/fartclock/pull/15); the PR page has the current commit and line counts; it is not merged. `main` is currently unprotected and the repository has no rulesets; the owner must configure the branch ruleset described in [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md). The `github-pages` environment approval rule remains unverified. Both update feeds remain unpublished; the GitHub Releases list is empty. No release candidate or public release has been created.
+**Standalone Villain implementation update (13 December 2026):** PR [#16](https://github.com/blobbyofficial/fartclock/pull/16) now contains a separate `FartClock-Villain.exe` application, its loopback-only bundled UI/server, validated discovery, certificate-pinned HTTPS client, TLS comparison-code pairing, host approval, DPAPI-protected token vault and a `FartClock-Villain.zip` package. The host dashboard remains local on TCP 47821; the controller API uses a separate HTTPS listener on TCP 47823 and UDP discovery remains on 47822. Linux and Windows push/PR CI passed on PR head `9e381b7f6d05b6cc6474244095d6a5ee4ef0753f` (runs [49148751357](https://github.com/blobbyofficial/fartclock/actions/runs/49148751357), [49148751363](https://github.com/blobbyofficial/fartclock/actions/runs/49148751363), [49148754514](https://github.com/blobbyofficial/fartclock/actions/runs/49148754514), [49148754531](https://github.com/blobbyofficial/fartclock/actions/runs/49148754531)). The first alpha is unchanged; these development changes have not been merged or released. Physical two-PC and real Windows UI/network verification remains open.
+
+**Integration update (13 December 2026; current development state):** PRs [#11](https://github.com/blobbyofficial/fartclock/pull/11) and [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`; `main` remains at `120132a8e3adbaf49a7912bed484dd5acfa04d58`. The release workflow implementation in PR #15 was merged to `main`; its source and owner-only gates are integrated. `v0.1.0-alpha.1` was published on 13 December 2026 and contains the Victim installer, legacy discovery-only Finder ZIP and checksum file. That release is experimental and physically unvalidated. It remains unchanged. No `0.1.0-alpha.2` candidate has been prepared. `main` is at `a08bf39c83d345eb110ff6e1e09af7125dac27fc`; it remains unprotected and the repository has no rulesets, so the owner must configure the branch ruleset described in [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md). The `github-pages` environment approval rule remains unverified.
 
 ## Release gates
 
-For the first preview alpha, all Critical source/security controls, automated CI and package-integrity checks, exact release assets/site metadata, and explicit owner approval must be complete. At the owner's direction, physical Windows and second-device runtime QA will follow the first preview-alpha publication; this is an explicitly unvalidated alpha, not a test pass. The exact `ALPHA-TESTING-DEFERRED` acknowledgement is required, and all outstanding QA must be completed before a stable release.
+The first preview alpha (`v0.1.0-alpha.1`) has already been published under its explicit testing-deferred acknowledgement; that permission applies only to that initial preview and does not mark physical QA as passed. The next release candidate must contain the current standalone Villain package and secure transport, with Linux/Windows CI and package integrity checks passing. Do not publish until the owner has reviewed the candidate. Outstanding physical Windows and two-device QA must be completed before a stable release.
 
-- [ ] **Gate A — security:** the dashboard is available only on the host computer; all remote-control routes are disabled and fail closed; Finder discovery grants no control.
+- [ ] **Gate A — security:** the host dashboard and host-management routes remain local; remote control is available only through the dedicated HTTPS API after host enablement, a matching TLS verification code and explicit host approval; plain HTTP fails closed.
 - [ ] **Gate B — application:** playback, schedule, input-trigger, audio-protection, tray-lifecycle and settings-recovery implementations plus their existing regression coverage are present; physical runtime QA is scheduled post-publication.
-- [ ] **Gate C — connectivity:** Finder discovery implementation preserves the discovery-only boundary and remote access remains fail-closed. Real Wi-Fi/Ethernet/client-isolation validation is scheduled post-publication. Remote pairing, remote API control and phone-as-controller are deferred.
+- [ ] **Gate C — connectivity:** Villain discovery, certificate pinning, TLS pairing and remote API allow-list are implemented and covered by hosted CI. Real Wi-Fi/Ethernet/client-isolation, pin mismatch, revoked credential and reconnect validation on two PCs remain outstanding before stable.
 - [ ] **Gate D — distribution:** separate, correctly labelled Victim and Villain packages build and pass hosted package-integrity checks; physical install/update/uninstall validation is scheduled post-publication.
 - [ ] **Gate E — validation:** the unvalidated-alpha risk is explicitly acknowledged, the physical QA plan is recorded, and the owner accepts that these tests will follow the first preview-alpha publication.
 - [ ] **Gate F — publication:** release assets, checksums, update manifests, privacy/security copy and website links all agree with the published version.
 
 ---
 
-## 1. Host-only alpha security boundary
+## 1. Published alpha.1 security boundary
 
 **Priority: Critical — release gate**
 
-The first alpha does not expose remote controller access. Remote pairing, remote API control and phone-as-controller are deferred until HTTPS/certificate trust can be implemented and tested. Do not use plain HTTP for reusable controller credentials.
+The published `v0.1.0-alpha.1` does not expose remote controller access. The development PR #16 adds the standalone Villain and HTTPS API; these are not present in the published alpha. Do not use plain HTTP for reusable controller credentials.
 
 - [x] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build. Source and automated coverage: disabled by default, enablement refused over HTTP, pairing refused without TLS, every remote API gated by HTTPS + approved credential.
 - [x] Keep the dashboard restricted to the host computer for the first alpha. Source and automated coverage: loopback requests require a localhost/loopback Host; the host's own mDNS/interface-address request is allowed only when its TCP peer IP equals the accepted socket's local IP and Host matches the configured mDNS name or that same local IP; other LAN peers and spoofed Host headers are denied. Remote controller APIs and pairing remain fail-closed over plain HTTP.
@@ -35,6 +37,15 @@ The first alpha does not expose remote controller access. Remote pairing, remote
 - [x] Ensure Finder discovery does not grant permission or control. Finder only discovers a host and opens its dashboard URL; every remote controller API still requires approved pairing credentials over TLS.
 - [x] Keep security/privacy claims accurate for the host-only alpha in README.md and SECURITY.md; both state that Finder is discovery-only and remote dashboard control/pairing are unavailable.
 - [x] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog and release scope; plain HTTP is never used for reusable remote credentials.
+
+### Current development controller architecture (PR #16)
+
+- [x] Keep the Victim dashboard local to the host and isolate remote API traffic on HTTPS TCP 47823; no controller UI is served by the Victim.
+- [x] Build the Villain as its own Windows executable with its own tray, single-instance lifecycle, loopback UI server and embedded UI assets.
+- [x] Validate the discovered host identity and TLS certificate fingerprint; refuse insecure HTTP fallback and certificate-pin changes.
+- [x] Require the controller and host to display the same TLS-exporter pairing code before host approval can complete.
+- [x] Store controller credentials in a DPAPI-protected per-user vault; do not return tokens to the local browser UI.
+- [ ] Complete physical two-PC Windows tests for discovery, pairing, certificate mismatch, host revocation, reconnect, firewall and interrupted requests before stable publication.
 - [ ] **Post-preview live network QA:** validate a second Windows machine, routed subnet, guest/client-isolated Wi-Fi, Wi-Fi/Ethernet combinations, DHCP changes, mDNS fallback and remote dashboard denial using real network interfaces. This remains required before stable release.
 
 ### Consent, privacy and safety
@@ -259,7 +270,7 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 - [ ] Test discovery after reboot.
 - [ ] Test discovery after DHCP address changes.
 - [ ] Test discovery when mDNS multicast is blocked.
-- [ ] Test Finder's fallback to the discovered LAN address.
+- [ ] Test Villain's direct-IP connection while validating the discovered host's DNS identity and certificate fingerprint.
 - [ ] Test Windows Firewall prompts and private/public network profiles.
 - [ ] Ensure the app does not silently open a broad firewall rule.
 - [ ] Test client isolation and guest Wi-Fi behaviour.
@@ -295,16 +306,12 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Preserve settings and uploaded sounds on normal uninstall, with a documented cleanup option.
 - [ ] Verify no duplicate startup entries or shortcuts are created.
 
-### Villain — FartClock Finder
-- [ ] Make Finder a clearly separate download.
-- [ ] Prefer a lightweight ZIP containing the standalone Finder executable and its required icon/assets.
-- [ ] Keep a standalone EXE download if it remains useful.
-- [ ] Verify Finder works without requiring the full installer.
-- [ ] Verify scan, rescan, selection and open-dashboard behaviour.
-- [ ] Show a useful empty state when no host is found.
-- [ ] Show a useful error when the network blocks discovery.
-- [ ] Open only the selected host's dashboard.
-- [ ] Explain that finding a host does not grant control; the host must approve pairing.
+### Villain — standalone FartClock controller
+- [x] Build and package a separate `FartClock-Villain.exe` and `FartClock-Villain.zip`, with its own icon and version file; hosted Windows CI verifies package contents and hashes.
+- [x] Run the Villain independently of the Victim, with its own tray process, loopback-only UI server and embedded UI assets.
+- [x] Implement host discovery, secure host selection, HTTPS certificate pinning and a TLS comparison-code pairing flow with explicit host approval.
+- [x] Protect saved controller tokens with Windows DPAPI; do not expose them to the embedded browser.
+- [ ] Test scan/rescan, pairing, playback/settings/sound controls, local disconnect/sign-out, certificate change, revoked credentials and offline/reconnect behaviour on two physical Windows PCs.
 
 ### Package quality
 - [ ] Verify filenames and versions are consistent.
@@ -321,9 +328,9 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 ### Victim/Villain landing page concept
 - [ ] Replace the current generic download introduction with a clear role-selection headline, such as **“Are you the victim or the villain?”**
-- [ ] Provide two equally clear choices: **Victim — Download FartClock Setup** and **Villain — Download FartClock Finder**.
+- [ ] Provide two equally clear choices: **Victim — Download FartClock Setup** and **Villain — Download FartClock Villain**.
 - [ ] Give each choice one short, funny explanation.
-- [ ] Make clear that the victim installs the host application and the villain uses Finder to locate a host.
+- [ ] Make clear that the victim installs the host application and the Villain app runs independently and connects to a host only after secure pairing and approval.
 - [ ] Explain that the victim must approve pairing before the villain can control anything.
 - [ ] Keep the page simple and fast; avoid unnecessary animation, clutter and fake download buttons.
 - [ ] Show current version, release channel, Windows compatibility and file size.
@@ -530,7 +537,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - FartClock remains a lightweight Windows tray utility.
 - The dashboard remains hosted locally by the FartClock machine.
 - There is no requirement for a cloud account or public remote-control server.
-- The Victim download installs the host app; the Villain download finds a host and opens its dashboard.
+- The Victim download installs the host app; the Villain download runs its own interface and connects to the host through its authenticated HTTPS API.
 - The host must approve controllers before they can act.
 - Every trigger remains opt-in and visible.
 - The scheduler supports millisecond precision and long intervals; operating-system timer accuracy and the single-playback audio path remain real-world constraints.

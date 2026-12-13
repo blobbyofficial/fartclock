@@ -1,0 +1,299 @@
+package controller
+
+import (
+	"context"
+	"crypto/subtle"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/discovery"
+)
+
+type PairingProgress struct {
+	Session PairingSession `json:"session"`
+	Verified bool `json:"verified"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+type PublicSavedHost struct {
+	ID string `json:"id"`
+	Name string `json:"name"`
+	Address string `json:"address"`
+	HTTPSPort int `json:"httpsPort"`
+	TLSName string `json:"tlsName"`
+	Fingerprint string `json:"tlsFingerprint"`
+}
+
+type Application struct {
+	mu sync.Mutex
+	vaultPath string
+	vault *Vault
+	discovered map[string]discovery.Advertisement
+	selected *HostClient
+	selectedAd discovery.Advertisement
+	selectedPaired bool
+	pairing *PairingProgress
+}
+
+func NewApplication(vaultPath string) (*Application,error) {
+	vault,err:=LoadVault(vaultPath)
+	if err!=nil{return nil,err}
+	return &Application{
+		vaultPath:vaultPath,
+		vault:vault,
+		discovered:make(map[string]discovery.Advertisement),
+	},nil
+}
+
+func (a *Application) Scan(timeout time.Duration) ([]discovery.Advertisement,error) {
+	if timeout<=0||timeout>10*time.Second{timeout=1500*time.Millisecond}
+	found,err:=DiscoverHosts(timeout)
+	if err!=nil{return nil,err}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.discovered=make(map[string]discovery.Advertisement,len(found))
+	for _,ad:=range found{a.discovered[ad.ID]=ad}
+	sort.Slice(found,func(i,j int)bool{
+		left,right:=strings.ToLower(found[i].Name),strings.ToLower(found[j].Name)
+		if left==right{return found[i].ID<found[j].ID}
+		return left<right
+	})
+	return found,nil
+}
+
+func (a *Application) SavedHosts() []PublicSavedHost {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return publicSavedHostList(a.vault.Hosts)
+}
+
+func publicSavedHostList(hosts []SavedHost) []PublicSavedHost {
+	out:=make([]PublicSavedHost,0,len(hosts))
+	for _,host:=range hosts {
+		out=append(out,PublicSavedHost{
+			ID:host.ID,Name:host.Name,Address:host.Address,HTTPSPort:host.HTTPSPort,
+			TLSName:host.TLSName,Fingerprint:host.Fingerprint,
+		})
+	}
+	return out
+}
+
+func (a *Application) SelectHost(id string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pairing!=nil{return errors.New("finish or abandon the current pairing request first")}
+	ad,ok:=a.discovered[id]
+	if !ok {
+		if saved,exists:=a.vault.Find(id);exists{
+			ad=saved.Advertisement()
+		}else{
+			return errors.New("selected host is no longer in the discovery list; scan again")
+		}
+	}
+	saved,paired:=a.vault.Find(id)
+	pin,token:="",""
+	if paired{
+		pin=saved.Fingerprint
+		token=saved.Token
+	}
+	client,err:=NewHostClient(ad,pin,token)
+	if err!=nil{return err}
+	if a.selected!=nil{a.selected.Close()}
+	a.selected=client
+	a.selectedAd=ad
+	a.selectedPaired=paired
+	a.pairing=nil
+	return nil
+}
+
+func (a *Application) StartPairing(ctx context.Context,deviceName string)(PairingSession,error){
+	a.mu.Lock()
+	client:=a.selected
+	paired:=a.selectedPaired
+	a.mu.Unlock()
+	if client==nil{return PairingSession{},errors.New("select a FartClock host first")}
+	if paired{return PairingSession{},errors.New("this host is already paired with this Villain installation")}
+	session,err:=client.StartPairing(ctx,deviceName)
+	if err!=nil{return PairingSession{},err}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.selected!=client || a.selectedPaired {
+		return PairingSession{},errors.New("the selected host changed while pairing was starting; scan and select the host again")
+	}
+	expires:=time.Now().Add(time.Duration(session.ExpiresInMS)*time.Millisecond)
+	a.pairing=&PairingProgress{Session:session,ExpiresAt:expires}
+	return session,nil
+}
+
+func (a *Application) ConfirmPairingCode(code string) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pairing==nil{return errors.New("there is no active pairing request")}
+	if time.Now().After(a.pairing.ExpiresAt){
+		a.pairing=nil
+		return errors.New("pairing request expired; send a new request")
+	}
+	normalise:=func(value string)string{
+		value=strings.ToUpper(strings.TrimSpace(value))
+		value=strings.ReplaceAll(value,"-","")
+		value=strings.ReplaceAll(value," ","")
+		return value
+	}
+	provided,expected:=normalise(code),normalise(a.pairing.Session.VerificationCode)
+	if len(provided)!=len(expected)||subtle.ConstantTimeCompare([]byte(provided),[]byte(expected))!=1{
+		return errors.New("the codes do not match; do not approve this pairing. Check both screens and try again")
+	}
+	a.pairing.Verified=true
+	return nil
+}
+
+func (a *Application) PairingStatus() *PairingProgress {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pairing==nil{return nil}
+	copy:=*a.pairing
+	return &copy
+}
+
+// PollPairing checks host approval only after the user has entered the matching
+// code. The token is persisted with DPAPI before the app reports success.
+func (a *Application) PollPairing(ctx context.Context)(bool,error){
+	a.mu.Lock()
+	if a.pairing==nil||a.selected==nil{
+		a.mu.Unlock()
+		return false,errors.New("there is no active pairing request")
+	}
+	if !a.pairing.Verified{
+		a.mu.Unlock()
+		return false,errors.New("verification code has not been confirmed")
+	}
+	if time.Now().After(a.pairing.ExpiresAt){
+		a.pairing=nil
+		a.mu.Unlock()
+		return false,errors.New("pairing request expired; send a new request")
+	}
+	client:=a.selected
+	session:=a.pairing.Session
+	ad:=a.selectedAd
+	a.mu.Unlock()
+
+	approved,token,err:=client.CompletePairing(ctx,session,true)
+	if err!=nil{return false,err}
+	if !approved{return false,nil}
+
+	saved:=SavedHostFromAdvertisement(ad,session.Fingerprint,token)
+	a.mu.Lock()
+	if a.selected!=client || a.pairing==nil || a.pairing.Session.RequestID!=session.RequestID {
+		a.mu.Unlock()
+		// The local pairing flow was cancelled while the host was responding.
+		// The returned token is never persisted; explicitly revoke it if possible.
+		_ = client.Logout(ctx)
+		return false,errors.New("the selected host changed while approval was completing; the controller credential was not saved")
+	}
+	if err:=a.vault.Upsert(saved);err!=nil{
+		a.mu.Unlock()
+		_ = client.Logout(ctx)
+		return false,err
+	}
+	if err:=a.vault.Save(a.vaultPath);err!=nil{
+		a.vault.Remove(saved.ID)
+		a.mu.Unlock()
+		_ = client.Logout(ctx)
+		return false,fmt.Errorf("host approved the pairing, but the protected credential could not be saved: %w",err)
+	}
+	a.selectedPaired=true
+	a.pairing=nil
+	a.mu.Unlock()
+	return true,nil
+}
+
+func (a *Application) Status() map[string]any {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	status:=map[string]any{
+		"paired":a.selectedPaired,
+		"savedHosts":publicSavedHostList(a.vault.Hosts),
+	}
+	if a.selected!=nil{
+		status["selectedHost"]=map[string]any{
+			"id":a.selectedAd.ID,"name":a.selectedAd.Name,"address":a.selectedAd.Host,
+			"tlsName":a.selectedAd.TLSName,"httpsPort":a.selectedAd.HTTPSPort,
+			"paired":a.selectedPaired,
+		}
+	}
+	if a.pairing!=nil{
+		pairingCopy:=*a.pairing
+		status["pairing"]=&pairingCopy
+	}
+	return status
+}
+
+func (a *Application) Request(ctx context.Context,method,route,contentType string,body io.Reader)(*http.Response,error){
+	a.mu.Lock()
+	client:=a.selected
+	paired:=a.selectedPaired
+	selectedID:=a.selectedAd.ID
+	a.mu.Unlock()
+	if client==nil||!paired{return nil,errors.New("select and pair a FartClock host first")}
+	response,err:=client.Request(ctx,method,route,contentType,body)
+	if err!=nil{return nil,err}
+	if response.StatusCode==http.StatusUnauthorized{
+		a.clearSelectedCredential(client,selectedID)
+	}
+	return response,nil
+}
+
+func (a *Application) Logout(ctx context.Context)error{
+	a.mu.Lock()
+	client:=a.selected
+	ad:=a.selectedAd
+	paired:=a.selectedPaired
+	a.mu.Unlock()
+	if client==nil||!paired{return errors.New("no paired host is selected")}
+	if err:=client.Logout(ctx);err!=nil{return err}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.vault.Remove(ad.ID)
+	if err:=a.vault.Save(a.vaultPath);err!=nil{return fmt.Errorf("host access was revoked, but local vault cleanup failed: %w",err)}
+	if a.selected==client {
+		a.selected.Close()
+		a.selected=nil
+		a.selectedAd=discovery.Advertisement{}
+		a.selectedPaired=false
+	}
+	return nil
+}
+
+func (a *Application) Disconnect(){
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.selected!=nil{a.selected.Close()}
+	a.selected=nil
+	a.selectedAd=discovery.Advertisement{}
+	a.selectedPaired=false
+	a.pairing=nil
+}
+
+func (a *Application) clearSelectedCredential(client *HostClient, hostID string){
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.vault.Remove(hostID)
+	if err:=a.vault.Save(a.vaultPath);err!=nil{
+		// The in-memory credential is still cleared. The persisted stale token
+		// cannot authenticate because the host rejected it and will be checked
+		// against the same certificate pin on the next connection.
+	}
+	if a.selected==client {
+		a.selected.Close()
+		a.selected=nil
+		a.selectedAd=discovery.Advertisement{}
+		a.selectedPaired=false
+		a.pairing=nil
+	}
+}

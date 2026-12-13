@@ -103,6 +103,7 @@ const state = {
 };
 
 let playRequests = 0;
+let startupEnabled = true;
 let rejectNextPlay = false;
 let playbackCompletionTimer = null;
 const diagnostics = [];
@@ -161,6 +162,17 @@ async function main() {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
       payload = { hostname: 'FartClock-Test', url: baseUrl };
+    } else if (method === 'GET' && pathname === '/api/host/startup') {
+      payload = { enabled: startupEnabled };
+    } else if (method === 'POST' && pathname === '/api/host/startup') {
+      const body = request.postDataJSON();
+      if (typeof body.enabled !== 'boolean') {
+        status = 400;
+        payload = { error: 'enabled must be true or false' };
+      } else {
+        startupEnabled = body.enabled;
+        payload = { ok: true, enabled: startupEnabled };
+      }
     } else if (method === 'GET' && pathname === '/api/host/devices') {
       payload = {
         remoteControlAvailable: false,
@@ -235,6 +247,22 @@ async function main() {
       '\\nDashboard directory: ' + dashboardDirectory + '\\nStatic failures: ' + JSON.stringify(staticFailures) +
       '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\nNetwork trace: ' + networkTrace.join(' | ') + '\\n' + error.message);
   }
+
+  await page.locator('.nav-item[data-view="startup"]').click();
+  const startupToggle = page.locator('#startupEnabled');
+  const startupSwitch = page.locator('label.switch:has(#startupEnabled)');
+  await page.waitForFunction(() => document.querySelector('#startupStatus')?.textContent.includes('Enabled'));
+  await startupSwitch.waitFor({ state: 'visible' });
+  assert.equal(await startupToggle.isChecked(), true, 'startup page must show the initial Windows preference');
+  await startupSwitch.click();
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
+    document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
+  assert.equal(startupEnabled, false, 'dashboard must persist disabling automatic startup');
+  await startupSwitch.click();
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
+    document.querySelector('#startupStatus')?.textContent.includes('Enabled'));
+  assert.equal(startupEnabled, true, 'dashboard must persist enabling automatic startup');
+  await page.locator('.nav-item[data-view="overview"]').click();
 
   const playButton = page.locator('#playButton');
   const playLabel = page.locator('#playButtonLabel');

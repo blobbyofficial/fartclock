@@ -43,6 +43,11 @@ const (
 	cmdCopy          = 1007
 	cmdExit          = 1008
 	cmdManageDevices = 1009
+	cmdStartup       = 1010
+	cmdVillainOpen   = 1101
+	cmdVillainScan   = 1102
+	cmdVillainExit   = 1103
+	mfChecked        = 0x0008
 )
 
 type point struct {
@@ -93,6 +98,7 @@ type Tray struct {
 	Events   chan string
 	threadID uint32
 	done     chan struct{}
+	villain  bool
 }
 
 var (
@@ -121,11 +127,20 @@ var (
 )
 
 var activeTrayEvents chan string
+var activeTrayVillain bool
 var activeNotify notifyIconData
 var taskbarCreatedMessage uint32
 
 func StartTray(iconPath string) (*Tray, error) {
-	t := &Tray{Events: make(chan string, 16), done: make(chan struct{})}
+	return startTray(iconPath, false)
+}
+
+func StartVillainTray(iconPath string) (*Tray, error) {
+	return startTray(iconPath, true)
+}
+
+func startTray(iconPath string, villain bool) (*Tray, error) {
+	t := &Tray{Events: make(chan string, 16), done: make(chan struct{}), villain: villain}
 	ready := make(chan error, 1)
 	go t.run(iconPath, ready)
 	if err := <-ready; err != nil {
@@ -146,7 +161,10 @@ func (t *Tray) run(iconPath string, ready chan error) {
 	defer close(t.done)
 	id, _, _ := procGetCurrentThreadID.Call()
 	t.threadID = uint32(id)
-	className, _ := syscall.UTF16PtrFromString("FartClockTrayWindow")
+	classNameValue := "FartClockTrayWindow"
+	windowNameValue := "FartClock"
+	if t.villain { classNameValue = "FartClockVillainTrayWindow"; windowNameValue = "FartClock Villain" }
+	className, _ := syscall.UTF16PtrFromString(classNameValue)
 	module, _, _ := procGetModuleHandle.Call(0)
 	cb := syscall.NewCallback(trayWndProc)
 	wc := wndClassEx{Size: uint32(unsafe.Sizeof(wndClassEx{})), Style: csDblClicks, WndProc: cb, Instance: module, ClassName: className}
@@ -156,7 +174,7 @@ func (t *Tray) run(iconPath string, ready chan error) {
 	}
 	runtime.KeepAlive(&wc)
 	runtime.KeepAlive(className)
-	windowName, _ := syscall.UTF16PtrFromString("FartClock")
+	windowName, _ := syscall.UTF16PtrFromString(windowNameValue)
 	hwnd, _, err := procCreateWindowEx.Call(wsExToolWindow, uintptr(unsafe.Pointer(className)), uintptr(unsafe.Pointer(windowName)), wsPopup, 0, 0, 0, 0, 0, 0, 0, module, 0)
 	if hwnd == 0 {
 		ready <- err
@@ -174,13 +192,16 @@ func (t *Tray) run(iconPath string, ready chan error) {
 		icon, _, _ = procLoadImage.Call(0, 32512, imageIcon, 0, 0, 0)
 	}
 	activeTrayEvents = t.Events
+	activeTrayVillain = t.villain
 	taskbarName, _ := syscall.UTF16PtrFromString("TaskbarCreated")
 	if registered, _, _ := procRegisterWindowMsg.Call(uintptr(unsafe.Pointer(taskbarName))); registered != 0 {
 		taskbarCreatedMessage = uint32(registered)
 	}
 	runtime.KeepAlive(taskbarName)
 	activeNotify = notifyIconData{Size: uint32(unsafe.Sizeof(notifyIconData{})), HWnd: hwnd, ID: 1, Flags: nifMessage | nifIcon | nifTip, Callback: wmTray, Icon: icon}
-	tip, _ := syscall.UTF16FromString("FartClock")
+	tipText := "FartClock"
+	if t.villain { tipText = "FartClock Villain" }
+	tip, _ := syscall.UTF16FromString(tipText)
 	copy(activeNotify.Tip[:], tip)
 	if ok, _, err := procShellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(&activeNotify))); ok == 0 {
 		// LoadImageW returned a process-owned icon handle because LR_SHARED
@@ -235,7 +256,11 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	switch msg {
 	case wmTray:
 		if uint32(lparam) == wmLButtonDblClk {
-			sendTray("play")
+			if activeTrayVillain {
+				sendTray("open")
+			} else {
+				sendTray("play")
+			}
 			return 0
 		}
 		if uint32(lparam) == wmRButtonUp || uint32(lparam) == wmContextMenu {
@@ -262,6 +287,18 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	return r
 }
 func trayActionForCommand(command uintptr) string {
+	if activeTrayVillain {
+		switch uint16(command) {
+		case cmdVillainOpen:
+			return "open"
+		case cmdVillainScan:
+			return "scan"
+		case cmdVillainExit:
+			return "exit"
+		default:
+			return ""
+		}
+	}
 	switch uint16(command) {
 	case cmdPlay:
 		return "play"
@@ -279,6 +316,8 @@ func trayActionForCommand(command uintptr) string {
 		return "copy"
 	case cmdManageDevices:
 		return "manage_devices"
+	case cmdStartup:
+		return "toggle_startup"
 	case cmdExit:
 		return "exit"
 	default:
@@ -300,23 +339,45 @@ func showTrayMenu(hwnd uintptr) {
 	if menu == 0 {
 		return
 	}
-	appendItem := func(id uintptr, label string) {
+	appendItem := func(id uintptr, label string, checked bool) {
 		p, _ := syscall.UTF16PtrFromString(label)
-		procAppendMenu.Call(menu, mfString, id, uintptr(unsafe.Pointer(p)))
+		flags := uintptr(mfString)
+		if checked { flags |= mfChecked }
+		procAppendMenu.Call(menu, flags, id, uintptr(unsafe.Pointer(p)))
 		runtime.KeepAlive(p)
 	}
-	appendItem(cmdPlay, "Play fart now")
-	appendItem(cmdToggle, "Enable / disable farting")
+	if activeTrayVillain {
+		appendItem(cmdVillainOpen, "Open FartClock Villain", false)
+		appendItem(cmdVillainScan, "Scan for FartClock hosts", false)
+		procAppendMenu.Call(menu, 0x0800, 0, 0)
+		appendItem(cmdVillainExit, "Exit FartClock Villain", false)
+		var cursor point
+		procGetCursorPos.Call(uintptr(unsafe.Pointer(&cursor)))
+		procSetForegroundWindow.Call(hwnd)
+		selected, _, _ := procTrackPopupMenu.Call(menu, tpmRightButton|tpmReturnCmd, uintptr(cursor.X), uintptr(cursor.Y), 0, hwnd, 0)
+		runtime.KeepAlive(&cursor)
+		if selected != 0 {
+			trayWndProc(hwnd, wmCommand, selected, 0)
+		}
+		procDestroyMenu.Call(menu)
+		return
+	}
+	appendItem(cmdPlay, "Play fart now", false)
+	appendItem(cmdToggle, "Enable / disable farting", false)
 	procAppendMenu.Call(menu, 0x0800, 0, 0)
-	appendItem(cmdPause15, "Pause for 15 minutes")
-	appendItem(cmdPause60, "Pause for 1 hour")
-	appendItem(cmdResume, "Resume")
+	appendItem(cmdPause15, "Pause for 15 minutes", false)
+	appendItem(cmdPause60, "Pause for 1 hour", false)
+	appendItem(cmdResume, "Resume", false)
 	procAppendMenu.Call(menu, 0x0800, 0, 0)
-	appendItem(cmdOpen, "Open dashboard")
-	appendItem(cmdCopy, "Copy dashboard address")
-	appendItem(cmdManageDevices, "Manage devices")
+	appendItem(cmdOpen, "Open dashboard", false)
+	appendItem(cmdCopy, "Copy dashboard address", false)
+	appendItem(cmdManageDevices, "Manage devices", false)
 	procAppendMenu.Call(menu, 0x0800, 0, 0)
-	appendItem(cmdExit, "Exit FartClock")
+	startupEnabled, startupErr := StartupEnabled()
+	if startupErr != nil { log.Printf("could not read Windows startup preference: %v", startupErr) }
+	appendItem(cmdStartup, "Start FartClock when I sign in", startupErr == nil && startupEnabled)
+	procAppendMenu.Call(menu, 0x0800, 0, 0)
+	appendItem(cmdExit, "Exit FartClock", false)
 	var p point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&p)))
 	procSetForegroundWindow.Call(hwnd)

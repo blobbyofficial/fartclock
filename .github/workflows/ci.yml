@@ -52,7 +52,7 @@ jobs:
           GOARCH: amd64
         run: |
           go build -o /tmp/FartClock.exe -ldflags="-H=windowsgui" ./cmd/fartclock
-          go build -o /tmp/FartClock-Finder.exe -ldflags="-H=windowsgui" ./cmd/fartclock-finder
+          go build -o /tmp/FartClock-Villain.exe -ldflags="-H=windowsgui" ./cmd/fartclock-villain
 
       - name: Windows target static analysis
         env:

@@ -4,7 +4,7 @@
   const repository = 'blobbyofficial/fartclock';
   const expectedAssets = {
     installer: 'FartClock-Setup.exe',
-    finder: 'FartClock-Finder.zip',
+    villain: 'FartClock-Villain.zip',
     checksums: 'SHA256SUMS.txt'
   };
 
@@ -235,9 +235,9 @@
         byId('releaseState').textContent = 'No public downloads available';
         byId('releaseVersion').textContent = 'The app and its packages are still being validated.';
         setReleaseContext(
-          'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only; remote control is not available in the first alpha. No public download release is currently available.',
-          'There is no public download release yet. Development source and CI artifacts are not validated public downloads. The first alpha is host-only; Finder is discovery-only and remote control is unavailable.',
-          'No public download release is available yet. The first alpha is host-only; remote control is unavailable.'
+          'FartClock has a Windows host app and a separate Villain controller app. Villain connects through certificate-pinned HTTPS; the host owner must enable remote control, compare the pairing code and approve each device. No public download release is currently available.',
+          'There is no public download release yet. Development source and CI artifacts are not validated public downloads. Villain is a standalone Windows controller; each connection requires a trusted host certificate, a matching verification code and explicit approval on the host.',
+          'No public download release is available yet. The host dashboard remains local to the host computer; Villain provides the separate controller interface.'
         );
         setUnavailable(installerLink, 'No public alpha available yet');
         setUnavailable(finderLink, 'No public alpha available yet');
@@ -254,24 +254,24 @@
       const assets = Array.isArray(release.assets) ? release.assets : [];
       const releaseTag = release.tag_name;
       const installer = assets.find((asset) => isOfficialAsset(asset, expectedAssets.installer, releaseTag));
-      const finder = assets.find((asset) => isOfficialAsset(asset, expectedAssets.finder, releaseTag));
+      const villain = assets.find((asset) => isOfficialAsset(asset, expectedAssets.villain, releaseTag));
       const checksums = assets.find((asset) => isOfficialAsset(asset, expectedAssets.checksums, releaseTag));
 
       // Fail closed: do not offer half of a release or a package without its checksum list.
-      if (!installer || !finder || !checksums) {
+      if (!installer || !villain || !checksums) {
         byId('releaseState').textContent = 'Release packages are incomplete';
         byId('releaseVersion').textContent = tag + ' is missing a required package or checksum.' +
           (validationOutstanding ? ' Experimental preview; physical QA outstanding.' : '');
         setReleaseContext(
           validationOutstanding
-            ? 'FartClock is a host-only Windows tray utility. This experimental preview has incomplete packages and has not completed physical Windows or second-device QA. Finder is discovery-only and remote control is unavailable.'
-            : 'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. A release is listed, but its packages have not all passed the website checks.',
+            ? 'This experimental preview has incomplete packages and has not completed physical Windows or second-device QA. Villain is a standalone Windows controller that requires certificate-pinned HTTPS, a matching pairing code and host approval.'
+            : 'FartClock includes a local host dashboard. Villain is a standalone Windows controller. Villain uses certificate-pinned HTTPS and explicit host approval. A release is listed, but its packages have not all passed the website checks.',
           validationOutstanding
-            ? tag + ' is an experimental preview with incomplete packages. Downloads remain disabled until all required package assets and the checksum file are present. Physical Windows, audio/tray/session, installer and second-device discovery QA remains outstanding and must be completed before stable release. Verify all package hashes before installation.'
-            : 'A release entry exists, but the host installer, Finder ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available. The first alpha does not include remote dashboard control.',
+            ? tag + ' is an experimental preview with incomplete packages. Downloads remain disabled until all required package assets and the checksum file are present. Physical Windows, audio/tray/session, installer and second-device discovery QA remains outstanding and must be completed before stable release. The host dashboard stays local; the Villain is a standalone controller. Verify all package hashes before installation.'
+            : 'A release entry exists, but the host installer, Villain ZIP and checksum file are not all present together. Downloads remain disabled until the complete release is available.',
           validationOutstanding
             ? tag + ' experimental preview — packages are incomplete; physical QA outstanding.'
-            : 'A release is listed, but its packages are incomplete. Downloads remain disabled. The first alpha is host-only; remote dashboard control is unavailable.'
+            : 'A release is listed, but its packages are incomplete. Downloads remain disabled. The host dashboard stays local; Villain requires a trusted HTTPS identity and explicit host approval.'
         );
         setUnavailable(installerLink, 'Packages not ready');
         setUnavailable(finderLink, 'Packages not ready');
@@ -286,26 +286,26 @@
         (validationOutstanding ? ' · physical QA outstanding' : '');
       setReleaseContext(
         validationOutstanding
-          ? 'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' is an experimental preview; physical Windows and second-device QA is outstanding until a stable release is available. Finder is discovery-only and remote control is unavailable.'
-          : 'FartClock is a host-only Windows tray utility with a local dashboard. ' + tag + ' (' + channel.toLowerCase() + ') is available; Finder is discovery-only and remote control is unavailable in the first alpha.',
+          ? 'FartClock includes a local host app. Villain is a standalone Windows controller. ' + tag + ' is an experimental preview; physical Windows and second-device QA is outstanding until a stable release is available. Villain requires certificate-pinned HTTPS and explicit host approval.'
+          : 'FartClock includes a local host app. The host dashboard stays local; Villain is a standalone Windows controller. ' + tag + ' (' + channel.toLowerCase() + ') is available; Villain requires certificate-pinned HTTPS and explicit host approval.',
         validationOutstanding
-          ? tag + ' is an experimental preview. Physical Windows, audio/tray/session, installer and second-device discovery QA is outstanding and must be completed before a stable release. The host-only security boundary remains in force. Verify packages with the published SHA-256 checksum file.'
-          : tag + ' is available as a ' + channel.toLowerCase() + ' release. The first alpha is host-only; Finder is discovery-only and remote dashboard control is unavailable. Verify packages with the published SHA-256 checksum file.',
+          ? tag + ' is an experimental preview. Physical Windows, audio/tray/session, installer and second-device discovery QA is outstanding and must be completed before a stable release. The host dashboard stays local; Villain requires a trusted HTTPS identity and explicit host approval. Verify packages with the published SHA-256 checksum file.'
+          : tag + ' is available as a ' + channel.toLowerCase() + ' release. The host dashboard stays local; Villain is a standalone Windows controller that requires a trusted HTTPS identity and explicit host approval. Verify packages with the published SHA-256 checksum file.',
         validationOutstanding
-          ? tag + ' experimental preview — physical QA outstanding. Host-only; remote control unavailable. SHA-256 checksums are published.'
-          : tag + ' ' + channel.toLowerCase() + ' release available. Host-only alpha; remote control unavailable. SHA-256 checksums are published.'
+          ? tag + ' experimental preview — physical QA outstanding. Villain controller requires host approval. SHA-256 checksums are published.'
+          : tag + ' ' + channel.toLowerCase() + ' release available. Separate Villain controller; host approval required. SHA-256 checksums are published.'
       );
       setAvailable(installerLink, installer, 'installerMeta');
-      setAvailable(finderLink, finder, 'finderMeta');
+      setAvailable(finderLink, villain, 'finderMeta');
       setAvailable(checksumsLink, checksums, null);
     } catch (error) {
       setPreviewNotice(false);
       byId('releaseState').textContent = 'Release feed unavailable';
       byId('releaseVersion').textContent = 'Downloads remain disabled until the official release feed can be checked.';
       setReleaseContext(
-        'FartClock is a host-only Windows tray utility with a local dashboard. Finder is discovery-only and remote control is unavailable in the first alpha. Official release availability is being verified.',
-        'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified. Remote dashboard control is not part of the first alpha.',
-        'Release information could not be verified. Downloads remain disabled. The first alpha is host-only and remote dashboard control is unavailable.'
+        'FartClock includes a local host app. Villain is a standalone Windows controller. Villain uses certificate-pinned HTTPS and explicit host approval. Official release availability is being verified.',
+        'The official release feed could not be checked. Downloads remain disabled until the package list and checksums can be verified. The host dashboard remains local; Villain requires host-approved, certificate-pinned HTTPS.',
+        'Release information could not be verified. Downloads remain disabled. Villain is a separate controller app and every connection requires explicit host approval.'
       );
       setUnavailable(installerLink, 'Release check unavailable');
       setUnavailable(finderLink, 'Release check unavailable');

@@ -68,6 +68,7 @@ func TestTrayActionForCommandMapsEveryMenuCommand(t *testing.T) {
 		{name: "open dashboard", command: cmdOpen, want: "open"},
 		{name: "copy dashboard address", command: cmdCopy, want: "copy"},
 		{name: "manage devices", command: cmdManageDevices, want: "manage_devices"},
+		{name: "toggle startup", command: cmdStartup, want: "toggle_startup"},
 		{name: "exit", command: cmdExit, want: "exit"},
 		{name: "unknown command", command: 0xffff, want: ""},
 	}

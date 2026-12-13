@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,8 +71,13 @@ type Server struct {
 	updateStatus    UpdateStatus
 	checkID         uint64
 	lastUpdateCheckAt time.Time
-	settingsChanged func(config.Settings)
-	auth            *controllerAuth
+	settingsChanged   func(config.Settings)
+	startupEnabled    func() (bool, error)
+	setStartupEnabled func(bool) error
+	httpsPort         int
+	tlsAvailable      bool
+	tlsFingerprint    string
+	auth              *controllerAuth
 }
 
 type UpdateStatus struct {
@@ -94,7 +100,47 @@ func (s *Server) SetHostname(hostname string) {
 	}
 }
 
+// SetTLSIdentity records the already-bound remote HTTPS listener identity. It
+// must only be called after the listener has successfully bound; until then
+// host-side remote control remains unavailable.
+func (s *Server) SetTLSIdentity(port int, fingerprint string) error {
+	if port < 1024 || port > 65535 || len(fingerprint) != 64 {
+		return errors.New("invalid remote HTTPS listener identity")
+	}
+	if _, err := hex.DecodeString(fingerprint); err != nil {
+		return errors.New("TLS certificate fingerprint must be a SHA-256 hex digest")
+	}
+	s.mu.Lock()
+	s.httpsPort = port
+	s.tlsFingerprint = strings.ToUpper(fingerprint)
+	s.tlsAvailable = true
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Server) TLSIdentity() (bool, int, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tlsAvailable, s.httpsPort, s.tlsFingerprint
+}
+
+func (s *Server) ClearTLSIdentity() {
+	s.mu.Lock()
+	s.tlsAvailable = false
+	s.httpsPort = 0
+	s.tlsFingerprint = ""
+	s.mu.Unlock()
+}
+
 func (s *Server) SetSettingsChanged(fn func(config.Settings)) { s.settingsChanged = fn }
+
+// SetStartupControl injects the local Windows startup preference operations.
+// Its handler is registered under /api/host/ and receives the same host-only
+// authorization checks as device management.
+func (s *Server) SetStartupControl(get func() (bool, error), set func(bool) error) {
+	s.startupEnabled = get
+	s.setStartupEnabled = set
+}
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -113,6 +159,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/pair/complete", s.pairComplete)
 	mux.HandleFunc("/api/logout", s.logout)
 	mux.HandleFunc("/api/host/devices", s.hostDevices)
+	mux.HandleFunc("/api/host/startup", s.startup)
 	mux.HandleFunc("/api/host/remote-control", s.hostRemoteControl)
 	mux.HandleFunc("/api/host/pairings/approve", s.hostApprovePairing)
 	mux.HandleFunc("/api/host/pairings/deny", s.hostDenyPairing)
@@ -221,6 +268,44 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		s.settingsChanged(s.manager.Settings())
 	}
 	writeJSON(w, 200, map[string]any{"ok": true, "settings": s.manager.Settings()})
+}
+
+type startupPreferenceRequest struct {
+	Enabled *bool `json:"enabled"`
+}
+
+func (s *Server) startup(w http.ResponseWriter, r *http.Request) {
+	if s.startupEnabled == nil || s.setStartupEnabled == nil {
+		writeError(w, http.StatusServiceUnavailable, "Windows startup controls are unavailable in this build")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		enabled, err := s.startupEnabled()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the Windows startup preference")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"enabled": enabled})
+	case http.MethodPost:
+		var req startupPreferenceRequest
+		if err := decodeJSON(w, r, &req, 4<<10); err != nil || req.Enabled == nil {
+			writeError(w, http.StatusBadRequest, "enabled must be true or false")
+			return
+		}
+		if err := s.setStartupEnabled(*req.Enabled); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save the Windows startup preference")
+			return
+		}
+		enabled, err := s.startupEnabled()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "startup preference was changed but could not be verified")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": enabled})
+	default:
+		methodNotAllowed(w)
+	}
 }
 
 type commandRequest struct {
@@ -519,20 +604,28 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	if hostname == "" {
 		hostname = config.MDNSHostname
 	}
-	// A remote browser may have connected through Finder using the validated
-	// numeric LAN address because mDNS is unavailable on its network. Keep that
-	// working host in the returned URL. The local host dashboard instead gets
-	// the stable installation hostname to share with other devices.
-	if !s.isHostLocalRequest(r) {
+	settings := s.manager.Settings()
+	scheme := "http"
+	port := settings.HTTPPort
+	if r.TLS != nil {
+		available, httpsPort, _ := s.TLSIdentity()
+		if !available {
+			writeError(w, http.StatusServiceUnavailable, "remote HTTPS listener is unavailable")
+			return
+		}
+		scheme = "https"
+		port = httpsPort
 		if requestHost, _, err := net.SplitHostPort(r.Host); err == nil && requestHost != "" {
 			hostname = requestHost
 		}
+	} else if !s.isHostLocalRequest(r) {
+		writeError(w, http.StatusForbidden, "remote connections require HTTPS")
+		return
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	writeJSON(w, 200, map[string]string{"url": fmt.Sprintf("%s://%s:%d", scheme, hostname, s.manager.Settings().HTTPPort), "hostname": hostname})
+	writeJSON(w, http.StatusOK, map[string]string{
+		"url": fmt.Sprintf("%s://%s:%d", scheme, hostname, port),
+		"hostname": hostname,
+	})
 }
 
 func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
@@ -711,7 +804,7 @@ func (s *Server) localOnly(next http.Handler) http.Handler {
 		// Validate Host independently of the source IP. A loopback/LAN client
 		// must not be able to reach this handler through an attacker-controlled
 		// DNS-rebinding hostname.
-		if !s.allowedRequestHost(r.Host) {
+		if !s.allowedRequestHost(r.Host, r.TLS != nil) {
 			http.Error(w, "unrecognised FartClock host", http.StatusForbidden)
 			return
 		}
@@ -756,9 +849,18 @@ func (s *Server) localOnly(next http.Handler) http.Handler {
 // an address assigned directly to this computer, always on the configured
 // dashboard port. It deliberately does not accept arbitrary private hostnames
 // or every address in the local subnet.
-func (s *Server) allowedRequestHost(raw string) bool {
+func (s *Server) allowedRequestHost(raw string, secure bool) bool {
 	host, port, err := net.SplitHostPort(raw)
-	if err != nil || port != strconv.Itoa(s.manager.Settings().HTTPPort) {
+	if err != nil {
+		return false
+	}
+	tlsAvailable, httpsPort, _ := s.TLSIdentity()
+	httpPort := s.manager.Settings().HTTPPort
+	if !secure {
+		if port != strconv.Itoa(httpPort) {
+			return false
+		}
+	} else if !tlsAvailable || port != strconv.Itoa(httpsPort) {
 		return false
 	}
 	host = strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")

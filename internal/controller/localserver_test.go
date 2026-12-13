@@ -1,0 +1,135 @@
+package controller
+
+import (
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/config"
+	"github.com/blobbyofficial/fartclock/internal/discovery"
+)
+
+func TestConfirmPairingCodeRequiresExactMatch(t *testing.T) {
+	app:=&Application{
+		vaultPath:"unused",
+		vault:NewVault(),
+		discovered:map[string]discovery.Advertisement{},
+		pairing:&PairingProgress{
+			Session:PairingSession{RequestID:"0123456789abcdef0123456789abcdef",VerificationCode:"ABCD-EFGH"},
+			ExpiresAt:time.Now().Add(time.Minute),
+		},
+	}
+	if err:=app.ConfirmPairingCode("ABCD-EFGx");err==nil{
+		t.Fatal("mismatched host verification code was accepted")
+	}
+	if app.PairingStatus().Verified{
+		t.Fatal("mismatched code marked the pairing as verified")
+	}
+	if err:=app.ConfirmPairingCode("abcd efgh");err!=nil{
+		t.Fatalf("case/spacing-normalised matching code rejected: %v",err)
+	}
+	if !app.PairingStatus().Verified{
+		t.Fatal("matching host code did not verify the pairing")
+	}
+}
+
+func TestConfirmPairingCodeRejectsExpiredRequest(t *testing.T) {
+	app:=&Application{
+		vault:NewVault(),
+		pairing:&PairingProgress{
+			Session:PairingSession{VerificationCode:"ABCD-EFGH"},
+			ExpiresAt:time.Now().Add(-time.Second),
+		},
+	}
+	if err:=app.ConfirmPairingCode("ABCD-EFGH");err==nil{
+		t.Fatal("expired pairing request was accepted")
+	}
+	if app.PairingStatus()!=nil{
+		t.Fatal("expired pairing request remained active")
+	}
+}
+
+func TestPublicStatusNeverIncludesControllerToken(t *testing.T) {
+	secret:=strings.Repeat("s",64)
+	app:=&Application{vault:NewVault(),discovered:map[string]discovery.Advertisement{}}
+	host:=SavedHost{
+		ID:"0123456789abcdef01234567",Name:"Office PC",Address:"192.168.1.20",
+		HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID("0123456789abcdef01234567"),
+		Fingerprint:strings.Repeat("a",64),Token:secret,
+	}
+	if err:=app.vault.Upsert(host);err!=nil{t.Fatal(err)}
+	encoded,err:=json.Marshal(app.Status())
+	if err!=nil{t.Fatal(err)}
+	if strings.Contains(string(encoded),secret)||strings.Contains(string(encoded),"\"token\""){
+		t.Fatalf("controller secret leaked in local status response: %s",encoded)
+	}
+	saved,err:=json.Marshal(app.SavedHosts())
+	if err!=nil{t.Fatal(err)}
+	if strings.Contains(string(saved),secret)||strings.Contains(string(saved),"\"token\""){
+		t.Fatalf("controller secret leaked in saved-host listing: %s",saved)
+	}
+}
+
+func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
+	app,err:=NewApplication(t.TempDir()+"/vault.bin")
+	if err!=nil{t.Fatal(err)}
+	local,err:=StartLocalServer(app)
+	if err!=nil{t.Fatal(err)}
+	t.Cleanup(func(){_ = local.Close(nil)})
+
+	client:=&http.Client{Timeout:2*time.Second}
+	root,err:=client.Get(local.URL())
+	if err!=nil{t.Fatal(err)}
+	defer root.Body.Close()
+	if root.StatusCode!=http.StatusOK{t.Fatalf("root status=%d",root.StatusCode)}
+	var sessionCookie *http.Cookie
+	for _,cookie:=range root.Cookies(){if cookie.Name==localSessionCookie{sessionCookie=cookie}}
+	if sessionCookie==nil||!sessionCookie.HttpOnly||sessionCookie.SameSite!=http.SameSiteStrictMode{
+		t.Fatal("local UI did not set an HttpOnly, SameSite=Strict session cookie")
+	}
+
+	request,err:=http.NewRequest(http.MethodGet,local.URL()+"/api/local/status",nil)
+	if err!=nil{t.Fatal(err)}
+	request.AddCookie(sessionCookie)
+	response,err:=client.Do(request)
+	if err!=nil{t.Fatal(err)}
+	defer response.Body.Close()
+	if response.StatusCode!=http.StatusOK{t.Fatalf("local status returned %d",response.StatusCode)}
+
+	badOrigin,err:=http.NewRequest(http.MethodPost,local.URL()+"/api/local/disconnect",strings.NewReader("{}"))
+	if err!=nil{t.Fatal(err)}
+	badOrigin.AddCookie(sessionCookie)
+	badOrigin.Header.Set("Content-Type","application/json")
+	badOrigin.Header.Set("Origin","http://attacker.invalid")
+	blocked,err:=client.Do(badOrigin)
+	if err!=nil{t.Fatal(err)}
+	defer blocked.Body.Close()
+	if blocked.StatusCode!=http.StatusForbidden{t.Fatalf("cross-origin POST status=%d, want 403",blocked.StatusCode)}
+}
+
+func TestLocalServerRejectsHostHeaderAndRemotePeer(t *testing.T) {
+	app,err:=NewApplication(t.TempDir()+"/vault.bin")
+	if err!=nil{t.Fatal(err)}
+	local,err:=StartLocalServer(app)
+	if err!=nil{t.Fatal(err)}
+	t.Cleanup(func(){_ = local.Close(nil)})
+
+	port:=local.listener.Addr().(*net.TCPAddr).Port
+	remote:=httptest.NewRequest(http.MethodGet,"http://attacker.invalid:"+strconv.Itoa(port)+"/",nil)
+	remote.Host="attacker.invalid:"+strconv.Itoa(port)
+	remote.RemoteAddr="127.0.0.1:5555"
+	remoteRecorder:=httptest.NewRecorder()
+	local.ServeHTTP(remoteRecorder,remote)
+	if remoteRecorder.Code!=http.StatusForbidden{t.Fatalf("unexpected Host status=%d",remoteRecorder.Code)}
+
+	nonLoopback:=httptest.NewRequest(http.MethodGet,local.URL()+"/",nil)
+	nonLoopback.RemoteAddr="192.168.1.99:5555"
+	peerRecorder:=httptest.NewRecorder()
+	local.ServeHTTP(peerRecorder,nonLoopback)
+	if peerRecorder.Code!=http.StatusForbidden{t.Fatalf("non-loopback peer status=%d",peerRecorder.Code)}
+}

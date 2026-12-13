@@ -65,9 +65,6 @@ Source: "..\assets\sound-library\*.wav"; DestDir: "{userappdata}\FartClock\sound
 [Icons]
 Name: "{group}\FartClock"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--background"; IconFilename: "{app}\assets\icon.ico"
 
-[Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "FartClock"; ValueData: """{app}\{#MyAppExeName}"" --background"; Flags: uninsdeletevalue
-
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--background"; Description: "Launch FartClock in the system tray"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--background"; Flags: nowait skipifdoesntexist; Check: IsUpdateInstall
@@ -77,6 +74,57 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--background"; Flags: nowait ski
 Type: files; Name: "{app}\*.old"
 
 [Code]
+const
+  StartupRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  PreviousInstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C4E83F23-9A7B-4C19-9E34-5E7F7F3AE231}_is1';
+
+var
+  StartupOptionsPage: TInputOptionWizardPage;
+
+procedure InitializeWizard;
+begin
+  StartupOptionsPage := CreateInputOptionPage(wpSelectComponents,
+    'Startup preferences',
+    'Choose whether FartClock should start automatically',
+    'You can change this later from the dashboard or the notification-area icon.',
+    False, False);
+  StartupOptionsPage.Add('Start FartClock automatically when I sign in to Windows');
+
+  { New installations default to enabled. Upgrades mirror the current Run
+    entry so a preference changed in the dashboard or tray is preserved. }
+  if RegKeyExists(HKCU, PreviousInstallKey) then
+    StartupOptionsPage.Values[0] := RegValueExists(HKCU, StartupRunKey, 'FartClock')
+  else
+    StartupOptionsPage.Values[0] := True;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  StartupCommand: string;
+begin
+  if CurStep = ssPostInstall then
+  begin
+    if StartupOptionsPage.Values[0] then
+    begin
+      StartupCommand := '"' + ExpandConstant('{app}\{#MyAppExeName}') + '" --background';
+      if not RegWriteStringValue(HKCU, StartupRunKey, 'FartClock', StartupCommand) then
+        RaiseException('Could not save the Windows startup preference.');
+    end
+    else if RegValueExists(HKCU, StartupRunKey, 'FartClock') then
+    begin
+      if not RegDeleteValue(HKCU, StartupRunKey, 'FartClock') then
+        RaiseException('Could not remove the Windows startup preference.');
+    end;
+  end;
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if (CurUninstallStep = usPostUninstall) and
+     RegValueExists(HKCU, StartupRunKey, 'FartClock') then
+    RegDeleteValue(HKCU, StartupRunKey, 'FartClock');
+end;
+
 function IsUpdateInstall(): Boolean;
 var
   I: Integer;

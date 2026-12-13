@@ -134,6 +134,9 @@ try {
     Set-Content -LiteralPath $finderExe -Value 'legacy Finder executable placeholder'
     Set-Content -LiteralPath $legacyFinderShortcut -Value 'legacy Finder shortcut placeholder'
 
+    # Simulate the user disabling startup from the dashboard/tray. An upgrade
+    # must read that current Run-key state and leave it disabled.
+    Remove-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop
     # Pass 2: upgrade/repair existing installation. Do not pass /UPDATE here:
     # this test validates replacement/cleanup without starting a host process.
     $upgradeProcess = Start-Process -FilePath $resolvedSetup -ArgumentList ($setupArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
@@ -158,10 +161,9 @@ try {
         throw "Upgrade must leave exactly one FartClock Start Menu shortcut. Found: $($shortcutFiles.Name -join ', ')."
     }
 
-    $runEntryAfterUpgrade = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop
-    $runCommandAfterUpgrade = [string]$runEntryAfterUpgrade.$runValueName
-    if ($runCommandAfterUpgrade -notlike "*$hostExe*" -or $runCommandAfterUpgrade -notlike '*--background*') {
-        throw "Upgrade changed the per-user startup entry unexpectedly: $runCommandAfterUpgrade"
+    $runEntryAfterUpgrade = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
+    if ($null -ne $runEntryAfterUpgrade) {
+        throw 'Upgrade re-enabled Windows startup after the user had disabled it.'
     }
 
     if (-not (Test-Path -LiteralPath $settingsSentinel -PathType Leaf) -or
@@ -179,6 +181,11 @@ try {
             throw 'Upgrade removed a user-added sound from the per-user library.'
         }
     }
+
+    # Re-enable startup to verify the uninstaller refuses to remove the Run
+    # entry while FartClock is running, then cleans it on ordinary uninstall.
+    $startupCommand = '"' + $hostExe + '" --background'
+    New-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -Value $startupCommand -PropertyType String -Force | Out-Null
 
     # Hold the exact named mutex used by the real host process, then prove the
     # Inno Setup uninstaller refuses to remove the installation while it exists.
@@ -219,8 +226,8 @@ finally {
         throw 'Uninstall removed program files while FartClock.SingleInstance was held.'
     }
     $guardRunEntry = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
-    if ($null -eq $guardRunEntry) {
-        throw 'Uninstall removed the per-user startup entry while FartClock.SingleInstance was held.'
+    if ($null -eq $guardRunEntry -or ([string]$guardRunEntry.$runValueName) -ne $startupCommand) {
+        throw 'Uninstall removed or altered the per-user startup entry while FartClock.SingleInstance was held.'
     }
     Write-Host 'Uninstall guard passed: installation and startup registration survived while FartClock.SingleInstance was held.' -ForegroundColor Green
 

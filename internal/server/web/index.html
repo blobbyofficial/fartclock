@@ -38,6 +38,7 @@
         <button class="nav-item" data-view="schedule"><span class="nav-icon">◷</span>Schedule</button>
         <button class="nav-item" data-view="sounds"><span class="nav-icon">♫</span>Sound library</button>
         <button class="nav-item" data-view="effects"><span class="nav-icon">✳</span>Screen & audio</button>
+        <button class="nav-item" data-view="startup" id="startupNav" hidden><span class="nav-icon">↗</span>Startup</button>
         <button class="nav-item" data-view="updates"><span class="nav-icon">↻</span>Updates</button>
         <button class="nav-item" data-view="activity"><span class="nav-icon">≋</span>Activity</button>
         <button class="nav-item" data-view="devices" id="devicesNav" hidden><span class="nav-icon">⌑</span>Devices</button>
@@ -115,6 +116,15 @@
         <div class="form-footer"><span>Effects are local to the computer playing the sound.</span><button class="button button-primary" id="saveEffects">Save effects</button></div>
       </section>
 
+      <section class="view" id="view-startup">
+        <div class="section-intro"><div class="eyebrow">WINDOWS PREFERENCE</div><h2>Startup behaviour</h2><p>Choose whether FartClock launches automatically after you sign in to this Windows account.</p></div>
+        <article class="panel setting-card">
+          <div class="setting-title"><div class="setting-icon">↗</div><div><h3>Start with Windows</h3><p>Launch FartClock quietly in the notification area after sign-in.</p></div><label class="switch"><input id="startupEnabled" aria-label="Start FartClock when I sign in to Windows" type="checkbox" disabled><span></span></label></div>
+          <div id="startupStatus" class="info-note" role="status" aria-live="polite" aria-atomic="true">Loading startup preference…</div>
+          <div class="hint">Turning this off does not close FartClock now. It only prevents automatic launch at your next sign-in.</div>
+        </article>
+      </section>
+
       <section class="view" id="view-updates">
         <div class="section-intro"><div class="eyebrow">MAINTENANCE</div><h2>Keep FartClock fresh.</h2><p>Updates are downloaded from the project release feed and verified with SHA-256 before installation.</p></div>
         <article class="panel update-card"><div class="update-icon">↻</div><div class="update-copy"><span class="eyebrow">INSTALLED VERSION</span><h3 id="installedVersion">Checking…</h3><p id="updateStatus" role="status" aria-live="polite" aria-atomic="true">Check the release feed for a newer version.</p><div class="update-actions"><button class="button button-primary" id="checkUpdates">Check for updates</button><button class="button button-outline" id="installUpdate" disabled>Download & install</button></div></div></article>
@@ -133,6 +143,7 @@
           <article class="panel setting-card">
             <div class="setting-title"><div class="setting-icon">⌑</div><div><h3>Remote control</h3><p>New installations start with remote access disabled.</p></div><label class="switch"><input id="remoteControlEnabled" aria-label="Enable remote controller access" type="checkbox" disabled><span></span></label></div>
             <p class="security-note" id="remoteControlUnavailable" role="status">Remote controller access is disabled because this build serves plain HTTP. Pairing, credential delivery and remote API requests are rejected over HTTP. HTTPS support is required before remote control can be enabled.</p>
+            <p class="security-note" id="tlsIdentityFingerprint" hidden></p>
             <div id="trustStoreWarning" class="info-note" role="status" aria-live="polite" aria-atomic="true" hidden><b>Trust store needs attention.</b> Remote control is disabled until the local trust data is reset.</div>
             <div class="form-footer"><span>Turning this off immediately blocks all remote sessions. Paired devices remain listed until revoked.</span><button class="button button-primary" id="saveRemoteControl" disabled>Save setting</button></div>
             <button class="button button-outline" id="resetTrustStore" hidden>Reset trust store</button>

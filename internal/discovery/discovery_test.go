@@ -144,6 +144,62 @@ func TestDecodeAdvertisementRejectsUnsafeFields(t *testing.T) {
 	}
 }
 
+func TestDecodeAdvertisementAcceptsValidatedTLSIdentity(t *testing.T) {
+	ad := Advertisement{
+		ID: "0123456789abcdef01234567", Name: "Office PC",
+		HTTPPort: config.DefaultHTTPPort, HTTPSPort: config.DefaultHTTPSPort,
+		TLSName: HostnameForID("0123456789abcdef01234567"),
+		TLSFingerprint: strings.Repeat("a", 64), Version: "0.1.0",
+	}
+	payload, err := json.Marshal(ad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, ok := decodeAdvertisement(payload, net.ParseIP("127.0.0.1"))
+	if !ok {
+		t.Fatal("valid TLS advertisement was rejected")
+	}
+	if decoded.HTTPSPort != config.DefaultHTTPSPort || decoded.TLSName != ad.TLSName ||
+		!strings.EqualFold(decoded.TLSFingerprint, ad.TLSFingerprint) {
+		t.Fatalf("TLS identity was not preserved: %#v", decoded)
+	}
+	if decoded.Host != "127.0.0.1" {
+		t.Fatalf("host address=%q; expected validated UDP source IP", decoded.Host)
+	}
+}
+
+func TestDecodeAdvertisementRejectsInvalidTLSIdentity(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(*Advertisement)
+	}{
+		{"TLS port out of range", func(a *Advertisement) { a.HTTPSPort = 1023 }},
+		{"TLS port collides with HTTP", func(a *Advertisement) { a.HTTPSPort = a.HTTPPort }},
+		{"wrong TLS name", func(a *Advertisement) { a.TLSName = "attacker.local" }},
+		{"short fingerprint", func(a *Advertisement) { a.TLSFingerprint = "abcd" }},
+		{"non-hex fingerprint", func(a *Advertisement) { a.TLSFingerprint = strings.Repeat("z", 64) }},
+		{"TLS metadata without HTTPS port", func(a *Advertisement) { a.HTTPSPort = 0 }},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			ad := Advertisement{
+				ID: "0123456789abcdef01234567", Name: "Office PC",
+				HTTPPort: config.DefaultHTTPPort, HTTPSPort: config.DefaultHTTPSPort,
+				TLSName: HostnameForID("0123456789abcdef01234567"),
+				TLSFingerprint: strings.Repeat("a", 64), Version: "0.1.0",
+			}
+			test.edit(&ad)
+			payload, err := json.Marshal(ad)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := decodeAdvertisement(payload, net.ParseIP("192.168.1.20")); ok {
+				t.Fatal("invalid TLS advertisement was accepted")
+			}
+		})
+	}
+}
+
 func TestRecordAdvertisementDropsConflictingPayloadFromSameSource(t *testing.T) {
 	ad := Advertisement{ID: "same-host", Name: "Office PC", Host: "127.0.0.1", HTTPPort: config.DefaultHTTPPort, Version: "0.1.0"}
 	source := net.ParseIP("127.0.0.1")

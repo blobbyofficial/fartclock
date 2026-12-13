@@ -66,7 +66,7 @@ function makeRelease(tag, prerelease) {
     tag_name: tag,
     assets: [
       { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: 2048 },
-      { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: 1024 },
+      { name: 'FartClock-Villain.zip', browser_download_url: base + 'FartClock-Villain.zip', size: 1024 },
       { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: 160 }
     ]
   };
@@ -147,7 +147,7 @@ async function assertUnavailable(page) {
 async function assertAvailable(page, tag, channel, validationOutstanding = false) {
   const expected = [
     ['installerDownload', 'FartClock-Setup.exe'],
-    ['finderDownload', 'FartClock-Finder.zip'],
+    ['finderDownload', 'FartClock-Villain.zip'],
     ['checksumsDownload', 'SHA256SUMS.txt']
   ];
   for (const [id, filename] of expected) {
@@ -240,7 +240,7 @@ async function testReleaseStates(browser, baseUrl) {
   }
 
   for (const [tag, invalidUrl] of [
-    ['v0.3.0-alpha.1', 'https://github.com.attacker.example/blobbyofficial/fartclock/releases/download/v0.3.0-alpha.1/FartClock-Finder.zip'],
+    ['v0.3.0-alpha.1', 'https://github.com.attacker.example/blobbyofficial/fartclock/releases/download/v0.3.0-alpha.1/FartClock-Villain.zip'],
     ['v0.3.1-alpha.1', 'not a valid URL']
   ]) {
     const release = makeRelease(tag, true);

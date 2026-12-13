@@ -1,0 +1,666 @@
+(() => {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  let toastEl = $('toast');
+  let state = null;
+  let playRequestPending = false;
+  let playbackStatusTimer = null;
+  let playbackStatusFailures = 0;
+  let pendingUpdate = false;
+  let dashboardAddress = 'discovering…';
+  let dashboardURL = '';
+  let toastTimer = null;
+  let pairingRequestID = '';
+  let deviceRefreshTimer = null;
+  let savedRemoteControlEnabled = false;
+  let hostDeviceRefreshSequence = 0;
+  let startupEnabled = null;
+  let startupRequestPending = false;
+  function isLoopbackHostname(hostname) {
+    const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+    if (host === 'localhost' || host === '::1') return true;
+    const octets = host.split('.');
+    if (octets.length !== 4 || octets[0] !== '127') return false;
+    return octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+  }
+  const isControllerApp = window.FARTCLOCK_ROLE === 'controller';
+  const isHostBrowser = !isControllerApp && isLoopbackHostname(location.hostname);
+  $('sessionRole').textContent = isHostBrowser ? 'Host computer' : (isControllerApp ? 'Villain controller' : 'Paired controller');
+  $('sessionRole').classList.toggle('remote', !isHostBrowser);
+  const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
+  const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
+  $('devicesNav').hidden = !isHostBrowser;
+  $('startupNav').hidden = !isHostBrowser;
+  $('logoutButton').hidden = isHostBrowser;
+
+  function toast(message, error=false) {
+    // The dashboard can be initialised while its live-region node is not yet
+    // available (for example, during an embedded/reloaded document). Resolve
+    // it lazily and create a safe status node rather than letting a notice
+    // crash the caller's command flow.
+    if (!toastEl || !toastEl.isConnected) {
+      toastEl = $('toast');
+      if (!toastEl) {
+        toastEl = document.createElement('div');
+        toastEl.id = 'toast';
+        toastEl.className = 'toast';
+        toastEl.setAttribute('role', 'status');
+        toastEl.setAttribute('aria-live', 'polite');
+        (document.body || document.documentElement).appendChild(toastEl);
+      }
+    }
+    toastEl.textContent = message;
+    toastEl.classList.toggle('error', error);
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
+  }
+  async function api(path, options={}) {
+    const response = await fetch(path, {cache:'no-store', ...options});
+    let data;
+    try { data = await response.json(); } catch { throw new Error(`Unexpected response (${response.status})`); }
+    if (!response.ok) {
+      if (isControllerApp && (response.status === 401 || response.status === 403) && !path.startsWith('/api/local/')) {
+        showControllerGate(data.error || 'This Villain installation is no longer authorised. Select the host and pair it again.');
+      } else if (!isHostBrowser && !isControllerApp && (response.status === 401 || response.status === 403) && !path.startsWith('/api/pair/')) {
+        showPairingGate(data.error || 'This controller is no longer authorised. Pair it again with the host.');
+      }
+      const error = new Error(data.error || `Request failed (${response.status})`);
+      error.status = response.status;
+      throw error;
+    }
+    return data;
+  }
+  function switchView(name) {
+    if (!views.includes(name)) return;
+    document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === `view-${name}`));
+    document.querySelectorAll('.nav-item').forEach(el => {
+      const active = el.dataset.view === name;
+      el.classList.toggle('active', active);
+      if (active) el.setAttribute('aria-current', 'page');
+      else el.removeAttribute('aria-current');
+    });
+    $('pageTitle').textContent = pageNames[name];
+    if (name === 'activity') renderEvents('allEvents', state?.events || []);
+    if (name === 'startup' && isHostBrowser) refreshStartup();
+    if (deviceRefreshTimer !== null) {
+      clearTimeout(deviceRefreshTimer);
+      deviceRefreshTimer = null;
+    }
+    if (name === 'devices' && isHostBrowser) {
+      refreshHostDevices();
+      scheduleHostDeviceRefresh();
+    }
+  }
+  const durationUnitMilliseconds = {
+    ms: 1,
+    seconds: 1000,
+    minutes: 60_000,
+    hours: 3_600_000,
+    days: 86_400_000,
+    weeks: 604_800_000,
+    years: 31_536_000_000
+  };
+  const maxDurationMilliseconds = 9_223_372_036_854;
+
+  function readDuration(valueId, unitId) {
+    const value = Number($(valueId).value);
+    const unit = $(unitId).value;
+    const factor = durationUnitMilliseconds[unit];
+    if (!Number.isFinite(value) || value < 1 || !factor) {
+      throw new Error('Enter a valid interval of at least 1 millisecond.');
+    }
+    const milliseconds = Math.round(value * factor);
+    if (!Number.isSafeInteger(milliseconds) || milliseconds < 1 || milliseconds > maxDurationMilliseconds) {
+      throw new Error('That interval is outside the duration supported by the system timer.');
+    }
+    return milliseconds;
+  }
+
+  function setDurationInputs(milliseconds, valueId, unitId) {
+    const units = Object.entries(durationUnitMilliseconds).sort((a, b) => b[1] - a[1]);
+    const selected = units.find(([, factor]) => milliseconds >= factor && milliseconds % factor === 0) || ['ms', 1];
+    $(valueId).value = milliseconds / selected[1];
+    $(unitId).value = selected[0];
+  }
+
+  function formatDuration(milliseconds) {
+    const units = [
+      ['year', 31_536_000_000],
+      ['week', 604_800_000],
+      ['day', 86_400_000],
+      ['hour', 3_600_000],
+      ['minute', 60_000],
+      ['second', 1000]
+    ];
+    for (const [label, factor] of units) {
+      if (milliseconds >= factor && milliseconds % factor === 0) {
+        const amount = milliseconds / factor;
+        return `${amount.toLocaleString()} ${label}${amount === 1 ? '' : 's'}`;
+      }
+    }
+    return `${milliseconds.toLocaleString()} ms`;
+  }
+
+  function fmtTime(value) {
+    if (!value) return '—';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+  }
+  function esc(value) {
+    return String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  }
+  function renderEvents(target, events) {
+    const el = $(target);
+    if (!events?.length) { el.innerHTML = '<div class="empty-state">Nothing has happened yet. Suspiciously peaceful.</div>'; return; }
+    el.innerHTML = events.slice().reverse().map(event => `<div class="event-row"><span class="event-time">${fmtTime(event.at)}</span><span class="event-kind">${esc(event.kind)}</span><span class="event-message">${esc(event.message)}</span></div>`).join('');
+  }
+  function renderSounds(sounds) {
+    $('soundCount').textContent = `${sounds.length} sound${sounds.length===1?'':'s'}`;
+    const list = $('soundList');
+    if (!sounds.length) { list.innerHTML = '<div class="empty-state">No WAV sounds found. Upload one to get started.</div>'; return; }
+    list.innerHTML = sounds.map(sound => {
+      const selected = sound.name === state.settings.currentSound;
+      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${(sound.size/1024).toFixed(1)} KB${selected?' · Currently selected':''}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound" aria-label="Preview ${esc(sound.name)}">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':'Use'}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
+    }).join('');
+  }
+  function applySettings(s) {
+    $('keyboardEnabled').checked=s.keyboardEnabled; $('keyboardKey').value=s.keyboardKey;
+    $('mouseEnabled').checked=s.mouseEnabled; $('mouseButton').value=s.mouseButton; $('triggerScope').value=s.triggerScope || 'global';
+    $('allowedApps').value=(s.allowedApps||[]).join('\n'); $('excludedApps').value=(s.excludedApps||[]).join('\n');
+    $('hourlyEnabled').checked=s.hourlyEnabled;
+    setDurationInputs(s.intervalMilliseconds, 'intervalValue', 'intervalUnit');
+    $('randomInterval').checked=s.randomInterval;
+    setDurationInputs(s.intervalMinMilliseconds, 'intervalMinValue', 'intervalMinUnit');
+    setDurationInputs(s.intervalMaxMilliseconds, 'intervalMaxValue', 'intervalMaxUnit');
+    $('maxPerHour').value=s.maxPerHour; $('cooldownSeconds').value=s.cooldownSeconds;
+    $('quietHoursEnabled').checked=s.quietHoursEnabled; $('quietStart').value=s.quietStart; $('quietEnd').value=s.quietEnd;
+    $('tintEnabled').checked=s.tintEnabled; $('tintColour').value=s.tintColour; $('tintOpacity').value=s.tintOpacity;
+    $('opacityValue').textContent=`${s.tintOpacity}%`; $('tintFadeIn').value=s.tintFadeInMs; $('tintFadeOut').value=s.tintFadeOutMs; $('tintMonitor').value=s.tintMonitor;
+    $('volumeProtection').checked=s.volumeProtection; $('updateMode').value=s.updateMode; $('updateChannel').value=s.updateChannel;
+  }
+  function clearPlaybackStatusTimer() {
+    if (playbackStatusTimer !== null) {
+      window.clearTimeout(playbackStatusTimer);
+      playbackStatusTimer = null;
+    }
+  }
+
+  function schedulePlaybackStatusRefresh() {
+    if (playbackStatusTimer !== null || playbackStatusFailures >= 3 ||
+        (!playRequestPending && !state?.playing)) return;
+
+    playbackStatusTimer = window.setTimeout(async () => {
+      playbackStatusTimer = null;
+      try {
+        state = await api('/api/state');
+        playbackStatusFailures = 0;
+        render();
+      } catch {
+        playbackStatusFailures += 1;
+        if (playbackStatusFailures >= 3) {
+          $('heroStatus').textContent = 'Playback status unavailable — refresh to check.';
+        }
+      }
+      if (playRequestPending || state?.playing) schedulePlaybackStatusRefresh();
+    }, 500);
+  }
+
+  function updatePlaybackControls() {
+    const playing = !!state?.playing;
+    const busy = playRequestPending || playing;
+    const button = $('playButton');
+    button.disabled = busy;
+    button.setAttribute('aria-label', playing
+      ? 'Sound playback in progress'
+      : playRequestPending ? 'Starting sound playback' : 'Play the selected sound');
+    $('playButtonLabel').textContent = playing
+      ? 'PLAYING…'
+      : playRequestPending ? 'STARTING…' : 'PLAY FART';
+    $('heroStatus').textContent = playing
+      ? 'Sound playing'
+      : state?.enabled ? 'Farting enabled' : 'Farting disabled';
+
+    if (busy) {
+      schedulePlaybackStatusRefresh();
+    } else {
+      clearPlaybackStatusTimer();
+      playbackStatusFailures = 0;
+    }
+  }
+
+  function render() {
+    if (!state) return;
+    updatePlaybackControls();
+    $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
+    $('statusPill').classList.toggle('off',!state.enabled);
+    $('statusPill').innerHTML=`<i aria-hidden="true"></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
+    $('toggleButton').textContent=state.enabled?'Disable farting':'Enable farting';
+    $('statTotal').textContent=state.totalFarts.toLocaleString(); $('statHour').textContent=state.fartsThisHour;
+    $('statSound').textContent=state.currentSound; $('statAddress').textContent=dashboardAddress;
+    $('nextFart').textContent=state.settings.hourlyEnabled&&state.nextFart?`Next scheduled sound ${fmtTime(state.nextFart)}`:'Timed playback is off';
+    $('summarySchedule').textContent=state.settings.hourlyEnabled?(state.settings.randomInterval?`${formatDuration(state.settings.intervalMinMilliseconds)}–${formatDuration(state.settings.intervalMaxMilliseconds)}, random`:`Every ${formatDuration(state.settings.intervalMilliseconds)}`):'Off';
+    $('summaryKeyboard').textContent=state.settings.keyboardEnabled?`Key ${state.settings.keyboardKey}`:'Off';
+    $('summaryMouse').textContent=state.settings.mouseEnabled?`${state.settings.mouseButton} click`:'Off';
+    $('summaryQuiet').textContent=state.settings.quietHoursEnabled?`${state.settings.quietStart}–${state.settings.quietEnd}`:'Off';
+    applySettings(state.settings); renderSounds(state.sounds); renderEvents('recentEvents',state.events);
+    if ($('view-activity').classList.contains('active')) renderEvents('allEvents',state.events);
+  }
+  function renderUpdateStatus(status) {
+    if (!status) return;
+    if (status.checking) { $('updateStatus').textContent='Checking the release feed…'; $('checkUpdates').disabled=true; $('installUpdate').disabled=true; return; }
+    if (status.installing) { $('updateStatus').textContent='Installing the verified update…'; $('checkUpdates').disabled=true; $('installUpdate').disabled=true; return; }
+    if (status.error) { pendingUpdate=false; $('checkUpdates').disabled=false; $('installUpdate').disabled=true; $('updateStatus').textContent=status.error; return; }
+    if (!status.checked) { $('checkUpdates').disabled=false; return; }
+    $('checkUpdates').disabled=false;
+    const result=status.result || {};
+    pendingUpdate=!!result.available;
+    $('installUpdate').disabled=!pendingUpdate;
+    $('updateStatus').textContent=result.available?`Version ${result.latest} is available. ${result.notes||''}`:`You're up to date (${result.current||state?.version||''}).`;
+  }
+  function showControllerGate(message) {
+    $('appShell').hidden = true;
+    $('controllerGate').hidden = false;
+    if (message) $('controllerStatus').textContent = message;
+  }
+  async function scanControllerHosts() {
+    const button = $('controllerScan');
+    button.disabled = true;
+    $('controllerStatus').textContent = 'Searching the local network for secure FartClock hosts…';
+    try {
+      const result = await api('/api/local/scan', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      const hosts = result.hosts || [];
+      const saved = result.savedHosts || [];
+      const byID = new Map(hosts.map(item => [item.id, item]));
+      for (const item of saved) {
+        if (!byID.has(item.id)) byID.set(item.id, {...item, saved:true, online:false});
+        else byID.get(item.id).saved = true;
+      }
+      const list = [...byID.values()];
+      $('controllerHostList').innerHTML = list.length ? list.map(item => {
+        const secure = Number(item.httpsPort || 0) > 0 && !!item.tlsName && !!item.tlsFingerprint;
+        const status = secure ? (item.online === false ? 'Saved device · not discovered' : 'Secure HTTPS available') : 'Secure remote control unavailable';
+        const label = item.saved ? 'Connect' : 'Select';
+        return '<div class="controller-host"><div><b>' + esc(item.name) + '</b><small>' +
+          esc(item.address || item.host || 'Address unavailable') + ' · ' + esc(item.version || '') +
+          '</small><small class="security-note">' + status + '</small></div><button class="mini-button" data-controller-select="' +
+          esc(item.id) + '" ' + (secure ? '' : 'disabled') + '>' + label + '</button></div>';
+      }).join('') : '<div class="empty-state">No FartClock hosts were found. Check that both computers are on the same private network and that discovery is allowed.</div>';
+      $('controllerStatus').textContent = result.error || (hosts.length
+        ? 'Found ' + hosts.length + ' host(s). Select a secure host to continue.'
+        : (saved.length ? 'Saved hosts are shown above. They may be offline or outside this network.' : 'No hosts found. Start FartClock on the host computer, then scan again.'));
+    } catch (error) {
+      $('controllerHostList').innerHTML = '<div class="empty-state">Discovery could not complete. Check the local network and try again.</div>';
+      $('controllerStatus').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
+  async function selectControllerHost(id) {
+    try {
+      const result = await api('/api/local/select', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+      if (result.paired) {
+        $('controllerGate').hidden = true;
+        $('appShell').hidden = false;
+        $('sessionRole').textContent = 'Villain controller';
+        switchView('overview');
+        await refresh();
+        return;
+      }
+      $('controllerSelected').hidden = false;
+      $('controllerPairVerify').hidden = true;
+      $('controllerSelectedName').textContent = result.host?.name || 'Selected FartClock host';
+      $('controllerSelectedAddress').textContent = (result.host?.address || '') + ' · HTTPS ' + (result.host?.httpsPort || '');
+      $('controllerPairStart').disabled = false;
+      $('controllerStatus').textContent = 'The host is selected. Request pairing, compare the verification codes, then wait for approval on the host computer.';
+    } catch (error) {
+      $('controllerStatus').textContent = error.message;
+    }
+  }
+  async function startControllerPairing() {
+    const button = $('controllerPairStart');
+    button.disabled = true;
+    $('controllerStatus').textContent = 'Requesting approval over the verified HTTPS connection…';
+    try {
+      const session = await api('/api/local/pair/start', {
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({deviceName:$('controllerDeviceName').value.trim() || 'Villain desktop'})
+      });
+      $('controllerPairVerify').hidden = false;
+      $('controllerVerificationCode').textContent = session.verificationCode;
+      $('controllerHostCode').value = '';
+      $('controllerHostCode').focus();
+      $('controllerStatus').textContent = 'A request is waiting on the host computer. Compare the code below with the code shown in Devices on that host.';
+    } catch (error) {
+      $('controllerStatus').textContent = error.message;
+      button.disabled = false;
+    }
+  }
+  async function confirmControllerPairing() {
+    const button = $('controllerPairConfirm');
+    button.disabled = true;
+    try {
+      await api('/api/local/pair/confirm', {
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({verificationCode:$('controllerHostCode').value})
+      });
+      const status = await api('/api/local/status');
+      const expiresAt = Date.parse(status.pairing?.expiresAt || '');
+      $('controllerStatus').textContent = 'Codes match. Waiting for the person at the host to approve this controller…';
+      while (Number.isFinite(expiresAt) && Date.now() < expiresAt) {
+        const result = await api('/api/local/pair/check', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+        if (result.approved) {
+          $('controllerGate').hidden = true;
+          $('appShell').hidden = false;
+          $('sessionRole').textContent = 'Villain controller';
+          switchView('overview');
+          toast('The host approved this Villain installation.');
+          await refresh();
+          return;
+        }
+        await new Promise(resolve => window.setTimeout(resolve, 1400));
+      }
+      throw new Error('The pairing request expired. Start a new request and compare the codes again.');
+    } catch (error) {
+      $('controllerStatus').textContent = error.message;
+      button.disabled = false;
+    }
+  }
+  async function bootController() {
+    showControllerGate('Choose a host from the local network or reconnect to a saved host.');
+    try {
+      const status = await api('/api/local/status');
+      if (status.selectedHost && status.paired) {
+        $('controllerGate').hidden = true;
+        $('appShell').hidden = false;
+        switchView('overview');
+        await refresh();
+        return;
+      }
+    } catch (error) {
+      $('controllerStatus').textContent = error.message;
+    }
+    await scanControllerHosts();
+  }
+  function showPairingGate(message='Pair this browser with the FartClock host to continue.') {
+    $('appShell').hidden = true;
+    $('pairingGate').hidden = false;
+    $('pairStatus').textContent = message;
+    $('pairButton').disabled = false;
+  }
+  async function requestPairing() {
+    const button = $('pairButton');
+    button.disabled = true;
+    $('pairStatus').textContent = 'Sending a pairing request to the host…';
+    try {
+      const request = await api('/api/pair/request', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('deviceName').value.trim() || 'Remote device'})});
+      pairingRequestID = request.requestId;
+      const expiresInMs = Number(request.expiresInMs);
+      if (!Number.isFinite(expiresInMs) || expiresInMs <= 0 || expiresInMs > 120000) {
+        throw new Error('The host returned an invalid pairing expiry duration.');
+      }
+      const expiresAt = Date.now() + expiresInMs;
+      $('pairStatus').textContent = 'Request sent. Keep this page open while the person at the host approves it.';
+      while (Date.now() < expiresAt) {
+        const remaining = expiresAt - Date.now();
+        await new Promise(resolve => window.setTimeout(resolve, Math.min(1500, Math.max(100, remaining))));
+        const completion = await api('/api/pair/complete', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId:pairingRequestID})});
+        if (completion.ok) {
+          pairingRequestID = '';
+          $('pairingGate').hidden = true;
+          $('appShell').hidden = false;
+          $('logoutButton').hidden = false;
+          toast('This browser is now paired with the host.');
+          await refresh();
+          return;
+        }
+        if (completion.status !== 'pending') throw new Error('The host did not approve this pairing request.');
+      }
+      throw new Error('This pairing request expired. Submit a new request and ask the host to keep Devices open.');
+    } catch (error) {
+      pairingRequestID = '';
+      $('pairStatus').textContent = error.message;
+      button.disabled = false;
+    }
+  }
+  function formatLastSeen(value) {
+    if (!value) return 'Not seen since pairing';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? 'Last seen time unavailable' : `Last seen ${date.toLocaleString()}`;
+  }
+  function scheduleHostDeviceRefresh() {
+    if (!isHostBrowser || !$('view-devices').classList.contains('active')) return;
+    deviceRefreshTimer = window.setTimeout(async () => {
+      await refreshHostDevices(true);
+      deviceRefreshTimer = null;
+      scheduleHostDeviceRefresh();
+    }, 5000);
+  }
+  async function refreshHostDevices(silent=false) {
+    if (!isHostBrowser) return;
+    const refreshSequence = ++hostDeviceRefreshSequence;
+    try {
+      const data = await api('/api/host/devices');
+      if (refreshSequence !== hostDeviceRefreshSequence) return;
+      const remoteControlAvailable = data.remoteControlAvailable === true;
+      $('remoteControlEnabled').disabled = !remoteControlAvailable;
+      $('saveRemoteControl').disabled = !remoteControlAvailable;
+      $('remoteControlUnavailable').hidden = remoteControlAvailable;
+      const tlsFingerprint = typeof data.tlsFingerprint === 'string' ? data.tlsFingerprint : '';
+      $('tlsIdentityFingerprint').hidden = !tlsFingerprint;
+      $('tlsIdentityFingerprint').textContent = tlsFingerprint
+        ? 'Host certificate SHA-256: ' + tlsFingerprint.match(/.{1,4}/g).join(' ')
+        : '';
+      const confirmedRemoteControl = !!data.remoteControlEnabled;
+      const hasUnsavedRemoteControlChange = $('remoteControlEnabled').checked !== savedRemoteControlEnabled;
+      savedRemoteControlEnabled = confirmedRemoteControl;
+      if (!hasUnsavedRemoteControlChange) {
+        $('remoteControlEnabled').checked = confirmedRemoteControl;
+      }
+      const storageWarning = data.storageError || data.storageWarning;
+      $('trustStoreWarning').hidden = !storageWarning;
+      $('resetTrustStore').hidden = !data.storageError;
+      if (storageWarning) $('trustStoreWarning').textContent = storageWarning;
+      const pending = data.pending || [];
+      $('pendingPairings').innerHTML = pending.length ? pending.map(item => {
+        const status = item.status === 'approved'
+          ? `<div class="device-actions"><span class="device-approved">Approved · waiting for device</span><button class="mini-button" data-deny-pair="${esc(item.id)}">Cancel</button></div>`
+          : `<div class="device-actions"><button class="mini-button" data-approve-pair="${esc(item.id)}">Approve</button><button class="mini-button" data-deny-pair="${esc(item.id)}">Deny</button></div>`;
+        const verification = item.verificationCode
+          ? `<div class="verification-code"><small>COMPARE THIS CODE WITH THE VILLAIN APP BEFORE APPROVING</small><strong>${esc(item.verificationCode)}</strong></div>`
+          : '<small class="security-note">This request did not provide a TLS verification code and cannot be safely approved.</small>';
+        return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${esc(item.remoteIP)} · Expires ${new Date(item.expiresAt).toLocaleTimeString()}</small>${verification}</div>${status}</div>`;
+      }).join('') : '<div class="empty-state">No pending requests.</div>';
+      const controllers = data.controllers || [];
+      $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
+    } catch (error) { if (!silent) toast(error.message, true); }
+  }
+  async function refreshStartup() {
+    if (!isHostBrowser || startupRequestPending) return;
+    const control = $('startupEnabled');
+    const status = $('startupStatus');
+    try {
+      const result = await api('/api/host/startup');
+      startupEnabled = result.enabled === true;
+      control.checked = startupEnabled;
+      control.disabled = false;
+      status.textContent = startupEnabled
+        ? 'Enabled — FartClock will launch in the system tray when you sign in.'
+        : 'Disabled — FartClock will only start when you launch it yourself.';
+    } catch (error) {
+      startupEnabled = null;
+      control.disabled = true;
+      status.textContent = `Startup preference could not be read: ${error.message}`;
+    }
+  }
+
+  async function changeStartup() {
+    if (!isHostBrowser || startupRequestPending || startupEnabled === null) return;
+    const control = $('startupEnabled');
+    const requested = control.checked;
+    startupRequestPending = true;
+    control.disabled = true;
+    try {
+      const result = await api('/api/host/startup', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({enabled: requested})
+      });
+      startupEnabled = result.enabled === true;
+      control.checked = startupEnabled;
+      $('startupStatus').textContent = startupEnabled
+        ? 'Enabled — FartClock will launch in the system tray when you sign in.'
+        : 'Disabled — FartClock will only start when you launch it yourself.';
+      toast(startupEnabled ? 'FartClock will start when you sign in.' : 'Automatic startup disabled.');
+    } catch (error) {
+      control.checked = startupEnabled;
+      $('startupStatus').textContent = `Could not change startup preference: ${error.message}`;
+      toast(error.message, true);
+    } finally {
+      startupRequestPending = false;
+      control.disabled = startupEnabled === null;
+    }
+  }
+
+  async function refresh() {
+    playbackStatusFailures = 0;
+    try {
+      state=await api('/api/state');
+      try {
+        const connection = await api('/api/connect');
+        dashboardAddress = connection.url ? connection.url.replace(/^https?:\/\//, '') : (connection.hostname || 'LAN address unavailable');
+        dashboardURL = connection.url || '';
+        if ($('hostIdentity')) $('hostIdentity').textContent = connection.hostname || dashboardAddress;
+      } catch {
+        dashboardAddress = 'LAN address unavailable';
+        dashboardURL = '';
+        if ($('hostIdentity')) $('hostIdentity').textContent = 'Installation identity unavailable';
+      }
+      render();
+      $('logoutButton').hidden = isHostBrowser;
+      if (isHostBrowser) {
+        await refreshStartup();
+        await refreshHostDevices();
+      }
+      try {
+        const updateStatus = await api('/api/update/status');
+        renderUpdateStatus(updateStatus);
+        // Startup checks are asynchronous. Recheck a small, fixed number of
+        // times only while a check is actually running; no permanent polling.
+        if (updateStatus.checking || updateStatus.installing) scheduleUpdateStatusRefresh(0);
+      } catch { /* older builds do not expose update status */ }
+    }
+    catch (error) {
+      if (isControllerApp && (error.status === 401 || error.status === 403)) { showControllerGate(error.message); return; }
+      if (!isHostBrowser && !isControllerApp && (error.status === 401 || error.status === 403)) { showPairingGate(error.message); return; }
+      toast(error.message,true); $('statusPill').classList.add('off'); $('statusPill').innerHTML='<i aria-hidden="true"></i> Disconnected';
+    }
+  }
+  function scheduleUpdateStatusRefresh(attempt) {
+    if (attempt >= 8) return;
+    window.setTimeout(async () => {
+      try {
+        const status = await api('/api/update/status');
+        renderUpdateStatus(status);
+        if (status.checking || status.installing) scheduleUpdateStatusRefresh(attempt + 1);
+      } catch { /* the dashboard can still be used if update status is unavailable */ }
+    }, 2500);
+  }
+  async function command(action, extra={}) {
+    const playCommand = action === 'play';
+    if (playCommand) {
+      // The backend remains authoritative, but don't send another manual
+      // request while the current request or playback is already active.
+      if (playRequestPending || state?.playing) return;
+      playRequestPending = true;
+      updatePlaybackControls();
+    }
+    try {
+      const result = await api('/api/command', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({action,...extra})
+      });
+      if (result.state) state = result.state;
+      render();
+      toast(playCommand ? 'Playback started.' : 'Command sent.');
+    } catch (error) {
+      if (playCommand) {
+        // A different source (for example a scheduled tick) may have started
+        // playback between the last state refresh and this request.
+        try {
+          state = await api('/api/state');
+        } catch { /* keep the current state and allow the normal refresh path */ }
+      }
+      toast(error.message, true);
+    } finally {
+      if (playCommand) {
+        playRequestPending = false;
+        render();
+      }
+    }
+  }
+  function collectSettings(section) {
+    const s={...state.settings};
+    if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
+    if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
+    if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
+    if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }
+    return s;
+  }
+  async function saveSettings(section) {
+    try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; render(); toast('Settings saved on this computer.'); }
+    catch(error){toast(error.message,true);}
+  }
+  document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
+  document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
+  $('refreshBtn').addEventListener('click',refresh);
+  $('startupEnabled').addEventListener('change',changeStartup);
+  window.addEventListener('focus', () => { if (isHostBrowser) refreshStartup(); });
+  $('pairButton').addEventListener('click',requestPairing);
+  if (isControllerApp) {
+    $('controllerScan').addEventListener('click',scanControllerHosts);
+    $('controllerHostList').addEventListener('click',event=>{
+      const button=event.target.closest('[data-controller-select]');
+      if(button)selectControllerHost(button.dataset.controllerSelect);
+    });
+    $('controllerPairStart').addEventListener('click',startControllerPairing);
+    $('controllerPairConfirm').addEventListener('click',confirmControllerPairing);
+  }
+  $('logoutButton').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'});$('logoutButton').hidden=true;if(isControllerApp){showControllerGate('This Villain installation has been signed out. Select the host and pair again to reconnect.');$('controllerSelected').hidden=true;$('controllerPairVerify').hidden=true;await scanControllerHosts();}else{showPairingGate('This browser has been signed out. Pair it again to regain access.');}}catch(error){toast(error.message,true);}});
+  $('saveRemoteControl').addEventListener('click',async()=>{
+    const requested = $('remoteControlEnabled').checked;
+    try {
+      await api('/api/host/remote-control',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:requested})});
+      savedRemoteControlEnabled = requested;
+      await refreshHostDevices();
+      toast('Remote-control setting saved.');
+    } catch(error) {
+      $('remoteControlEnabled').checked = savedRemoteControlEnabled;
+      toast(error.message,true);
+    }
+  });
+  $('refreshDevices').addEventListener('click',refreshHostDevices);
+  $('pendingPairings').addEventListener('click',async event=>{const approve=event.target.closest('[data-approve-pair]');const deny=event.target.closest('[data-deny-pair]');if(!approve&&!deny)return;const requestId=(approve||deny).dataset.approvePair||(approve||deny).dataset.denyPair;const route=approve?'/api/host/pairings/approve':'/api/host/pairings/deny';try{await api(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId})});await refreshHostDevices();toast(approve?'Device approved.':'Pairing request cancelled or denied.');}catch(error){toast(error.message,true);}});
+  $('controllerList').addEventListener('click',async event=>{const button=event.target.closest('[data-revoke-controller]');if(!button)return;if(!confirm('Revoke this device? Its current session will stop working immediately.'))return;try{await api('/api/host/devices/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({controllerId:button.dataset.revokeController})});await refreshHostDevices();toast('Device access revoked.');}catch(error){toast(error.message,true);}});
+  $('revokeAllDevices').addEventListener('click',async()=>{if(!confirm('Revoke every paired device? All remote sessions will stop working immediately.'))return;try{await api('/api/host/devices/revoke-all',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('All remote devices have been revoked.');}catch(error){toast(error.message,true);}});
+  $('resetTrustStore').addEventListener('click',async()=>{if(!confirm('Reset the trust store? This removes all paired devices and leaves remote control disabled.'))return;try{await api('/api/host/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('Trust store reset.');}catch(error){toast(error.message,true);}});
+  $('copyAddress').addEventListener('click',async()=>{if(!dashboardURL)return;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(dashboardURL);}else{const input=document.createElement('textarea');input.value=dashboardURL;input.setAttribute('readonly','');input.className='copy-fallback-input';document.body.appendChild(input);input.select();const copied=document.execCommand('copy');input.remove();if(!copied)throw new Error('copy unavailable');}toast('Dashboard address copied.');}catch{toast('Copy failed. Use the address shown here.',true);}}); $('refreshActivity').addEventListener('click',refresh);
+  $('playButton').addEventListener('click',()=>command('play'));
+  $('toggleButton').addEventListener('click',()=>command(state?.enabled?'disable':'enable'));
+  document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>{const map={pause15:['pause',{minutes:15}],pause60:['pause',{minutes:60}],resume:['resume',{}]};const [action,extra]=map[el.dataset.action];command(action,extra);}));
+  $('saveTriggers').addEventListener('click',()=>saveSettings('triggers')); $('saveSchedule').addEventListener('click',()=>saveSettings('schedule')); $('saveEffects').addEventListener('click',()=>saveSettings('effects')); $('saveUpdates').addEventListener('click',()=>saveSettings('updates'));
+  $('tintOpacity').addEventListener('input',()=> $('opacityValue').textContent=`${$('tintOpacity').value}%`);
+  $('soundUpload').addEventListener('change',async event=>{const file=event.target.files?.[0];if(!file)return;const form=new FormData();form.append('file',file);$('uploadStatus').textContent='Uploading…';try{await api('/api/sounds',{method:'POST',body:form});await refresh();$('uploadStatus').textContent='Upload complete. Select the new sound in the library.';toast('Sound added to this computer.');}catch(error){$('uploadStatus').textContent=error.message;toast(error.message,true);}finally{event.target.value='';}});
+  $('soundList').addEventListener('click',async event=>{const preview=event.target.closest('[data-preview-sound]');const select=event.target.closest('[data-select-sound]');const del=event.target.closest('[data-delete-sound]');if(preview)await command('previewSound',{name:preview.dataset.previewSound});if(select)await command('selectSound',{name:select.dataset.selectSound});if(del){if(!confirm(`Delete ${del.dataset.deleteSound}?`))return;try{await api(`/api/sounds/${encodeURIComponent(del.dataset.deleteSound)}`,{method:'DELETE'});await refresh();toast('Sound deleted.');}catch(error){toast(error.message,true);}}});
+  $('checkUpdates').addEventListener('click',async()=>{pendingUpdate=false;$('installUpdate').disabled=true;$('updateStatus').textContent='Checking the update feed…';try{const result=await api('/api/update/check',{method:'POST'});renderUpdateStatus({checked:true,result});toast(result.available?'An update is available.':'FartClock is up to date.');}catch(error){$('updateStatus').textContent=error.message;toast(error.message,true);}});
+  $('installUpdate').addEventListener('click',async()=>{if(!pendingUpdate)return;if(!confirm('Download, verify and launch the update installer? FartClock will close during the update.'))return;try{const result=await api('/api/update/install',{method:'POST'});$('updateStatus').textContent=result.message;toast('Verified update installer launched.');}catch(error){pendingUpdate=false;$('installUpdate').disabled=true;$('updateStatus').textContent=error.message;toast(error.message,true);}});
+  // The Villain owns this UI and connects through its local controller service.
+  if (isControllerApp) {
+    switchView('overview');
+    bootController();
+  } else {
+    switchView(isHostBrowser ? 'devices' : 'overview');
+    refresh();
+  }
+})();

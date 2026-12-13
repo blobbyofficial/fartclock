@@ -19,6 +19,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/blobbyofficial/fartclock/internal/pairingcode"
 )
 
 const (
@@ -49,14 +51,15 @@ type storedController struct {
 }
 
 type pendingPairing struct {
-	ID         string
-	Name       string
-	RemoteIP   string
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
-	Status     string
-	Token      string
-	ControllerID string
+	ID               string
+	Name             string
+	RemoteIP         string
+	CreatedAt        time.Time
+	ExpiresAt        time.Time
+	Status           string
+	Token            string
+	ControllerID     string
+	VerificationCode string
 }
 
 type controllerAuth struct {
@@ -98,12 +101,13 @@ type publicController struct {
 }
 
 type publicPairing struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	RemoteIP  string    `json:"remoteIP"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"createdAt"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	RemoteIP         string    `json:"remoteIP"`
+	Status           string    `json:"status"`
+	CreatedAt        time.Time `json:"createdAt"`
+	ExpiresAt        time.Time `json:"expiresAt"`
+	VerificationCode string    `json:"verificationCode"`
 }
 
 func newControllerAuth(path string) *controllerAuth {
@@ -405,8 +409,8 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 		// Once a trusted TLS transport exists, the normal controller/API gates
 		// below determine which remote clients can use the dashboard.
 		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") {
-			if r.TLS == nil && !s.isHostLocalRequest(r) {
-				writeError(w, http.StatusForbidden, "the HTTP dashboard is available only on the host computer")
+			if !s.isHostLocalRequest(r) {
+				writeError(w, http.StatusForbidden, "the FartClock dashboard is available only on the host computer")
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -421,7 +425,7 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			return
 		}
 		switch r.URL.Path {
-		case "/", "/api/connect", "/api/pair/request", "/api/pair/complete", "/api/logout":
+		case "/", "/api/connect", "/api/pair/request", "/api/pair/complete":
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -515,9 +519,15 @@ func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not create a pairing request")
 		return
 	}
+	verificationCode, err := pairingcode.FromTLSState(r.TLS, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not derive the pairing verification code")
+		return
+	}
 	pending := &pendingPairing{
 		ID: id, Name: sanitiseControllerName(req.Name), RemoteIP: remoteIP,
 		CreatedAt: now, ExpiresAt: now.Add(pairingRequestTTL), Status: "pending",
+		VerificationCode: verificationCode,
 	}
 	s.auth.mu.Lock()
 	s.prunePendingPairingsLocked(now)
@@ -660,6 +670,7 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
+	tlsAvailable, _, tlsFingerprint := s.TLSIdentity()
 	now := time.Now()
 	s.auth.mu.Lock()
 	s.prunePendingPairingsLocked(now)
@@ -675,7 +686,7 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 		if p.Status != "pending" && p.Status != "approved" {
 			continue
 		}
-		pending = append(pending, publicPairing{ID: p.ID, Name: p.Name, RemoteIP: p.RemoteIP, Status: p.Status, CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt})
+		pending = append(pending, publicPairing{ID: p.ID, Name: p.Name, RemoteIP: p.RemoteIP, Status: p.Status, CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt, VerificationCode: p.VerificationCode})
 	}
 	sort.Slice(controllers, func(i, j int) bool {
 		left, right := strings.ToLower(controllers[i].Name), strings.ToLower(controllers[j].Name)
@@ -691,10 +702,13 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 		return pending[i].CreatedAt.Before(pending[j].CreatedAt)
 	})
 	response := map[string]any{
-		"remoteControlAvailable": r.TLS != nil,
-		"remoteControlEnabled": s.auth.store.RemoteControlEnabled && r.TLS != nil,
+		"remoteControlAvailable": tlsAvailable,
+		"remoteControlEnabled": s.auth.store.RemoteControlEnabled && tlsAvailable,
 		"controllers": controllers,
 		"pending": pending,
+	}
+	if tlsFingerprint != "" {
+		response["tlsFingerprint"] = tlsFingerprint
 	}
 	if s.auth.loadErr != nil {
 		response["storageError"] = "controller trust data could not be read; reset it locally before enabling remote control"
@@ -716,8 +730,9 @@ func (s *Server) hostRemoteControl(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "enabled must be true or false")
 		return
 	}
-	if *req.Enabled && r.TLS == nil {
-		writeError(w, http.StatusConflict, "remote control cannot be enabled until HTTPS is available")
+	tlsAvailable, _, _ := s.TLSIdentity()
+	if *req.Enabled && !tlsAvailable {
+		writeError(w, http.StatusConflict, "remote control cannot be enabled until the HTTPS listener is available")
 		return
 	}
 	s.auth.mu.Lock()

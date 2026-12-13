@@ -13,6 +13,7 @@ import (
 
 const (
 	DefaultHTTPPort = 47821
+	DefaultHTTPSPort = 47823
 	DiscoveryPort   = 47822
 	MDNSHostname    = "fartclock.local"
 

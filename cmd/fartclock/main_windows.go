@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -89,11 +90,6 @@ func run() error {
 			return err
 		}
 	}
-	if err := windows.EnsureStartup(); err != nil {
-		warning := "Windows startup registration failed: " + err.Error()
-		log.Print(warning)
-		startupWarnings = append(startupWarnings, warning)
-	}
 	instanceID, err := loadOrCreateID(filepath.Join(dataDir, "instance.id"))
 	if err != nil {
 		return err
@@ -141,10 +137,6 @@ func run() error {
 		host = "FartClock"
 	}
 	dashboardHost := discovery.HostnameForID(instanceID)
-	advertisement := discovery.Advertisement{ID: instanceID, Name: host, Host: dashboardHost, HTTPPort: settings.HTTPPort, Version: version}
-	if err := discovery.StartUDPResponder(ctx, advertisement); err != nil {
-		log.Printf("UDP discovery unavailable: %v", err)
-	}
 	if err := discovery.StartMDNS(ctx, dashboardHost); err != nil {
 		log.Printf("mDNS hostname unavailable: %v", err)
 	}
@@ -178,6 +170,7 @@ func run() error {
 		windows.UpdateInputSettings(s)
 		windows.UpdateTintSettings(s)
 	})
+	api.SetStartupControl(windows.StartupEnabled, windows.SetStartupEnabled)
 	if settings.UpdateMode == "startup" || settings.UpdateMode == "auto" {
 		api.CheckOnStartup(ctx)
 	}
@@ -191,6 +184,54 @@ func run() error {
 			log.Printf("dashboard server stopped: %v", e)
 		}
 	}()
+
+	// The local dashboard remains on HTTP. Remote controller APIs use a
+	// dedicated HTTPS listener with a persistent per-installation identity.
+	var httpsServer *http.Server
+	advertisement := discovery.Advertisement{
+		ID: instanceID, Name: host, Host: dashboardHost,
+		HTTPPort: settings.HTTPPort, Version: version,
+	}
+	tlsIdentity, tlsIdentityErr := server.LoadOrCreateTLSIdentity(dataDir, dashboardHost)
+	if tlsIdentityErr != nil {
+		log.Printf("remote HTTPS identity unavailable; remote control stays disabled: %v", tlsIdentityErr)
+	} else {
+		httpsAddress := fmt.Sprintf("0.0.0.0:%d", config.DefaultHTTPSPort)
+		httpsListener, listenErr := net.Listen("tcp4", httpsAddress)
+		if listenErr != nil {
+			log.Printf("remote HTTPS listener unavailable; remote control stays disabled: %v", listenErr)
+		} else if err := api.SetTLSIdentity(config.DefaultHTTPSPort, tlsIdentity.Fingerprint); err != nil {
+			_ = httpsListener.Close()
+			log.Printf("remote HTTPS identity could not be registered: %v", err)
+		} else {
+			httpsServer = &http.Server{
+				Addr: httpsAddress,
+				Handler: api.Handler(),
+				TLSConfig: &tls.Config{
+					MinVersion: tls.VersionTLS12,
+					Certificates: []tls.Certificate{tlsIdentity.Certificate},
+					CurvePreferences: []tls.CurveID{tls.CurveP256},
+				},
+				ReadHeaderTimeout: 4 * time.Second,
+				IdleTimeout: 90 * time.Second,
+				MaxHeaderBytes: 1 << 20,
+			}
+			go func() {
+				if e := httpsServer.ServeTLS(httpsListener, "", ""); e != nil && !errors.Is(e, http.ErrServerClosed) {
+					api.ClearTLSIdentity()
+					log.Printf("remote HTTPS listener stopped; remote control is now unavailable: %v", e)
+				}
+			}()
+			advertisement.HTTPSPort = config.DefaultHTTPSPort
+			advertisement.TLSName = tlsIdentity.Hostname
+			advertisement.TLSFingerprint = tlsIdentity.Fingerprint
+			log.Printf("remote controller HTTPS listener: https://%s:%d (certificate SHA-256 %s)",
+				tlsIdentity.Hostname, config.DefaultHTTPSPort, tlsIdentity.Fingerprint)
+		}
+	}
+	if err := discovery.StartUDPResponder(ctx, advertisement); err != nil {
+		log.Printf("UDP discovery unavailable: %v", err)
+	}
 
 	iconPath := filepath.Join(filepath.Dir(mustExecutable()), "assets", "icon.ico")
 	tray, err := windows.StartTray(iconPath)
@@ -228,14 +269,27 @@ func run() error {
 				_ = windows.CopyText(advertisedDashboardURL(dashboardHost, settings.HTTPPort))
 			case "manage_devices":
 				_ = windows.OpenURL(hostDevicesURL(settings.HTTPPort))
+			case "toggle_startup":
+				enabled, err := windows.ToggleStartupEnabled()
+				if err != nil {
+					log.Printf("could not change Windows startup preference: %v", err)
+				} else {
+					log.Printf("start FartClock when signing in: %t", enabled)
+				}
 			case "exit":
 				cancel()
 				shutdownHTTP(httpServer)
+				if httpsServer != nil {
+					shutdownHTTP(httpsServer)
+				}
 				return nil
 			}
 		case <-shutdown:
 			cancel()
 			shutdownHTTP(httpServer)
+			if httpsServer != nil {
+				shutdownHTTP(httpsServer)
+			}
 			return nil
 		case <-ctx.Done():
 			shutdownHTTP(httpServer)

@@ -427,7 +427,7 @@ func TestConnectReturnsPersistentInstallationHostname(t *testing.T) {
 	defer manager.Close()
 	api := New(manager, sounds, "test", nil)
 	api.SetHostname("fartclock-0123456789ab.local")
-	req := httptest.NewRequest("GET", "http://fartclock-0123456789ab.local:47821/api/connect", nil)
+	req := httptest.NewRequest("GET", "http://localhost:47821/api/connect", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
 	res := httptest.NewRecorder()
 	api.Handler().ServeHTTP(res, req)
@@ -603,10 +603,10 @@ func TestSoundDeleteRejectsPathTraversal(t *testing.T) {
 
 func TestLocalOnlyAllowsHTTPSOriginOnTLSConnection(t *testing.T) {
 	api := newPairingTestServer(t)
-	req := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:47821/api/command", strings.NewReader(`{"action":"disable"}`))
+	req := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:47823/api/command", strings.NewReader(`{"action":"disable"}`))
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.TLS = &tls.ConnectionState{}
-	req.Header.Set("Origin", "https://127.0.0.1:47821")
+	req.Header.Set("Origin", "https://127.0.0.1:47823")
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	api.Handler().ServeHTTP(res, req)
@@ -633,12 +633,13 @@ func TestFullRouterRequiresControllerForEveryRemoteAPI(t *testing.T) {
 		{http.MethodPost, "/api/update/check", `{}`},
 		{http.MethodGet, "/api/update/status", ""},
 		{http.MethodPost, "/api/update/install", `{}`},
+		{http.MethodPost, "/api/logout", ""},
 	}
 	for _, test := range cases {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
-			req := httptest.NewRequest(test.method, "https://fartclock.local:47821"+test.path, strings.NewReader(test.body))
+			req := httptest.NewRequest(test.method, "https://fartclock.local:47823"+test.path, strings.NewReader(test.body))
 			req.RemoteAddr = "127.0.0.1:45678"
-			req.Header.Set("Origin", "https://fartclock.local:47821")
+			req.Header.Set("Origin", "https://fartclock.local:47823")
 			req.Header.Set("Content-Type", "application/json")
 			res := httptest.NewRecorder()
 			api.Handler().ServeHTTP(res, req)
@@ -763,7 +764,7 @@ func TestStrictTransportSecurityOnlySetForTLS(t *testing.T) {
 func TestConnectReportsHTTPSWhenTransportIsTLS(t *testing.T) {
 	api := newPairingTestServer(t)
 	api.SetHostname("fartclock-0123456789ab.local")
-	req := httptest.NewRequest(http.MethodGet, "https://fartclock-0123456789ab.local:47821/api/connect", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://fartclock-0123456789ab.local:47823/api/connect", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.TLS = &tls.ConnectionState{}
 	res := httptest.NewRecorder()
@@ -771,7 +772,7 @@ func TestConnectReportsHTTPSWhenTransportIsTLS(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("TLS connect returned %d: %s", res.Code, res.Body.String())
 	}
-	if !strings.Contains(res.Body.String(), `"url":"https://fartclock-0123456789ab.local:47821"`) {
+	if !strings.Contains(res.Body.String(), `"url":"https://fartclock-0123456789ab.local:47823"`) {
 		t.Fatalf("connect response did not reflect HTTPS transport: %s", res.Body.String())
 	}
 }
@@ -1112,18 +1113,19 @@ func TestSoundUploadRejectsMultipleFilesAndExtraFields(t *testing.T) {
 }
 
 
-func TestConnectPreservesValidatedAddressUsedByRemoteBrowser(t *testing.T) {
+func TestConnectPreservesValidatedHostIdentityForVillain(t *testing.T) {
 	api := newPairingTestServer(t)
 	api.SetHostname("fartclock-0123456789ab.local")
-	req := httptest.NewRequest(http.MethodGet, "http://192.0.2.44:47821/api/connect", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://fartclock-0123456789ab.local:47823/api/connect", nil)
 	req.RemoteAddr = "192.0.2.21:45678"
+	req.TLS = &tls.ConnectionState{}
 	res := httptest.NewRecorder()
 	api.connect(res, req)
 	if res.Code != http.StatusOK {
 		t.Fatalf("connect returned %d: %s", res.Code, res.Body.String())
 	}
-	if !strings.Contains(res.Body.String(), `"url":"http://192.0.2.44:47821"`) {
-		t.Fatalf("remote connection URL did not preserve the address used by Finder: %s", res.Body.String())
+	if !strings.Contains(res.Body.String(), `"url":"https://fartclock-0123456789ab.local:47823"`) {
+		t.Fatalf("remote connection response did not preserve the verified host identity: %s", res.Body.String())
 	}
 }
 

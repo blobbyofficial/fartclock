@@ -14,6 +14,8 @@
   let deviceRefreshTimer = null;
   let savedRemoteControlEnabled = false;
   let hostDeviceRefreshSequence = 0;
+  let startupEnabled = null;
+  let startupRequestPending = false;
   function isLoopbackHostname(hostname) {
     const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
     if (host === 'localhost' || host === '::1') return true;
@@ -24,9 +26,10 @@
   const isHostBrowser = isLoopbackHostname(location.hostname);
   $('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller';
   $('sessionRole').classList.toggle('remote', !isHostBrowser);
-  const views = ['overview','triggers','schedule','sounds','effects','updates','activity','devices'];
-  const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
+  const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
+  const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
   $('devicesNav').hidden = !isHostBrowser;
+  $('startupNav').hidden = !isHostBrowser;
   $('logoutButton').hidden = isHostBrowser;
 
   function toast(message, error=false) {
@@ -77,6 +80,7 @@
     });
     $('pageTitle').textContent = pageNames[name];
     if (name === 'activity') renderEvents('allEvents', state?.events || []);
+    if (name === 'startup' && isHostBrowser) refreshStartup();
     if (deviceRefreshTimer !== null) {
       clearTimeout(deviceRefreshTimer);
       deviceRefreshTimer = null;
@@ -316,6 +320,11 @@
       $('remoteControlEnabled').disabled = !remoteControlAvailable;
       $('saveRemoteControl').disabled = !remoteControlAvailable;
       $('remoteControlUnavailable').hidden = remoteControlAvailable;
+      const tlsFingerprint = typeof data.tlsFingerprint === 'string' ? data.tlsFingerprint : '';
+      $('tlsIdentityFingerprint').hidden = !tlsFingerprint;
+      $('tlsIdentityFingerprint').textContent = tlsFingerprint
+        ? 'Host certificate SHA-256: ' + tlsFingerprint.match(/.{1,4}/g).join(' ')
+        : '';
       const confirmedRemoteControl = !!data.remoteControlEnabled;
       const hasUnsavedRemoteControlChange = $('remoteControlEnabled').checked !== savedRemoteControlEnabled;
       savedRemoteControlEnabled = confirmedRemoteControl;
@@ -331,12 +340,62 @@
         const status = item.status === 'approved'
           ? `<div class="device-actions"><span class="device-approved">Approved · waiting for device</span><button class="mini-button" data-deny-pair="${esc(item.id)}">Cancel</button></div>`
           : `<div class="device-actions"><button class="mini-button" data-approve-pair="${esc(item.id)}">Approve</button><button class="mini-button" data-deny-pair="${esc(item.id)}">Deny</button></div>`;
-        return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${esc(item.remoteIP)} · Expires ${new Date(item.expiresAt).toLocaleTimeString()}</small></div>${status}</div>`;
+        const verification = item.verificationCode
+          ? `<div class="verification-code"><small>COMPARE THIS CODE WITH THE VILLAIN APP BEFORE APPROVING</small><strong>${esc(item.verificationCode)}</strong></div>`
+          : '<small class="security-note">This request did not provide a TLS verification code and cannot be safely approved.</small>';
+        return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${esc(item.remoteIP)} · Expires ${new Date(item.expiresAt).toLocaleTimeString()}</small>${verification}</div>${status}</div>`;
       }).join('') : '<div class="empty-state">No pending requests.</div>';
       const controllers = data.controllers || [];
       $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
     } catch (error) { if (!silent) toast(error.message, true); }
   }
+  async function refreshStartup() {
+    if (!isHostBrowser || startupRequestPending) return;
+    const control = $('startupEnabled');
+    const status = $('startupStatus');
+    try {
+      const result = await api('/api/host/startup');
+      startupEnabled = result.enabled === true;
+      control.checked = startupEnabled;
+      control.disabled = false;
+      status.textContent = startupEnabled
+        ? 'Enabled — FartClock will launch in the system tray when you sign in.'
+        : 'Disabled — FartClock will only start when you launch it yourself.';
+    } catch (error) {
+      startupEnabled = null;
+      control.disabled = true;
+      status.textContent = `Startup preference could not be read: ${error.message}`;
+    }
+  }
+
+  async function changeStartup() {
+    if (!isHostBrowser || startupRequestPending || startupEnabled === null) return;
+    const control = $('startupEnabled');
+    const requested = control.checked;
+    startupRequestPending = true;
+    control.disabled = true;
+    try {
+      const result = await api('/api/host/startup', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({enabled: requested})
+      });
+      startupEnabled = result.enabled === true;
+      control.checked = startupEnabled;
+      $('startupStatus').textContent = startupEnabled
+        ? 'Enabled — FartClock will launch in the system tray when you sign in.'
+        : 'Disabled — FartClock will only start when you launch it yourself.';
+      toast(startupEnabled ? 'FartClock will start when you sign in.' : 'Automatic startup disabled.');
+    } catch (error) {
+      control.checked = startupEnabled;
+      $('startupStatus').textContent = `Could not change startup preference: ${error.message}`;
+      toast(error.message, true);
+    } finally {
+      startupRequestPending = false;
+      control.disabled = startupEnabled === null;
+    }
+  }
+
   async function refresh() {
     playbackStatusFailures = 0;
     try {
@@ -353,7 +412,10 @@
       }
       render();
       $('logoutButton').hidden = isHostBrowser;
-      if (isHostBrowser) await refreshHostDevices();
+      if (isHostBrowser) {
+        await refreshStartup();
+        await refreshHostDevices();
+      }
       try {
         const updateStatus = await api('/api/update/status');
         renderUpdateStatus(updateStatus);
@@ -426,6 +488,8 @@
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
+  $('startupEnabled').addEventListener('change',changeStartup);
+  window.addEventListener('focus', () => { if (isHostBrowser) refreshStartup(); });
   $('pairButton').addEventListener('click',requestPairing);
   $('logoutButton').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'});$('logoutButton').hidden=true;showPairingGate('This browser has been signed out. Pair it again to regain access.');}catch(error){toast(error.message,true);}});
   $('saveRemoteControl').addEventListener('click',async()=>{
