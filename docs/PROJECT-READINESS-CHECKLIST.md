@@ -312,7 +312,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [x] Build and package a separate `FartClock-Villain.exe` and `FartClock-Villain.zip`, with its own icon and version file; hosted Windows CI verifies package contents and hashes.
 - [x] Run the Villain independently of the Victim, with its own tray process, loopback-only UI server and embedded UI assets.
 - [x] Implement host discovery, secure host selection, HTTPS certificate pinning and a TLS comparison-code pairing flow with explicit host approval.
-- [x] Protect saved controller tokens with Windows DPAPI; do not expose them to the embedded browser.
+- [x] Protect saved controller tokens with Windows DPAPI; do not expose them to the controller's loopback browser UI.
 - [ ] Test scan/rescan, pairing, playback/settings/sound controls, local disconnect/sign-out, certificate change, revoked credentials and offline/reconnect behaviour on two physical Windows PCs.
 
 ### Package quality
@@ -358,7 +358,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 **Priority: High**
 
 - [x] Use the approved website FartClock icon as the canonical artwork for the host/Villain tray and native Windows executable resources, the installer and website favicon. The tray loads `assets/icon.ico` and falls back to the embedded PE icon resource before using a stock icon.
-- [x] Use that same approved icon in the Finder window; no separate Finder design is required.
+- [x] The legacy Finder uses the approved icon in alpha.1; the new Villain app and its native Windows executable resource use the same canonical icon on development.
 - [x] Import the four prepared creator WAVs into the repository and built-in sound library; Fart 1 is the intended default and the two embedded/default copies are byte-identical. Asset commit [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a). Linux [49114801983](https://github.com/blobbyofficial/fartclock/actions/runs/49114801983) and Windows [49114801982](https://github.com/blobbyofficial/fartclock/actions/runs/49114801982) passed on `d94c698`; Windows enforced `check-assets.ps1 -RequireSoundLibrary` and the installer smoke used the real creator WAVs for per-user copy, byte parity, upgrade preservation, uninstall preservation and component opt-out. Physical listening, audio-device and tray/session validation remain post-preview QA and are required before stable.
 - [ ] Verify the default WAV is PCM and passes the application's own validator.
 - [ ] Verify the sound is not clipped, corrupted or unexpectedly loud.
@@ -484,7 +484,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Update development status after each major verification milestone.
 - [ ] Keep setup instructions beginner-readable.
 - [ ] Document build requirements and exact commands.
-- [ ] Document the installer/Finder package contents.
+- [ ] Document the installer/Villain package contents and explicitly distinguish the legacy alpha.1 Finder ZIP.
 - [ ] Document the ports used and why.
 - [ ] Document firewall and network troubleshooting.
 - [ ] Document pairing, revocation and local security boundaries.
@@ -514,7 +514,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [x] The canonical icon is reused across website, host, Villain, installer and native Windows EXE resources; hosted CI validates cross-format artwork and extracts/verifies both EXE icon resources. Physical high-DPI rendering remains open.
 - [ ] The final approved WAV has replaced the provisional default sound.
 - [ ] Victim and Villain packages are separate and correctly named.
-- [ ] Setup and Finder packages have checksums.
+- [ ] Setup and Villain packages have checksums (the alpha.1 legacy Finder ZIP remains a historical release asset).
 - [ ] Website download links point to the exact release assets.
 - [ ] Stable/preview manifests are correct.
 - [ ] Privacy, security, FAQ and support copy are live.
