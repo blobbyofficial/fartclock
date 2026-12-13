@@ -6,9 +6,18 @@ const ci = await readFile('.github/workflows/ci.yml', 'utf8');
 const build = await readFile('.github/workflows/build-windows.yml', 'utf8');
 const pages = await readFile('.github/workflows/pages.yml', 'utf8');
 const installerSmoke = await readFile('scripts/test-installer-smoke.ps1', 'utf8');
+const installerScript = await readFile('installer/FartClock.iss', 'utf8');
+const installerChecks = await readFile('scripts/check-installer.ps1', 'utf8');
 const soundImporter = await readFile('scripts/import-sound-library.ps1', 'utf8');
 const soundImporterTests = await readFile('scripts/test-sound-importer.ps1', 'utf8');
 assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test must hold the real single-instance mutex while attempting uninstall');
+
+assert.match(installerScript, /AlwaysShowComponentsList=yes/, 'Installer must display the optional component choice');
+assert.match(installerScript, /Name: "soundlibrary"; Description: "Additional sound effects \(4 WAV files\)"; Types: full/, 'Sound library must be selected for a full install by default');
+assert.match(installerScript, /DestDir: "{userappdata}\\FartClock\\sounds"; Components: soundlibrary; Flags: [^\\r\\n]*onlyifdoesntexist[^\\r\\n]*uninsneveruninstall/, 'Bundled user sounds must not overwrite or be removed on uninstall');
+assert.match(installerChecks, /onlyifdoesntexist/, 'Windows installer checks must validate user-sound preservation flags');
+assert.match(installerSmoke, /Upgrade overwrote a user-edited bundled sound/, 'Installer smoke test must cover preserving user-edited default-library sounds');
+assert.match(installerSmoke, /Custom installation should let users deselect the sound library/, 'Installer smoke test must cover opting out of the sound library');
 assert.match(installerSmoke, /Uninstall removed program files while FartClock\.SingleInstance was held/, 'Windows smoke test must confirm uninstall refusal preserves the installation');
 
 assert.ok(build.includes('Test sound asset handoff importer') && build.includes('test-sound-importer.ps1'),

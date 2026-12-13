@@ -27,6 +27,9 @@ $appDataDirectoryExisted = Test-Path -LiteralPath $appDataPath -PathType Contain
 $soundsDirectoryExisted = Test-Path -LiteralPath $soundsDir -PathType Container
 $settingsSentinel = Join-Path $appDataPath $sentinelName
 $soundSentinel = Join-Path $soundsDir $sentinelName
+$soundLibraryNames = @('Fart 1.wav', 'Fart 2.wav', 'Fart 3.wav', 'Fart 4.wav')
+$soundLibraryOwned = $false
+$customSoundSentinel = Join-Path $soundsDir ('FartClock-user-sound-' + $testId + '.wav')
 $uninstallStarted = $false
 $mutexProcess = $null
 $groupDirectoryOwned = $false
@@ -40,6 +43,13 @@ try {
     }
     if (Test-Path -LiteralPath $groupDir) {
         throw "Installer smoke test requires no existing Start Menu group at '$groupDir'; refusing to overwrite user shortcuts."
+    }
+
+    foreach ($name in $soundLibraryNames) {
+        $existingSound = Join-Path $soundsDir $name
+        if (Test-Path -LiteralPath $existingSound) {
+            throw "Installer smoke test requires no pre-existing '$name' so it cannot alter a user's sound library."
+        }
     }
 
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
@@ -72,6 +82,30 @@ try {
     }
     if (Test-Path -LiteralPath $finderExe) {
         throw 'Victim Setup installed the Finder executable; the packages must remain separate.'
+    }
+
+    $soundSources = @(Get-ChildItem -LiteralPath 'assets\sound-library' -Filter 'Fart *.wav' -File -ErrorAction SilentlyContinue |
+        Where-Object { $_.Name -in $soundLibraryNames })
+    if ($soundSources.Count -gt 0 -and $soundSources.Count -ne 4) {
+        throw "Installer source sound library is incomplete; expected four WAVs, found $($soundSources.Count)."
+    }
+    if ($soundSources.Count -eq 4) {
+        $soundLibraryOwned = $true
+        foreach ($source in $soundSources) {
+            $installedSound = Join-Path $soundsDir $source.Name
+            if (-not (Test-Path -LiteralPath $installedSound -PathType Leaf)) {
+                throw "Default installation did not install optional sound '$($source.Name)'."
+            }
+            if ((Get-FileHash -LiteralPath $source.FullName -Algorithm SHA256).Hash -ne
+                (Get-FileHash -LiteralPath $installedSound -Algorithm SHA256).Hash) {
+                throw "Installed sound '$($source.Name)' differs from the bundled asset."
+            }
+        }
+
+        # Simulate a user edit to one bundled file and add a fifth user sound.
+        # A later setup must preserve both rather than silently replace/remove them.
+        Copy-Item -LiteralPath (Join-Path 'assets\sound-library' 'Fart 2.wav') -Destination (Join-Path $soundsDir 'Fart 1.wav') -Force
+        [IO.File]::WriteAllBytes($customSoundSentinel, [byte[]]@(0x52,0x49,0x46,0x46,0x55,0x53,0x45,0x52))
     }
 
     $shortcutFiles = @(Get-ChildItem -LiteralPath $groupDir -Filter '*.lnk' -File -ErrorAction SilentlyContinue)
@@ -133,6 +167,17 @@ try {
     if (-not (Test-Path -LiteralPath $settingsSentinel -PathType Leaf) -or
         -not (Test-Path -LiteralPath $soundSentinel -PathType Leaf)) {
         throw 'Fresh install or upgrade modified user-data sentinels outside the application install directory.'
+    }
+
+    if ($soundLibraryOwned) {
+        $customisedSound = Join-Path $soundsDir 'Fart 1.wav'
+        $expectedUserHash = (Get-FileHash -LiteralPath (Join-Path 'assets\sound-library' 'Fart 2.wav') -Algorithm SHA256).Hash
+        if ((Get-FileHash -LiteralPath $customisedSound -Algorithm SHA256).Hash -ne $expectedUserHash) {
+            throw 'Upgrade overwrote a user-edited bundled sound despite onlyifdoesntexist.'
+        }
+        if (-not (Test-Path -LiteralPath $customSoundSentinel -PathType Leaf)) {
+            throw 'Upgrade removed a user-added sound from the per-user library.'
+        }
     }
 
     # Hold the exact named mutex used by the real host process, then prove the
@@ -205,7 +250,44 @@ finally {
         throw 'Uninstall removed user settings or uploaded sounds; ordinary uninstall must preserve user data.'
     }
 
-    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, default-group shortcut, startup registration, upgrade/legacy Finder cleanup, uninstall and user-data preservation.' -ForegroundColor Green
+    if ($soundLibraryOwned) {
+        foreach ($name in $soundLibraryNames) {
+            if (-not (Test-Path -LiteralPath (Join-Path $soundsDir $name) -PathType Leaf)) {
+                throw "Uninstall removed the per-user sound '$name'; sound library files must be preserved."
+            }
+        }
+        if (-not (Test-Path -LiteralPath $customSoundSentinel -PathType Leaf)) {
+            throw 'Uninstall removed a user-added sound file.'
+        }
+
+        # Remove only the four files this smoke test proved were absent beforehand.
+        foreach ($name in $soundLibraryNames) {
+            Remove-Item -LiteralPath (Join-Path $soundsDir $name) -Force
+        }
+        Remove-Item -LiteralPath $customSoundSentinel -Force
+        $soundLibraryOwned = $false
+    }
+
+    if ($soundSources.Count -eq 4) {
+        # The built-in Custom setup type excludes the full-only component.
+        # Install again after cleaning only this test's previous files.
+        $customInstallDir = Join-Path $testRoot 'InstalledWithoutSoundLibrary'
+        $customHostExe = Join-Path $customInstallDir 'FartClock.exe'
+        $customArgs = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$customInstallDir",'/TYPE=custom')
+        $customSetup = Start-Process -FilePath $resolvedSetup -ArgumentList ($customArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
+        if ($customSetup.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $customHostExe -PathType Leaf)) {
+            throw 'Custom installer type did not install the host application.'
+        }
+        foreach ($name in $soundLibraryNames) {
+            if (Test-Path -LiteralPath (Join-Path $soundsDir $name)) {
+                throw "Custom installation should let users deselect the sound library, but '$name' was installed."
+            }
+        }
+        $customUninstaller = Join-Path $customInstallDir 'unins000.exe'
+        $customRemoval = Start-Process -FilePath $customUninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
+        if ($customRemoval.ExitCode -ne 0) { throw 'Custom-type installer cleanup failed.' }
+    }
+    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, default sound-library selection, upgrade preservation, deselected custom installation, legacy cleanup, uninstall and user-data preservation.' -ForegroundColor Green
 }
 finally {
     # Best-effort cleanup is confined to this uniquely named CI smoke-test installation.
@@ -238,6 +320,7 @@ finally {
     Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $settingsSentinel -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $soundSentinel -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $customSoundSentinel -Force -ErrorAction SilentlyContinue
 
     if (-not $soundsDirectoryExisted -and (Test-Path -LiteralPath $soundsDir) -and
         -not (Get-ChildItem -LiteralPath $soundsDir -Force -ErrorAction SilentlyContinue | Select-Object -First 1)) {
