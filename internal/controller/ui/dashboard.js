@@ -337,6 +337,38 @@
       button.disabled = false;
     }
   }
+  function showPendingControllerPairing(status) {
+    const pairing = status.pairing;
+    const host = status.selectedHost;
+    if (!pairing || !pairing.session || !host) return false;
+    const expiresAt = Date.parse(pairing.expiresAt || '');
+    if (!Number.isFinite(expiresAt) || Date.now() >= expiresAt) return false;
+    $('controllerSelected').hidden = false;
+    $('controllerPairVerify').hidden = false;
+    $('controllerSelectedName').textContent = host.name || 'Selected FartClock host';
+    $('controllerSelectedAddress').textContent = (host.address || '') + ' · HTTPS ' + (host.httpsPort || '');
+    $('controllerPairStart').disabled = true;
+    $('controllerVerificationCode').textContent = pairing.session.verificationCode || '••••-••••';
+    $('controllerHostCode').value = '';
+    $('controllerPairConfirm').disabled = false;
+    $('controllerStatus').textContent = 'An existing pairing request is still active. Compare the code again with the one shown on the host, then continue.';
+    return true;
+  }
+  async function cancelControllerPairing() {
+    const button = $('controllerPairCancel');
+    button.disabled = true;
+    try {
+      await api('/api/local/pair/cancel', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      $('controllerPairVerify').hidden = true;
+      $('controllerPairStart').disabled = false;
+      $('controllerPairConfirm').disabled = false;
+      $('controllerStatus').textContent = 'Pairing cancelled in this Villain app. Any unapproved request on the host will expire automatically.';
+    } catch (error) {
+      $('controllerStatus').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  }
   async function confirmControllerPairing() {
     const button = $('controllerPairConfirm');
     button.disabled = true;
@@ -377,6 +409,10 @@
         switchView('overview');
         await refresh();
         return;
+      }
+      if (status.pairing) {
+        if (showPendingControllerPairing(status)) return;
+        await api('/api/local/pair/cancel', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
       }
     } catch (error) {
       $('controllerStatus').textContent = error.message;
@@ -627,6 +663,7 @@
     });
     $('controllerPairStart').addEventListener('click',startControllerPairing);
     $('controllerPairConfirm').addEventListener('click',confirmControllerPairing);
+    $('controllerPairCancel').addEventListener('click',cancelControllerPairing);
   }
   $('disconnectButton').addEventListener('click',async()=>{
     const button=$('disconnectButton');
