@@ -71,17 +71,19 @@ The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` 
 
 ## Protect the default branch
 
-**Current state checked 13 December 2026:** GitHub reports `main` as unprotected and the repository has no rulesets. The GitHub connection available during this development work can inspect this state but cannot create or edit repository rulesets. This is an outstanding owner settings task, not a code or CI failure.
+**Current state checked 13 December 2026:** GitHub reports `main` as unprotected and the repository has no rulesets. The GitHub connection used for this development work can inspect this state but cannot create or edit repository rulesets. This is an owner settings task, not a code or CI failure.
 
-Before merging the first integration PR, configure a ruleset for the default branch:
+Before merging the first integration PR, configure a branch ruleset for `main`:
 
 1. Open **Settings → Rules → Rulesets** and create a branch ruleset targeting `main`.
-2. Require changes to enter through a pull request; do not permit direct pushes to `main`.
-3. Require the successful Linux **CI** workflow and Windows **Build Windows packages** workflow before merging. In GitHub's check picker, select the matching check names shown for those workflows.
-4. Block force pushes and branch deletion.
-5. Require an approval only if a separate reviewer is available. GitHub does not let a PR author approve their own PR; for a solo-maintained repository, require the pull request and passing checks but do not configure a review count that would make every owner-authored PR impossible to merge.
+2. Require changes to enter through a pull request and require the successful Linux **CI** and Windows **Build Windows packages** checks before merging.
+3. Block force pushes and branch deletion.
+4. Add the **GitHub Actions app** to the ruleset's bypass list using **Always allow**. This narrow exception is needed because the successful publish job writes the verified updater manifest directly to `docs/updates/preview.json` or `docs/updates/stable.json` on `main` using `GITHUB_TOKEN`. Without this bypass, the workflow can create the public GitHub release and then fail when it tries to update the feed. The release job is the only job granted `contents: write`; preflight and all other workflows retain read-only contents permissions. Do not add broad administrator/writer bypasses just to accommodate this one automated write.
+5. Require PR approval only if a separate reviewer is available. A solo maintainer cannot approve their own PR; don't set a review count that makes owner-authored changes impossible to merge.
 
-Do not enable force-push or deletion bypasses just to make the first merge easier. Keep routine source work on `development`; promote it through PRs. The release workflow separately insists that manual release dispatches originate from the owner on the current default-branch commit.
+If the GitHub Actions app cannot be selected as a bypass actor, do not weaken the ruleset or grant broad bypass. The alternative is to redesign manifest publication as a separate reviewed PR before enabling the direct update.
+
+GitHub's [ruleset documentation](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository) explains the bypass list and eligible GitHub Apps. Keep routine source work on `development`; promote it through PRs. The release workflow separately insists that manual release dispatches originate from the repository owner on the current default-branch commit.
 
 ## Required approval protection
 

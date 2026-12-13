@@ -4,7 +4,7 @@
 
 **Latest release-workflow source implementation:** `09b23d60e3ff50abbd463ecfe8c4e7084008ff53`.  
 **`main`:** unchanged at `120132a8e3adbaf49a7912bed484dd5acfa04d58`.  
-**Integration PR:** [#15](https://github.com/blobbyofficial/fartclock/pull/15), open/ready for review, 94 commits ahead, zero behind, 27 files (1,365 additions, 79 deletions).
+**Integration PR:** [#15](https://github.com/blobbyofficial/fartclock/pull/15), open/ready for review; use the live PR page for the current commit and diff counts.
 
 The release workflow implementation passed all four Linux/Windows push and PR checks:
 - Linux push CI [49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622).
