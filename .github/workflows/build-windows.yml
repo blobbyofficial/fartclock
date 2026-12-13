@@ -48,9 +48,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Release notes tests failed.' }
           node scripts/check-release-workflow.mjs
           if ($LASTEXITCODE -ne 0) { throw 'Release workflow validation failed.' }
-      - name: Verify dashboard and bundled assets
+      - name: Verify dashboard, bundled assets and required creator sound library
         shell: pwsh
-        run: ./scripts/check-assets.ps1
+        run: ./scripts/check-assets.ps1 -RequireSoundLibrary
       - name: Test sound asset handoff importer
         shell: pwsh
         run: ./scripts/test-sound-importer.ps1
@@ -78,7 +78,7 @@ jobs:
         run: |
           choco install innosetup --no-progress -y
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
-      - name: Exercise sound-library installer with isolated PCM fixtures
+      - name: Exercise sound-library installer lifecycle (creator WAVs or isolated fixtures)
         shell: pwsh
         run: ./scripts/test-installer-sound-component.ps1
       - name: Build Victim Setup.exe
