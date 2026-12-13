@@ -403,11 +403,9 @@ func (s *Server) isHostLocalRequest(r *http.Request) bool {
 
 func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The first alpha is host-only. The listener remains bound to the network
-		// interfaces for discovery/future HTTPS support, but the current HTTP-only
-		// build must not expose the dashboard document or assets to LAN peers.
-		// Once a trusted TLS transport exists, the normal controller/API gates
-		// below determine which remote clients can use the dashboard.
+		// The Victim dashboard remains local to the host on both listeners.
+		// Remote Villain clients may use only the explicit, authenticated API
+		// routes over the separate TLS listener; they never receive this UI.
 		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") {
 			if !s.isHostLocalRequest(r) {
 				writeError(w, http.StatusForbidden, "the FartClock dashboard is available only on the host computer")
