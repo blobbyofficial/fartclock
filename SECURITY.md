@@ -2,19 +2,15 @@
 
 ## Current development status
 
-FartClock is still in active development and has no public alpha release. Do not treat source code or CI workflow artifacts as validated public downloads.
+The experimental preview `0.1.0-alpha.1` has been published. It is explicitly unvalidated and **host-only**: its dashboard is for use on the Victim computer, and its legacy Finder package only discovers hosts. The published alpha uses the original HTTP-only host and does not support remote pairing or control.
 
-The current Windows host listens on all IPv4 interfaces so it can participate in local-network discovery and support a future trusted transport. The listener is HTTP-only. Dashboard HTML/assets and host-management routes are restricted to the host computer: loopback requests must use `localhost` or a loopback address; non-loopback access is considered host-local only when the TCP peer IP exactly matches the accepted socket's local interface IP and Host matches the configured mDNS hostname or that same local IP. This supports the tray's own mDNS dashboard URL without admitting LAN peers whose source address differs from the host's interface. Remote controller API requests and pairing remain fail-closed over plain HTTP. Host, Origin and subnet checks are defence in depth, not a substitute for authenticating a remote device. Remote dashboard control and pairing are unavailable in this build.
+The current `development` branch contains a separate Villain Windows application and a dedicated HTTPS API listener on TCP `47823`. The Victim dashboard stays local on TCP `47821`; local-network discovery uses UDP `47822`. Villain uses the source IP from validated discovery while checking the host's mDNS identity and pinned certificate fingerprint. Its pairing code is derived from the TLS session and must match the code shown on the host before the host owner can approve the controller. Remote control defaults off. Saved credentials are protected with Windows DPAPI.
+
+These development changes remain experimental until the complete CI/package checks and physical two-computer Windows/network tests pass. Do not treat source or CI artifacts as validated public downloads. Do not expose development builds to untrusted networks, forward FartClock ports to the internet, or assume discovery grants access.
+
+The host dashboard and host-management endpoints remain host-only over both HTTP and HTTPS. Only the explicit, allow-listed controller API is available remotely, and only over the separate TLS listener with a valid approved controller credential. Plain HTTP never carries remote controller credentials or commands. Host, Origin and subnet checks are defence in depth, not substitutes for TLS certificate pinning and explicit pairing approval.
 
 **Do not expose development builds to an untrusted network.** Do not forward TCP `47821`, TCP `47823`, UDP `47822` or mDNS UDP `5353` to the internet. Discovery never grants access or control.
-
-### First alpha transport boundary
-
-The published `0.1.0-alpha.1` is host-only: its dashboard is for use on the Windows host computer, and its legacy Finder companion is discovery-only. The new Villain controller is being implemented as an independent Windows app, not as a remote browser view of the host dashboard. Development builds use a separate HTTPS API listener on TCP `47823`; the HTTP dashboard on `47821` remains host-only.
-
-The published alpha remains HTTP-only and does not support remote pairing or control. Current development source adds a dedicated HTTPS listener and certificate-pinned Villain client. Remote control defaults off and requires the host owner to enable it, compare the TLS-derived pairing code and approve the named controller. The controller validates the advertised hostname and certificate fingerprint, and saves the credential using Windows DPAPI. The Victim dashboard and host-management endpoints remain host-only. These source changes are experimental until CI and physical two-computer testing pass; do not infer that they are safe for production yet.
-
-Do not defer security vulnerabilities, unauthorised access, credential exposure or data-loss defects.
 
 ## Reporting issues
 
