@@ -2,33 +2,26 @@
 
 ## Latest verified release-preparation state
 
-**Current `development` head:** `2d24173d379bb2cf1b5f20af7b455a7067b4dc3c`.  
-**Latest source implementation:** `09b23d60e3ff50abbd463ecfe8c4e7084008ff53`.  
+**Latest release-workflow source implementation:** `09b23d60e3ff50abbd463ecfe8c4e7084008ff53`.  
 **`main`:** unchanged at `120132a8e3adbaf49a7912bed484dd5acfa04d58`.  
-**Integration PR:** [#15](https://github.com/blobbyofficial/fartclock/pull/15), open/ready for review, 89 commits ahead, zero behind, 27 files (1,337 additions, 78 deletions).
+**Integration PR:** [#15](https://github.com/blobbyofficial/fartclock/pull/15), open/ready for review, 94 commits ahead, zero behind, 27 files (1,365 additions, 79 deletions).
 
-Latest head checks all passed:
-- Linux push CI [49127153784](https://github.com/blobbyofficial/fartclock/actions/runs/49127153784).
-- Linux PR CI [49127161833](https://github.com/blobbyofficial/fartclock/actions/runs/49127161833).
-- Windows package PR CI [49127161847](https://github.com/blobbyofficial/fartclock/actions/runs/49127161847).
+The release workflow implementation passed all four Linux/Windows push and PR checks:
+- Linux push CI [49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622).
+- Windows package push CI [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616).
+- Linux PR CI [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336).
+- Windows package PR CI [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343).
 
-The release workflow implementation on `09b23d6` also passed all four Linux/Windows push and PR checks: [49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622), [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616), [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336), and [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343).
-
-### Two-stage release workflow
-- **Prepare** builds Setup.exe, Finder.zip, checksums, an unpublished update manifest, release notes and candidate provenance/hashes; it uploads a run-specific CI artifact and cannot create a tag/release, update the feed or deploy Pages.
-- **Publish** must be a separate owner-only run using the successful preparation run ID and matching version/channel/testing acknowledgement plus `PUBLISH`. Preflight rejects non-owner dispatches/re-runs, stale default-branch commits, non-owner candidates and invalid/expired/missing artifacts.
-- Publication downloads the exact artifact with pinned `actions/download-artifact` v8.0.2 and `digest-mismatch: error`, rechecks all six filenames and individual package/manifest/note hashes, revalidates the manifest and regenerates release notes.
-- The GitHub release tag is targeted to the reviewed candidate commit and the workflow resolves the resulting tag to verify the same commit before updating the updater feed.
-- Pages deployment only runs after successful publication; the `github-pages` environment review applies to the website deployment, not the GitHub release asset publication.
+The two-stage release workflow is owner-only. **Prepare** builds Setup.exe, Finder.zip, checksums, an unpublished update manifest, release notes and candidate provenance/hashes; it uploads a run-specific CI artifact and cannot create a tag/release, update the feed or deploy Pages. **Publish** must be a separate owner-only run using the successful preparation run ID and matching version/channel/testing acknowledgement plus `PUBLISH`. Preflight rejects non-owner dispatches/re-runs, stale default-branch commits, non-owner candidates and invalid/expired/missing artifacts. Publication downloads the exact artifact with pinned `actions/download-artifact` v8.0.2 and `digest-mismatch: error`, rechecks the six-file candidate and every individual hash, validates the manifest and regenerates release notes. The GitHub release tag is targeted to the reviewed candidate commit and resolved afterwards to verify the same commit before updating the updater feed. Pages deployment only runs after successful publication; its environment approval gates website deployment, not release asset publication.
 
 ### Current owner-controlled items
-- PR #15 is not merged. `main` remains unchanged. The PR is mergeable and latest Linux and Windows checks pass.
-- GitHub reports `main` unprotected and the repository currently has no rulesets. Configure the PR/check-required ruleset in Settings → Rules → Rulesets before merging. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
+- PR #15 is not merged. `main` remains unchanged.
+- GitHub reports `main` unprotected and the repository currently has no rulesets. Configure the PR/check-required ruleset in Settings → Rules → Rulesets. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
 - The `github-pages` required-reviewer setting is not verified. With **Prevent self-review** enabled, the workflow initiator cannot approve their own deployment, even if they are a required reviewer. Enable it only if another trusted reviewer can approve; for a sole-owner repository, leave it disabled so the owner can approve the website deployment. See the [GitHub environment documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers).
 - Both update feeds remain `published: false`; the GitHub Releases list is empty. No versioned candidate has been prepared and no Pages deployment occurred.
 - Physical Windows/audio/tray/session/clean-machine/second-device QA remains deferred until after the first preview by the existing owner decision; it must be completed before stable release.
 
----
+
 
 
 
