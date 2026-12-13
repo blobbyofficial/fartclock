@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -87,10 +88,38 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	defer root.Body.Close()
 	if root.StatusCode!=http.StatusOK{t.Fatalf("root status=%d",root.StatusCode)}
+	if root.Header.Get("Content-Security-Policy")=="" || root.Header.Get("X-Frame-Options")!="DENY" {
+		t.Fatal("Villain UI is missing required browser security headers")
+	}
+	rootBody,err:=io.ReadAll(root.Body)
+	if err!=nil{t.Fatal(err)}
+	if !strings.Contains(string(rootBody), "STANDALONE VILLAIN CONTROLLER") ||
+		!strings.Contains(string(rootBody), "/assets/controller-config.js") {
+		t.Fatal("local server did not serve the standalone Villain UI")
+	}
 	var sessionCookie *http.Cookie
 	for _,cookie:=range root.Cookies(){if cookie.Name==localSessionCookie{sessionCookie=cookie}}
 	if sessionCookie==nil||!sessionCookie.HttpOnly||sessionCookie.SameSite!=http.SameSiteStrictMode{
 		t.Fatal("local UI did not set an HttpOnly, SameSite=Strict session cookie")
+	}
+
+	for _,asset:=range []struct{name,contains string}{
+		{"controller-config.js","FARTCLOCK_ROLE = 'controller'"},
+		{"dashboard.js","/api/local/pair/confirm"},
+		{"dashboard.css","controller-host-list"},
+		{"icon.svg","<svg"},
+	}{
+		request,err:=http.NewRequest(http.MethodGet,local.URL()+"/assets/"+asset.name,nil)
+		if err!=nil{t.Fatal(err)}
+		request.AddCookie(sessionCookie)
+		response,err:=client.Do(request)
+		if err!=nil{t.Fatal(err)}
+		body,readErr:=io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if readErr!=nil{t.Fatal(readErr)}
+		if response.StatusCode!=http.StatusOK||!strings.Contains(string(body),asset.contains){
+			t.Fatalf("Villain UI asset %s did not load correctly: status=%d",asset.name,response.StatusCode)
+		}
 	}
 
 	request,err:=http.NewRequest(http.MethodGet,local.URL()+"/api/local/status",nil)
