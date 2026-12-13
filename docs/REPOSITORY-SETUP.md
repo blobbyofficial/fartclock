@@ -69,6 +69,20 @@ The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` 
 - Configure a legitimate Authenticode signing certificate when one is available. Do not pack or obfuscate the executables to try to evade antivirus detection.
 
 
+## Protect the default branch
+
+**Current state checked 13 December 2026:** GitHub reports `main` as unprotected and the repository has no rulesets. The GitHub connection available during this development work can inspect this state but cannot create or edit repository rulesets. This is an outstanding owner settings task, not a code or CI failure.
+
+Before merging the first integration PR, configure a ruleset for the default branch:
+
+1. Open **Settings → Rules → Rulesets** and create a branch ruleset targeting `main`.
+2. Require changes to enter through a pull request; do not permit direct pushes to `main`.
+3. Require the successful Linux **CI** workflow and Windows **Build Windows packages** workflow before merging. In GitHub's check picker, select the matching check names shown for those workflows.
+4. Block force pushes and branch deletion.
+5. Require an approval only if a separate reviewer is available. GitHub does not let a PR author approve their own PR; for a solo-maintained repository, require the pull request and passing checks but do not configure a review count that would make every owner-authored PR impossible to merge.
+
+Do not enable force-push or deletion bypasses just to make the first merge easier. Keep routine source work on `development`; promote it through PRs. The release workflow separately insists that manual release dispatches originate from the owner on the current default-branch commit.
+
 ## Required approval protection
 
 Before the first manually dispatched deployment, open **Settings → Environments → github-pages** and configure an appropriate required reviewer. This setting is external repository configuration and has not been verified through this development work.
