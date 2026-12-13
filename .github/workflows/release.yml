@@ -480,6 +480,14 @@ jobs:
             const manifest = JSON.parse(fs.readFileSync('build/release/updater-manifest.json', 'utf8'));
             const sha256 = crypto.createHash('sha256').update(fs.readFileSync(installerPath)).digest('hex');
             const tag = `v${version}`;
+            const taggedCommit = await github.rest.repos.getCommit({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: tag
+            });
+            if (taggedCommit.data.sha !== context.sha) {
+              throw new Error('Published release tag does not resolve to the exact commit used to build the reviewed candidate.');
+            }
             const release = await github.rest.repos.getReleaseByTag({
               owner: context.repo.owner,
               repo: context.repo.repo,
