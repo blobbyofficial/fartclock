@@ -1,4 +1,4 @@
-name: Publish FartClock release (manual approval only)
+name: Prepare or publish FartClock release (owner-gated, two-stage)
 
 on:
   workflow_dispatch:
@@ -500,6 +500,7 @@ jobs:
 
   deploy-site:
     needs: release
+    if: needs.release.result == 'success' && inputs.operation == 'publish'
     runs-on: ubuntu-latest
     permissions:
       actions: read
