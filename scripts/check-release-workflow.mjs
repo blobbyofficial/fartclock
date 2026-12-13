@@ -197,7 +197,7 @@ const requiredPins = [
   [pages, 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'],
   [release, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'],
   [release, 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'],
-  [release, 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c'],
+  [release, 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'],
   [release, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'],
   [release, 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'],
   [release, 'softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60'],
@@ -226,6 +226,7 @@ assert.match(releaseWorkflow, /candidate\.actor\.login[\s\S]*?ownerLogin/, 'Only
 assert.match(releaseWorkflow, /listWorkflowRunArtifacts[\s\S]*?matches\.length !== 1[\s\S]*?matches\[0\]\.digest/, 'Publication must select one unexpired artifact with a verified SHA-256 digest');
 assert.ok(releaseWorkflow.includes('FartClock-Release-Candidate-${{ github.run_id }}-${{ github.run_attempt }}'), 'Each candidate artifact must have a run/attempt-specific immutable name');
 assert.match(releaseWorkflow, /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c[\s\S]*?needs\.preflight\.outputs\.candidate_run_id/, 'Publication must download from the exact reviewed preparation run');
+assert.ok(releaseWorkflow.includes('digest-mismatch: error'), 'Publication must fail closed if the downloaded candidate artifact digest differs from GitHub metadata');
 assert.match(releaseWorkflow, /CANDIDATE_ARTIFACT_DIGEST[\s\S]*?candidate\.sourceSha[\s\S]*?candidate\.setupSha256/, 'Downloaded candidate provenance and package hashes must be rechecked before publishing');
 assert.ok(releaseWorkflow.includes('CANDIDATE_ARTIFACT_DIGEST -notmatch') && releaseWorkflow.includes('a-f0-9]{64}'), 'Publication must reject a missing or malformed immutable-artifact digest');
 assert.match(releaseWorkflow, /Upload immutable owner-review candidate[\s\S]*?actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/, 'Preparation must upload an immutable review artifact');
