@@ -14,7 +14,7 @@ assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test mu
 
 assert.match(installerScript, /AlwaysShowComponentsList=yes/, 'Installer must display the optional component choice');
 assert.match(installerScript, /Name: "soundlibrary"; Description: "Additional sound effects \(4 WAV files\)"; Types: full/, 'Sound library must be selected for a full install by default');
-assert.match(installerScript, /DestDir: "{userappdata}\\FartClock\\sounds"; Components: soundlibrary; Flags: [^\\r\\n]*onlyifdoesntexist[^\\r\\n]*uninsneveruninstall/, 'Bundled user sounds must not overwrite or be removed on uninstall');
+assert.ok(installerScript.includes("DestDir: \"{userappdata}\\FartClock\\sounds\"; Components: soundlibrary; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist"), 'Bundled user sounds must not overwrite or be removed on uninstall');
 assert.match(installerChecks, /onlyifdoesntexist/, 'Windows installer checks must validate user-sound preservation flags');
 assert.match(installerSmoke, /Upgrade overwrote a user-edited bundled sound/, 'Installer smoke test must cover preserving user-edited default-library sounds');
 assert.match(installerSmoke, /Custom installation should let users deselect the sound library/, 'Installer smoke test must cover opting out of the sound library');
