@@ -1,0 +1,109 @@
+name: Import creator sound library
+
+on:
+  push:
+    branches: [development]
+    paths:
+      - 'audio-handoff/chunks/**'
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: import-sound-library-development
+  cancel-in-progress: false
+
+jobs:
+  import-and-verify:
+    if: github.ref == 'refs/heads/development'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: development
+          persist-credentials: true
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: '1.27.x'
+          cache: true
+          cache-dependency-path: go.mod
+      - name: Reconstruct and authenticate creator audio handoff
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $chunkDir = 'audio-handoff/chunks'
+          $chunks = @(Get-ChildItem -LiteralPath $chunkDir -Filter '*.b64' -File | Sort-Object Name)
+          if ($chunks.Count -ne 33) { throw "Expected exactly 33 chunks; found $($chunks.Count)." }
+          $parts = New-Object System.Collections.Generic.List[string]
+          for ($i = 0; $i -lt $chunks.Count; $i++) {
+            $expected = ('part-{0:D3}.b64' -f $i)
+            if ($chunks[$i].Name -ne $expected) { throw "Missing or out-of-order chunk: $expected" }
+            $part = (Get-Content -LiteralPath $chunks[$i].FullName -Raw -Encoding ascii).Trim()
+            if ($part -notmatch '^[A-Za-z0-9+/]*={0,2}$') { throw "Invalid base64 in $expected" }
+            $parts.Add($part)
+          }
+          $archiveBytes = [Convert]::FromBase64String(($parts -join ''))
+          $archivePath = Join-Path $env:RUNNER_TEMP 'fartclock-audio-asset-handoff.zip'
+          [IO.File]::WriteAllBytes($archivePath, $archiveBytes)
+          $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expectedHash = '5392faeefa4c5571509cf226a79254db2f67623f7298e83bb3f3fbe2d669a2a4'
+          if ($actualHash -ne $expectedHash) { throw "Audio handoff SHA-256 mismatch: $actualHash" }
+          ./scripts/import-sound-library.ps1 -ArchivePath $archivePath -Force
+          ./scripts/check-assets.ps1 -RequireSoundLibrary
+      - name: Run Go tests and Windows-aware static analysis
+        shell: pwsh
+        run: |
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Go tests failed.' }
+          go vet -unsafeptr=false ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Windows-aware go vet failed.' }
+      - name: Build host and Finder executables
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force build/installer | Out-Null
+          go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock.exe ./cmd/fartclock
+          if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
+          go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
+          if ($LASTEXITCODE -ne 0) { throw 'FartClock Finder build failed.' }
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+      - name: Compile and smoke-test sound-aware installer
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found at $iscc" }
+          & $iscc /DMyAppVersion=0.0.0-dev installer/FartClock.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+          ./scripts/check-installer.ps1
+          ./scripts/test-installer-smoke.ps1 -SetupPath 'build/installer/FartClock-Setup.exe'
+      - name: Commit only verified audio assets and remove temporary chunks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Remove-Item -LiteralPath 'audio-handoff/chunks' -Recurse -Force
+          git add -- assets/default.wav internal/builtins/default.wav assets/sound-library
+          git add -A -- audio-handoff
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "assets: add creator-supplied sound library"
+          if ($LASTEXITCODE -ne 0) { throw 'Could not commit validated audio assets.' }
+          git push origin HEAD:development
+          if ($LASTEXITCODE -ne 0) { throw 'Could not push validated audio assets to development.' }
+      - name: Dispatch full Linux and Windows CI for the new development head
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+          $body = @{ ref = 'development' } | ConvertTo-Json
+          $base = "https://api.github.com/repos/$env:GITHUB_REPOSITORY/actions/workflows"
+          foreach ($name in @('ci.yml', 'build-windows.yml')) {
+            Invoke-RestMethod -Method Post -Uri "$base/$name/dispatches" -Headers $headers -ContentType 'application/json' -Body $body | Out-Null
+          }
