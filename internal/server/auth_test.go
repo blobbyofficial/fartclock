@@ -1644,3 +1644,59 @@ func TestHostStartupPreferenceRejectsRemoteRequests(t *testing.T) {
 		t.Fatalf("remote startup-preference request returned %d, want 403: %s", res.Code, res.Body.String())
 	}
 }
+
+func TestPairCancelRequiresTLSAndOnlyCancelsTheRequestingIP(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Villain desktop")
+
+	cancel := func(remoteIP, scheme string, withTLS bool) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(pairingCompletionBody{RequestID: requestID})
+		req := httptest.NewRequest(http.MethodPost, scheme+"://fartclock.local:"+strconv.Itoa(config.DefaultHTTPSPort)+"/api/pair/cancel", bytes.NewReader(body))
+		req.RemoteAddr = remoteIP + ":45678"
+		if withTLS {
+			req.TLS = testPairingTLSState(t)
+		}
+		res := httptest.NewRecorder()
+		api.pairCancel(res, req)
+		return res
+	}
+
+	plainHTTP := cancel("192.0.2.20", "http", false)
+	if plainHTTP.Code != http.StatusForbidden {
+		t.Fatalf("plain HTTP cancellation returned %d, wanted 403: %s", plainHTTP.Code, plainHTTP.Body.String())
+	}
+	api.auth.mu.Lock()
+	stillPending := api.auth.pending[requestID] != nil
+	api.auth.mu.Unlock()
+	if !stillPending {
+		t.Fatal("plain HTTP cancellation removed the pending request")
+	}
+
+	otherIP := cancel("192.0.2.21", "https", true)
+	if otherIP.Code != http.StatusGone {
+		t.Fatalf("different source IP cancellation returned %d, wanted 410: %s", otherIP.Code, otherIP.Body.String())
+	}
+	api.auth.mu.Lock()
+	stillPending = api.auth.pending[requestID] != nil
+	api.auth.mu.Unlock()
+	if !stillPending {
+		t.Fatal("a different source IP cancelled the pending request")
+	}
+
+	owner := cancel("192.0.2.20", "https", true)
+	if owner.Code != http.StatusOK {
+		t.Fatalf("request owner cancellation returned %d, wanted 200: %s", owner.Code, owner.Body.String())
+	}
+	api.auth.mu.Lock()
+	_, stillPending = api.auth.pending[requestID]
+	api.auth.mu.Unlock()
+	if stillPending {
+		t.Fatal("request owner cancellation did not remove the pending request")
+	}
+
+	repeated := cancel("192.0.2.20", "https", true)
+	if repeated.Code != http.StatusOK {
+		t.Fatalf("repeated cancellation returned %d, wanted idempotent 200: %s", repeated.Code, repeated.Body.String())
+	}
+}
