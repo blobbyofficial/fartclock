@@ -46,13 +46,12 @@ jobs:
         run: go vet ./...
       - name: Race detector
         run: go test -race ./...
-      - name: Windows x64 compile check
+      - name: Windows x64 compile and embedded-icon check
+        shell: pwsh
         env:
           GOOS: windows
           GOARCH: amd64
-        run: |
-          go build -o /tmp/FartClock.exe -ldflags="-H=windowsgui" ./cmd/fartclock
-          go build -o /tmp/FartClock-Villain.exe -ldflags="-H=windowsgui" ./cmd/fartclock-villain
+        run: ./scripts/build-windows-apps.ps1 -OutputDirectory /tmp/fartclock-windows-check -Version "0.0.0-dev"
 
       - name: Windows target static analysis
         env:
