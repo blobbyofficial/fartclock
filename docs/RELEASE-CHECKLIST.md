@@ -66,7 +66,7 @@ These checks demonstrate that the development source change and hosted package p
 - [x] `SHA256SUMS.txt` contains matching SHA-256 values for Setup.exe and Finder.zip, verified against the exact build package files (run 48980973534). Final released-file hashes will be regenerated and checked during publication.
 - [x] Release workflow rejects dispatches from non-default branches and grants content-write permission only to the release job. Static workflow-gate tests pass in CI.
 - [x] Windows x64 CI passes tests, Windows-aware `go vet` and native host/Finder builds (run 48980973534).
-- [x] Inno Setup produces `FartClock-Setup.exe` with the configured candidate version and icon. The hosted release workflow repeats the build with the owner-supplied version input before publishing (run 48980973534).
+- [x] Inno Setup produces `FartClock-Setup.exe` with the configured candidate version and icon. The `prepare` operation builds the owner-versioned installer and Finder ZIP once, uploads the unpublished candidate and records its hashes; the separate `publish` operation downloads and revalidates that exact reviewed artifact instead of silently rebuilding different binaries.
 - [ ] Fresh install works as a standard user without elevation.
 - [ ] Upgrade over an older build works without duplicate Run entries or shortcuts.
 - [x] The hosted installer smoke test verifies uninstall removes program files and the startup entry while preserving user settings and uploaded-sound sentinel files (run 48980973534). This is CI smoke-test evidence, not a physical clean-machine test.
