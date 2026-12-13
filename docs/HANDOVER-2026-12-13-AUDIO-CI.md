@@ -100,7 +100,7 @@ The four creator-supplied audio assets are no longer pending. They were imported
 - `assets/sound-library/Fart 3.wav`
 - `assets/sound-library/Fart 4.wav`
 
-All are mono 22.05 kHz PCM-16. `assets/default.wav`, `internal/builtins/default.wav` and `Fart 1.wav` are byte-identical, SHA-256 `32c63ae3b2199c72639cf0e1b3f953d233778a28`. Fart 1 is the intended fresh-install default.
+All are mono 22.05 kHz PCM-16. `assets/default.wav`, `internal/builtins/default.wav` and `Fart 1.wav` are byte-identical, SHA-256 `5777af9836056c3f04764a96e8ecb2cb798a0b96bbfa60c87a4962d1729cc33e`. Fart 1 is the intended fresh-install default.
 
 ## CI and package evidence
 
