@@ -137,3 +137,40 @@ func TestVaultRejectsInvalidSavedHost(t *testing.T) {
 		t.Fatal("short controller credential was accepted")
 	}
 }
+
+func TestDisconnectPreservesSavedPairingButClearsSelection(t *testing.T) {
+	vault := NewVault()
+	host := SavedHost{
+		ID: "0123456789abcdef01234567",
+		Name: "Office PC",
+		Address: "192.168.1.20",
+		HTTPSPort: config.DefaultHTTPSPort,
+		TLSName: discovery.HostnameForID("0123456789abcdef01234567"),
+		Fingerprint: strings.Repeat("a", 64),
+		Token: strings.Repeat("b", 64),
+	}
+	if err := vault.Upsert(host); err != nil {
+		t.Fatal(err)
+	}
+	app := &Application{
+		vaultPath: t.TempDir() + "/vault.bin",
+		vault: vault,
+		discovered: map[string]discovery.Advertisement{},
+	}
+	if err := app.SelectHost(host.ID); err != nil {
+		t.Fatal(err)
+	}
+	before := app.Status()
+	if before["paired"] != true || before["selectedHost"] == nil {
+		t.Fatalf("host was not selected as paired before disconnect: %#v", before)
+	}
+	app.Disconnect()
+	after := app.Status()
+	if after["paired"] != false || after["selectedHost"] != nil {
+		t.Fatalf("disconnect did not clear current selection: %#v", after)
+	}
+	saved := app.SavedHosts()
+	if len(saved) != 1 || saved[0].ID != host.ID {
+		t.Fatalf("disconnect removed saved pairing: %#v", saved)
+	}
+}
