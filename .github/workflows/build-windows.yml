@@ -63,16 +63,12 @@ jobs:
           # Keep vet enabled while excluding only its generic unsafe.Pointer heuristic.
           go vet -unsafeptr=false ./...
           if ($LASTEXITCODE -ne 0) { throw 'Windows-aware go vet failed.' }
-      - name: Build host and Villain applications
+      - name: Build host and Villain applications with embedded icons
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force build | Out-Null
           New-Item -ItemType Directory -Force build/installer | Out-Null
-          # Keep normal PE/debug metadata; the binaries are not packed or obfuscated.
-          go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock.exe ./cmd/fartclock
-          if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
-          go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock-Villain.exe ./cmd/fartclock-villain
-          if ($LASTEXITCODE -ne 0) { throw 'FartClock Villain build failed.' }
+          # Keep normal PE/debug metadata; embed the canonical application icon in both executables.
+          ./scripts/build-windows-apps.ps1 -OutputDirectory build -Version "0.0.0-dev"
       - name: Install Inno Setup
         shell: pwsh
         run: |
