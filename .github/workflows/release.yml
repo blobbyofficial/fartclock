@@ -202,6 +202,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.27.x'
@@ -223,6 +225,9 @@ jobs:
       - name: Verify dashboard and bundled assets
         shell: pwsh
         run: ./scripts/check-assets.ps1 -RequireSoundLibrary
+      - name: Test sound asset handoff importer
+        shell: pwsh
+        run: ./scripts/test-sound-importer.ps1
       - name: Run tests
         shell: pwsh
         run: |
@@ -247,6 +252,9 @@ jobs:
         run: |
           choco install innosetup --no-progress -y
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+      - name: Exercise sound-library installer lifecycle
+        shell: pwsh
+        run: ./scripts/test-installer-sound-component.ps1
       - name: Build Victim Setup.exe
         shell: pwsh
         env:
