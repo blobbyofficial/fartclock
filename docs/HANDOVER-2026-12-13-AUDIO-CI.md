@@ -41,6 +41,24 @@ The 40-package denominator, four packages per phase, ten phase weights and all n
 
 These are weighted project-progress measures, not a release-readiness declaration. Remaining first-preview gates include required-reviewer/self-review verification for the external `github-pages` environment, the owner-versioned candidate and live-site review, owner-only guard integration into `main`, and explicit owner publication approval. Physical Windows 11, audio/tray/session, clean-machine installer, second-device and Defender/SmartScreen QA remain post-preview tasks and mandatory before stable.
 
+### Repository-tree and integration-PR audit
+
+The complete recursive Git tree was retrieved for development head `8de4283fb3762a6333074bc813f92aecc717e5cc` (the later archive-status edit changes documentation contents only, not file count). GitHub returned an untruncated tree with **152 entries: 123 files and 29 directories**. Top-level entries are `.editorconfig`, `.github/`, `.gitignore`, `README.md`, `SECURITY.md`, `assets/`, `cmd/`, `docs/`, `go.mod`, `installer/`, `internal/`, `scripts/` and `web/`. The tree includes all six requested current docs, the new audio handover, the four creator WAVs, the synchronized embedded default, and the current CI/release/Pages workflows.
+
+The live branch inventory at this review was:
+
+- `main`
+- `development`
+- `feature/minimal-fartclock-homepage` (historical)
+- `fix/host-only-dashboard-access` (historical)
+- `dependabot/github_actions/actions/setup-node-7.2.0` (Dependabot)
+  
+No branch was deleted or modified other than the existing `development` head. Open PR #14 is an unrelated Dependabot `actions/setup-node` update and was left untouched.
+
+Draft integration PR [#15](https://github.com/blobbyofficial/fartclock/pull/15) was opened from `development` to `main`. At creation it contained 45 commits, 27 changed files, 936 additions and 59 deletions; GitHub reported it mergeable. The branch compare reported 45 commits ahead and zero behind. The PR remains **draft, open and unmerged**; `main` remains at `120132a8e3adbaf49a7912bed484dd5acfa04d58`. PR CI on head `8de4283` passed: Linux [49117249762](https://github.com/blobbyofficial/fartclock/actions/runs/49117249762) and Windows package [49117250084](https://github.com/blobbyofficial/fartclock/actions/runs/49117250084). The later archive-warning clarification is a documentation-only commit and the normal CI re-runs on the refreshed head.
+
+The GitHub connection does not expose the repository Environments API. An attempt to query `/repos/blobbyofficial/fartclock/environments` was rejected as an unsupported endpoint, so the `github-pages` protection rules could not be verified. The repository owner must inspect the environment settings manually; no claim is made that reviewer protection is configured.
+
 ### Updated owner-controlled blockers
 
 1. Verify `Settings → Environments → github-pages` has the repository owner as a required reviewer and self-review prevention enabled where available. This setting is external to workflow YAML and remains unverified.
