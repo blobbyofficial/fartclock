@@ -161,10 +161,36 @@ func (a *Application) PairingStatus() *PairingProgress {
 	return &copy
 }
 
-func (a *Application) CancelPairing() {
+// CancelPairing clears the local pairing flow and asks the host to remove
+// that exact pending request over the already pinned HTTPS connection. If the
+// host is unreachable, the local flow is still cleared and the host request
+// will expire under its normal short TTL.
+func (a *Application) CancelPairing(ctx context.Context) bool {
 	a.mu.Lock()
-	a.pairing=nil
+	if a.pairing == nil {
+		a.mu.Unlock()
+		return true
+	}
+	requestID := a.pairing.Session.RequestID
+	client := a.selected
 	a.mu.Unlock()
+
+	hostNotified := false
+	if client != nil {
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		cancelCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+		hostNotified = client.CancelPairing(cancelCtx, requestID) == nil
+		cancel()
+	}
+
+	a.mu.Lock()
+	if a.pairing != nil && a.pairing.Session.RequestID == requestID {
+		a.pairing = nil
+	}
+	a.mu.Unlock()
+	return hostNotified
 }
 
 // PollPairing checks host approval only after the user has entered the matching
