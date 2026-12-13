@@ -21,7 +21,10 @@ The website is intentionally different from the README. It contains its own prod
 The website reads the public GitHub Releases API and enables links only when the matching release assets exist:
 
 - `FartClock-Setup.exe`
-- `FartClock-Finder.zip` (preferred) or `FartClock-Finder.exe`
+- `FartClock-Setup.exe` for the Victim host.
+- `FartClock-Villain.zip` for the standalone controller.
+
+The already-published `0.1.0-alpha.1` predates Villain and contains the legacy `FartClock-Finder.zip`. The new release workflow expects `FartClock-Villain.zip`; it does not silently relabel or reuse the old Finder executable.
 
 The updater feeds are:
 
@@ -40,7 +43,7 @@ Normal pushes never publish a release. The release workflow can only be started 
 2. Choose **Run workflow** on `main`.
 3. Select **prepare**. Enter the intended SemVer version, choose **preview**, and use `ALPHA-TESTING-DEFERRED` only for the first preview alpha under the previously agreed testing sequence.
 4. Start the run and wait for the Windows package job to pass.
-5. Download the artifact named `FartClock-Release-Candidate-<run>-<attempt>`. It contains Setup.exe, Finder.zip, SHA256SUMS.txt, the unpublished updater manifest, release notes and candidate provenance/hashes.
+5. Download the artifact named `FartClock-Release-Candidate-<run>-<attempt>`. It contains Setup.exe, Villain.zip, SHA256SUMS.txt, the unpublished updater manifest, release notes and candidate provenance/hashes.
 
 **A preparation run does not create a GitHub release or tag, publish the update feed, or deploy the website.** Inspect the candidate and keep its run ID. The candidate expires after 30 days, so use it before that.
 
@@ -59,7 +62,7 @@ The workflow requires:
 
 The two-stage workflow is implemented on `development` commit `7013deb704b4e7d4d9c1e3533896102234472be6`. All four current checks passed: [Linux push CI 49125852949](https://github.com/blobbyofficial/fartclock/actions/runs/49125852949), [Windows package push CI 49125853007](https://github.com/blobbyofficial/fartclock/actions/runs/49125853007), [Linux PR CI 49125862234](https://github.com/blobbyofficial/fartclock/actions/runs/49125862234), and [Windows package PR CI 49125862218](https://github.com/blobbyofficial/fartclock/actions/runs/49125862218). Candidate preparation also reruns the sound importer and installer-component lifecycle tests. The publish job uses pinned `actions/download-artifact` v8.0.2 with `digest-mismatch: error`, then independently checks each candidate file. This change is ready for owner review in [PR #15](https://github.com/blobbyofficial/fartclock/pull/15) but is not active on `main` until merged. The `github-pages` required-reviewer rule is external repository configuration and has not been verified. **Do not run either operation until PR #15 is integrated and the environment protection is confirmed.**
 
-The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` is used; physical Windows, audio, tray/session, clean-machine installer and second-device discovery QA remain open and must be completed before stable. Remote pairing and phone control stay disabled over plain HTTP.
+The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` is used; physical Windows, audio, tray/session, clean-machine installer and second-device discovery QA remain open and must be completed before stable. Villain remote control is available only through the dedicated HTTPS API after TLS-code comparison and explicit host approval; plain HTTP remains host-only.
 
 ## Maintainer tasks
 
