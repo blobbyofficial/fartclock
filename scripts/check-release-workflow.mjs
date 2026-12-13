@@ -19,8 +19,10 @@ assert.ok(installerScript.includes("DestDir: \"{userappdata}\\FartClock\\sounds\
 assert.match(installerChecks, /onlyifdoesntexist/, 'Windows installer checks must validate user-sound preservation flags');
 assert.match(installerSmoke, /Upgrade overwrote a user-edited bundled sound/, 'Installer smoke test must cover preserving user-edited default-library sounds');
 assert.match(installerSmoke, /Custom installation should let users deselect the sound library/, 'Installer smoke test must cover opting out of the sound library');
-assert.ok(build.includes('Exercise sound-library installer with isolated PCM fixtures') && build.includes('test-installer-sound-component.ps1'),
-  'Windows package workflow must exercise the installer component even before creator sounds are transferred');
+assert.ok(build.includes('Exercise sound-library installer lifecycle (creator WAVs or isolated fixtures)') && build.includes('test-installer-sound-component.ps1'),
+  'Windows package workflow must exercise the installer component with creator WAVs when present and safe fixtures otherwise');
+assert.match(normalize(build), /check-assets\.ps1\s+-RequireSoundLibrary/,
+  'Windows package workflow must enforce the four-file creator sound library and Fart 1 default parity gate');
 assert.ok(soundInstallerTest.includes('finally {') && soundInstallerTest.includes('Remove-Item -LiteralPath $path -Force'),
   'Synthetic sound installer fixtures must be removed in a finally block');
 assert.ok(soundInstallerTest.includes('test-installer-smoke.ps1'),
