@@ -225,15 +225,10 @@ assert.match(releaseWorkflow, /FartClock-Release-Candidate-[^\\n]*github\.run_id
 assert.match(releaseWorkflow, /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c[\s\S]*?needs\.preflight\.outputs\.candidate_run_id/, 'Publication must download from the exact reviewed preparation run');
 assert.match(releaseWorkflow, /CANDIDATE_ARTIFACT_DIGEST[\s\S]*?candidate\.sourceSha[\s\S]*?candidate\.setupSha256/, 'Downloaded candidate provenance and package hashes must be rechecked before publishing');
 assert.ok(releaseWorkflow.includes('CANDIDATE_ARTIFACT_DIGEST -notmatch') && releaseWorkflow.includes('a-f0-9]{64}'), 'Publication must reject a missing or malformed immutable-artifact digest');
-assert.match(releaseWorkflow, /Show the owner what to inspect[\s\S]*?Nothing has been published/, 'Preparation summary must explicitly state that nothing was published');
-assert.match(releaseWorkflow, /concurrency:[\s\S]*?cancel-in-progress: false/, 'Same-version release runs must serialize without cancellation');
-assert.match(releaseWorkflow, /deploy-site:[\s\S]*?if: needs\.release\.result == 'success' && inputs\.operation == 'publish'/, 'Pages must deploy only after a successful second-stage publication');
-
-console.log('Release workflow manual gate, branch guard, token scopes, immutable action pins and package contracts verified.');
-) {"), 'Publication must reject a missing or malformed immutable-artifact digest');
 assert.match(releaseWorkflow, /Upload immutable owner-review candidate[\s\S]*?actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/, 'Preparation must upload an immutable review artifact');
 assert.match(releaseWorkflow, /Show the owner what to inspect[\s\S]*?Nothing has been published/, 'Preparation summary must explicitly state that nothing was published');
 assert.match(releaseWorkflow, /concurrency:[\s\S]*?cancel-in-progress: false/, 'Same-version release runs must serialize without cancellation');
 assert.match(releaseWorkflow, /deploy-site:[\s\S]*?if: needs\.release\.result == 'success' && inputs\.operation == 'publish'/, 'Pages must deploy only after a successful second-stage publication');
+
 
 console.log('Release workflow manual gate, branch guard, token scopes, immutable action pins and package contracts verified.');
