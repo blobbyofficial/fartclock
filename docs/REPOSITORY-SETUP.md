@@ -20,7 +20,6 @@ The website is intentionally different from the README. It contains its own prod
 
 The website reads the public GitHub Releases API and enables links only when the matching release assets exist:
 
-- `FartClock-Setup.exe`
 - `FartClock-Setup.exe` for the Victim host.
 - `FartClock-Villain.zip` for the standalone controller.
 
