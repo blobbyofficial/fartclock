@@ -196,6 +196,6 @@ try {
   }
 
   Write-Host 'Imported four normalized FartClock sounds and synchronized the proposed Fart 1 default.' -ForegroundColor Green
-  Write-Host 'Next: run scripts/check-assets.ps1, then build and test the installer component before merging.'
+  Write-Host 'Next: run scripts/check-assets.ps1 and scripts/check-assets.ps1 -RequireSoundLibrary, then run the full Windows package workflow and listen to the installed creator sounds.'
 }
 finally { $zip.Dispose() }

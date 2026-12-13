@@ -2,13 +2,13 @@
 
 # FartClock — project readiness and public alpha checklist
 
-**Last reviewed:** 12 December 2026  
+**Last reviewed:** 13 December 2026  
 **Repository:** [blobbyofficial/fartclock](https://github.com/blobbyofficial/fartclock)  
 **Purpose:** one durable, end-to-end checklist for turning the current development project into a safe, reliable and understandable public Windows alpha.
 
 This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
 
-**Integration update (13 December 2026; earlier PR history below):** PR [#11](https://github.com/blobbyofficial/fartclock/pull/11) and PR [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`. Development commit `96c8a36` adds a negative sound-importer regression: a modified but structurally valid PCM WAV must be rejected against its SHA-256 manifest before the importer writes any destination. Linux CI [49080977468](https://github.com/blobbyofficial/fartclock/actions/runs/49080977468) and Windows package CI [49080977465](https://github.com/blobbyofficial/fartclock/actions/runs/49080977465) passed. Windows checks include native builds, Inno Setup, installer checks, baseline lifecycle smoke and package/checksum generation. The default-selected, deselectable sound component is implemented, but its real four-file copy/upgrade/opt-out branch has not yet executed because the actual WAVs are not in Git. The four supplied SFX are normalized to mono 22.05 kHz PCM-16 at approximately -20 LUFS, with Fart 1 selected as the intended default. GitHub Pages reviewer protection and explicit owner publication approval remain outstanding. Hosted CI does not establish physical Windows behaviour or release readiness.
+**Integration update (13 December 2026; earlier PR history below):** PR [#11](https://github.com/blobbyofficial/fartclock/pull/11) and PR [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`. Development commit `a9fd755` adds isolated synthetic-PCM installer testing. Linux CI [49081770089](https://github.com/blobbyofficial/fartclock/actions/runs/49081770089) and Windows package CI [49081770073](https://github.com/blobbyofficial/fartclock/actions/runs/49081770073) passed. Windows CI compiled the installer and passed default-on sound copy, upgrade preservation of edited/user-added files, uninstall preservation and empty-component opt-out using temporary PCM fixtures, which were deleted before the normal package was built. The actual creator WAVs are still not in Git, so the provisional default remains. The four supplied SFX are normalized to mono 22.05 kHz PCM-16 at approximately -20 LUFS, with Fart 1 selected as the intended default. GitHub Pages reviewer protection and explicit owner publication approval remain outstanding. Hosted CI does not establish physical Windows behaviour or release readiness.
 
 ## Release gates
 
@@ -350,7 +350,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 - [x] Use the approved website FartClock icon for the host application's tray icon. The tray loads `assets/icon.ico`, which is identical to the website favicon.
 - [x] Use that same approved icon in the Finder window; no separate Finder design is required.
-- [ ] Import the four prepared WAVs into the repository and built-in sound library; Fart 1 is selected as the intended default and level matching is complete. The checksum/PCM importer and optional default-selected installer component are committed. The Windows smoke test now covers default copy, preserving user-edited/user-added sounds on upgrade and uninstall, and the Custom-type opt-out, but those real-file branches remain skipped until the WAV assets are in Git. Then run those branches and listen to the installed sounds on Windows.
+- [ ] Import the four prepared WAVs into the repository and built-in sound library; Fart 1 is the intended default and level matching is complete. The checksum/PCM importer and default-selected, deselectable installer component are committed. Windows CI has exercised the component's install/upgrade/uninstall/opt-out paths with isolated synthetic PCM fixtures. The creator-supplied WAVs themselves remain absent from Git; import them, run the release asset gate and installer smoke against the real files, and complete a listening check.
 - [ ] Verify the default WAV is PCM and passes the application's own validator.
 - [ ] Verify the sound is not clipped, corrupted or unexpectedly loud.
 - [ ] Ensure the sound is licensed/owned and suitable for distribution.
