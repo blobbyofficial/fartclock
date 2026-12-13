@@ -32,14 +32,34 @@ The release workflow publishes the release assets, writes the SHA-256-verified u
 
 ## Release policy
 
-No release is created by normal pushes or by the website deployment workflow. The manual release workflow requires:
+Normal pushes never publish a release. The release workflow can only be started by the repository owner from the default branch, and it has two separate operations:
 
+### 1. Prepare a candidate — does not publish anything
+
+1. Open [GitHub Actions](https://github.com/blobbyofficial/fartclock/actions) and choose **Prepare or publish FartClock release**.
+2. Choose **Run workflow** on `main`.
+3. Select **prepare**. Enter the intended SemVer version, choose **preview**, and use `ALPHA-TESTING-DEFERRED` only for the first preview alpha under the previously agreed testing sequence.
+4. Start the run and wait for the Windows package job to pass.
+5. Download the artifact named `FartClock-Release-Candidate-<run>-<attempt>`. It contains Setup.exe, Finder.zip, SHA256SUMS.txt, the unpublished updater manifest, release notes and candidate provenance/hashes.
+
+**A preparation run does not create a GitHub release or tag, publish the update feed, or deploy the website.** Inspect the candidate and keep its run ID. The candidate expires after 30 days, so use it before that.
+
+### 2. Publish the exact reviewed candidate
+
+Start the same workflow again on `main`, select **publish**, and enter exactly the same version, channel and testing acknowledgement. Enter the successful preparation run ID and type `PUBLISH` only after you have reviewed and approved that candidate. The workflow downloads that exact run's artifact, confirms it was built by the repository owner from the current `main` commit, and rechecks the package files, SHA-256 values, manifest, notes and provenance before publication.
+
+Only after those checks pass does the workflow create the GitHub release, update the matching preview/stable feed and start the dependent Pages deployment. The `github-pages` environment should require owner approval before deployment. A stale candidate must be prepared again against the latest `main` commit.
+
+The workflow requires:
 - The repository to be public and GitHub Pages configured with **GitHub Actions** as its source.
 - A valid semantic version and the `preview` or `stable` channel.
 - `WINDOWS-TESTED` after physical QA for a validated release, or `ALPHA-TESTING-DEFERRED` for the first `preview` alpha only.
-- Explicit `PUBLISH` confirmation and the repository owner's review of the unvalidated-alpha risk.
+- The owner account to start both runs; re-runs by another account are rejected.
+- Explicit `PUBLISH` confirmation and the owner's review of the unvalidated-alpha risk.
 
-Do not provide the release acknowledgements until the pre-release implementation, security, automated CI/package and owner-approval gates are complete. The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` is used; all physical QA remains open and must be completed before stable. The release-preflight change on `development` now checks the authenticated dispatch actor against the repository owner's login; a typed `PUBLISH` value from another writer is rejected. **This change is not active for default-branch release dispatches until it has been reviewed and merged to `main`.** Do not dispatch a release while that default-branch integration and the external `github-pages` required-reviewer configuration remain outstanding. The workflow builds the Windows apps and Inno Setup installer, runs automated checks, creates checksums, publishes release assets and refreshes the correct update feed.
+The two-stage workflow is implemented on `development` commit `661a3829bc6bdb3b4c97c8153d08be0cac232544`. Linux and Windows CI passed on this change ([Linux push](https://github.com/blobbyofficial/fartclock/actions/runs/49124201465), [Linux PR](https://github.com/blobbyofficial/fartclock/actions/runs/49124206066), [Windows package PR](https://github.com/blobbyofficial/fartclock/actions/runs/49124205994)). It is not active for real dispatches from `main` until [PR #15](https://github.com/blobbyofficial/fartclock/pull/15) is reviewed and merged. The `github-pages` required-reviewer rule is external repository configuration and has not been verified. **Do not run either operation until PR #15 is integrated and the environment protection is confirmed.**
+
+The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` is used; physical Windows, audio, tray/session, clean-machine installer and second-device discovery QA remain open and must be completed before stable. Remote pairing and phone control stay disabled over plain HTTP.
 
 ## Maintainer tasks
 
