@@ -358,11 +358,23 @@
     const button = $('controllerPairCancel');
     button.disabled = true;
     try {
-      await api('/api/local/pair/cancel', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      const result = await api('/api/local/pair/cancel', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      const status = await api('/api/local/status');
+      if (status.selectedHost && status.paired) {
+        $('controllerGate').hidden = true;
+        $('appShell').hidden = false;
+        $('sessionRole').textContent = 'Villain controller';
+        switchView('overview');
+        toast('The host approved the pairing before cancellation completed.');
+        await refresh();
+        return;
+      }
       $('controllerPairVerify').hidden = true;
       $('controllerPairStart').disabled = false;
       $('controllerPairConfirm').disabled = false;
-      $('controllerStatus').textContent = 'Pairing cancelled in this Villain app. Any unapproved request on the host will expire automatically.';
+      $('controllerStatus').textContent = result.hostNotified
+        ? 'Pairing cancelled. The host removed this pending request.'
+        : 'Pairing cancelled locally, but the host could not be reached. Its pending request will expire automatically.';
     } catch (error) {
       $('controllerStatus').textContent = error.message;
     } finally {
