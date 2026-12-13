@@ -27,6 +27,7 @@ assert.ok(soundImporter.includes('Assert-PCM-WAV'), 'Sound importer must reject 
 assert.ok(soundImporter.includes('-not $Force'), 'Sound importer must protect differing working-tree assets unless explicitly forced');
 assert.ok(soundImporterTests.includes('Explicit -Force'), 'Sound importer tests must cover the explicit overwrite path');
 assert.ok(soundImporterTests.includes('without -Force'), 'Sound importer tests must cover protection of existing assets');
+assert.ok(soundImporterTests.includes('tamperRejected') && soundImporterTests.includes('modified WAV'), 'Sound importer tests must reject a checksum-tampered WAV before writing files');
 const manifestBuilder = await readFile('scripts/release-manifest.cjs', 'utf8');
 const manifestTests = await readFile('scripts/test-release-manifest.cjs', 'utf8');
 const publicationHelper = await readFile('scripts/release-publication.cjs', 'utf8');

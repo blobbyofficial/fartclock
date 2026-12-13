@@ -85,6 +85,35 @@ try {
   # A repeat import is idempotent when the files already match.
   & $importer -ArchivePath $zipPath -RepositoryRoot $repo
 
+  # A valid-looking but modified WAV must fail the checksum manifest
+  # before any destination path is created or overwritten.
+  $tamperedZip = Join-Path $tempRoot 'tampered-handoff.zip'
+  $tamperedRepo = Join-Path $tempRoot 'tampered-repo'
+  Copy-Item -LiteralPath $zipPath -Destination $tamperedZip
+  $tamperedArchive = [System.IO.Compression.ZipFile]::Open($tamperedZip, [System.IO.Compression.ZipArchiveMode]::Update)
+  try {
+    $tamperedEntryName = 'fartclock-audio-asset-handoff/assets/sound-library/Fart 2.wav'
+    $tamperedEntry = $tamperedArchive.GetEntry($tamperedEntryName)
+    if ($null -eq $tamperedEntry) { throw 'Could not locate the synthetic Fart 2 entry to tamper with.' }
+    $tamperedEntry.Delete()
+    $tamperedEntry = $tamperedArchive.CreateEntry($tamperedEntryName)
+    $tamperedStream = $tamperedEntry.Open()
+    try {
+      $tamperedBytes = New-TestWav 2401
+      $tamperedStream.Write($tamperedBytes, 0, $tamperedBytes.Length)
+    }
+    finally { $tamperedStream.Dispose() }
+  }
+  finally { $tamperedArchive.Dispose() }
+
+  $tamperRejected = $false
+  try { & $importer -ArchivePath $tamperedZip -RepositoryRoot $tamperedRepo | Out-Null }
+  catch { $tamperRejected = $true }
+  if (-not $tamperRejected) { throw 'Importer accepted a modified WAV whose checksum no longer matches the manifest.' }
+  if (Test-Path -LiteralPath $tamperedRepo) {
+    throw 'Importer wrote destination files before validating every archive checksum.'
+  }
+
   # A differing pre-existing file is protected unless -Force is explicit.
   $custom = [Text.Encoding]::UTF8.GetBytes('custom working-tree content')
   $customPath = Join-Path $repo 'assets/sound-library/Fart 2.wav'
@@ -102,7 +131,7 @@ try {
     throw 'Explicit -Force did not restore the archive asset.'
   }
 
-  Write-Host 'Sound handoff importer tests passed: checksum validation, PCM validation, default parity, idempotence and overwrite protection.' -ForegroundColor Green
+  Write-Host 'Sound handoff importer tests passed: valid PCM assets, tampered-archive rejection before writes, default parity, idempotence and overwrite protection.' -ForegroundColor Green
 }
 finally {
   if (Test-Path -LiteralPath $tempRoot) { Remove-Item -LiteralPath $tempRoot -Recurse -Force }
