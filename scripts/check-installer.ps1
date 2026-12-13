@@ -18,6 +18,7 @@ function Remove-InnoComments([string]$Text) {
 
 $setup = Remove-InnoComments (Get-InnoSection 'Setup')
 $files = Remove-InnoComments (Get-InnoSection 'Files')
+$components = Remove-InnoComments (Get-InnoSection 'Components')
 $icons = Remove-InnoComments (Get-InnoSection 'Icons')
 $registry = Remove-InnoComments (Get-InnoSection 'Registry')
 $run = Remove-InnoComments (Get-InnoSection 'Run')
@@ -54,6 +55,21 @@ if ($files -notmatch '(?m)^\s*Source:\s*"\.\.\\assets\\icon\.ico"') {
 }
 if ($files -match '(?i)FartClock-Finder|FartClock-Finder\.exe') {
     throw 'Victim Setup [Files] section must not bundle Finder.'
+}
+
+if (-not $setup.Contains('AlwaysShowComponentsList=yes')) {
+    throw 'Installer must display the optional sound-library component choice.'
+}
+$componentEntry = 'Name: "soundlibrary"; Description: "Additional sound effects (4 WAV files)"; Types: full'
+if (-not $components.Contains($componentEntry)) {
+    throw 'Installer must provide one default-selected, user-deselectable sound-library component.'
+}
+if ($components -match '(?i)Name:\s*"soundlibrary"[^\r\n]*Flags:[^\r\n]*fixed') {
+    throw 'The optional sound-library component must remain deselectable.'
+}
+$soundLibraryEntry = 'Source: "..\assets\sound-library\*.wav"; DestDir: "{userappdata}\FartClock\sounds"; Components: soundlibrary; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist'
+if (-not $files.Contains($soundLibraryEntry)) {
+    throw 'Installer must seed the per-user sound library without overwriting or uninstalling user sounds.'
 }
 
 $iconEntries = @([regex]::Matches($icons, '(?im)^\s*Name:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })

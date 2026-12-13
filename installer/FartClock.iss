@@ -18,6 +18,7 @@ UninstallDisplayName={#MyAppName}
 DefaultDirName={localappdata}\Programs\FartClock
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+AlwaysShowComponentsList=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64
@@ -48,11 +49,18 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Type: files; Name: "{app}\FartClock-Finder.exe"
 Type: files; Name: "{group}\FartClock Finder.lnk"
 
+[Components]
+; Install optional creator-supplied sounds by default; the Custom type omits them.
+Name: "soundlibrary"; Description: "Additional sound effects (4 WAV files)"; Types: full
+
 [Files]
 ; Victim package: host executable and its installer icon only.
 ; Finder is distributed separately as FartClock-Finder.zip.
 Source: "..\build\FartClock.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\icon.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
+; User sounds live beside uploads in %APPDATA%\FartClock\sounds.
+; onlyifdoesntexist protects user edits on every upgrade; keep files on uninstall.
+Source: "..\assets\sound-library\*.wav"; DestDir: "{userappdata}\FartClock\sounds"; Components: soundlibrary; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\FartClock"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--background"; IconFilename: "{app}\assets\icon.ico"

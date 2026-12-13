@@ -88,6 +88,7 @@ var (
 	procGetStockObject   = syscall.NewLazyDLL("gdi32.dll").NewProc("GetStockObject")
 )
 var (
+	mainWindowMu sync.Mutex
 	mainWindow   uintptr
 	listWindow   uintptr
 	statusWindow uintptr
@@ -137,7 +138,9 @@ func main() {
 		}
 		return
 	}
+	mainWindowMu.Lock()
 	mainWindow = hwnd
+	mainWindowMu.Unlock()
 	if appIcon != 0 {
 		procSendMessage.Call(hwnd, wmSetIcon, iconSmall, appIcon)
 		procSendMessage.Call(hwnd, wmSetIcon, iconBig, appIcon)
@@ -187,6 +190,13 @@ func wndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		user32.NewProc("DestroyWindow").Call(hwnd)
 		return 0
 	case wmDestroy:
+		// Serialize clearing the HWND with the completion post so a scan worker
+		// cannot target a stale window handle after Finder closes.
+		mainWindowMu.Lock()
+		if mainWindow == hwnd {
+			mainWindow = 0
+		}
+		mainWindowMu.Unlock()
 		procPostQuit.Call(0)
 		return 0
 	}
@@ -222,6 +232,14 @@ func addListItem(hwnd uintptr, text string) {
 	procSendMessage.Call(hwnd, lbAddString, 0, uintptr(unsafe.Pointer(p)))
 	runtime.KeepAlive(p)
 }
+func postFinderComplete(post func(uintptr)) {
+	mainWindowMu.Lock()
+	defer mainWindowMu.Unlock()
+	if mainWindow != 0 && post != nil {
+		post(mainWindow)
+	}
+}
+
 func refreshServers() {
 	if !scanActive.CompareAndSwap(false, true) {
 		return
@@ -236,7 +254,9 @@ func refreshServers() {
 		pendingMu.Lock()
 		pendingScan = &scanResult{servers: found, err: err}
 		pendingMu.Unlock()
-		procPostMessage.Call(mainWindow, wmFinderComplete, 0, 0)
+		postFinderComplete(func(target uintptr) {
+			procPostMessage.Call(target, wmFinderComplete, 0, 0)
+		})
 	}()
 }
 

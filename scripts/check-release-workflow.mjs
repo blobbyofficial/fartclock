@@ -6,8 +6,38 @@ const ci = await readFile('.github/workflows/ci.yml', 'utf8');
 const build = await readFile('.github/workflows/build-windows.yml', 'utf8');
 const pages = await readFile('.github/workflows/pages.yml', 'utf8');
 const installerSmoke = await readFile('scripts/test-installer-smoke.ps1', 'utf8');
+const installerScript = await readFile('installer/FartClock.iss', 'utf8');
+const installerChecks = await readFile('scripts/check-installer.ps1', 'utf8');
+const soundInstallerTest = await readFile('scripts/test-installer-sound-component.ps1', 'utf8');
+const soundImporter = await readFile('scripts/import-sound-library.ps1', 'utf8');
+const soundImporterTests = await readFile('scripts/test-sound-importer.ps1', 'utf8');
 assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test must hold the real single-instance mutex while attempting uninstall');
+
+assert.match(installerScript, /AlwaysShowComponentsList=yes/, 'Installer must display the optional component choice');
+assert.match(installerScript, /Name: "soundlibrary"; Description: "Additional sound effects \(4 WAV files\)"; Types: full/, 'Sound library must be selected for a full install by default');
+assert.ok(installerScript.includes("DestDir: \"{userappdata}\\FartClock\\sounds\"; Components: soundlibrary; Flags: ignoreversion onlyifdoesntexist uninsneveruninstall skipifsourcedoesntexist"), 'Bundled user sounds must not overwrite or be removed on uninstall');
+assert.match(installerChecks, /onlyifdoesntexist/, 'Windows installer checks must validate user-sound preservation flags');
+assert.match(installerSmoke, /Upgrade overwrote a user-edited bundled sound/, 'Installer smoke test must cover preserving user-edited default-library sounds');
+assert.match(installerSmoke, /Custom installation should let users deselect the sound library/, 'Installer smoke test must cover opting out of the sound library');
+assert.ok(build.includes('Exercise sound-library installer lifecycle (creator WAVs or isolated fixtures)') && build.includes('test-installer-sound-component.ps1'),
+  'Windows package workflow must exercise the installer component with creator WAVs when present and safe fixtures otherwise');
+assert.match(build, /check-assets\.ps1\s+-RequireSoundLibrary/,
+  'Windows package workflow must enforce the four-file creator sound library and Fart 1 default parity gate');
+assert.ok(soundInstallerTest.includes('finally {') && soundInstallerTest.includes('Remove-Item -LiteralPath $path -Force'),
+  'Synthetic sound installer fixtures must be removed in a finally block');
+assert.ok(soundInstallerTest.includes('test-installer-smoke.ps1'),
+  'Synthetic sound installer fixtures must exercise the full install/upgrade/opt-out smoke test');
+
 assert.match(installerSmoke, /Uninstall removed program files while FartClock\.SingleInstance was held/, 'Windows smoke test must confirm uninstall refusal preserves the installation');
+
+assert.ok(build.includes('Test sound asset handoff importer') && build.includes('test-sound-importer.ps1'),
+  'Windows package workflow must test the sound handoff importer');
+assert.ok(soundImporter.includes('SHA-256 mismatch'), 'Sound importer must verify the supplied checksum manifest');
+assert.ok(soundImporter.includes('Assert-PCM-WAV'), 'Sound importer must reject invalid or unsupported WAV assets');
+assert.ok(soundImporter.includes('-not $Force'), 'Sound importer must protect differing working-tree assets unless explicitly forced');
+assert.ok(soundImporterTests.includes('Explicit -Force'), 'Sound importer tests must cover the explicit overwrite path');
+assert.ok(soundImporterTests.includes('without -Force'), 'Sound importer tests must cover protection of existing assets');
+assert.ok(soundImporterTests.includes('tamperRejected') && soundImporterTests.includes('modified WAV'), 'Sound importer tests must reject a checksum-tampered WAV before writing files');
 const manifestBuilder = await readFile('scripts/release-manifest.cjs', 'utf8');
 const manifestTests = await readFile('scripts/test-release-manifest.cjs', 'utf8');
 const publicationHelper = await readFile('scripts/release-publication.cjs', 'utf8');
@@ -34,7 +64,10 @@ assert.equal(releaseWorkflow.split(releasePagesArtifactName).length - 1, 3, 'Rel
 assert.match(releaseWorkflow, /Wait for release Pages artifact registration[\s\S]*?listWorkflowRunArtifacts/, 'Release deployment must wait until its exact artifact is visible to the deploy API');
 assert.doesNotMatch(releaseWorkflow, /uses: actions\/upload-pages-artifact@[^\n]*\n\s+with:\n\s+name:\s*github-pages(?:\r?\n|$)/, 'Release upload must not use the shared default artifact name');
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
-assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
+assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: false[\s\S]*?type: string/, 'Publication confirmation must be optional during candidate preparation');
+assert.match(releaseWorkflow, /confirmation !== 'PUBLISH'/, 'Second-stage publication must require explicit PUBLISH confirmation');
+assert.match(releaseWorkflow, /const ownerLogin = repo\.data\.owner\.login;[\s\S]*?String\(context\.actor \|\| ''\)\.toLowerCase\(\) !== String\(ownerLogin\)\.toLowerCase\(\)/,
+  'Release preflight must require the authenticated dispatcher to be the repository owner');
 assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit testing deferral input is required');
 assert.match(releaseWorkflow, /^  preflight:[\s\S]*?runs-on: ubuntu-latest[\s\S]*?Verify publication gate and acknowledgements/m, 'A preflight job must always execute and report invalid release inputs');
 assert.match(releaseWorkflow, /release:[\s\S]*?needs: preflight[\s\S]*?if: needs\.preflight\.result == 'success'/, 'Publishing must only run after explicit preflight success');
@@ -48,8 +81,9 @@ assert.match(releaseWorkflow, /context\.ref !== expectedRef/, 'Release must reje
 assert.match(releaseWorkflow, /const fail = \(message\) => core\.setFailed\(message\)/, 'Release preflight must fail explicitly on invalid acknowledgements');
 
 assert.match(releaseWorkflow, /^permissions:\n  contents: read$/m, 'Workflow-level token permissions should be read-only');
-assert.match(releaseWorkflow, /^  preflight:\n    permissions:\n      contents: read\n      pages: read$/m, 'Preflight must use read-only repository and Pages permissions');
-assert.match(releaseWorkflow, /^  release:\n    needs: preflight\n    if: needs\.preflight\.result == 'success'\n    permissions:\n      contents: write$/m, 'Only the release job should receive content write permission, and only after preflight succeeds');
+assert.match(releaseWorkflow, /^  preflight:\n    permissions:\n      actions: read\n      contents: read\n      pages: read$/m, 'Preflight must use read-only Actions, repository and Pages permissions');
+assert.match(releaseWorkflow, /^  release:\n    needs: preflight\n    if: needs\.preflight\.result == 'success' && inputs\.operation == 'publish'\n    permissions:\n      actions: read\n      contents: write$/m, 'Only second-stage publication may receive Actions-read and content-write permissions after preflight succeeds');
+assert.match(releaseWorkflow, /^  prepare:\n    needs: preflight\n    if: needs\.preflight\.result == 'success' && inputs\.operation == 'prepare'\n    permissions:\n      contents: read$/m, 'Preparation must be a read-only build and must not publish');
 assert.match(releaseWorkflow, /^  deploy-site:[\s\S]*?permissions:\n      actions: read\n      contents: read\n      pages: write\n      id-token: write/m, 'Pages deployment must receive only deployment permissions');
 
 for (const asset of ['FartClock-Setup.exe', 'FartClock-Finder.zip', 'SHA256SUMS.txt', 'VERSION.txt']) {
@@ -59,6 +93,11 @@ assert.match(releaseWorkflow, /Get-FileHash[^\n]*SHA256/, 'Release workflow must
 assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Finder version');
 assert.match(releaseWorkflow, /test-installer-smoke\.ps1/, 'Release workflow must smoke-test fresh install and uninstall before publication');
 assert.match(buildWorkflow, /test-installer-smoke\.ps1/, 'Windows package workflow must smoke-test fresh install and uninstall');
+assert.match(releaseWorkflow, /check-assets\.ps1\s+-RequireSoundLibrary/, 'Release workflow must refuse publication until all supplied sounds and the Fart 1 default are committed');
+assert.match(releaseWorkflow, /Test sound asset handoff importer[\s\S]*?test-sound-importer\.ps1/, 'Release candidate preparation must rerun the sound-library importer regression tests');
+assert.match(releaseWorkflow, /Exercise sound-library installer lifecycle[\s\S]*?test-installer-sound-component\.ps1/, 'Release candidate preparation must rerun the sound-library installer lifecycle tests');
+assert.match(releaseWorkflow, /prepare:[\s\S]*?actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1[\s\S]*?ref: \$\{\{ github\.sha \}\}/, 'Preparation must build from the exact default-branch commit that passed preflight');
+
 assert.match(installerSmoke, /\[guid\]::NewGuid\(\)/, 'Installer smoke test must use a unique temporary installation');
 assert.match(installerSmoke, /existing startup entry/i, 'Installer smoke test must refuse to overwrite an existing startup entry');
 assert.match(installerSmoke, /existing Start Menu group/i, 'Installer smoke test must refuse to overwrite an existing Start Menu group');
@@ -132,6 +171,13 @@ assert.match(manifestTests, /finalizes a preview release only after exact assets
 assert.match(manifestTests, /rejects malformed published release metadata and assets/, 'Post-publication validation must test malformed release metadata and assets');
 assert.match(manifestTests, /rejects a mismatched manifest or installer digest/, 'Post-publication validation must reject manifest and package digest mismatches');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
+assert.ok(
+  releaseWorkflow.includes('- name: Verify publication gate and acknowledgements\n        id: verify') &&
+    releaseWorkflow.includes('candidate_run_id: ${{ steps.verify.outputs.candidate_run_id }}'),
+  'Preflight must expose the candidate outputs consumed by publication'
+);
+assert.match(releaseWorkflow, /target_commitish: \$\{\{ github\.sha \}\}/, 'The published release tag must point to the exact commit from which the reviewed candidate was built');
+assert.match(releaseWorkflow, /repos\.getCommit\([\s\S]*?ref: tag[\s\S]*?taggedCommit\.data\.sha !== context\.sha/, 'Updater publication must verify the created tag resolves to the reviewed candidate commit');
 assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
 
 for (const [name, workflow] of [['CI', ci], ['Windows build', build], ['Pages', pages]]) {
@@ -161,6 +207,8 @@ const requiredPins = [
   [pages, 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'],
   [release, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'],
   [release, 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'],
+  [release, 'actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333'],
+  [release, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'],
   [release, 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'],
   [release, 'softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60'],
   [release, 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'],
@@ -174,5 +222,27 @@ for (const [name, rawWorkflow] of [['CI', ci], ['Windows build', build], ['Pages
   const workflow = normalize(rawWorkflow);
   assert.doesNotMatch(workflow, /^\s*uses:\s+[^\n]+@(?![a-f0-9]{40}\s+#\s+v[0-9]+)/m, name + ' workflow contains an action that is not pinned to a versioned commit SHA');
 }
+
+
+assert.match(releaseWorkflow, /operation:[\s\S]*?options: \[prepare, publish\]/, 'Release workflow must offer separate preparation and publication operations');
+assert.match(releaseWorkflow, /candidate_run_id:[\s\S]*?required: false/, 'Publication must identify the exact successful preparation run');
+assert.match(releaseWorkflow, /if \(operation === 'prepare'\)[\s\S]*?Preparation only: no release, tag, update manifest or Pages deployment/, 'Preparation must stop before publication');
+assert.match(releaseWorkflow, /GITHUB_TRIGGERING_ACTOR[\s\S]*?String\(triggeringActor \|\| ''\)\.toLowerCase\(\) !== String\(ownerLogin\)\.toLowerCase\(\)/, 'Re-runs must also be dispatched by the repository owner');
+assert.match(releaseWorkflow, /candidate\.workflow_id !== currentRun\.data\.workflow_id/, 'The selected candidate must come from this release workflow');
+assert.match(releaseWorkflow, /candidate\.head_sha !== context\.sha/, 'Publication must reject candidates from a stale default-branch commit');
+assert.match(releaseWorkflow, /const defaultBranchRef = await github\.rest\.git\.getRef[\s\S]*?defaultBranchRef\.data\.object\.sha !== context\.sha/, 'Preparation and publication must reject a default branch that moved after dispatch');
+assert.match(releaseWorkflow, /release:[\s\S]*?ref: \$\{\{ github\.sha \}\}/, 'Publication must check out the exact workflow-dispatch commit used to prepare the candidate');
+assert.match(releaseWorkflow, /candidate\.actor\.login[\s\S]*?ownerLogin/, 'Only an owner-built candidate can be published');
+assert.match(releaseWorkflow, /listWorkflowRunArtifacts[\s\S]*?matches\.length !== 1[\s\S]*?matches\[0\]\.digest/, 'Publication must select one unexpired artifact with a verified SHA-256 digest');
+assert.ok(releaseWorkflow.includes('FartClock-Release-Candidate-${{ github.run_id }}-${{ github.run_attempt }}'), 'Each candidate artifact must have a run/attempt-specific immutable name');
+assert.match(releaseWorkflow, /actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef833[\s\S]*?needs\.preflight\.outputs\.candidate_run_id/, 'Publication must download from the exact reviewed preparation run using the pinned v8.0.2 action');
+assert.ok(releaseWorkflow.includes('digest-mismatch: error'), 'Publication must fail closed if the downloaded candidate artifact digest differs from GitHub metadata');
+assert.match(releaseWorkflow, /CANDIDATE_ARTIFACT_DIGEST[\s\S]*?candidate\.sourceSha[\s\S]*?candidate\.setupSha256/, 'Downloaded candidate provenance and package hashes must be rechecked before publishing');
+assert.ok(releaseWorkflow.includes('CANDIDATE_ARTIFACT_DIGEST -notmatch') && releaseWorkflow.includes('a-f0-9]{64}'), 'Publication must reject a missing or malformed immutable-artifact digest');
+assert.match(releaseWorkflow, /Upload immutable owner-review candidate[\s\S]*?actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/, 'Preparation must upload an immutable review artifact');
+assert.match(releaseWorkflow, /Show the owner what to inspect[\s\S]*?Nothing has been published/, 'Preparation summary must explicitly state that nothing was published');
+assert.match(releaseWorkflow, /concurrency:[\s\S]*?cancel-in-progress: false/, 'Same-version release runs must serialize without cancellation');
+assert.match(releaseWorkflow, /deploy-site:[\s\S]*?if: needs\.release\.result == 'success' && inputs\.operation == 'publish'/, 'Pages must deploy only after a successful second-stage publication');
+
 
 console.log('Release workflow manual gate, branch guard, token scopes, immutable action pins and package contracts verified.');

@@ -2,13 +2,13 @@
 
 # FartClock — project readiness and public alpha checklist
 
-**Last reviewed:** 12 December 2026  
+**Last reviewed:** 13 December 2026  
 **Repository:** [blobbyofficial/fartclock](https://github.com/blobbyofficial/fartclock)  
 **Purpose:** one durable, end-to-end checklist for turning the current development project into a safe, reliable and understandable public Windows alpha.
 
 This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
 
-**Integration update (12 December 2026):** PR [#11](https://github.com/blobbyofficial/fartclock/pull/11) is merged to `main` at `208695add50c1634fea345f9d5d600559daadc1c`; the active `development` branch was created from that commit. Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package CI [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) both passed on the exact merge commit. This proves the automated checks they ran, not physical Windows behaviour or release readiness. The default WAV, GitHub Pages reviewer protection and explicit owner publication approval remain outstanding.
+**Integration update (13 December 2026; current development state):** PRs [#11](https://github.com/blobbyofficial/fartclock/pull/11) and [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`; `main` remains at `120132a8e3adbaf49a7912bed484dd5acfa04d58`. The latest release-workflow source implementation is `09b23d60e3ff50abbd463ecfe8c4e7084008ff53`; it passed Linux/Windows push and PR CI ([49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622), [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616), [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336), [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343)). The two-stage owner-only workflow first prepares a versioned unpublished candidate, then requires a second owner-run publication with the exact run ID and `PUBLISH`; it rechecks source/actor/artifact/hash/manifest/release-note integrity and verifies the release tag points to the candidate source. The pinned v8.0.2 artifact downloader fails on digest mismatch. A prepare-only run cannot publish or deploy. The integration is open and ready for review in [PR #15](https://github.com/blobbyofficial/fartclock/pull/15); the PR page has the current commit and line counts; it is not merged. `main` is currently unprotected and the repository has no rulesets; the owner must configure the branch ruleset described in [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md). The `github-pages` environment approval rule remains unverified. Both update feeds remain unpublished; the GitHub Releases list is empty. No release candidate or public release has been created.
 
 ## Release gates
 
@@ -350,7 +350,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 - [x] Use the approved website FartClock icon for the host application's tray icon. The tray loads `assets/icon.ico`, which is identical to the website favicon.
 - [x] Use that same approved icon in the Finder window; no separate Finder design is required.
-- [ ] Replace the provisional default WAV with the final creator-supplied sound.
+- [x] Import the four prepared creator WAVs into the repository and built-in sound library; Fart 1 is the intended default and the two embedded/default copies are byte-identical. Asset commit [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a). Linux [49114801983](https://github.com/blobbyofficial/fartclock/actions/runs/49114801983) and Windows [49114801982](https://github.com/blobbyofficial/fartclock/actions/runs/49114801982) passed on `d94c698`; Windows enforced `check-assets.ps1 -RequireSoundLibrary` and the installer smoke used the real creator WAVs for per-user copy, byte parity, upgrade preservation, uninstall preservation and component opt-out. Physical listening, audio-device and tray/session validation remain post-preview QA and are required before stable.
 - [ ] Verify the default WAV is PCM and passes the application's own validator.
 - [ ] Verify the sound is not clipped, corrupted or unexpectedly loud.
 - [ ] Ensure the sound is licensed/owned and suitable for distribution.

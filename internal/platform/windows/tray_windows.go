@@ -183,6 +183,14 @@ func (t *Tray) run(iconPath string, ready chan error) {
 	tip, _ := syscall.UTF16FromString("FartClock")
 	copy(activeNotify.Tip[:], tip)
 	if ok, _, err := procShellNotifyIcon.Call(nimAdd, uintptr(unsafe.Pointer(&activeNotify))); ok == 0 {
+		// LoadImageW returned a process-owned icon handle because LR_SHARED
+		// was not requested. Release it even when Explorer rejects NIM_ADD.
+		activeTrayEvents = nil
+		activeNotify = notifyIconData{}
+		taskbarCreatedMessage = 0
+		if icon != 0 {
+			procDestroyIcon.Call(icon)
+		}
 		ready <- err
 		return
 	}
