@@ -36,3 +36,26 @@ func TestAcquireSingleInstanceRejectsDuplicateAndCanBeReacquired(t *testing.T) {
 	}
 	defer thirdRelease()
 }
+
+func TestVillainInstanceCanRunBesideHostButStillRejectsDuplicates(t *testing.T) {
+	hostRelease, err := AcquireSingleInstance()
+	if err != nil {
+		t.Fatalf("host instance acquisition failed: %v", err)
+	}
+	defer hostRelease()
+
+	villainRelease, err := AcquireVillainSingleInstance()
+	if err != nil {
+		t.Fatalf("Villain could not run beside the host: %v", err)
+	}
+	defer villainRelease()
+
+	secondVillainRelease, secondErr := AcquireVillainSingleInstance()
+	if secondVillainRelease != nil {
+		secondVillainRelease()
+		t.Fatal("second Villain instance unexpectedly acquired the mutex")
+	}
+	if !errors.Is(secondErr, ErrAlreadyRunning) {
+		t.Fatalf("second Villain acquisition error=%v, want ErrAlreadyRunning", secondErr)
+	}
+}
