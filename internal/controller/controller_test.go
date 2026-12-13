@@ -174,3 +174,33 @@ func TestDisconnectPreservesSavedPairingButClearsSelection(t *testing.T) {
 		t.Fatalf("disconnect removed saved pairing: %#v", saved)
 	}
 }
+ 
+func TestCancelPairingClearsOnlyThePendingRequest(t *testing.T) {
+	host := SavedHost{
+		ID: "0123456789abcdef01234567",
+		Name: "Office PC",
+		Address: "192.168.1.20",
+		HTTPSPort: config.DefaultHTTPSPort,
+		TLSName: discovery.HostnameForID("0123456789abcdef01234567"),
+		Fingerprint: strings.Repeat("a", 64),
+		Token: strings.Repeat("b", 64),
+	}
+	vault := NewVault()
+	if err := vault.Upsert(host); err != nil {
+		t.Fatal(err)
+	}
+	app := &Application{
+		vault: vault,
+		pairing: &PairingProgress{
+			Session: PairingSession{RequestID: "0123456789abcdef0123456789abcdef", VerificationCode: "ABCD-EFGH"},
+			ExpiresAt: time.Now().Add(time.Minute),
+		},
+	}
+	app.CancelPairing()
+	if app.PairingStatus() != nil {
+		t.Fatal("cancel left a pending pairing request")
+	}
+	if len(app.SavedHosts()) != 1 || app.SavedHosts()[0].ID != host.ID {
+		t.Fatal("cancel removed a saved pairing")
+	}
+}
