@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"strings"
 	"time"
 	"testing"
@@ -197,7 +198,9 @@ func TestCancelPairingClearsOnlyThePendingRequest(t *testing.T) {
 			ExpiresAt: time.Now().Add(time.Minute),
 		},
 	}
-	app.CancelPairing()
+	if app.CancelPairing(context.Background()) {
+		t.Fatal("cancel reported host notification without a selected host client")
+	}
 	if app.PairingStatus() != nil {
 		t.Fatal("cancel left a pending pairing request")
 	}
