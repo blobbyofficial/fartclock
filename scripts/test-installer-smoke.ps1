@@ -269,11 +269,11 @@ finally {
     }
 
     if ($soundSources.Count -eq 4) {
-        # The built-in Custom setup type excludes the full-only component.
-        # Install again after cleaning only this test's previous files.
+        # Explicitly select no optional components. This also avoids reusing the
+        # full-install component selection retained from the earlier AppId install.
         $customInstallDir = Join-Path $testRoot 'InstalledWithoutSoundLibrary'
         $customHostExe = Join-Path $customInstallDir 'FartClock.exe'
-        $customArgs = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$customInstallDir",'/TYPE=custom')
+        $customArgs = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$customInstallDir",'/COMPONENTS=')
         $customSetup = Start-Process -FilePath $resolvedSetup -ArgumentList ($customArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
         if ($customSetup.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $customHostExe -PathType Leaf)) {
             throw 'Custom installer type did not install the host application.'
