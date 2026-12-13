@@ -246,7 +246,7 @@ jobs:
           # Keep normal PE/debug metadata; do not pack or obfuscate the apps.
           go build -trimpath -ldflags="-H=windowsgui -X main.version=$env:RELEASE_VERSION" -o build/FartClock.exe ./cmd/fartclock
           if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
-          go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Villain.exe ./cmd/fartclock-villain
+          go build -trimpath -ldflags="-H=windowsgui -X main.version=$env:RELEASE_VERSION" -o build/FartClock-Villain.exe ./cmd/fartclock-villain
           if ($LASTEXITCODE -ne 0) { throw 'FartClock Villain build failed.' }
       - name: Install Inno Setup
         shell: pwsh
