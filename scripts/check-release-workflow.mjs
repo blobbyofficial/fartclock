@@ -11,6 +11,7 @@ const installerChecks = await readFile('scripts/check-installer.ps1', 'utf8');
 const soundInstallerTest = await readFile('scripts/test-installer-sound-component.ps1', 'utf8');
 const soundImporter = await readFile('scripts/import-sound-library.ps1', 'utf8');
 const soundImporterTests = await readFile('scripts/test-sound-importer.ps1', 'utf8');
+const windowsAppBuilder = await readFile('scripts/build-windows-apps.ps1', 'utf8');
 assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test must hold the real single-instance mutex while attempting uninstall');
 
 assert.match(installerScript, /AlwaysShowComponentsList=yes/, 'Installer must display the optional component choice');
@@ -90,10 +91,14 @@ for (const asset of ['FartClock-Setup.exe', 'FartClock-Villain.zip', 'SHA256SUMS
   assert.ok(release.includes(asset), 'Release workflow is missing package asset: ' + asset);
 }
 
-assert.match(releaseWorkflow, /go build[^\n]*main\.version=\$env:RELEASE_VERSION[^\n]*build\/FartClock\.exe/,
-  'Release host executable must embed the selected release version.');
-assert.match(releaseWorkflow, /go build[^\n]*main\.version=\$env:RELEASE_VERSION[^\n]*build\/FartClock-Villain\.exe/,
-  'Release Villain executable must embed the selected release version.');
+assert.match(releaseWorkflow, /build-windows-apps\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/,
+  'Release preparation must use the shared Windows app builder with the selected release version.');
+assert.match(windowsAppBuilder, /go-winres@v0\.3\.3/,
+  'The native Windows icon resource tool must be pinned.');
+assert.match(windowsAppBuilder, /"simply"[\s\S]*?assets\/icon\.ico/,
+  'The Windows builder must embed the canonical ICO into both PE executables.');
+assert.match(windowsAppBuilder, /"extract"[\s\S]*?embeddedArtwork -cne \$canonicalArtwork/,
+  'The Windows builder must extract and verify each executable icon resource against the canonical ICO.');
 assert.match(releaseWorkflow, /Get-FileHash[^\n]*SHA256/, 'Release workflow must generate package checksums');
 assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env:RELEASE_VERSION/, 'Release package validation must check the embedded Villain version');
 assert.match(releaseWorkflow, /test-installer-smoke\.ps1/, 'Release workflow must smoke-test fresh install and uninstall before publication');
