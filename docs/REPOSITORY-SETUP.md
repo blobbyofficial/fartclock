@@ -45,7 +45,7 @@ Do not provide the release acknowledgements until the pre-release implementation
 
 - Review [MASTER-DEVELOPMENT-STATUS.md](MASTER-DEVELOPMENT-STATUS.md) for implementation and verification status.
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) before publishing alpha.
-- Replace the provisional sound and icon in `assets/` with the final user-supplied assets before release, then run `scripts/check-assets.ps1`.
+- The icon is already canonical. Import the four normalized WAVs with `pwsh ./scripts/import-sound-library.ps1 -ArchivePath ./fartclock-audio-asset-handoff.zip -Force`, then run `scripts/check-assets.ps1` and `scripts/check-assets.ps1 -RequireSoundLibrary`. The latter is also enforced by the manual release workflow.
 - Configure a legitimate Authenticode signing certificate when one is available. Do not pack or obfuscate the executables to try to evade antivirus detection.
 
 
