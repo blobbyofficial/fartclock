@@ -32,6 +32,7 @@
   $('devicesNav').hidden = !isHostBrowser;
   $('startupNav').hidden = !isHostBrowser;
   $('logoutButton').hidden = isHostBrowser;
+  $('disconnectButton').hidden = !isControllerApp;
 
   function toast(message, error=false) {
     // The dashboard can be initialised while its live-region node is not yet
@@ -627,6 +628,22 @@
     $('controllerPairStart').addEventListener('click',startControllerPairing);
     $('controllerPairConfirm').addEventListener('click',confirmControllerPairing);
   }
+  $('disconnectButton').addEventListener('click',async()=>{
+    const button=$('disconnectButton');
+    button.disabled=true;
+    try{
+      await api('/api/local/disconnect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      $('appShell').hidden=true;
+      $('controllerGate').hidden=false;
+      $('controllerSelected').hidden=true;
+      $('controllerPairVerify').hidden=true;
+      $('controllerPairStart').disabled=true;
+      $('controllerPairConfirm').disabled=false;
+      $('controllerStatus').textContent='Disconnected. Your saved pairing remains on this computer.';
+      await scanControllerHosts();
+    }catch(error){toast(error.message,true);}
+    finally{button.disabled=false;}
+  });
   $('logoutButton').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'});$('logoutButton').hidden=true;if(isControllerApp){showControllerGate('This Villain installation has been signed out. Select the host and pair again to reconnect.');$('controllerSelected').hidden=true;$('controllerPairVerify').hidden=true;await scanControllerHosts();}else{showPairingGate('This browser has been signed out. Pair it again to regain access.');}}catch(error){toast(error.message,true);}});
   $('saveRemoteControl').addEventListener('click',async()=>{
     const requested = $('remoteControlEnabled').checked;
