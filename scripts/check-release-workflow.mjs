@@ -8,6 +8,7 @@ const pages = await readFile('.github/workflows/pages.yml', 'utf8');
 const installerSmoke = await readFile('scripts/test-installer-smoke.ps1', 'utf8');
 const installerScript = await readFile('installer/FartClock.iss', 'utf8');
 const installerChecks = await readFile('scripts/check-installer.ps1', 'utf8');
+const soundInstallerTest = await readFile('scripts/test-installer-sound-component.ps1', 'utf8');
 const soundImporter = await readFile('scripts/import-sound-library.ps1', 'utf8');
 const soundImporterTests = await readFile('scripts/test-sound-importer.ps1', 'utf8');
 assert.match(installerSmoke, /FartClock\.SingleInstance/, 'Windows smoke test must hold the real single-instance mutex while attempting uninstall');
@@ -18,6 +19,13 @@ assert.ok(installerScript.includes("DestDir: \"{userappdata}\\FartClock\\sounds\
 assert.match(installerChecks, /onlyifdoesntexist/, 'Windows installer checks must validate user-sound preservation flags');
 assert.match(installerSmoke, /Upgrade overwrote a user-edited bundled sound/, 'Installer smoke test must cover preserving user-edited default-library sounds');
 assert.match(installerSmoke, /Custom installation should let users deselect the sound library/, 'Installer smoke test must cover opting out of the sound library');
+assert.ok(build.includes('Exercise sound-library installer with isolated PCM fixtures') && build.includes('test-installer-sound-component.ps1'),
+  'Windows package workflow must exercise the installer component even before creator sounds are transferred');
+assert.ok(soundInstallerTest.includes('finally {') && soundInstallerTest.includes('Remove-Item -LiteralPath $path -Force'),
+  'Synthetic sound installer fixtures must be removed in a finally block');
+assert.ok(soundInstallerTest.includes('test-installer-smoke.ps1'),
+  'Synthetic sound installer fixtures must exercise the full install/upgrade/opt-out smoke test');
+
 assert.match(installerSmoke, /Uninstall removed program files while FartClock\.SingleInstance was held/, 'Windows smoke test must confirm uninstall refusal preserves the installation');
 
 assert.ok(build.includes('Test sound asset handoff importer') && build.includes('test-sound-importer.ps1'),

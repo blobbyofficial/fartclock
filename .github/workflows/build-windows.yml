@@ -78,6 +78,9 @@ jobs:
         run: |
           choco install innosetup --no-progress -y
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed.' }
+      - name: Exercise sound-library installer with isolated PCM fixtures
+        shell: pwsh
+        run: ./scripts/test-installer-sound-component.ps1
       - name: Build Victim Setup.exe
         shell: pwsh
         run: |
