@@ -358,7 +358,7 @@ func TestRemoteControlAPIFailsClosedOverPlainHTTP(t *testing.T) {
 	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})).ServeHTTP(res, req)
-	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "HTTPS") {
+	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "dedicated HTTPS endpoint") || !strings.Contains(res.Body.String(), "TCP 47823") {
 		t.Fatalf("plain-HTTP remote API request returned %d: %s", res.Code, res.Body.String())
 	}
 }
@@ -373,8 +373,8 @@ func TestPairingRequestFailsClosedOverPlainHTTP(t *testing.T) {
 	req.RemoteAddr = "192.0.2.20:45678"
 	res := httptest.NewRecorder()
 	api.pairRequest(res, req)
-	if res.Code != http.StatusForbidden {
-		t.Fatalf("plain-HTTP pairing request returned %d, wanted 403: %s", res.Code, res.Body.String())
+	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "dedicated HTTPS endpoint") || !strings.Contains(res.Body.String(), "TCP 47823") {
+		t.Fatalf("plain-HTTP pairing request returned %d, wanted a helpful dedicated-HTTPS error: %s", res.Code, res.Body.String())
 	}
 	api.auth.mu.Lock()
 	pending := len(api.auth.pending)
@@ -399,7 +399,7 @@ func TestPairingCompletionFailsClosedOverPlainHTTP(t *testing.T) {
 	req.RemoteAddr = "192.0.2.20:45678"
 	res := httptest.NewRecorder()
 	api.pairComplete(res, req)
-	if res.Code != http.StatusForbidden || len(res.Result().Cookies()) != 0 {
+	if res.Code != http.StatusForbidden || len(res.Result().Cookies()) != 0 || !strings.Contains(res.Body.String(), "dedicated HTTPS endpoint") || !strings.Contains(res.Body.String(), "TCP 47823") {
 		t.Fatalf("plain-HTTP completion returned %d and cookies %v", res.Code, res.Result().Cookies())
 	}
 }
