@@ -1,4 +1,4 @@
-> **Published `0.1.0-alpha.1` scope (10 December 2026):** that first preview is host-only, with a local dashboard on the Windows host. It remains host-only and is not retroactively changed by later development. The legacy Finder companion is discovery-only in that release. The standalone Villain controller and secure HTTPS transport are being implemented separately on `development`. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
+> **Published `0.1.0-alpha.1` scope (10 December 2026):** that first preview is host-only, with a local dashboard on the Windows host. It remains host-only and is not retroactively changed by later development. The legacy Finder companion is discovery-only in that release. The standalone Villain controller and secure HTTPS transport are implemented on `development` in PR #16; they are not part of the published alpha.1. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
 
 # FartClock — project readiness and public alpha checklist
 
@@ -8,7 +8,7 @@
 
 This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
 
-**Standalone Villain implementation update (13 December 2026):** PR [#16](https://github.com/blobbyofficial/fartclock/pull/16) contains a separate `FartClock-Villain.exe` application, loopback-only bundled UI/server, its own tray and single-instance lifecycle, validated discovery, certificate-pinned HTTPS client, TLS-exporter pairing code, host approval, DPAPI-protected token vault and separate `FartClock-Villain.zip` package. The host dashboard remains local on TCP 47821; the controller API uses dedicated HTTPS TCP 47823 and discovery UDP 47822. Disconnect preserves a locally saved pairing; Log out revokes the host credential and removes that saved pairing. Interrupted pairing can resume after a UI reload; explicit cancellation removes the corresponding pending request on the host over pinned HTTPS and is bound to the request's original source IP. If the host cannot be reached, local pairing state is cleared and the host request expires under its short TTL. On source head `8a44d7766038374d2fa341351496df9aff92bafa`, Linux push CI [49151695008](https://github.com/blobbyofficial/fartclock/actions/runs/49151695008), Windows package push [49151694951](https://github.com/blobbyofficial/fartclock/actions/runs/49151694951), and Windows PR package [49151701190](https://github.com/blobbyofficial/fartclock/actions/runs/49151701190) passed. Linux PR [49151701283](https://github.com/blobbyofficial/fartclock/actions/runs/49151701283) was still running at the time of this update. This is development source, not a published release. The first alpha is unchanged. Physical two-PC Windows, network, firewall, certificate mismatch, revocation and reconnect tests remain outstanding.
+**Standalone Villain implementation update (13 December 2026):** PR [#16](https://github.com/blobbyofficial/fartclock/pull/16) contains a separate `FartClock-Villain.exe`, loopback-only browser UI/server, its own tray and single-instance lifecycle, validated discovery, certificate-pinned HTTPS client, TLS-exporter pairing code, host approval, DPAPI-protected token vault and separate `FartClock-Villain.zip` package. The host dashboard remains local on TCP 47821; the controller API uses dedicated HTTPS TCP 47823 and discovery UDP 47822. Disconnect preserves a locally saved pairing; Log out revokes the host credential and removes that saved pairing. Interrupted pairing can resume after a UI reload; explicit cancellation removes only the matching pending request on the host over pinned HTTPS and is bound to the request's original source IP. If the host cannot be reached, local pairing state is cleared and the host request expires under its short TTL. Current development head `cf0030fe15f0aa54031d904dcedad2956c388553` passed Linux push [49157504493](https://github.com/blobbyofficial/fartclock/actions/runs/49157504493), Windows package push [49157504481](https://github.com/blobbyofficial/fartclock/actions/runs/49157504481), Linux PR [49157509398](https://github.com/blobbyofficial/fartclock/actions/runs/49157509398) and Windows package PR [49157509557](https://github.com/blobbyofficial/fartclock/actions/runs/49157509557). These are hosted checks, not physical QA. PR #16 is still open and unmerged; the published alpha.1 is unchanged. Physical two-PC Windows, network, firewall, certificate mismatch, revocation and reconnect tests remain outstanding.
 
 **Integration update (13 December 2026; current development state):** PRs [#11](https://github.com/blobbyofficial/fartclock/pull/11) and [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`; `main` remains at `120132a8e3adbaf49a7912bed484dd5acfa04d58`. The release workflow implementation in PR #15 was merged to `main`; its source and owner-only gates are integrated. `v0.1.0-alpha.1` was published on 13 December 2026 and contains the Victim installer, legacy discovery-only Finder ZIP and checksum file. That release is experimental and physically unvalidated. It remains unchanged. No `0.1.0-alpha.2` candidate has been prepared. `main` is at `a08bf39c83d345eb110ff6e1e09af7125dac27fc`; it remains unprotected and the repository has no rulesets, so the owner must configure the branch ruleset described in [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md). The `github-pages` environment approval rule remains unverified.
 
@@ -36,15 +36,15 @@ The published `v0.1.0-alpha.1` does not expose remote controller access. The dev
 - [x] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions as defence in depth. Includes exact installation-host/host-interface validation, same-subnet source checks, same-origin mutation checks and regression coverage for an attacker-controlled Host sent from a host-assigned LAN address.
 - [x] Ensure discovery alone grants no permission or control. Villain access requires certificate-pinned HTTPS, a matching TLS verification code and explicit approval on the host.
 - [x] Keep security/privacy claims accurate: the published alpha.1 remains host-only, while current development has a separate Villain controller and host-approved HTTPS API.
-- [x] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog and release scope; plain HTTP is never used for reusable remote credentials.
+- [x] Implement the development HTTPS/certificate-trust model, pairing, revocation and allow-listed remote API in PR #16; plain HTTP is never used for reusable remote credentials. Two-PC, network-isolation, pin-change, revocation and reconnect QA remains open.
 
 ### Current development controller architecture (PR #16)
 
 - [x] Keep the Victim dashboard local to the host and isolate remote API traffic on HTTPS TCP 47823; no controller UI is served by the Victim.
-- [x] Build the Villain as its own Windows executable with its own tray, single-instance lifecycle, loopback UI server and embedded UI assets.
+- [x] Build the Villain as its own Windows executable with its own tray, single-instance lifecycle, loopback UI server and bundled UI assets; the interface is rendered by the controller computer's browser, not an embedded WebView.
 - [x] Validate the discovered host identity and TLS certificate fingerprint; refuse insecure HTTP fallback and certificate-pin changes.
 - [x] Require the controller and host to display the same TLS-exporter pairing code before host approval can complete.
-- [x] Store controller credentials in a DPAPI-protected per-user vault; do not return tokens to the local browser UI.
+- [x] Store controller credentials in a DPAPI-protected per-user vault; do not return tokens to the loopback browser UI.
 - [x] Distinguish Disconnect (retain the DPAPI-saved pairing) from Log out (revoke the host-side token and remove the saved pairing).
 - [x] Resume an unexpired pairing after a Villain UI reload and allow cancellation; the host removes only the pending request ID bound to the original source IP over TLS.
 - [ ] Complete physical two-PC Windows tests for discovery, pairing, certificate mismatch, host revocation, reconnect, firewall and interrupted requests before stable publication.
@@ -87,7 +87,7 @@ Record the reproduction steps, expected behaviour, actual behaviour, affected Wi
 - [x] **BUG-011 — tray/Explorer recovery (source and automated test).** The tray window registers the Windows `TaskbarCreated` message and re-adds its existing notification icon when Explorer recreates the notification area. The recovery decision and add-result are now unit-tested; a failed re-add is logged.
 - [ ] **BUG-011 physical Windows verification.** Restart Explorer on Windows 11 and confirm the icon/menu returns, tray actions still work and no duplicate icon is left behind.
 - [ ] **Post-preview physical QA remainder:** confirm audio-device unplug/replug and real native playback failure; original volume/mute restoration across device changes/shutdown; actual tray/Explorer recovery; process-level duplicate-launch behaviour; device/touch/assistive technology behaviour; and real Windows 11 narrow-screen/DPI layout.
-- [ ] **BUG-012 — stale remote state (deferred / not in host-only alpha).** Remote controller sessions are unavailable in this plain-HTTP host-only build. This behaviour must be implemented and tested only alongside the future trusted-HTTPS controller feature; do not expose remote state in the current alpha.
+- [x] **BUG-012 — stale remote state (development implementation).** PR #16 adds the standalone Villain session lifecycle, host-approved HTTPS pairing, credential revocation, Disconnect/Log out separation and saved-session handling. The published alpha.1 remains host-only; the replacement controller behaviour still requires two-PC Windows/network QA before stable release.
 - [x] **BUG-013 — upload collisions (source and automated tests).** A server upload mutex serialises uploads, duplicate names are allocated uniquely, writes use an exclusive temporary file and atomic rename, and `TestSoundUploadSerialisesDuplicateFilenames` verifies both concurrent uploads succeed as `same.wav` and `same-2.wav`.
 - [x] **BUG-014 — update state races (source and automated tests).** Tests cover concurrent update-check rejection/cooldown, retry-after, settings/channel changes invalidating older checks, preventing stale-manifest installs during a new check, serialising installer startup and refusing settings writes while installation is active.
 - [x] **BUG-015 — long-duration display (automated browser coverage).** The Chromium dashboard test verifies a 292-year timer renders as `Every 292 years` and a scheduled timestamp in year 2318 renders as a valid next-time label without becoming an invalid date.
@@ -336,7 +336,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Explain that the victim must approve pairing before the villain can control anything.
 - [ ] Keep the page simple and fast; avoid unnecessary animation, clutter and fake download buttons.
 - [ ] Show current version, release channel, Windows compatibility and file size.
-- [ ] Show an honest “no public release yet” state until an actual release exists.
+- [ ] Show the actual published `0.1.0-alpha.1` as an experimental, host-only preview; do not display a generic “no public release” state. For any future release, show its real version/channel and never expose CI artifacts as public downloads.
 - [ ] Do not expose development artifacts as public stable downloads.
 
 ### Supporting site content
@@ -357,16 +357,16 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 **Priority: High**
 
-- [x] Use the approved website FartClock icon for the host application's tray icon. The tray loads `assets/icon.ico`, which is identical to the website favicon.
+- [x] Use the approved website FartClock icon as the canonical artwork for the host/Villain tray and native Windows executable resources, the installer and website favicon. The tray loads `assets/icon.ico` and falls back to the embedded PE icon resource before using a stock icon.
 - [x] Use that same approved icon in the Finder window; no separate Finder design is required.
 - [x] Import the four prepared creator WAVs into the repository and built-in sound library; Fart 1 is the intended default and the two embedded/default copies are byte-identical. Asset commit [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a). Linux [49114801983](https://github.com/blobbyofficial/fartclock/actions/runs/49114801983) and Windows [49114801982](https://github.com/blobbyofficial/fartclock/actions/runs/49114801982) passed on `d94c698`; Windows enforced `check-assets.ps1 -RequireSoundLibrary` and the installer smoke used the real creator WAVs for per-user copy, byte parity, upgrade preservation, uninstall preservation and component opt-out. Physical listening, audio-device and tray/session validation remain post-preview QA and are required before stable.
 - [ ] Verify the default WAV is PCM and passes the application's own validator.
 - [ ] Verify the sound is not clipped, corrupted or unexpectedly loud.
 - [ ] Ensure the sound is licensed/owned and suitable for distribution.
-- [x] Keep the Windows ICO, website SVG and embedded dashboard SVG consistent. The asset-parity check verifies the website SVG and embedded copy as well as the ICO/favicon copies.
+- [x] Keep the Windows ICO, website SVG and embedded dashboard/Villain SVG consistent. The SVGs embed the canonical 256px PNG frame from `assets/icon.ico`; the asset checker verifies the artwork payload, not just same-format file copies.
 - [ ] Verify high-DPI icon rendering and Windows taskbar/tray appearance.
 - [x] Installer setup wizard, uninstall display icon and Start Menu shortcut all reference the approved `assets/icon.ico`; Windows CI compiles and validates the installer. Physical high-DPI rendering remains open.
-- [ ] Verify asset checksums and embedded copies after changes.
+- [x] Verify icon artwork parity across ICO/SVG and extract both native Windows EXE icon resources in CI to compare the embedded artwork with the canonical ICO. Physical high-DPI/taskbar/tray rendering remains open.
 
 ---
 
@@ -511,7 +511,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] The user-reported repeated-click playback bug has a documented resolution.
 - [ ] The initial preview-alpha risk and `ALPHA-TESTING-DEFERRED` acknowledgement are recorded.
 - [ ] Windows clean-machine, second-device discovery, audio/tray/session and installer lifecycle QA are completed after publication and before any stable release.
-- [x] The approved website icon is reused across the host app, Finder and installer, with the shared ICO/SVG copies parity-checked.
+- [x] The canonical icon is reused across website, host, Villain, installer and native Windows EXE resources; hosted CI validates cross-format artwork and extracts/verifies both EXE icon resources. Physical high-DPI rendering remains open.
 - [ ] The final approved WAV has replaced the provisional default sound.
 - [ ] Victim and Villain packages are separate and correctly named.
 - [ ] Setup and Finder packages have checksums.
