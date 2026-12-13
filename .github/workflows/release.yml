@@ -54,6 +54,7 @@ jobs:
       candidate_artifact_digest: ${{ steps.verify.outputs.candidate_artifact_digest }}
     steps:
       - name: Verify publication gate and acknowledgements
+        id: verify
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
@@ -454,6 +455,7 @@ jobs:
         with:
           tag_name: v${{ inputs.version }}
           name: FartClock v${{ inputs.version }}
+          target_commitish: ${{ github.sha }}
           prerelease: ${{ inputs.channel == 'preview' }}
           body_path: build/release/RELEASE-NOTES.md
           generate_release_notes: true
