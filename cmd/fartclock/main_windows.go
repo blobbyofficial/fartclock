@@ -266,7 +266,7 @@ func run() error {
 			case "open":
 				_ = windows.OpenURL(hostDashboardURL(settings.HTTPPort))
 			case "copy":
-				_ = windows.CopyText(hostDashboardURL(settings.HTTPPort))
+				_ = windows.CopyText(advertisedDashboardURL(dashboardHost, settings.HTTPPort))
 			case "manage_devices":
 				_ = windows.OpenURL(hostDevicesURL(settings.HTTPPort))
 			case "toggle_startup":
@@ -300,10 +300,15 @@ func run() error {
 
 // hostDashboardURL always opens the host's own dashboard through loopback.
 // The dashboard uses its hostname to distinguish the local host UI from a
- // paired remote controller, so using the advertised .local name here would
+// paired remote controller, so using the advertised .local name here would
  // incorrectly hide host-only controls such as the Windows startup setting.
 func hostDashboardURL(port int) string {
 	return fmt.Sprintf("http://127.0.0.1:%d/", port)
+}
+
+// advertisedDashboardURL returns the advertised local-network dashboard URL.
+func advertisedDashboardURL(host string, port int) string {
+	return fmt.Sprintf("http://%s:%d", host, port)
 }
 
 // hostDevicesURL deliberately targets loopback because device management is host-only.
