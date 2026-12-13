@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -213,7 +214,7 @@ func validateHostTLSCertificate(cert *x509.Certificate, hostname string, now tim
 	if !strings.EqualFold(cert.Subject.CommonName, hostname) {
 		return errors.New("host TLS certificate identity does not match the configured hostname")
 	}
-	if !strings.EqualFold(string(cert.RawIssuer), string(cert.RawSubject)) {
+	if !bytes.Equal(cert.RawIssuer, cert.RawSubject) {
 		return errors.New("host TLS certificate is not self-issued")
 	}
 	if err := cert.CheckSignature(cert.SignatureAlgorithm, cert.RawTBSCertificate, cert.Signature); err != nil {
