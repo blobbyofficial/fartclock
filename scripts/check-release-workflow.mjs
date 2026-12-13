@@ -94,6 +94,9 @@ assert.match(releaseWorkflow, /check-release-packages\.ps1[\s\S]*?-Version \$env
 assert.match(releaseWorkflow, /test-installer-smoke\.ps1/, 'Release workflow must smoke-test fresh install and uninstall before publication');
 assert.match(buildWorkflow, /test-installer-smoke\.ps1/, 'Windows package workflow must smoke-test fresh install and uninstall');
 assert.match(releaseWorkflow, /check-assets\.ps1\s+-RequireSoundLibrary/, 'Release workflow must refuse publication until all supplied sounds and the Fart 1 default are committed');
+assert.match(releaseWorkflow, /Test sound asset handoff importer[\s\S]*?test-sound-importer\.ps1/, 'Release candidate preparation must rerun the sound-library importer regression tests');
+assert.match(releaseWorkflow, /Exercise sound-library installer lifecycle[\s\S]*?test-installer-sound-component\.ps1/, 'Release candidate preparation must rerun the sound-library installer lifecycle tests');
+assert.match(releaseWorkflow, /prepare:[\s\S]*?actions\/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1[\s\S]*?ref: \$\{\{ github\.sha \}\}/, 'Preparation must build from the exact default-branch commit that passed preflight');
 
 assert.match(installerSmoke, /\[guid\]::NewGuid\(\)/, 'Installer smoke test must use a unique temporary installation');
 assert.match(installerSmoke, /existing startup entry/i, 'Installer smoke test must refuse to overwrite an existing startup entry');
@@ -225,7 +228,7 @@ assert.match(releaseWorkflow, /release:[\s\S]*?ref: \$\{\{ github\.sha \}\}/, 'P
 assert.match(releaseWorkflow, /candidate\.actor\.login[\s\S]*?ownerLogin/, 'Only an owner-built candidate can be published');
 assert.match(releaseWorkflow, /listWorkflowRunArtifacts[\s\S]*?matches\.length !== 1[\s\S]*?matches\[0\]\.digest/, 'Publication must select one unexpired artifact with a verified SHA-256 digest');
 assert.ok(releaseWorkflow.includes('FartClock-Release-Candidate-${{ github.run_id }}-${{ github.run_attempt }}'), 'Each candidate artifact must have a run/attempt-specific immutable name');
-assert.match(releaseWorkflow, /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c[\s\S]*?needs\.preflight\.outputs\.candidate_run_id/, 'Publication must download from the exact reviewed preparation run');
+assert.match(releaseWorkflow, /actions\/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef833[\s\S]*?needs\.preflight\.outputs\.candidate_run_id/, 'Publication must download from the exact reviewed preparation run using the pinned v8.0.2 action');
 assert.ok(releaseWorkflow.includes('digest-mismatch: error'), 'Publication must fail closed if the downloaded candidate artifact digest differs from GitHub metadata');
 assert.match(releaseWorkflow, /CANDIDATE_ARTIFACT_DIGEST[\s\S]*?candidate\.sourceSha[\s\S]*?candidate\.setupSha256/, 'Downloaded candidate provenance and package hashes must be rechecked before publishing');
 assert.ok(releaseWorkflow.includes('CANDIDATE_ARTIFACT_DIGEST -notmatch') && releaseWorkflow.includes('a-f0-9]{64}'), 'Publication must reject a missing or malformed immutable-artifact digest');
