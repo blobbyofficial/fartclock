@@ -846,8 +846,8 @@ func (s *Server) localOnly(next http.Handler) http.Handler {
 }
 
 // allowedRequestHost accepts only the installation's advertised mDNS name or
-// an address assigned directly to this computer, always on the configured
-// dashboard port. It deliberately does not accept arbitrary private hostnames
+// an address assigned directly to this computer, on the matching HTTP dashboard
+// or dedicated HTTPS controller port. It deliberately rejects arbitrary hostnames
 // or every address in the local subnet.
 func (s *Server) allowedRequestHost(raw string, secure bool) bool {
 	host, port, err := net.SplitHostPort(raw)
