@@ -164,9 +164,15 @@ func TestPreviewDoesNotConsumeScheduleQuota(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("preview player was not called")
 	}
-	deadline := time.Now().Add(time.Second)
-	for m.State().Playing && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
+	done := make(chan struct{})
+	go func() {
+		m.playbackWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("preview worker did not finish after the backend panic")
 	}
 	state := m.State()
 	if state.TotalFarts != 0 || state.FartsThisHour != 0 {
