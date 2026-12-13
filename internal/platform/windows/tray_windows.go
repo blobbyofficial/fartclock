@@ -188,7 +188,12 @@ func (t *Tray) run(iconPath string, ready chan error) {
 		icon, _, _ = procLoadImage.Call(0, uintptr(unsafe.Pointer(p)), imageIcon, 0, 0, lrLoadFromFile|lrDefaultSize)
 		runtime.KeepAlive(p)
 	}
-	if icon == 0 { // Fall back to the stock application icon.
+	if icon == 0 {
+		// The Windows executable embeds the canonical application icon as
+		// RT_GROUP_ICON resource 1. Use it when the adjacent ICO is missing.
+		icon, _, _ = procLoadImage.Call(module, 1, imageIcon, 0, 0, lrDefaultSize)
+	}
+	if icon == 0 { // Last-resort fallback only if both application icons are unavailable.
 		icon, _, _ = procLoadImage.Call(0, 32512, imageIcon, 0, 0, 0)
 	}
 	activeTrayEvents = t.Events
