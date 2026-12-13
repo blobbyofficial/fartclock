@@ -495,7 +495,7 @@ func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.TLS == nil {
-		writeError(w, http.StatusForbidden, "remote pairing requires HTTPS; this host currently serves plain HTTP")
+		writeError(w, http.StatusForbidden, "remote pairing must use the host's dedicated HTTPS endpoint on TCP 47823")
 		return
 	}
 	if !s.auth.remoteEnabled() {
@@ -593,7 +593,7 @@ func (s *Server) pairComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.TLS == nil {
-		writeError(w, http.StatusForbidden, "remote pairing requires HTTPS; this host currently serves plain HTTP")
+		writeError(w, http.StatusForbidden, "remote pairing must use the host's dedicated HTTPS endpoint on TCP 47823")
 		return
 	}
 	var req pairingCompletionBody
