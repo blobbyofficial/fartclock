@@ -175,7 +175,7 @@
         <div class="settings-grid">
           <article class="panel setting-card">
             <div class="setting-title"><div class="setting-icon">⌑</div><div><h3>Remote control</h3><p>New installations start with remote access disabled.</p></div><label class="switch"><input id="remoteControlEnabled" aria-label="Enable remote controller access" type="checkbox" disabled><span></span></label></div>
-            <p class="security-note" id="remoteControlUnavailable" role="status">Remote controller access is disabled because this build serves plain HTTP. Pairing, credential delivery and remote API requests are rejected over HTTP. HTTPS support is required before remote control can be enabled.</p>
+            <p class="security-note" id="remoteControlUnavailable" role="status">The host's dedicated HTTPS controller service (TCP 47823) is unavailable. The local dashboard remains on HTTP; remote pairing and commands stay disabled until the secure service starts.</p>
             <p class="security-note" id="tlsIdentityFingerprint" hidden></p>
             <div id="trustStoreWarning" class="info-note" role="status" aria-live="polite" aria-atomic="true" hidden><b>Trust store needs attention.</b> Remote control is disabled until the local trust data is reset.</div>
             <div class="form-footer"><span>Turning this off immediately blocks all remote sessions. Paired devices remain listed until revoked.</span><button class="button button-primary" id="saveRemoteControl" disabled>Save setting</button></div>
