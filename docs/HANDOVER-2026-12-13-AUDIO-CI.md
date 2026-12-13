@@ -2,15 +2,16 @@
 
 ## Latest follow-up — release preparation split into two stages
 
-Current development source commit: `661a3829bc6bdb3b4c97c8153d08be0cac232544`. Its full hosted checks passed:
+Latest verified source commit: `7013deb704b4e7d4d9c1e3533896102234472be6`. All four hosted checks passed:
 
-- Linux push CI [49124201465](https://github.com/blobbyofficial/fartclock/actions/runs/49124201465).
-- Linux PR CI [49124206066](https://github.com/blobbyofficial/fartclock/actions/runs/49124206066).
-- Windows package PR CI [49124205994](https://github.com/blobbyofficial/fartclock/actions/runs/49124205994).
+- Linux push CI [49125852949](https://github.com/blobbyofficial/fartclock/actions/runs/49125852949).
+- Windows package push CI [49125853007](https://github.com/blobbyofficial/fartclock/actions/runs/49125853007).
+- Linux PR CI [49125862234](https://github.com/blobbyofficial/fartclock/actions/runs/49125862234).
+- Windows package PR CI [49125862218](https://github.com/blobbyofficial/fartclock/actions/runs/49125862218).
 
-The release workflow now has separate `prepare` and `publish` operations. Preparation builds an unpublished versioned candidate and uploads the Setup installer, Finder ZIP, checksums, unpublished updater manifest, customer release notes and provenance hashes. It does not create a tag/release, change feeds or deploy Pages. Publication requires a separate owner-only run, the successful preparation run ID, matching version/channel/testing acknowledgement and exact `PUBLISH` text. It verifies that the candidate came from the current default-branch SHA and an owner-run workflow, and rechecks the exact file set, hashes, package version, manifest and regenerated notes before publishing. Pages deployment only runs after successful publication.
+The release workflow now has separate `prepare` and `publish` operations. Preparation builds an unpublished versioned candidate and uploads the Setup installer, Finder ZIP, checksums, unpublished updater manifest, customer release notes and provenance hashes. It does not create a tag/release, change feeds or deploy Pages. Publication requires a separate owner-only run, the successful preparation run ID, matching version/channel/testing acknowledgement and exact `PUBLISH` text. It verifies that the candidate came from the current default-branch SHA and an owner-run workflow. It is pinned to GitHub's `actions/download-artifact` v8.0.2 with `digest-mismatch: error`, then rechecks the exact file set, hashes, package version, manifest and regenerated notes before publishing. Candidate preparation also reruns the sound-importer and installer-component regression suites. Pages deployment only runs after successful publication.
 
-The changes and documentation are in draft [PR #15](https://github.com/blobbyofficial/fartclock/pull/15). It is not merged. `main` remains `120132a8e3adbaf49a7912bed484dd5acfa04d58`. Both update feeds on `main` and `development` remain `published: false`; the GitHub Releases list is empty. No release candidate has yet been prepared and no Pages deployment has occurred. The owner must review/merge PR #15 and verify that the `github-pages` environment has a required reviewer (and self-review prevention where available) before either workflow operation is run. Physical Windows/audio/tray/session/clean-machine/second-device QA remains post-preview and must be completed before stable.
+The changes and documentation are in open, ready-for-review [PR #15](https://github.com/blobbyofficial/fartclock/pull/15). It is not merged. `main` remains `120132a8e3adbaf49a7912bed484dd5acfa04d58`. Both update feeds on `main` and `development` remain `published: false`; the GitHub Releases list is empty. No release candidate has yet been prepared and no Pages deployment has occurred. The owner must review/merge PR #15 and verify that the `github-pages` environment has a required reviewer (and self-review prevention where available) before either workflow operation is run. Physical Windows/audio/tray/session/clean-machine/second-device QA remains post-preview and must be completed before stable.
 
 ---
 
