@@ -26,7 +26,7 @@ The intended experience is comparable to the host application: a dedicated Windo
 - Ships as a distinct `FartClock-Villain.exe` package and launches independently of the host.
 - Discovers FartClock hosts on the local network and displays their names, versions and connection status.
 - Provides its own connection, pairing, overview, playback, schedule, triggers, sound-library and screen/audio controls.
-- Serves its own bundled UI from a loopback-only local endpoint. It proxies a narrow, explicit API allow-list to the selected host; it does not proxy arbitrary URLs or expose an open proxy.
+- Serves its own bundled UI from a loopback-only local endpoint, opened in the controller computer's system browser. It is a distinct Windows process/tray app, not an embedded WebView window. It proxies a narrow, explicit API allow-list to the selected host; it does not proxy arbitrary URLs or expose an open proxy.
 - Stores the selected host identity, certificate pin and controller token in a per-user protected vault. On Windows, use DPAPI; never store controller tokens in browser local storage, a plaintext JSON file or the executable.
 - Provides clear disconnect, forget-device and sign-out/revoke behaviour. Revoking on the host must immediately make subsequent requests fail.
 
