@@ -4,7 +4,9 @@
 **Default/release-integration branch:** `main`  
 **Active development branch:** `development`  
 **Latest integrated main commit:** `120132a8e3adbaf49a7912bed484dd5acfa04d58` (PR #13 squash merge)  
-**Latest paired application/package verification baseline:** `d94c698a985f7caa6b20df4fb3fd7c40c4232ed6` (both Linux and Windows workflows passed; subsequent `development` commits are documentation-only handover/status updates). Check the live branch head before each new change.
+**Latest source/CI-verified development commit:** `909da0f07e84d5d1e40c7e7160f880c77c180fc6` (owner-only release-dispatch identity guard and static regression assertion).  
+**Latest paired application/package verification:** Linux CI [run 49116458567](https://github.com/blobbyofficial/fartclock/actions/runs/49116458567) and Windows package CI [run 49116458556](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556) passed on that commit. Earlier creator-audio integration baseline `d94c698` also passed; the refreshed Windows artifact from `909da0f` was independently downloaded and inspected.  
+**Latest documentation-only CI before this audit:** [run 49115517931](https://github.com/blobbyofficial/fartclock/actions/runs/49115517931) passed on `0624ae856dc3d793615e42fa9f9c939e71e7c685`. Subsequent documentation edits will trigger the normal Linux CI again.
 **PR #11:** [merged](https://github.com/blobbyofficial/fartclock/pull/11); host-only security, runtime and preview-release hardening integrated at `208695a`. Post-merge Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package CI [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) passed.  
 **PR #13:** [merged](https://github.com/blobbyofficial/fartclock/pull/13); established `development` as the active branch, added push CI on both branches, and fixed the stale scheduled-timer/settings-wake race. Its Linux and Windows checks passed on the PR head, and main-branch post-merge Linux CI [run 49011760371](https://github.com/blobbyofficial/fartclock/actions/runs/49011760371) and Windows package CI [run 49011760372](https://github.com/blobbyofficial/fartclock/actions/runs/49011760372) passed at `120132a`.  
 **Latest paired application/package verification:** Linux CI [run 49114801983](https://github.com/blobbyofficial/fartclock/actions/runs/49114801983) and Windows package CI [run 49114801982](https://github.com/blobbyofficial/fartclock/actions/runs/49114801982) passed on `d94c698`. Linux passed website/link and release-manifest checks, release workflow guard, customer-facing release-note tests, both Chromium suites, updater tests, Go unit tests, static analysis, race detector, Windows x64 cross-build and Windows-target static analysis. Windows passed website/release checks, `check-assets.ps1 -RequireSoundLibrary` (four actual creator WAVs and Fart 1/default byte parity), importer regression tests, Go tests and Windows-aware vet, native host/Finder builds, Inno Setup, actual creator-WAV installer lifecycle smoke tests, package/checksum validation and unpublished preview-manifest candidate validation. The Windows log confirms all four creator WAVs were embedded in Setup.exe, copied to the per-user sound folder and checked for byte parity; upgrade user-edit/user-added preservation, uninstall preservation and component opt-out all passed. CI artifacts are build artifacts only; no release or Pages deployment was published.
@@ -14,11 +16,11 @@
 
 ## Overall progress
 
-**Full project completion: 75.38% (last calculated before creator-audio integration; historical baseline only — recalculate using the fixed 40-package rubric)
+**Full project completion: 76.88%**
 
-`[███████████████░░░░░]` **75.38% — HISTORICAL BASELINE**
+`[███████████████░░░░░]` **76.88% — CURRENT FIXED-RUBRIC SCORE**
 
-**Metric update required:** the 75.38% whole-project and 95.00% pre-first-alpha figures below were calculated before the actual WAV import and real-audio installer CI. They are retained only as historical baselines; do not present them as current completion. Re-score the existing fixed 40-package inventory and phase weights using the documented COMPLETE / NEEDS TESTING / IN PROGRESS credits. Do not change the denominator or invent package credit.
+**Recalculation:** the fixed 40-package denominator, four packages per phase, all ten phase weights and every non-audio package credit are unchanged. In Phase 10, the creator-audio package moved from IN PROGRESS (0.25) to COMPLETE (1.00) after the four actual WAVs were committed, the strict sound-library CI gate passed, and the real creator WAVs passed installer copy/upgrade/uninstall/opt-out smoke checks. This increases Phase 10 by 0.75 package credits, from 2.25 to 3.00. No physical playback credit has been awarded.
 
 ### Calculation method — fixed baseline
 
@@ -43,25 +45,25 @@ Full project phase completion = the four package credits divided by four. Full p
 | 7. Security/reliability | 12% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | SOURCE CONTROLS COMPLETE; INDEPENDENT REVIEW DEFERRED |
 | 8. Testing/quality gates | 10% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | BROADER TESTING DEFERRED AFTER FIRST PREVIEW |
 | 9. Documentation/project hygiene | 5% | 4.00 / 4 | 100.00% | `████████████████████` | COMPLETE |
-| 10. Release readiness | 8% | 2.25 / 4 (PRE-AUDIO BASELINE; RE-SCORE REQUIRED) | 56.25% historical | `███████████░░░░░░░░░` | CREATOR AUDIO INTEGRATED AND CI-VERIFIED; PAGES/OWNER SIGN-OFF OUTSTANDING |
+| 10. Release readiness | 8% | 3.00 / 4 | 75.00% | `███████████████░░░░░` | CREATOR AUDIO AND AUTOMATED PACKAGE CHECKS COMPLETE; FINAL CANDIDATE / OWNER GATES OUTSTANDING |
 
 Weighted calculation:
-Historical pre-audio weighted calculation: `(8×75 + 17×87.5 + 10×50 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×100 + 8×56.25) ÷ 100 = 75.375% (75.38%).`
+`(8×75 + 17×87.5 + 10×50 + 12×75 + 8×87.5 + 10×75 + 12×75 + 10×75 + 5×100 + 8×75) ÷ 100 = 76.875% (76.88%).`
 
 ### Pre-first-alpha work progress — testing-only tasks excluded
 
-**Pre-release scope completion: 95.00% (last calculated before creator-audio integration; historical baseline only — recalculate)
-`[███████████████████░]` **95.00% — HISTORICAL BASELINE**
+**Pre-release scope completion: 96.67%**
+`[███████████████████░]` **96.67% — CURRENT FIXED-RUBRIC SCORE**
 
-This separate measure covers implementation/configuration intended before the first preview. It excludes packages consisting solely of physical/manual tests and excludes the dedicated testing/quality phase; those packages remain open in the full-project score and are not relabelled complete. The excluded work is: local baseline test/build execution; physical Windows runtime QA; dashboard automated/manual accessibility QA; live cross-device networking QA; physical installer lifecycle QA; independent post-preview security/Defender review; and the whole testing/quality-gate phase. The GitHub Pages approval environment configuration and final default-sound/owner handoff remain included because they are pre-publication requirements, not tests to be waved away.
+This scoped measure covers implementation/configuration intended before the first preview. It excludes packages consisting solely of physical/manual tests and excludes the dedicated testing/quality phase; these remain open in the full-project score and are not relabelled complete. Excluded work remains: local baseline test/build execution; physical Windows runtime QA; dashboard rendered/responsive/accessibility QA; live cross-device networking QA; physical installer lifecycle QA; independent post-preview security/Defender review; and the whole testing/quality-gate phase. The GitHub Pages required-reviewer configuration, final preview-candidate review and explicit owner publication approval remain included.
 
-Historical pre-audio eligible phase scores (using the original phase weights and normalising over the 90% of phases still in scope): P1 100%, P2 100%, P3 100%, P4 100%, P5 87.5%, P6 100%, P7 100%, P9 100%, P10 56.25%. Recalculate P10 and the derived total; do not reuse these figures as current.
+Current eligible phase scores, using the original weights and normalising over the 90% of phases in scope: P1 100%, P2 100%, P3 100%, P4 100%, P5 87.5%, P6 100%, P7 100%, P9 100%, P10 75.0%. Phase 10 increased only because the actual creator-audio integration package moved from 0.25 to 1.00; all other package credits are unchanged.
 
-Historical pre-audio scoped calculation: `(8×100 + 17×100 + 10×100 + 12×100 + 8×87.5 + 10×100 + 12×100 + 5×100 + 8×56.25) ÷ 90 = 95.00%.`
+`(8×100 + 17×100 + 10×100 + 12×100 + 8×87.5 + 10×100 + 12×100 + 5×100 + 8×75) ÷ 90 = 96.6667% (96.67%).`
 
-**Historical pre-audio baseline:** 5.00 percentage points remained before the creator WAV import. This is no longer a current estimate. Recalculate the pre-first-alpha scope after re-scoring P10; the known outstanding owner/configuration gates are GitHub Pages required-reviewer verification and explicit first-preview publication approval.
+**Scoped work remaining: 3.33 percentage points.** The remaining first-preview tasks are concentrated in confirming the external `github-pages` required-reviewer/self-review setting, reviewing the exact release-version package/site metadata, and the repository owner's explicit risk review and publication approval. The new owner-identity guard is committed and CI-verified on `development`; it must be promoted to `main` through a reviewed PR before the default-branch release workflow can enforce it.
 
-This is a scoped pre-release implementation measure, not the overall product-completion or release-readiness figure. The 75.38% whole-project and 95.00% scoped figures above are now historical pre-audio baselines; recalculate before publishing a current percentage. Deferred QA remains mandatory before stable release, and preview releases must remain clearly labelled experimental while physical QA is outstanding.
+This is a scoped pre-release implementation/configuration measure, not overall product completion or permission to publish. The full-project score remains 76.88%. Deferred physical QA remains mandatory before stable release, and the preview must remain clearly labelled experimental while that QA is outstanding.
 
 ### Implementation and verification tracks
 
@@ -69,9 +71,9 @@ These are diagnostic tracks and are **not added a second time** to the weighted 
 
 | Track | Estimate | Evidence / limitation |
 |---|---:|---|
-| Source implementation | 74% (previous estimate; refresh after current audit) | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. Static source/security review covered the core host-only and release paths. Four creator-supplied WAVs are now committed under `assets/sound-library/`; `assets/default.wav`, `internal/builtins/default.wav` and `Fart 1.wav` are byte-identical. The checksum/PCM importer, strict release asset gate and default-selected, deselectable installer component are implemented. Real-file Windows installer lifecycle checks passed; physical listening and runtime QA remain deferred until after the first preview and required before stable. |
-| Automated verification | 80% (previous estimate; refresh after current audit) | Linux CI [49114801983](https://github.com/blobbyofficial/fartclock/actions/runs/49114801983) and native Windows package CI [49114801982](https://github.com/blobbyofficial/fartclock/actions/runs/49114801982) passed on `d94c698`. Linux passed both Chromium suites, updater/release tests, Go tests, static analysis, race detector and Windows cross-build/static analysis. Windows passed the strict real-sound `-RequireSoundLibrary` gate, importer regression tests, Go tests/vet, native builds, Inno Setup, actual creator-WAV copy/byte-parity, upgrade preservation, uninstall preservation, opt-out, package/checksum validation and unpublished preview-manifest validation. Broader physical/stress/failure-injection checks remain. |
-| Manual/physical verification | 5% | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
+| Source implementation | Not separately rescored | Core scheduler/configuration, Windows integrations, dashboard, networking/discovery, website, installer and release scripts are present. The current source commit adds an authenticated-dispatcher check requiring `context.actor` to match the repository owner before release preflight can continue. Physical listening and runtime QA remain deferred until after the first preview and required before stable. |
+| Automated verification | PASS on `909da0f` | Linux CI [49116458567](https://github.com/blobbyofficial/fartclock/actions/runs/49116458567) and Windows package CI [49116458556](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556) both passed. The release-workflow guard and owner-identity regression assertion passed; Windows also passed the real creator-WAV asset gate, native builds, installer lifecycle smoke, package/checksum validation and unpublished preview-manifest validation. Broader physical/stress/failure-injection checks remain open. |
+| Manual/physical verification | OUTSTANDING | Hosted Windows-runner smoke tests exist. No physical Windows 11 device, second-device network, audio-device, DPI/multi-monitor or clean-machine test was performed in this session. |
 
 ## Phase work packages
 
@@ -153,7 +155,7 @@ The package boundary remains explicit: package 3 covers implementation plus auto
 - [x] Release manifest generation, version/channel validation and package/checksum integrity checks exist and run in CI. **COMPLETE**
 - [x] Reuse the approved website icon as the canonical application/Finder icon. The host tray, Finder window, installer and shortcut all use `assets/icon.ico`; the website favicon is byte-identical and the SVG copies are checked by CI. **COMPLETE; physical DPI/rendering QA remains post-preview**
 - [x] Import all four normalized creator WAVs into `assets/sound-library/` and synchronize `assets/default.wav` plus `internal/builtins/default.wav` to Fart 1. Asset commit [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a) contains exactly the six validated WAVs. Windows CI runs `check-assets.ps1 -RequireSoundLibrary`; the actual creator WAVs were packaged and exercised by the installer lifecycle smoke test, including per-user copy/byte parity, edited/user-added preservation on upgrade, uninstall preservation and component opt-out. Linux CI and Windows package CI both passed on [d94c698](https://github.com/blobbyofficial/fartclock/commit/d94c698a985f7caa6b20df4fb3fd7c40c4232ed6). Physical listening/device QA remains deferred until after the first preview and required before stable. **AUTOMATED AUDIO INTEGRATION COMPLETE; PHYSICAL QA DEFERRED**.
-- [ ] Complete final release evidence, verify external Pages environment protection and obtain owner approval for the first preview. Audio integration is no longer a blocker. **BLOCKED ONLY ON REMAINING RELEASE/OWNER GATES AND ANY FINAL CANDIDATE REVIEW**. Physical/device QA is post-preview and mandatory before stable.
+- [ ] Complete final release evidence, verify external Pages environment protection and obtain owner approval for the first preview. Creator audio is no longer a blocker. The development branch now enforces repository-owner dispatch identity, but this guard still needs review and promotion to `main` before a release dispatched from the default branch can benefit from it. **INCOMPLETE — FINAL CANDIDATE REVIEW, OWNER CONFIGURATION, OWNER SIGN-OFF AND DEFAULT-BRANCH INTEGRATION REMAIN**. Physical/device QA is post-preview and mandatory before stable.
 
 ## Integrated development change
 
@@ -218,7 +220,7 @@ Changes on the feature branch:
 
 | Priority | Task | Expected outcome | Verification | Status |
 |---:|---|---|---|---|
-| 1 | Integrate the four supplied sound effects | Four creator WAVs and Fart 1 default are committed; strict release asset gate passes; real-file Windows installer smoke test passed install/copy/byte parity, upgrade preservation, uninstall preservation and opt-out. | Asset commit [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a); Linux [49114801983](https://github.com/blobbyofficial/fartclock/actions/runs/49114801983); Windows [49114801982](https://github.com/blobbyofficial/fartclock/actions/runs/49114801982). Physical playback/listening remains part of post-preview QA. | COMPLETE — AUTOMATED INTEGRATION AND PACKAGING VERIFIED |
+| 1 | Review the exact first-preview candidate | Select an owner-approved prerelease SemVer, rebuild from the default branch, inspect the matching Setup/Finder/checksum assets, release notes, website state and preview manifest; ensure the final published release contains exactly the expected assets. | Release workflow preflight and owner review of the versioned candidate; the current `0.0.0-dev` artifact is not eligible for publication. | NOT COMPLETE — OWNER VERSION AND FINAL CANDIDATE REVIEW REQUIRED |
 | 2 | Verify GitHub Pages approval protection | Confirm the `github-pages` environment requires owner review (and prevents self-review where available) before any deployment. | Repository environment configuration inspection; no deploy needed to verify setting. | OWNER CONFIGURATION OUTSTANDING |
 | 3 | Complete first preview-alpha sign-off | Review the exact packages, release notes, public-site state and risks; record the first-preview `ALPHA-TESTING-DEFERRED` acknowledgement and explicit publication approval. | Owner sign-off and manual release workflow preflight. | BLOCKED — OWNER APPROVAL / GATES |
 | 4 | Finish cross-document and end-user troubleshooting review | Reconcile README, SECURITY, setup, branch, readiness, release and status language; add end-user sound-library troubleshooting; keep CI/owner-gate claims current. | Static consistency review and docs CI. | COMPLETE |
@@ -227,6 +229,9 @@ Changes on the feature branch:
 ## Completed work and current work
 
 **Completed in this session**
+- Added a release-preflight identity check: only the authenticated GitHub Actions dispatcher whose login matches the repository owner's login can proceed to release publication; a typed `PUBLISH` value from another writer is insufficient. Added a static regression assertion in `scripts/check-release-workflow.mjs`.
+- Linux CI [49116458567](https://github.com/blobbyofficial/fartclock/actions/runs/49116458567) and Windows package CI [49116458556](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556) both passed on `909da0f`. The Windows artifact was downloaded and independently checked for package layout, Finder ZIP contents and exact SHA-256 checksum parity. This is still a development artifact, not a public release.
+
 - Merged PR #11 into `main` as `208695a` after confirming the current PR head was unchanged, mergeability was true, latest review had no major findings and PR-head Linux/Windows CI passed.
 - Merged PR #13 as squash commit `120132a`; its updated development head passed Linux and Windows PR checks and its main-branch post-merge Linux/Windows checks passed.
 - Created the previously missing `development` branch from the exact PR #11 merge commit; verified both post-merge Linux CI and Windows package workflows passed at that commit.
