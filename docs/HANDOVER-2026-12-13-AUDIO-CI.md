@@ -4,7 +4,7 @@
 
 Repository: https://github.com/blobbyofficial/fartclock  
 Active branch: `development`  
-Current verified development head: `d94c698a985f7caa6b20df4fb3fd7c40c4232ed6`  
+Latest paired application/package verification baseline: `d94c698a985f7caa6b20df4fb3fd7c40c4232ed6` (Linux and Windows passed). The live `development` branch includes subsequent documentation-only handover updates; verify the current branch head before editing.
 Default/release branch: `main`  
 Verified main head: `120132a8e3adbaf49a7912bed484dd5acfa04d58` (unchanged; do not update it without approval).
 
