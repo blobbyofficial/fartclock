@@ -19,12 +19,13 @@ This is an implementation assignment, not a request to produce plans and status 
 4. Commit small, focused changes to `development`. For larger changes, use short-lived topic branches from `development` and open pull requests back to `development`. Promote reviewed, CI-passing development work into `main` by pull request.
 5. Never force-push shared history, overwrite unrelated work, or delete project data to simplify a task.
 6. Do not publish releases, production deployments or other externally visible releases without explicit owner approval.
-7. Never weaken security controls to make a feature appear functional.
-8. A task is not complete merely because code was written. Run appropriate tests and report what was and was not verified.
-9. Keep documentation aligned with actual implementation. Clearly distinguish current facts from historical notes and future plans.
-10. Make reasonable engineering decisions independently. Ask the project owner only when a product, security, compatibility or destructive decision genuinely requires approval.
-11. Do not create separate developer workstreams or routine cross-developer handoffs. There is one developer.
-12. Report blockers honestly. Do not invent test results, completion percentages, successful builds or release readiness.
+7. Release publication must enforce the authenticated dispatcher identity against the repository owner in the default-branch workflow; a typed `PUBLISH` input alone is not owner approval. Keep the owner-identity guard covered by the static workflow contract test, and do not dispatch a release until that guard is merged to `main` and the `github-pages` environment approval protection is independently verified.
+8. Never weaken security controls to make a feature appear functional.
+9. A task is not complete merely because code was written. Run appropriate tests and report what was and was not verified.
+10. Keep documentation aligned with actual implementation. Clearly distinguish current facts from historical notes and future plans.
+11. Make reasonable engineering decisions independently. Ask the project owner only when a product, security, compatibility or destructive decision genuinely requires approval.
+12. Do not create separate developer workstreams or routine cross-developer handoffs. There is one developer.
+13. Report blockers honestly. Do not invent test results, completion percentages, successful builds or release readiness.
 
 ## Phase 1 — Establish the real baseline
 
