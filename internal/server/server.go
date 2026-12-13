@@ -157,6 +157,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/connect", s.connect)
 	mux.HandleFunc("/api/pair/request", s.pairRequest)
 	mux.HandleFunc("/api/pair/complete", s.pairComplete)
+	mux.HandleFunc("/api/pair/cancel", s.pairCancel)
 	mux.HandleFunc("/api/logout", s.logout)
 	mux.HandleFunc("/api/host/devices", s.hostDevices)
 	mux.HandleFunc("/api/host/startup", s.startup)
