@@ -1,19 +1,35 @@
 # FartClock development handover — 13 December 2026
 
-## Latest follow-up — release preparation split into two stages
+## Latest verified release-preparation state
 
-Latest verified source commit: `7013deb704b4e7d4d9c1e3533896102234472be6`. All four hosted checks passed:
+**Current `development` head:** `2d24173d379bb2cf1b5f20af7b455a7067b4dc3c`.  
+**Latest source implementation:** `09b23d60e3ff50abbd463ecfe8c4e7084008ff53`.  
+**`main`:** unchanged at `120132a8e3adbaf49a7912bed484dd5acfa04d58`.  
+**Integration PR:** [#15](https://github.com/blobbyofficial/fartclock/pull/15), open/ready for review, 89 commits ahead, zero behind, 27 files (1,337 additions, 78 deletions).
 
-- Linux push CI [49125852949](https://github.com/blobbyofficial/fartclock/actions/runs/49125852949).
-- Windows package push CI [49125853007](https://github.com/blobbyofficial/fartclock/actions/runs/49125853007).
-- Linux PR CI [49125862234](https://github.com/blobbyofficial/fartclock/actions/runs/49125862234).
-- Windows package PR CI [49125862218](https://github.com/blobbyofficial/fartclock/actions/runs/49125862218).
+Latest head checks all passed:
+- Linux push CI [49127153784](https://github.com/blobbyofficial/fartclock/actions/runs/49127153784).
+- Linux PR CI [49127161833](https://github.com/blobbyofficial/fartclock/actions/runs/49127161833).
+- Windows package PR CI [49127161847](https://github.com/blobbyofficial/fartclock/actions/runs/49127161847).
 
-The release workflow now has separate `prepare` and `publish` operations. Preparation builds an unpublished versioned candidate and uploads the Setup installer, Finder ZIP, checksums, unpublished updater manifest, customer release notes and provenance hashes. It does not create a tag/release, change feeds or deploy Pages. Publication requires a separate owner-only run, the successful preparation run ID, matching version/channel/testing acknowledgement and exact `PUBLISH` text. It verifies that the candidate came from the current default-branch SHA and an owner-run workflow. It is pinned to GitHub's `actions/download-artifact` v8.0.2 with `digest-mismatch: error`, then rechecks the exact file set, hashes, package version, manifest and regenerated notes before publishing. Candidate preparation also reruns the sound-importer and installer-component regression suites. Pages deployment only runs after successful publication.
+The release workflow implementation on `09b23d6` also passed all four Linux/Windows push and PR checks: [49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622), [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616), [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336), and [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343).
 
-The changes and documentation are in open, ready-for-review [PR #15](https://github.com/blobbyofficial/fartclock/pull/15). It is not merged. `main` remains `120132a8e3adbaf49a7912bed484dd5acfa04d58`. Both update feeds on `main` and `development` remain `published: false`; the GitHub Releases list is empty. No release candidate has yet been prepared and no Pages deployment has occurred. The owner must review/merge PR #15 and verify that the `github-pages` environment has a required reviewer (and self-review prevention where available) before either workflow operation is run. Physical Windows/audio/tray/session/clean-machine/second-device QA remains post-preview and must be completed before stable.
+### Two-stage release workflow
+- **Prepare** builds Setup.exe, Finder.zip, checksums, an unpublished update manifest, release notes and candidate provenance/hashes; it uploads a run-specific CI artifact and cannot create a tag/release, update the feed or deploy Pages.
+- **Publish** must be a separate owner-only run using the successful preparation run ID and matching version/channel/testing acknowledgement plus `PUBLISH`. Preflight rejects non-owner dispatches/re-runs, stale default-branch commits, non-owner candidates and invalid/expired/missing artifacts.
+- Publication downloads the exact artifact with pinned `actions/download-artifact` v8.0.2 and `digest-mismatch: error`, rechecks all six filenames and individual package/manifest/note hashes, revalidates the manifest and regenerates release notes.
+- The GitHub release tag is targeted to the reviewed candidate commit and the workflow resolves the resulting tag to verify the same commit before updating the updater feed.
+- Pages deployment only runs after successful publication; the `github-pages` environment review applies to the website deployment, not the GitHub release asset publication.
+
+### Current owner-controlled items
+- PR #15 is not merged. `main` remains unchanged. The PR is mergeable and latest Linux and Windows checks pass.
+- GitHub reports `main` unprotected and the repository currently has no rulesets. Configure the PR/check-required ruleset in Settings → Rules → Rulesets before merging. See [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md).
+- The `github-pages` required-reviewer setting is not verified. With **Prevent self-review** enabled, the workflow initiator cannot approve their own deployment, even if they are a required reviewer. Enable it only if another trusted reviewer can approve; for a sole-owner repository, leave it disabled so the owner can approve the website deployment. See the [GitHub environment documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments#required-reviewers).
+- Both update feeds remain `published: false`; the GitHub Releases list is empty. No versioned candidate has been prepared and no Pages deployment occurred.
+- Physical Windows/audio/tray/session/clean-machine/second-device QA remains deferred until after the first preview by the existing owner decision; it must be completed before stable release.
 
 ---
+
 
 
 ## Follow-up audit and release-guard hardening — 13 December 2026
