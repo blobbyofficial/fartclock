@@ -84,7 +84,7 @@ function Get-Icon256PngBase64([string]$Path) {
     }
     if (-not $isPng) { continue }
 
-    [byte[]]$frame = New-Object byte[] ([int]$length)
+    [byte[]]$frame = [byte[]]::new([int]$length)
     [Array]::Copy($bytes, [int]$offset, $frame, 0, [int]$length)
     return [Convert]::ToBase64String($frame)
   }
