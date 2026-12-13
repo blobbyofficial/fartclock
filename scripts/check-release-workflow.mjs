@@ -64,7 +64,8 @@ assert.equal(releaseWorkflow.split(releasePagesArtifactName).length - 1, 3, 'Rel
 assert.match(releaseWorkflow, /Wait for release Pages artifact registration[\s\S]*?listWorkflowRunArtifacts/, 'Release deployment must wait until its exact artifact is visible to the deploy API');
 assert.doesNotMatch(releaseWorkflow, /uses: actions\/upload-pages-artifact@[^\n]*\n\s+with:\n\s+name:\s*github-pages(?:\r?\n|$)/, 'Release upload must not use the shared default artifact name');
 assert.doesNotMatch(releaseWorkflow, /^  (?:push|pull_request|schedule|workflow_run):/m, 'Release workflow must not publish on ordinary repository events');
-assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit owner confirmation input is required');
+assert.match(releaseWorkflow, /confirmation:[\s\S]*?required: false[\s\S]*?type: string/, 'Publication confirmation must be optional during candidate preparation');
+assert.match(releaseWorkflow, /confirmation !== 'PUBLISH'/, 'Second-stage publication must require explicit PUBLISH confirmation');
 assert.match(releaseWorkflow, /const ownerLogin = repo\.data\.owner\.login;[\s\S]*?String\(context\.actor \|\| ''\)\.toLowerCase\(\) !== String\(ownerLogin\)\.toLowerCase\(\)/,
   'Release preflight must require the authenticated dispatcher to be the repository owner');
 assert.match(releaseWorkflow, /windows_validation:[\s\S]*?ALPHA-TESTING-DEFERRED[\s\S]*?required: true[\s\S]*?type: string/, 'Explicit testing deferral input is required');
@@ -221,7 +222,7 @@ assert.match(releaseWorkflow, /candidate\.workflow_id !== currentRun\.data\.work
 assert.match(releaseWorkflow, /candidate\.head_sha !== context\.sha/, 'Publication must reject candidates from a stale default-branch commit');
 assert.match(releaseWorkflow, /candidate\.actor\.login[\s\S]*?ownerLogin/, 'Only an owner-built candidate can be published');
 assert.match(releaseWorkflow, /listWorkflowRunArtifacts[\s\S]*?matches\.length !== 1[\s\S]*?matches\[0\]\.digest/, 'Publication must select one unexpired artifact with a verified SHA-256 digest');
-assert.match(releaseWorkflow, /FartClock-Release-Candidate-[^\\n]*github\.run_id[^\\n]*github\.run_attempt/, 'Each candidate artifact must have a run/attempt-specific immutable name');
+assert.ok(releaseWorkflow.includes('FartClock-Release-Candidate-${{ github.run_id }}-${{ github.run_attempt }}'), 'Each candidate artifact must have a run/attempt-specific immutable name');
 assert.match(releaseWorkflow, /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c[\s\S]*?needs\.preflight\.outputs\.candidate_run_id/, 'Publication must download from the exact reviewed preparation run');
 assert.match(releaseWorkflow, /CANDIDATE_ARTIFACT_DIGEST[\s\S]*?candidate\.sourceSha[\s\S]*?candidate\.setupSha256/, 'Downloaded candidate provenance and package hashes must be rechecked before publishing');
 assert.ok(releaseWorkflow.includes('CANDIDATE_ARTIFACT_DIGEST -notmatch') && releaseWorkflow.includes('a-f0-9]{64}'), 'Publication must reject a missing or malformed immutable-artifact digest');
