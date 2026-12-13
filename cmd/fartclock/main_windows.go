@@ -264,11 +264,17 @@ func run() error {
 			case "resume":
 				manager.Pause(0)
 			case "open":
-				_ = windows.OpenURL(hostDashboardURL(settings.HTTPPort))
+				if err := windows.OpenURL(hostDashboardURL(settings.HTTPPort)); err != nil {
+					reportTrayActionFailure("Windows could not open the FartClock dashboard. Check that a default browser is configured, then try again.", err)
+				}
 			case "copy":
-				_ = windows.CopyText(advertisedDashboardURL(dashboardHost, settings.HTTPPort))
+				if err := windows.CopyText(advertisedDashboardURL(dashboardHost, settings.HTTPPort)); err != nil {
+					reportTrayActionFailure("Windows could not copy the dashboard address. Try again or open the dashboard from the tray menu.", err)
+				}
 			case "manage_devices":
-				_ = windows.OpenURL(hostDevicesURL(settings.HTTPPort))
+				if err := windows.OpenURL(hostDevicesURL(settings.HTTPPort)); err != nil {
+					reportTrayActionFailure("Windows could not open device management. Check that a default browser is configured, then try again.", err)
+				}
 			case "toggle_startup":
 				enabled, err := windows.ToggleStartupEnabled()
 				if err != nil {
@@ -296,6 +302,11 @@ func run() error {
 			return nil
 		}
 	}
+}
+
+func reportTrayActionFailure(message string, err error) {
+	log.Printf("tray action failed: %v", err)
+	windows.ShowMessage(message, "FartClock")
 }
 
 // hostDashboardURL always opens the host's own dashboard through loopback.
