@@ -116,7 +116,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Release notes tests failed.' }
       - name: Verify dashboard and bundled assets
         shell: pwsh
-        run: ./scripts/check-assets.ps1
+        run: ./scripts/check-assets.ps1 -RequireSoundLibrary
       - name: Run tests
         shell: pwsh
         run: |

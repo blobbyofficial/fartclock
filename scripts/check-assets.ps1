@@ -1,3 +1,5 @@
+param([switch]$RequireSoundLibrary)
+
 $ErrorActionPreference = 'Stop'
 $required = @(
   'assets/icon.ico',
@@ -35,5 +37,80 @@ foreach ($pair in $pairs) {
   $left = (Get-FileHash $pair[0] -Algorithm SHA256).Hash
   $right = (Get-FileHash $pair[1] -Algorithm SHA256).Hash
   if ($left -ne $right) { throw "Asset copies differ: $($pair[0]) and $($pair[1]). Run scripts/sync-dashboard.ps1 if the dashboard source changed." }
+}
+if ($RequireSoundLibrary) {
+  $soundRoot = 'assets/sound-library'
+  if (!(Test-Path -LiteralPath $soundRoot -PathType Container)) {
+    throw 'Release candidate is missing assets/sound-library.'
+  }
+
+  $expectedSounds = @('Fart 1.wav', 'Fart 2.wav', 'Fart 3.wav', 'Fart 4.wav')
+  $actualSounds = @(Get-ChildItem -LiteralPath $soundRoot -Filter '*.wav' -File | ForEach-Object { $_.Name } | Sort-Object)
+  $expectedSorted = @($expectedSounds | Sort-Object)
+  if ($actualSounds.Count -ne 4 -or ($actualSounds -join '|') -ne ($expectedSorted -join '|')) {
+    throw "Release candidate must contain exactly Fart 1.wav through Fart 4.wav. Found: $($actualSounds -join ', ')."
+  }
+
+  foreach ($name in $expectedSounds) {
+    $path = Join-Path $soundRoot $name
+    [byte[]]$bytes = [IO.File]::ReadAllBytes($path)
+    if ($bytes.Length -lt 44 -or
+        [Text.Encoding]::ASCII.GetString($bytes, 0, 4) -ne 'RIFF' -or
+        [Text.Encoding]::ASCII.GetString($bytes, 8, 4) -ne 'WAVE' -or
+        ([long][BitConverter]::ToUInt32($bytes, 4) + 8) -ne $bytes.Length) {
+      throw "Release sound '$name' is not a size-consistent RIFF/WAVE file."
+    }
+
+    $formatSeen = $false
+    $dataSeen = $false
+    [uint16]$formatTag = 0
+    [uint16]$channels = 0
+    [uint16]$bits = 0
+    [uint16]$blockAlign = 0
+    [uint32]$sampleRate = 0
+    [uint32]$byteRate = 0
+    [long]$dataLength = 0
+    [long]$position = 12
+    while ($position + 8 -le $bytes.Length) {
+      $chunk = [Text.Encoding]::ASCII.GetString($bytes, [int]$position, 4)
+      $chunkLength = [long][BitConverter]::ToUInt32($bytes, [int]($position + 4))
+      $chunkStart = $position + 8
+      $chunkEnd = $chunkStart + $chunkLength
+      if ($chunkEnd -gt $bytes.Length) { throw "Release sound '$name' contains a truncated WAV chunk." }
+      if ($chunk -eq 'fmt ') {
+        if ($formatSeen -or $chunkLength -lt 16) { throw "Release sound '$name' has an invalid WAV fmt chunk." }
+        $formatTag = [BitConverter]::ToUInt16($bytes, [int]$chunkStart)
+        $channels = [BitConverter]::ToUInt16($bytes, [int]($chunkStart + 2))
+        $sampleRate = [BitConverter]::ToUInt32($bytes, [int]($chunkStart + 4))
+        $byteRate = [BitConverter]::ToUInt32($bytes, [int]($chunkStart + 8))
+        $blockAlign = [BitConverter]::ToUInt16($bytes, [int]($chunkStart + 12))
+        $bits = [BitConverter]::ToUInt16($bytes, [int]($chunkStart + 14))
+        $formatSeen = $true
+      }
+      elseif ($chunk -eq 'data') {
+        if ($dataSeen) { throw "Release sound '$name' contains multiple data chunks." }
+        $dataLength = $chunkLength
+        $dataSeen = $chunkLength -gt 0
+      }
+      $position = $chunkEnd + ($chunkLength % 2)
+      if ($position -gt $bytes.Length) { throw "Release sound '$name' has invalid chunk padding." }
+    }
+
+    if ($position -ne $bytes.Length -or -not $formatSeen -or -not $dataSeen -or
+        $formatTag -ne 1 -or $channels -ne 1 -or $sampleRate -ne 22050 -or
+        $bits -ne 16 -or $blockAlign -ne 2 -or $byteRate -ne 44100 -or
+        ($dataLength % 2) -ne 0) {
+      throw "Release sound '$name' must be valid mono 22.05 kHz PCM-16 WAV."
+    }
+  }
+
+  $defaultHash = (Get-FileHash 'assets/default.wav' -Algorithm SHA256).Hash
+  $embeddedHash = (Get-FileHash 'internal/builtins/default.wav' -Algorithm SHA256).Hash
+  $soundOneHash = (Get-FileHash (Join-Path $soundRoot 'Fart 1.wav') -Algorithm SHA256).Hash
+  if ($defaultHash -ne $embeddedHash -or $defaultHash -ne $soundOneHash) {
+    throw 'Release default WAV, embedded default and Fart 1 must be byte-identical.'
+  }
+
+  Write-Host 'Release audio gate passed: four PCM-16 sounds and matching Fart 1 defaults verified.' -ForegroundColor Green
 }
 Write-Host 'FartClock source, embedded dashboard and audio assets verified.'
