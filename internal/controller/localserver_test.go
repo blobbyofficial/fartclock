@@ -139,6 +139,16 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	defer blocked.Body.Close()
 	if blocked.StatusCode!=http.StatusForbidden{t.Fatalf("cross-origin POST status=%d, want 403",blocked.StatusCode)}
+
+	cancelRequest,err:=http.NewRequest(http.MethodPost,local.URL()+"/api/local/pair/cancel",strings.NewReader("{}"))
+	if err!=nil{t.Fatal(err)}
+	cancelRequest.AddCookie(sessionCookie)
+	cancelRequest.Header.Set("Content-Type","application/json")
+	cancelRequest.Header.Set("Origin",local.URL())
+	cancelled,err:=client.Do(cancelRequest)
+	if err!=nil{t.Fatal(err)}
+	defer cancelled.Body.Close()
+	if cancelled.StatusCode!=http.StatusOK{t.Fatalf("local pairing cancel returned %d, want 200",cancelled.StatusCode)}
 }
 
 func TestLocalServerRejectsHostHeaderAndRemotePeer(t *testing.T) {
