@@ -80,8 +80,9 @@ assert.match(releaseWorkflow, /context\.ref !== expectedRef/, 'Release must reje
 assert.match(releaseWorkflow, /const fail = \(message\) => core\.setFailed\(message\)/, 'Release preflight must fail explicitly on invalid acknowledgements');
 
 assert.match(releaseWorkflow, /^permissions:\n  contents: read$/m, 'Workflow-level token permissions should be read-only');
-assert.match(releaseWorkflow, /^  preflight:\n    permissions:\n      contents: read\n      pages: read$/m, 'Preflight must use read-only repository and Pages permissions');
-assert.match(releaseWorkflow, /^  release:\n    needs: preflight\n    if: needs\.preflight\.result == 'success'\n    permissions:\n      contents: write$/m, 'Only the release job should receive content write permission, and only after preflight succeeds');
+assert.match(releaseWorkflow, /^  preflight:\n    permissions:\n      actions: read\n      contents: read\n      pages: read$/m, 'Preflight must use read-only Actions, repository and Pages permissions');
+assert.match(releaseWorkflow, /^  release:\n    needs: preflight\n    if: needs\.preflight\.result == 'success' && inputs\.operation == 'publish'\n    permissions:\n      actions: read\n      contents: write$/m, 'Only second-stage publication may receive Actions-read and content-write permissions after preflight succeeds');
+assert.match(releaseWorkflow, /^  prepare:\n    needs: preflight\n    if: needs\.preflight\.result == 'success' && inputs\.operation == 'prepare'\n    permissions:\n      contents: read$/m, 'Preparation must be a read-only build and must not publish');
 assert.match(releaseWorkflow, /^  deploy-site:[\s\S]*?permissions:\n      actions: read\n      contents: read\n      pages: write\n      id-token: write/m, 'Pages deployment must receive only deployment permissions');
 
 for (const asset of ['FartClock-Setup.exe', 'FartClock-Finder.zip', 'SHA256SUMS.txt', 'VERSION.txt']) {
@@ -195,6 +196,8 @@ const requiredPins = [
   [pages, 'actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346'],
   [release, 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'],
   [release, 'actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5'],
+  [release, 'actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c'],
+  [release, 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'],
   [release, 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'],
   [release, 'softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60'],
   [release, 'actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9'],
@@ -208,5 +211,24 @@ for (const [name, rawWorkflow] of [['CI', ci], ['Windows build', build], ['Pages
   const workflow = normalize(rawWorkflow);
   assert.doesNotMatch(workflow, /^\s*uses:\s+[^\n]+@(?![a-f0-9]{40}\s+#\s+v[0-9]+)/m, name + ' workflow contains an action that is not pinned to a versioned commit SHA');
 }
+
+
+assert.match(releaseWorkflow, /operation:[\s\S]*?options: \[prepare, publish\]/, 'Release workflow must offer separate preparation and publication operations');
+assert.match(releaseWorkflow, /candidate_run_id:[\s\S]*?required: false/, 'Publication must identify the exact successful preparation run');
+assert.match(releaseWorkflow, /if \(operation === 'prepare'\)[\s\S]*?Preparation only: no release, tag, update manifest or Pages deployment/, 'Preparation must stop before publication');
+assert.match(releaseWorkflow, /GITHUB_TRIGGERING_ACTOR[\s\S]*?String\(triggeringActor \|\| ''\)\.toLowerCase\(\) !== String\(ownerLogin\)\.toLowerCase\(\)/, 'Re-runs must also be dispatched by the repository owner');
+assert.match(releaseWorkflow, /candidate\.workflow_id !== currentRun\.data\.workflow_id/, 'The selected candidate must come from this release workflow');
+assert.match(releaseWorkflow, /candidate\.head_sha !== context\.sha/, 'Publication must reject candidates from a stale default-branch commit');
+assert.match(releaseWorkflow, /candidate\.actor\.login[\s\S]*?ownerLogin/, 'Only an owner-built candidate can be published');
+assert.match(releaseWorkflow, /listWorkflowRunArtifacts[\s\S]*?matches\.length !== 1[\s\S]*?matches\[0\]\.digest/, 'Publication must select one unexpired artifact with a verified SHA-256 digest');
+assert.match(releaseWorkflow, /FartClock-Release-Candidate-[^\\n]*github\.run_id[^\\n]*github\.run_attempt/, 'Each candidate artifact must have a run/attempt-specific immutable name');
+assert.match(releaseWorkflow, /actions\/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c[\s\S]*?needs\.preflight\.outputs\.candidate_run_id/, 'Publication must download from the exact reviewed preparation run');
+assert.match(releaseWorkflow, /CANDIDATE_ARTIFACT_DIGEST[\s\S]*?candidate\.sourceSha[\s\S]*?candidate\.setupSha256/, 'Downloaded candidate provenance and package hashes must be rechecked before publishing');
+assert.match(releaseWorkflow, /if \(\$env:CANDIDATE_ARTIFACT_DIGEST -notmatch '\^sha256:\[a-f0-9\]\{64\}\
+\)/, 'Publication must reject a missing or malformed immutable-artifact digest');
+assert.match(releaseWorkflow, /Upload immutable owner-review candidate[\s\S]*?actions\/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9/, 'Preparation must upload an immutable review artifact');
+assert.match(releaseWorkflow, /Show the owner what to inspect[\s\S]*?Nothing has been published/, 'Preparation summary must explicitly state that nothing was published');
+assert.match(releaseWorkflow, /concurrency:[\s\S]*?cancel-in-progress: false/, 'Same-version release runs must serialize without cancellation');
+assert.match(releaseWorkflow, /deploy-site:[\s\S]*?if: needs\.release\.result == 'success' && inputs\.operation == 'publish'/, 'Pages must deploy only after a successful second-stage publication');
 
 console.log('Release workflow manual gate, branch guard, token scopes, immutable action pins and package contracts verified.');
