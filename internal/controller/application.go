@@ -161,6 +161,12 @@ func (a *Application) PairingStatus() *PairingProgress {
 	return &copy
 }
 
+func (a *Application) CancelPairing() {
+	a.mu.Lock()
+	a.pairing=nil
+	a.mu.Unlock()
+}
+
 // PollPairing checks host approval only after the user has entered the matching
 // code. The token is persisted with DPAPI before the app reports success.
 func (a *Application) PollPairing(ctx context.Context)(bool,error){
