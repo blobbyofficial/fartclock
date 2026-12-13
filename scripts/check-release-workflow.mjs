@@ -171,6 +171,8 @@ assert.match(manifestTests, /finalizes a preview release only after exact assets
 assert.match(manifestTests, /rejects malformed published release metadata and assets/, 'Post-publication validation must test malformed release metadata and assets');
 assert.match(manifestTests, /rejects a mismatched manifest or installer digest/, 'Post-publication validation must reject manifest and package digest mismatches');
 assert.ok(release.indexOf('Publish GitHub release assets') < release.indexOf('Update verified updater manifest'), 'Manifest must not be published before the release assets exist');
+assert.match(releaseWorkflow, /- name: Verify publication gate and acknowledgements\s+id: verify[\s\S]*?steps\.verify\.outputs\.candidate_run_id/, 'Preflight must expose the candidate outputs consumed by publication');
+assert.match(releaseWorkflow, /target_commitish: \$\{\{ github\.sha \}\}/, 'The published release tag must point to the exact commit from which the reviewed candidate was built');
 assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
 
 for (const [name, workflow] of [['CI', ci], ['Windows build', build], ['Pages', pages]]) {
