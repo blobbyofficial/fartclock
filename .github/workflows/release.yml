@@ -3,6 +3,12 @@ name: Publish FartClock release (manual approval only)
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        description: Prepare an unpublished release candidate, or publish an already-reviewed candidate
+        required: true
+        type: choice
+        options: [prepare, publish]
+        default: prepare
       version:
         description: Semantic version without the leading v (for example 0.1.0-alpha.1)
         required: true
@@ -17,27 +23,42 @@ on:
         description: Type WINDOWS-TESTED for a physically validated release, or ALPHA-TESTING-DEFERRED for the initial preview alpha only
         required: true
         type: string
+      candidate_run_id:
+        description: For publish only, enter the successful preparation run ID whose exact artifact you reviewed
+        required: false
+        type: string
       confirmation:
-        description: Type PUBLISH only after pre-release gates, risk review and asset requirements are complete
-        required: true
+        description: For publish only, type PUBLISH after inspecting that exact candidate
+        required: false
         type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: fartclock-release-${{ inputs.version }}
+  cancel-in-progress: false
+
 jobs:
   preflight:
     permissions:
+      actions: read
       contents: read
       pages: read
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      candidate_run_id: ${{ steps.verify.outputs.candidate_run_id }}
+      candidate_run_attempt: ${{ steps.verify.outputs.candidate_run_attempt }}
+      candidate_artifact_name: ${{ steps.verify.outputs.candidate_artifact_name }}
+      candidate_artifact_digest: ${{ steps.verify.outputs.candidate_artifact_digest }}
     steps:
       - name: Verify publication gate and acknowledgements
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
             const fail = (message) => core.setFailed(message);
+            const operation = context.payload.inputs.operation;
             const expectedRef = 'refs/heads/' + context.payload.repository.default_branch;
             if (context.ref !== expectedRef) {
               fail('Releases must be dispatched from the default branch (' + context.payload.repository.default_branch + '), not an unmerged feature branch.');
@@ -45,8 +66,10 @@ jobs:
             }
             const repo = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
             const ownerLogin = repo.data.owner.login;
-            if (!ownerLogin || String(context.actor || '').toLowerCase() !== String(ownerLogin).toLowerCase()) {
-              fail('Only the repository owner (@' + ownerLogin + ') may dispatch a public release; the owner must supply the PUBLISH confirmation and testing acknowledgement.');
+            const triggeringActor = process.env.GITHUB_TRIGGERING_ACTOR || context.actor;
+            if (!ownerLogin || String(context.actor || '').toLowerCase() !== String(ownerLogin).toLowerCase() ||
+                String(triggeringActor || '').toLowerCase() !== String(ownerLogin).toLowerCase()) {
+              fail('Only the repository owner (@' + ownerLogin + ') may prepare or publish a public release. Re-runs by other accounts are also rejected.');
               return;
             }
             if (repo.data.visibility !== 'public') fail('The repository must be public before publishing a public alpha/release.');
@@ -60,7 +83,6 @@ jobs:
             const version = context.payload.inputs.version;
             const channel = context.payload.inputs.channel;
             const validation = context.payload.inputs.windows_validation;
-            if (context.payload.inputs.confirmation !== 'PUBLISH') fail('Explicit PUBLISH confirmation is required. The release job will not run.');
             if (channel !== 'preview' && channel !== 'stable') fail('Release channel must be preview or stable.');
             const alphaTestingDeferred = channel === 'preview' && validation === 'ALPHA-TESTING-DEFERRED';
             if (validation !== 'WINDOWS-TESTED' && !alphaTestingDeferred) {
@@ -92,11 +114,81 @@ jobs:
               }
             }
 
-  release:
+            if (operation === 'prepare') {
+              if (String(context.payload.inputs.confirmation || '').trim() ||
+                  String(context.payload.inputs.candidate_run_id || '').trim()) {
+                fail('Preparation must not contain PUBLISH or a candidate run ID. Build and inspect the candidate before authorising publication.');
+                return;
+              }
+              core.notice('Preparation only: no release, tag, update manifest or Pages deployment will be published.');
+              return;
+            }
+            if (operation !== 'publish') {
+              fail('Operation must be prepare or publish.');
+              return;
+            }
+            if (context.payload.inputs.confirmation !== 'PUBLISH') {
+              fail('Publication requires the repository owner to type PUBLISH after reviewing the exact candidate artifact.');
+              return;
+            }
+            const candidateRunId = Number(context.payload.inputs.candidate_run_id);
+            if (!Number.isSafeInteger(candidateRunId) || candidateRunId <= 0 ||
+                String(candidateRunId) !== String(context.payload.inputs.candidate_run_id || '').trim()) {
+              fail('For publish, candidate_run_id must be the numeric ID of the successful preparation run.');
+              return;
+            }
+            const currentRun = await github.rest.actions.getWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: context.runId
+            });
+            const candidateRun = await github.rest.actions.getWorkflowRun({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: candidateRunId
+            });
+            const candidate = candidateRun.data;
+            if (candidate.id === currentRun.data.id || candidate.workflow_id !== currentRun.data.workflow_id) {
+              fail('The selected candidate must come from a separate run of this exact release workflow.');
+              return;
+            }
+            if (candidate.event !== 'workflow_dispatch' || candidate.status !== 'completed' || candidate.conclusion !== 'success') {
+              fail('The selected candidate run must be a completed, successful manual preparation run.');
+              return;
+            }
+            if (candidate.head_branch !== context.payload.repository.default_branch || candidate.head_sha !== context.sha) {
+              fail('The candidate was built from a different default-branch commit. Prepare a fresh candidate from the current main head.');
+              return;
+            }
+            if (!candidate.actor || String(candidate.actor.login || '').toLowerCase() !== String(ownerLogin).toLowerCase()) {
+              fail('The selected candidate was not prepared by the repository owner.');
+              return;
+            }
+            const artifactResponse = await github.rest.actions.listWorkflowRunArtifacts({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              run_id: candidateRunId,
+              per_page: 100
+            });
+            const expectedArtifactName = 'FartClock-Release-Candidate-' + candidate.id + '-' + candidate.run_attempt;
+            const matches = artifactResponse.data.artifacts.filter((artifact) => artifact.name === expectedArtifactName);
+            if (matches.length !== 1 || matches[0].expired ||
+                !matches[0].digest || !/^sha256:[a-f0-9]{64}$/.test(matches[0].digest)) {
+              fail('The selected preparation run must contain exactly one unexpired candidate artifact with a valid SHA-256 digest.');
+              return;
+            }
+            core.setOutput('candidate_run_id', String(candidate.id));
+            core.setOutput('candidate_run_attempt', String(candidate.run_attempt));
+            core.setOutput('candidate_artifact_name', expectedArtifactName);
+            core.setOutput('candidate_artifact_digest', matches[0].digest);
+            core.notice('Reviewed candidate: run ' + candidate.id + ', attempt ' + candidate.run_attempt +
+              ', artifact ' + expectedArtifactName + ', digest ' + matches[0].digest + '.');
+
+  prepare:
     needs: preflight
-    if: needs.preflight.result == 'success'
+    if: needs.preflight.result == 'success' && inputs.operation == 'prepare'
     permissions:
-      contents: write
+      contents: read
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -200,71 +292,203 @@ jobs:
         run: |
           node scripts/release-notes.cjs --version "$env:RELEASE_VERSION" --channel "$env:RELEASE_CHANNEL" --validation "$env:RELEASE_VALIDATION" --output 'build/release/RELEASE-NOTES.md'
           if ($LASTEXITCODE -ne 0) { throw 'Customer-facing release-note generation failed.' }
-      - name: Publish GitHub release assets
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3
-        with:
-          tag_name: v${{ inputs.version }}
-          name: FartClock v${{ inputs.version }}
-          prerelease: ${{ inputs.channel == 'preview' }}
-          body_path: build/release/RELEASE-NOTES.md
-          generate_release_notes: true
-          files: |
-            build/release/FartClock-Setup.exe
-            build/release/FartClock-Finder.zip
-            build/release/SHA256SUMS.txt
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Update verified updater manifest
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+
+      - name: Record candidate provenance and package digests
+        shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
           RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_VALIDATION: ${{ inputs.windows_validation }}
+        run: |
+          $candidate = [ordered]@{
+            schemaVersion = 1
+            repository = $env:GITHUB_REPOSITORY
+            version = $env:RELEASE_VERSION
+            channel = $env:RELEASE_CHANNEL
+            validation = $env:RELEASE_VALIDATION
+            sourceSha = $env:GITHUB_SHA
+            sourceRef = $env:GITHUB_REF
+            createdBy = $env:GITHUB_ACTOR
+            workflowRunId = [long]$env:GITHUB_RUN_ID
+            workflowRunAttempt = [int]$env:GITHUB_RUN_ATTEMPT
+            setupSha256 = (Get-FileHash 'build/release/FartClock-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+            finderSha256 = (Get-FileHash 'build/release/FartClock-Finder.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
+            checksumsSha256 = (Get-FileHash 'build/release/SHA256SUMS.txt' -Algorithm SHA256).Hash.ToLowerInvariant()
+            manifestSha256 = (Get-FileHash 'build/release/updater-manifest.json' -Algorithm SHA256).Hash.ToLowerInvariant()
+            releaseNotesSha256 = (Get-FileHash 'build/release/RELEASE-NOTES.md' -Algorithm SHA256).Hash.ToLowerInvariant()
+          }
+          $candidate | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath 'build/release/candidate.json' -Encoding utf8
+      - name: Upload immutable owner-review candidate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: FartClock-Release-Candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: build/release/*
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Show the owner what to inspect
+        shell: pwsh
+        run: |
+          $candidate = Get-Content -LiteralPath 'build/release/candidate.json' -Raw | ConvertFrom-Json
+          @"
+          ## Unpublished FartClock release candidate ready for review
+
+          **Nothing has been published.** This run only built a candidate.
+
+          - Version: $($candidate.version)
+          - Channel: $($candidate.channel)
+          - Source commit: $($candidate.sourceSha)
+          - Installer SHA-256: $($candidate.setupSha256)
+          - Finder ZIP SHA-256: $($candidate.finderSha256)
+          - Checksums file SHA-256: $($candidate.checksumsSha256)
+          - Manifest SHA-256: $($candidate.manifestSha256)
+          - Release notes SHA-256: $($candidate.releaseNotesSha256)
+          - Preparation run ID: $env:GITHUB_RUN_ID
+          - Artifact: FartClock-Release-Candidate-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT
+
+          Download and inspect that artifact before starting a separate publish run. Use this run ID and the same version, channel and validation acknowledgement.
+          "@ | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+
+  release:
+    needs: preflight
+    if: needs.preflight.result == 'success' && inputs.operation == 'publish'
+    permissions:
+      actions: read
+      contents: write
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - name: Download the exact owner-reviewed candidate
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: ${{ needs.preflight.outputs.candidate_artifact_name }}
+          path: build/release
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          run-id: ${{ needs.preflight.outputs.candidate_run_id }}
+      - name: Revalidate candidate provenance, package files and manifests
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          RELEASE_VALIDATION: ${{ inputs.windows_validation }}
+          CANDIDATE_RUN_ID: ${{ needs.preflight.outputs.candidate_run_id }}
+          CANDIDATE_RUN_ATTEMPT: ${{ needs.preflight.outputs.candidate_run_attempt }}
+          CANDIDATE_ARTIFACT_DIGEST: ${{ needs.preflight.outputs.candidate_artifact_digest }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expectedFiles = @('FartClock-Setup.exe','FartClock-Finder.zip','SHA256SUMS.txt','updater-manifest.json','RELEASE-NOTES.md','candidate.json') | Sort-Object
+          $actualFiles = @(Get-ChildItem -LiteralPath 'build/release' -File | Select-Object -ExpandProperty Name | Sort-Object)
+          if ($actualFiles.Count -ne $expectedFiles.Count) { throw "Candidate file count mismatch. Found: $($actualFiles -join ', ')" }
+          for ($index = 0; $index -lt $expectedFiles.Count; $index++) {
+            if ($actualFiles[$index] -ne $expectedFiles[$index]) { throw "Unexpected candidate contents. Found: $($actualFiles -join ', ')" }
+          }
+          $candidate = Get-Content -LiteralPath 'build/release/candidate.json' -Raw | ConvertFrom-Json
+          if ($candidate.schemaVersion -ne 1) { throw 'Unsupported candidate metadata schema.' }
+          if ($candidate.repository -ne $env:GITHUB_REPOSITORY) { throw 'Candidate repository mismatch.' }
+          if ($candidate.version -ne $env:RELEASE_VERSION -or $candidate.channel -ne $env:RELEASE_CHANNEL -or $candidate.validation -ne $env:RELEASE_VALIDATION) {
+            throw 'Candidate version, channel or validation acknowledgement differs from the owner publish inputs.'
+          }
+          if ($candidate.sourceSha -ne $env:GITHUB_SHA -or $candidate.sourceRef -ne $env:GITHUB_REF) {
+            throw 'Candidate source commit is no longer the current default-branch commit.'
+          }
+          if ($candidate.createdBy -ne $env:GITHUB_REPOSITORY_OWNER) { throw 'Candidate preparation actor was not the repository owner.' }
+          if ([string]$candidate.workflowRunId -ne $env:CANDIDATE_RUN_ID -or [string]$candidate.workflowRunAttempt -ne $env:CANDIDATE_RUN_ATTEMPT) {
+            throw 'Candidate provenance does not match the successful preparation run.'
+          }
+          if ($env:CANDIDATE_ARTIFACT_DIGEST -notmatch '^sha256:[a-f0-9]{64}
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      # The release job updates the preview/stable manifest using GITHUB_TOKEN.
+      # Those commits do not start a second workflow, so deploy the latest main
+      # tree here as an explicit dependent job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+      - name: Validate updated website links and manifest
+        run: node scripts/check-website.mjs
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6
+      - name: Upload website with the new updater manifest
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
+        with:
+          name: fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}
+          path: docs
+      - name: Wait for release Pages artifact registration
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
+        env:
+          EXPECTED_ARTIFACT_NAME: fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}
         with:
           script: |
-            const fs = require('fs');
-            const crypto = require('crypto');
-            const version = process.env.RELEASE_VERSION;
-            const channel = process.env.RELEASE_CHANNEL;
-            const installerPath = 'build/release/FartClock-Setup.exe';
-            const manifest = JSON.parse(fs.readFileSync('build/release/updater-manifest.json', 'utf8'));
-            const sha256 = crypto.createHash('sha256').update(fs.readFileSync(installerPath)).digest('hex');
-            const tag = `v${version}`;
-            const release = await github.rest.repos.getReleaseByTag({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              tag
-            });
-            const { finalizePublishedManifest } = require(process.env.GITHUB_WORKSPACE + '/scripts/release-publication.cjs');
-            const publishedManifest = finalizePublishedManifest({
-              release: release.data,
-              manifest,
-              version,
-              channel,
-              repository: context.repo.owner + '/' + context.repo.repo,
-              installerSha256: sha256,
-              assetSizes: {
-                installer: fs.statSync(installerPath).size,
-                finder: fs.statSync('build/release/FartClock-Finder.zip').size,
-                checksums: fs.statSync('build/release/SHA256SUMS.txt').size
+            const expectedName = process.env.EXPECTED_ARTIFACT_NAME;
+            const deadline = Date.now() + 30000;
+            while (Date.now() < deadline) {
+              const response = await github.rest.actions.listWorkflowRunArtifacts({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                run_id: context.runId,
+                per_page: 100
+              });
+              const matches = response.data.artifacts.filter(
+                artifact => artifact.name === expectedName && !artifact.expired
+              );
+              if (matches.length === 1) {
+                core.info(`Release Pages artifact ${expectedName} is visible to the deploy API.`);
+                return;
               }
-            });
-            const path = `docs/updates/${channel}.json`;
-            let sha;
-            try {
-              const existing = await github.rest.repos.getContent({owner: context.repo.owner, repo: context.repo.repo, path, ref: context.payload.repository.default_branch});
-              sha = existing.data.sha;
-            } catch (error) {
-              if (error.status !== 404) throw error;
+              if (matches.length > 1) {
+                throw new Error(`Expected one release Pages artifact named ${expectedName}; found ${matches.length}.`);
+              }
+              await new Promise(resolve => setTimeout(resolve, 1000));
             }
-            await github.rest.repos.createOrUpdateFileContents({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              path,
-              message: `chore: publish ${channel} update manifest for ${version}`,
-              content: Buffer.from(JSON.stringify(publishedManifest, null, 2) + '\n').toString('base64'),
-              sha,
-              branch: context.payload.repository.default_branch
-            });
+            throw new Error(`Release Pages artifact ${expectedName} was not visible within 30 seconds.`);
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        with:
+          artifact_name: fartclock-release-pages-${{ github.run_id }}-${{ github.run_attempt }}
+) {
+            throw 'Preflight did not verify a valid immutable GitHub artifact digest.'
+          }
+          $hashes = @{
+            'FartClock-Setup.exe' = $candidate.setupSha256
+            'FartClock-Finder.zip' = $candidate.finderSha256
+            'SHA256SUMS.txt' = $candidate.checksumsSha256
+            'updater-manifest.json' = $candidate.manifestSha256
+            'RELEASE-NOTES.md' = $candidate.releaseNotesSha256
+          }
+          foreach ($name in $hashes.Keys) {
+            $actual = (Get-FileHash -LiteralPath (Join-Path 'build/release' $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $hashes[$name]) { throw "Candidate file digest mismatch: $name" }
+          }
+          ./scripts/check-assets.ps1 -RequireSoundLibrary
+          ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -FinderPackagePath 'build/release/FartClock-Finder.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt' -Version $env:RELEASE_VERSION
+          node scripts/release-manifest.cjs validate-candidate --manifest 'build/release/updater-manifest.json' --repository "$env:GITHUB_REPOSITORY" --channel "$env:RELEASE_CHANNEL"
+          if ($LASTEXITCODE -ne 0) { throw 'Downloaded manifest candidate validation failed.' }
+          $manifest = Get-Content -LiteralPath 'build/release/updater-manifest.json' -Raw | ConvertFrom-Json
+          $setupHash = (Get-FileHash -LiteralPath 'build/release/FartClock-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($manifest.version -ne $env:RELEASE_VERSION -or $manifest.sha256 -ne $setupHash -or $manifest.published -ne $false -or $manifest.publishedAt -ne '') {
+            throw 'Unpublished manifest does not match the exact downloaded Setup.exe and release inputs.'
+          }
+          node scripts/release-notes.cjs --version "$env:RELEASE_VERSION" --channel "$env:RELEASE_CHANNEL" --validation "$env:RELEASE_VALIDATION" --output 'build/release/EXPECTED-RELEASE-NOTES.md'
+          if ($LASTEXITCODE -ne 0) { throw 'Expected release-note regeneration failed.' }
+          $expectedNotes = [System.IO.File]::ReadAllText((Join-Path (Get-Location) 'build/release/EXPECTED-RELEASE-NOTES.md'))
+          $candidateNotes = [System.IO.File]::ReadAllText((Join-Path (Get-Location) 'build/release/RELEASE-NOTES.md'))
+          if ($expectedNotes -cne $candidateNotes) { throw 'Candidate release notes differ from the current tested release-note generator.' }
+          Remove-Item -LiteralPath 'build/release/EXPECTED-RELEASE-NOTES.md' -Force
+
 
   deploy-site:
     needs: release
