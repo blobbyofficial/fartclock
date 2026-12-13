@@ -177,6 +177,7 @@ assert.ok(
   'Preflight must expose the candidate outputs consumed by publication'
 );
 assert.match(releaseWorkflow, /target_commitish: \$\{\{ github\.sha \}\}/, 'The published release tag must point to the exact commit from which the reviewed candidate was built');
+assert.match(releaseWorkflow, /repos\.getCommit\([\s\S]*?ref: tag[\s\S]*?taggedCommit\.data\.sha !== context\.sha/, 'Updater publication must verify the created tag resolves to the reviewed candidate commit');
 assert.match(releaseWorkflow, /deploy-site:\n    needs: release/, 'Pages deployment must wait for successful release publication');
 
 for (const [name, workflow] of [['CI', ci], ['Windows build', build], ['Pages', pages]]) {
