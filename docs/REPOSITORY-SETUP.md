@@ -39,7 +39,7 @@ No release is created by normal pushes or by the website deployment workflow. Th
 - `WINDOWS-TESTED` after physical QA for a validated release, or `ALPHA-TESTING-DEFERRED` for the first `preview` alpha only.
 - Explicit `PUBLISH` confirmation and the repository owner's review of the unvalidated-alpha risk.
 
-Do not provide the release acknowledgements until the pre-release implementation, security, automated CI/package and owner-approval gates are complete. The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` is used; all physical QA remains open and must be completed before stable. The workflow builds the Windows apps and Inno Setup installer, runs automated checks, creates checksums, publishes release assets and refreshes the correct update feed.
+Do not provide the release acknowledgements until the pre-release implementation, security, automated CI/package and owner-approval gates are complete. The first preview alpha is deliberately unvalidated if `ALPHA-TESTING-DEFERRED` is used; all physical QA remains open and must be completed before stable. The release-preflight change on `development` now checks the authenticated dispatch actor against the repository owner's login; a typed `PUBLISH` value from another writer is rejected. **This change is not active for default-branch release dispatches until it has been reviewed and merged to `main`.** Do not dispatch a release while that default-branch integration and the external `github-pages` required-reviewer configuration remain outstanding. The workflow builds the Windows apps and Inno Setup installer, runs automated checks, creates checksums, publishes release assets and refreshes the correct update feed.
 
 ## Maintainer tasks
 
