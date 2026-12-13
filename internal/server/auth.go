@@ -436,8 +436,9 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			return
 		}
 		// Never accept remote controller credentials over unencrypted HTTP.
-		// The current host listener is HTTP-only, so this keeps remote control
-		// unavailable until a trusted HTTPS transport is implemented.
+		// The local dashboard's HTTP listener does not carry remote commands;
+		// only the separate, certificate-pinned HTTPS listener reaches this
+		// authenticated controller/API path.
 		if r.TLS == nil {
 			writeError(w, http.StatusForbidden, "remote control requires HTTPS; this host currently serves plain HTTP")
 			return
