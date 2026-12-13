@@ -220,6 +220,8 @@ assert.match(releaseWorkflow, /if \(operation === 'prepare'\)[\s\S]*?Preparation
 assert.match(releaseWorkflow, /GITHUB_TRIGGERING_ACTOR[\s\S]*?String\(triggeringActor \|\| ''\)\.toLowerCase\(\) !== String\(ownerLogin\)\.toLowerCase\(\)/, 'Re-runs must also be dispatched by the repository owner');
 assert.match(releaseWorkflow, /candidate\.workflow_id !== currentRun\.data\.workflow_id/, 'The selected candidate must come from this release workflow');
 assert.match(releaseWorkflow, /candidate\.head_sha !== context\.sha/, 'Publication must reject candidates from a stale default-branch commit');
+assert.match(releaseWorkflow, /const defaultBranchRef = await github\.rest\.git\.getRef[\s\S]*?defaultBranchRef\.data\.object\.sha !== context\.sha/, 'Preparation and publication must reject a default branch that moved after dispatch');
+assert.match(releaseWorkflow, /release:[\s\S]*?ref: \$\{\{ github\.sha \}\}/, 'Publication must check out the exact workflow-dispatch commit used to prepare the candidate');
 assert.match(releaseWorkflow, /candidate\.actor\.login[\s\S]*?ownerLogin/, 'Only an owner-built candidate can be published');
 assert.match(releaseWorkflow, /listWorkflowRunArtifacts[\s\S]*?matches\.length !== 1[\s\S]*?matches\[0\]\.digest/, 'Publication must select one unexpired artifact with a verified SHA-256 digest');
 assert.ok(releaseWorkflow.includes('FartClock-Release-Candidate-${{ github.run_id }}-${{ github.run_attempt }}'), 'Each candidate artifact must have a run/attempt-specific immutable name');
