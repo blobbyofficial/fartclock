@@ -619,16 +619,9 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 		if requestHost, _, err := net.SplitHostPort(r.Host); err == nil && requestHost != "" {
 			hostname = requestHost
 		}
-	} else {
-		if !s.isHostLocalRequest(r) {
-			writeError(w, http.StatusForbidden, "remote connections require HTTPS")
-			return
-		}
-		// Keep host-local dashboard links on loopback. The dashboard uses
-		// location.hostname to distinguish the Victim UI from a remote
-		// controller session; returning the mDNS name here misclassifies the
-		// host's own browser as an unpaired controller.
-		hostname = "127.0.0.1"
+	} else if !s.isHostLocalRequest(r) {
+		writeError(w, http.StatusForbidden, "remote connections require HTTPS")
+		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{
 		"url": fmt.Sprintf("%s://%s:%d", scheme, hostname, port),
