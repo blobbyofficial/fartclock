@@ -34,8 +34,8 @@ The published `v0.1.0-alpha.1` does not expose remote controller access. The dev
 - [x] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build. Source and automated coverage: disabled by default, enablement refused over HTTP, pairing refused without TLS, every remote API gated by HTTPS + approved credential.
 - [x] Keep the dashboard restricted to the host computer for the first alpha. Source and automated coverage: loopback requests require a localhost/loopback Host; the host's own mDNS/interface-address request is allowed only when its TCP peer IP equals the accepted socket's local IP and Host matches the configured mDNS name or that same local IP; other LAN peers and spoofed Host headers are denied. Remote controller APIs and pairing remain fail-closed over plain HTTP.
 - [x] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions as defence in depth. Includes exact installation-host/host-interface validation, same-subnet source checks, same-origin mutation checks and regression coverage for an attacker-controlled Host sent from a host-assigned LAN address.
-- [x] Ensure Finder discovery does not grant permission or control. Finder only discovers a host and opens its dashboard URL; every remote controller API still requires approved pairing credentials over TLS.
-- [x] Keep security/privacy claims accurate for the host-only alpha in README.md and SECURITY.md; both state that Finder is discovery-only and remote dashboard control/pairing are unavailable.
+- [x] Ensure discovery alone grants no permission or control. Villain access requires certificate-pinned HTTPS, a matching TLS verification code and explicit approval on the host.
+- [x] Keep security/privacy claims accurate: the published alpha.1 remains host-only, while current development has a separate Villain controller and host-approved HTTPS API.
 - [x] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog and release scope; plain HTTP is never used for reusable remote credentials.
 
 ### Current development controller architecture (PR #16)
