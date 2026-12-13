@@ -2,6 +2,7 @@ package controller
 
 import (
 	"strings"
+	"time"
 	"testing"
 
 	"github.com/blobbyofficial/fartclock/internal/config"
