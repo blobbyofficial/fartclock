@@ -45,7 +45,7 @@ Do not provide the release acknowledgements until the pre-release implementation
 
 - Review [MASTER-DEVELOPMENT-STATUS.md](MASTER-DEVELOPMENT-STATUS.md) for implementation and verification status.
 - Complete [RELEASE-CHECKLIST.md](RELEASE-CHECKLIST.md) before publishing alpha.
-- The icon is already canonical. Import the four normalized WAVs with `pwsh ./scripts/import-sound-library.ps1 -ArchivePath ./fartclock-audio-asset-handoff.zip -Force`, then run `./scripts/check-assets.ps1` and `./scripts/check-assets.ps1 -RequireSoundLibrary`. The manual release workflow enforces the latter. The installer already contains the checked-by-default, deselectable “Additional sound effects” component; Windows CI exercises install, upgrade, uninstall and opt-out using temporary PCM fixtures. Commit only the six validated WAV files produced by the importer, not the ZIP handoff itself.
+- The icon is already canonical. The four creator-supplied WAVs and synchronized Fart 1 defaults are now committed in [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a); no import is needed for the current development head. Windows CI runs `check-assets.ps1 -RequireSoundLibrary` and the real-WAV installer lifecycle smoke (per-user copy/byte parity, upgrade/uninstall preservation and component opt-out). To intentionally replace the sound library in a future update, use the existing checksum-verified importer with the original prepared ZIP, then run both asset checks. Commit only the six validated WAV files, never the ZIP handoff.
 - Configure a legitimate Authenticode signing certificate when one is available. Do not pack or obfuscate the executables to try to evade antivirus detection.
 
 
