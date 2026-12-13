@@ -60,21 +60,32 @@ func run()error{
 	if err!=nil{return fmt.Errorf("start Villain notification-area icon: %w",err)}
 	defer tray.Stop()
 
-	if !hasArgument("--background"){
-		if err:=windows.OpenURL(local.URL());err!=nil{
-			log.Printf("could not open local Villain interface: %v",err)
-			return err
+	if !hasArgument("--background") {
+		if err := windows.OpenURL(local.URL()); err != nil {
+			log.Printf("could not open local Villain interface: %v", err)
+			windows.ShowMessage("FartClock Villain is still running in the notification area, but Windows could not open its local interface. Choose Open from the tray menu to retry.", "FartClock Villain")
 		}
 	}
 	log.Printf("Villain interface is running locally at %s",local.URL())
 	for action:=range tray.Events{
 		switch action{
 		case "open":
-			if err:=windows.OpenURL(local.URL());err!=nil{log.Printf("open Villain interface: %v",err)}
+			if err := windows.OpenURL(local.URL()); err != nil {
+				log.Printf("open Villain interface: %v", err)
+				windows.ShowMessage("Windows could not open the FartClock Villain interface. Check that a default browser is configured, then try again.", "FartClock Villain")
+			}
 		case "scan":
-			hosts,err:=app.Scan(1600*time.Millisecond)
-			if err!=nil{log.Printf("network discovery: %v",err)}else{log.Printf("discovered %d FartClock host(s)",len(hosts))}
-			_ = windows.OpenURL(local.URL())
+			hosts, err := app.Scan(1600 * time.Millisecond)
+			if err != nil {
+				log.Printf("network discovery: %v", err)
+				windows.ShowMessage("FartClock Villain could not scan for hosts. Check local network access and try again.", "FartClock Villain")
+			} else {
+				log.Printf("discovered %d FartClock host(s)", len(hosts))
+			}
+			if err := windows.OpenURL(local.URL()); err != nil {
+				log.Printf("open Villain interface after scan: %v", err)
+				windows.ShowMessage("The host scan finished, but Windows could not open the Villain interface. Choose Open from the tray menu to retry.", "FartClock Villain")
+			}
 		case "exit":
 			log.Print("Villain exiting")
 			return nil
