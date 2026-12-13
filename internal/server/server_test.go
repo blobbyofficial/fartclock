@@ -1431,3 +1431,43 @@ func TestUpdateInstallCannotUseStaleManifestDuringNewCheck(t *testing.T) {
 		t.Fatal("update check did not finish")
 	}
 }
+
+
+func TestConnectReturnsLoopbackURLForHostLocalHTTP(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), pcmWAV(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error { return nil }, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	api := New(manager, sounds, "test", nil)
+	api.SetHostname("fartclock-example.local")
+	request := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:47821/api/connect", nil)
+	request.RemoteAddr = "127.0.0.1:12345"
+	response := httptest.NewRecorder()
+	api.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("GET /api/connect returned %d: %s", response.Code, response.Body.String())
+	}
+
+	var result struct {
+		URL      string `json:"url"`
+		Hostname string `json:"hostname"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatalf("decode connect response: %v", err)
+	}
+	wantURL := fmt.Sprintf("http://127.0.0.1:%d", config.DefaultHTTPPort)
+	if result.URL != wantURL || result.Hostname != "127.0.0.1" {
+		t.Fatalf("host-local connect response=(%q, %q), want (%q, %q)",
+			result.URL, result.Hostname, wantURL, "127.0.0.1")
+	}
+}
