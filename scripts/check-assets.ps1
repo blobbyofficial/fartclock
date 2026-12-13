@@ -58,7 +58,8 @@ if ($villainHtml -notmatch 'id="controllerGate"' -or
 if ($villainJs -notmatch 'FARTCLOCK_ROLE === .controller.' -or
     $villainJs -notmatch '/api/local/scan' -or
     $villainJs -notmatch '/api/local/pair/confirm' -or
-    $villainJs -notmatch '/api/local/disconnect') {
+    $villainJs -notmatch '/api/local/disconnect' -or
+    $villainJs -notmatch '/api/local/pair/cancel') {
   throw 'Villain UI must use its own local controller API for discovery, pairing and disconnect.'
 }
 if ($villainConfig -notmatch "FARTCLOCK_ROLE = 'controller'") {
