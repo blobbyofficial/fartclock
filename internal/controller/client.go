@@ -253,6 +253,21 @@ func (c *HostClient) CompletePairing(ctx context.Context, session PairingSession
 
 // Request exposes only the host's named controller APIs. Arbitrary URLs,
 // host-management routes and proxy targets are never accepted.
+func (c *HostClient) CancelPairing(ctx context.Context, requestID string) error {
+	if requestID == "" {
+		return errors.New("pairing request ID is required")
+	}
+	payload, _ := json.Marshal(map[string]string{"requestId": requestID})
+	response, body, err := c.request(ctx, http.MethodPost, "/api/pair/cancel", "application/json", bytes.NewReader(payload), false)
+	if err != nil {
+		return err
+	}
+	if response.StatusCode != http.StatusOK {
+		return remoteError(response.StatusCode, body)
+	}
+	return nil
+}
+
 func (c *HostClient) Request(ctx context.Context, method, route, contentType string, body io.Reader) (*http.Response, error) {
 	if !allowedControllerRoute(method, route) {
 		return nil, errors.New("controller API route is not permitted")
