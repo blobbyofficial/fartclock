@@ -39,6 +39,7 @@ type Application struct {
 	selectedAd discovery.Advertisement
 	selectedPaired bool
 	pairing *PairingProgress
+	discoverHosts func(time.Duration) ([]discovery.Advertisement,error)
 }
 
 func NewApplication(vaultPath string) (*Application,error) {
@@ -48,12 +49,15 @@ func NewApplication(vaultPath string) (*Application,error) {
 		vaultPath:vaultPath,
 		vault:vault,
 		discovered:make(map[string]discovery.Advertisement),
+		discoverHosts:DiscoverHosts,
 	},nil
 }
 
 func (a *Application) Scan(timeout time.Duration) ([]discovery.Advertisement,error) {
 	if timeout<=0||timeout>10*time.Second{timeout=1500*time.Millisecond}
-	found,err:=DiscoverHosts(timeout)
+	discover:=a.discoverHosts
+	if discover==nil{discover=DiscoverHosts}
+	found,err:=discover(timeout)
 	if err!=nil{return nil,err}
 	a.mu.Lock()
 	defer a.mu.Unlock()
