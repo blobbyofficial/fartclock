@@ -1051,6 +1051,59 @@ func TestCommandRejectsRapidPlayRequestsWhilePlaybackIsActive(t *testing.T) {
 	}
 }
 
+func TestRemotePlaybackActivityUsesAuthenticatedControllerName(t *testing.T) {
+	api := newPairingTestServer(t)
+	if err := os.WriteFile(filepath.Join(api.soundDir, "default.wav"), pcmWAV(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	enableRemoteControlForTest(t, api)
+	_, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Kitchen tablet")
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"https://fartclock.local:47823/api/command",
+		strings.NewReader(\`{"action":"play"}\`),
+	)
+	request.RemoteAddr = "192.0.2.20:45678"
+	request.TLS = testPairingTLSState(t)
+	request.AddCookie(cookie)
+	// A caller-controlled header must never be accepted as device identity.
+	request.Header.Set("X-FartClock-Controller-Name", "Spoofed laptop")
+
+	response := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(api.command)).ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("authenticated remote playback returned %d: %s", response.Code, response.Body.String())
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, event := range api.manager.State().Events {
+			if event.Result != "completed" || event.Source != "remote" {
+				continue
+			}
+			if event.ControllerName != "Kitchen tablet" {
+				t.Fatalf("remote playback used an untrusted controller name: %#v", event)
+			}
+			if event.Trigger != "Remote play" || event.Sound != "default.wav" {
+				t.Fatalf("remote playback event is missing trigger or sound metadata: %#v", event)
+			}
+			encoded, err := json.Marshal(event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, privateValue := range []string{cookie.Value, "192.0.2.20", "Spoofed laptop"} {
+				if strings.Contains(string(encoded), privateValue) {
+					t.Fatalf("remote playback event leaked private/untrusted value %q: %s", privateValue, encoded)
+				}
+			}
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("completed remote playback event was not recorded")
+}
+
 func TestCommandRejectsMalformedInputAndWrongMethods(t *testing.T) {
 	api := newPairingTestServer(t)
 	before := api.manager.State()
