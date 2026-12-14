@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 const maxStartupFailureBytes = 4 << 10
@@ -22,7 +23,7 @@ func WriteStartupFailure(path string, failure error) error {
 	}
 	if len(message) > maxStartupFailureBytes-1 {
 		message = message[:maxStartupFailureBytes-1]
-		for !strings.ToValidUTF8(message, "").ValidUTF8() {
+		for !utf8.ValidString(message) {
 			message = message[:len(message)-1]
 		}
 	}
