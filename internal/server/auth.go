@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -95,6 +96,17 @@ type renameControllerBody struct {
 
 type remoteControlBody struct {
 	Enabled *bool `json:"enabled"`
+}
+
+type authenticatedControllerContextKey struct{}
+
+type authenticatedControllerIdentity struct {
+	Name string
+}
+
+func authenticatedControllerFromContext(ctx context.Context) (authenticatedControllerIdentity, bool) {
+	identity, ok := ctx.Value(authenticatedControllerContextKey{}).(authenticatedControllerIdentity)
+	return identity, ok && strings.TrimSpace(identity.Name) != ""
 }
 
 type publicController struct {
@@ -453,24 +465,39 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			return
 		}
 		cookie, err := r.Cookie(controllerCookieName)
-		if err != nil || !s.validControllerCredential(cookie.Value) {
+		if err != nil {
 			writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
 			return
 		}
-		next.ServeHTTP(w, r)
+		controllerName, ok := s.controllerNameForCredential(cookie.Value)
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
+			return
+		}
+		identity := authenticatedControllerIdentity{Name: controllerName}
+		ctx := context.WithValue(r.Context(), authenticatedControllerContextKey{}, identity)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
 func (s *Server) validControllerCredential(token string) bool {
+	_, ok := s.controllerNameForCredential(token)
+	return ok
+}
+
+// controllerNameForCredential validates the same protected cookie used by the
+// remote API and returns only the trusted, user-facing name. The token itself
+// never leaves this function and is never attached to request context.
+func (s *Server) controllerNameForCredential(token string) (string, bool) {
 	if token == "" || len(token) > 128 {
-		return false
+		return "", false
 	}
 	hash := hashCredential(token)
 	now := time.Now()
 	s.auth.mu.Lock()
 	defer s.auth.mu.Unlock()
 	if !s.auth.store.RemoteControlEnabled || s.auth.loadErr != nil {
-		return false
+		return "", false
 	}
 	for i := range s.auth.store.Controllers {
 		controller := &s.auth.store.Controllers[i]
@@ -478,7 +505,7 @@ func (s *Server) validControllerCredential(token string) bool {
 			continue
 		}
 		if !controller.ExpiresAt.After(now) {
-			return false
+			return "", false
 		}
 		if now.Sub(controller.LastSeenAt) >= time.Minute || controller.LastSeenAt.IsZero() {
 			previousLastSeen := controller.LastSeenAt
@@ -489,9 +516,9 @@ func (s *Server) validControllerCredential(token string) bool {
 				controller.LastSeenAt = previousLastSeen
 			}
 		}
-		return true
+		return controller.Name, true
 	}
-	return false
+	return "", false
 }
 
 func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
