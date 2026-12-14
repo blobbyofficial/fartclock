@@ -59,6 +59,18 @@ func TestNewHostClientRequiresValidatedTLSAdvertisement(t *testing.T) {
 	if _, err := NewHostClient(ad, "", ""); err != nil {
 		t.Fatalf("valid discovery advertisement rejected: %v", err)
 	}
+	for _, length := range []int{32, 128} {
+		client, err := NewHostClient(ad, "", strings.Repeat("t", length))
+		if err != nil {
+			t.Fatalf("valid %d-byte saved controller credential rejected: %v", length, err)
+		}
+		client.Close()
+	}
+	for _, length := range []int{31, 129} {
+		if _, err := NewHostClient(ad, "", strings.Repeat("t", length)); err == nil {
+			t.Fatalf("invalid %d-byte saved controller credential was accepted", length)
+		}
+	}
 	cases := []struct {
 		name string
 		edit func(*discovery.Advertisement)
