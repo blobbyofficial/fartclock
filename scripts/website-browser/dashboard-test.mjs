@@ -186,9 +186,15 @@ async function main() {
       };
     } else if (method === 'POST' && pathname === '/api/sounds') {
       soundUploadRequests += 1;
+      const multipartBody = request.postDataBuffer()?.toString('latin1') || '';
       await new Promise(resolve => setTimeout(resolve, 150));
-      status = 201;
-      payload = { name: 'progress-test.wav' };
+      if (multipartBody.includes('invalid-format.wav')) {
+        status = 400;
+        payload = { error: 'Only uncompressed PCM WAV files are supported.' };
+      } else {
+        status = 201;
+        payload = { name: 'progress-test.wav' };
+      }
     } else if (method === 'GET' && pathname === '/api/host/diagnostics') {
       diagnosticsExportRequests += 1;
       payload = {
@@ -548,6 +554,19 @@ async function main() {
     'selecting a WAV should submit exactly one upload request');
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'upload progress should be hidden once the request completes');
+
+  await page.locator('#soundUpload').setInputFiles({
+    name: 'invalid-format.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.from('not a supported WAV')
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('#uploadStatus')?.textContent.includes('Only uncompressed PCM WAV files are supported.')
+  );
+  assert.equal(soundUploadRequests, 2,
+    'server-side WAV validation should be displayed after the second upload request');
+  assert.equal(await page.locator('#uploadProgress').isHidden(), true,
+    'upload progress should be hidden after a rejected upload');
 
   // The host-only diagnostics action downloads a summary and does not expose
   // a second activity feed or sound payload through the browser request.
