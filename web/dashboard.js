@@ -361,7 +361,7 @@
         return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${esc(item.remoteIP)} · Expires ${new Date(item.expiresAt).toLocaleTimeString()}</small>${verification}</div>${status}</div>`;
       }).join('') : '<div class="empty-state">No pending requests.</div>';
       const controllers = data.controllers || [];
-      $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
+      $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-rename-controller="${esc(item.id)}" data-controller-name="${esc(item.name)}">Rename</button><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
     } catch (error) { if (!silent) toast(error.message, true); }
   }
   async function refreshStartup() {
@@ -544,7 +544,44 @@
   });
   $('refreshDevices').addEventListener('click',refreshHostDevices);
   $('pendingPairings').addEventListener('click',async event=>{const approve=event.target.closest('[data-approve-pair]');const deny=event.target.closest('[data-deny-pair]');if(!approve&&!deny)return;const requestId=(approve||deny).dataset.approvePair||(approve||deny).dataset.denyPair;const route=approve?'/api/host/pairings/approve':'/api/host/pairings/deny';try{await api(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId})});await refreshHostDevices();toast(approve?'Device approved.':'Pairing request cancelled or denied.');}catch(error){toast(error.message,true);}});
-  $('controllerList').addEventListener('click',async event=>{const button=event.target.closest('[data-revoke-controller]');if(!button)return;if(!confirm('Revoke this device? Its current session will stop working immediately.'))return;try{await api('/api/host/devices/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({controllerId:button.dataset.revokeController})});await refreshHostDevices();toast('Device access revoked.');}catch(error){toast(error.message,true);}});
+  $('controllerList').addEventListener('click', async event => {
+    const rename = event.target.closest('[data-rename-controller]');
+    if (rename) {
+      const currentName = rename.dataset.controllerName || '';
+      const requestedName = window.prompt('Rename this paired device (up to 48 characters):', currentName);
+      if (requestedName === null) return;
+      if (!requestedName.trim()) {
+        toast('Enter a name for this device.', true);
+        return;
+      }
+      try {
+        await api('/api/host/devices/rename', {
+          method: 'POST',
+          headers: {'Content-Type':'application/json'},
+          body: JSON.stringify({controllerId: rename.dataset.renameController, name: requestedName})
+        });
+        await refreshHostDevices();
+        toast('Device name updated.');
+      } catch (error) {
+        toast(error.message, true);
+      }
+      return;
+    }
+    const button = event.target.closest('[data-revoke-controller]');
+    if (!button) return;
+    if (!confirm('Revoke this device? Its current session will stop working immediately.')) return;
+    try {
+      await api('/api/host/devices/revoke', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({controllerId:button.dataset.revokeController})
+      });
+      await refreshHostDevices();
+      toast('Device access revoked.');
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
   $('revokeAllDevices').addEventListener('click',async()=>{if(!confirm('Revoke every paired device? All remote sessions will stop working immediately.'))return;try{await api('/api/host/devices/revoke-all',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('All remote devices have been revoked.');}catch(error){toast(error.message,true);}});
   $('resetTrustStore').addEventListener('click',async()=>{if(!confirm('Reset the trust store? This removes all paired devices and leaves remote control disabled.'))return;try{await api('/api/host/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('Trust store reset.');}catch(error){toast(error.message,true);}});
   $('copyAddress').addEventListener('click',async()=>{if(!dashboardURL)return;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(dashboardURL);}else{const input=document.createElement('textarea');input.value=dashboardURL;input.setAttribute('readonly','');input.className='copy-fallback-input';document.body.appendChild(input);input.select();const copied=document.execCommand('copy');input.remove();if(!copied)throw new Error('copy unavailable');}toast('Dashboard address copied.');}catch{toast('Copy failed. Use the address shown here.',true);}}); $('refreshActivity').addEventListener('click',refresh);
