@@ -1418,3 +1418,172 @@ func TestStateIncludesWAVDurationWhenAvailable(t *testing.T) {
 	}
 	t.Fatal("sound with a valid WAV duration was not included in state")
 }
+
+
+
+func TestPlaybackActivityIncludesSourceSoundOutcomeAndController(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finish := func() { releaseOnce.Do(func() { close(release) }) }
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		close(started)
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		finish()
+		m.Close()
+	})
+
+	original := PlaybackAttribution{
+		Source: "remote", Trigger: "Remote play", ControllerName: "Kitchen tablet",
+	}
+	if err := m.PlayWithAttribution(original); err != nil {
+		t.Fatalf("remote playback rejected: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("remote playback did not reach the audio player")
+	}
+
+	other := PlaybackAttribution{
+		Source: "remote", Trigger: "Remote play", ControllerName: "Office laptop",
+	}
+	if err := m.PlayWithAttribution(other); !errors.Is(err, ErrPlaybackBusy) {
+		t.Fatalf("second remote request returned %v, want ErrPlaybackBusy", err)
+	}
+
+	state := m.State()
+	var sawStarted, sawBlocked bool
+	for _, event := range state.Events {
+		if event.Result == "started" && event.Source == "remote" {
+			sawStarted = true
+			if event.Trigger != "Remote play" || event.Sound != "default.wav" ||
+				event.ControllerName != "Kitchen tablet" {
+				t.Fatalf("started playback attribution is incomplete: %#v", event)
+			}
+		}
+		if event.Result == "blocked" && event.Source == "remote" {
+			sawBlocked = true
+			if event.ControllerName != "Office laptop" || event.Sound != "default.wav" ||
+				event.Reason != "Another sound was already playing" {
+				t.Fatalf("blocked playback attribution is incomplete: %#v", event)
+			}
+		}
+	}
+	if !sawStarted || !sawBlocked {
+		t.Fatalf("activity log missing start or blocked outcome: started=%v blocked=%v events=%#v", sawStarted, sawBlocked, state.Events)
+	}
+
+	finish()
+	deadline := time.Now().Add(time.Second)
+	for m.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().Playing {
+		t.Fatal("playback did not finish after the player was released")
+	}
+	for _, event := range m.State().Events {
+		if event.Result == "completed" && event.Source == "remote" {
+			if event.Trigger != "Remote play" || event.Sound != "default.wav" ||
+				event.ControllerName != "Kitchen tablet" {
+				t.Fatalf("completed playback attribution is incomplete: %#v", event)
+			}
+			return
+		}
+	}
+	t.Fatal("completed remote playback event was not recorded")
+}
+
+func TestInputPlaybackActivityRecordsTriggerWithoutForegroundApp(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.KeyboardEnabled = true
+	settings.KeyboardKey = "F8"
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	m.HandleInput("keyboard", "F8", "private-browser.exe")
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, event := range m.State().Events {
+			if event.Result == "completed" && event.Source == "keyboard" {
+				if event.Trigger != "Keyboard · F8" || event.Sound != "default.wav" {
+					t.Fatalf("keyboard activity metadata is incomplete: %#v", event)
+				}
+				if strings.Contains(event.Message, "private-browser.exe") ||
+					strings.Contains(event.Reason, "private-browser.exe") {
+					t.Fatalf("foreground application leaked into activity history: %#v", event)
+				}
+				return
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("keyboard playback activity was not completed")
+}
+
+func TestLocalPlaybackAttributionCannotIncludeRemoteControllerName(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	if err := m.PlayWithAttribution(PlaybackAttribution{
+		Source: "dashboard", Trigger: "Dashboard play", ControllerName: "Spoofed controller",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, event := range m.State().Events {
+			if event.Result == "started" && event.Source == "dashboard" {
+				if event.ControllerName != "" {
+					t.Fatalf("local dashboard event accepted a remote controller name: %#v", event)
+				}
+				return
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("local playback start event was not recorded")
+}
