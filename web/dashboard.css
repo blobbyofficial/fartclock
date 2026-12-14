@@ -59,3 +59,8 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 
 .panel-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:480px){.panel-heading{flex-wrap:wrap;gap:12px}.panel-actions{width:100%}.panel-actions .button{flex:1}}
+
+
+.upload-progress{display:block;width:min(100%,230px);height:8px;margin:8px auto 0;accent-color:var(--accent);border:0;border-radius:99px;overflow:hidden}
+.upload-progress[hidden]{display:none}
+.upload-panel .upload-button[aria-disabled="true"]{opacity:.55;pointer-events:none}
