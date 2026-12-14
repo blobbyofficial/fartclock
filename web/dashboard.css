@@ -64,3 +64,27 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 .upload-progress{display:block;width:min(100%,230px);height:8px;margin:8px auto 0;accent-color:var(--accent);border:0;border-radius:99px;overflow:hidden}
 .upload-progress[hidden]{display:none}
 .upload-panel .upload-button[aria-disabled="true"]{opacity:.55;pointer-events:none}
+
+
+.event-row{grid-template-columns:88px minmax(0,1fr) auto;align-items:start}
+.event-time{padding-top:2px}
+.event-content{display:grid;gap:6px;min-width:0}
+.event-heading{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;min-width:0}
+.event-kind{display:inline-flex;align-items:center;flex:none;background:#29281f;border-radius:5px;padding:3px 6px;color:var(--accent2);font-size:9px;line-height:1.2}
+.event-message{font-size:11px;line-height:1.45;min-width:0}
+.event-details{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0}
+.event-meta{display:inline-flex;max-width:100%;overflow-wrap:anywhere;padding:3px 6px;border:1px solid #34332b;border-radius:6px;background:#20201b;color:var(--muted);font-size:9px;line-height:1.35}
+.event-source{color:var(--accent2);border-color:#55472b;background:#262319}
+.event-reason{flex-basis:100%;color:var(--dim);font-size:10px;line-height:1.45;overflow-wrap:anywhere}
+.event-result{align-self:start;white-space:nowrap;padding:4px 7px;border:1px solid var(--line);border-radius:99px;background:#24241f;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.25px}
+.event-result-started{color:var(--accent2);border-color:#67532b;background:#282419}
+.event-result-completed{color:var(--green);border-color:#385442;background:#1e2921}
+.event-result-blocked,.event-result-failed{color:var(--red);border-color:#66413b;background:#2b201e}
+.event-result-skipped{color:var(--muted);border-style:dashed}
+@media(max-width:480px){
+  .event-row{grid-template-columns:minmax(0,1fr) auto;gap:5px 8px}
+  .event-time{grid-column:1;grid-row:1;padding:0}
+  .event-content{grid-column:1/-1;grid-row:2}
+  .event-result{grid-column:2;grid-row:1}
+  .event-kind{display:inline-flex}
+}
