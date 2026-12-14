@@ -64,7 +64,7 @@ func NewHostClient(ad discovery.Advertisement, savedFingerprint, token string) (
 	if savedFingerprint != "" && !strings.EqualFold(savedFingerprint, fingerprint) {
 		return nil, errors.New("the host certificate has changed since it was paired; reconnecting is blocked")
 	}
-	if token != "" && len(token) < 32 {
+	if token != "" && (len(token) < 32 || len(token) > 128) {
 		return nil, errors.New("saved controller credential has an invalid length")
 	}
 
