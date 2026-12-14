@@ -1,6 +1,8 @@
 package core
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
@@ -1302,4 +1304,117 @@ func TestInputTriggerDebouncesDuplicateHookEvents(t *testing.T) {
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("input after debounce window called player %d times, want 2", got)
 	}
+}
+
+
+func makeWAVDurationFixture(format uint16, data []byte, dataFirst, includeOddChunk bool) []byte {
+	var chunks bytes.Buffer
+	writeChunk := func(name string, contents []byte) {
+		chunks.WriteString(name)
+		_ = binary.Write(&chunks, binary.LittleEndian, uint32(len(contents)))
+		_, _ = chunks.Write(contents)
+		if len(contents)%2 != 0 {
+			_ = chunks.WriteByte(0)
+		}
+	}
+	formatChunk := make([]byte, 16)
+	binary.LittleEndian.PutUint16(formatChunk[0:2], format)
+	binary.LittleEndian.PutUint16(formatChunk[2:4], 1)
+	binary.LittleEndian.PutUint32(formatChunk[4:8], 8000)
+	binary.LittleEndian.PutUint32(formatChunk[8:12], 16000)
+	binary.LittleEndian.PutUint16(formatChunk[12:14], 2)
+	binary.LittleEndian.PutUint16(formatChunk[14:16], 16)
+
+	if includeOddChunk {
+		writeChunk("JUNK", []byte{1, 2, 3})
+	}
+	if dataFirst {
+		writeChunk("data", data)
+		writeChunk("fmt ", formatChunk)
+	} else {
+		writeChunk("fmt ", formatChunk)
+		writeChunk("data", data)
+	}
+
+	var wav bytes.Buffer
+	wav.WriteString("RIFF")
+	_ = binary.Write(&wav, binary.LittleEndian, uint32(4+chunks.Len()))
+	wav.WriteString("WAVE")
+	_, _ = wav.Write(chunks.Bytes())
+	return wav.Bytes()
+}
+
+func TestWAVDurationReadsPCMMetadataAndHandlesChunkOrder(t *testing.T) {
+	cases := []struct {
+		name string
+		dataFirst bool
+		oddChunk bool
+	}{
+		{name: "format before data"},
+		{name: "data before format", dataFirst: true},
+		{name: "odd-sized metadata chunk", oddChunk: true},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			filename := filepath.Join(t.TempDir(), "sound.wav")
+			fixture := makeWAVDurationFixture(1, make([]byte, 16000), test.dataFirst, test.oddChunk)
+			if err := os.WriteFile(filename, fixture, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := wavDurationMilliseconds(filename); got != 1000 {
+				t.Fatalf("WAV duration=%d ms, want 1000 ms", got)
+			}
+		})
+	}
+}
+
+func TestWAVDurationOmitsUnsupportedOrMalformedAudio(t *testing.T) {
+	cases := []struct {
+		name string
+		data []byte
+	}{
+		{name: "compressed format", data: makeWAVDurationFixture(3, make([]byte, 16000), false, false)},
+		{name: "truncated data", data: makeWAVDurationFixture(1, make([]byte, 16000), false, false)[:50]},
+		{name: "not RIFF", data: []byte("not a wave file")},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			filename := filepath.Join(t.TempDir(), "sound.wav")
+			if err := os.WriteFile(filename, test.data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := wavDurationMilliseconds(filename); got != 0 {
+				t.Fatalf("unsupported/malformed WAV returned %d ms, want 0", got)
+			}
+		})
+	}
+}
+
+func TestStateIncludesWAVDurationWhenAvailable(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	filename := filepath.Join(sounds, "known-duration.wav")
+	if err := os.WriteFile(filename, makeWAVDurationFixture(1, make([]byte, 16000), false, false), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	for _, sound := range manager.State().Sounds {
+		if sound.Name == "known-duration.wav" {
+			if sound.DurationMS != 1000 {
+				t.Fatalf("state duration=%d ms, want 1000 ms", sound.DurationMS)
+			}
+			return
+		}
+	}
+	t.Fatal("sound with a valid WAV duration was not included in state")
 }
