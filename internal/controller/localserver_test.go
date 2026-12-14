@@ -122,6 +122,21 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 		}
 	}
 
+	for _,method:=range []string{http.MethodPost,http.MethodDelete}{
+		request,err:=http.NewRequest(method,local.URL()+"/assets/dashboard.js",nil)
+		if err!=nil{t.Fatal(err)}
+		request.AddCookie(sessionCookie)
+		response,err:=client.Do(request)
+		if err!=nil{t.Fatal(err)}
+		_ = response.Body.Close()
+		if response.StatusCode!=http.StatusMethodNotAllowed{
+			t.Fatalf("static asset %s returned %d, want 405",method,response.StatusCode)
+		}
+		if response.Header.Get("Allow")!="GET, HEAD"{
+			t.Fatalf("static asset %s advertised Allow=%q, want GET, HEAD",method,response.Header.Get("Allow"))
+		}
+	}
+
 	request,err:=http.NewRequest(http.MethodGet,local.URL()+"/api/local/status",nil)
 	if err!=nil{t.Fatal(err)}
 	request.AddCookie(sessionCookie)
