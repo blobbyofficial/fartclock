@@ -21,6 +21,7 @@ import (
 	"github.com/blobbyofficial/fartclock/internal/builtins"
 	"github.com/blobbyofficial/fartclock/internal/config"
 	"github.com/blobbyofficial/fartclock/internal/core"
+	"github.com/blobbyofficial/fartclock/internal/diagnostics"
 	"github.com/blobbyofficial/fartclock/internal/discovery"
 	"github.com/blobbyofficial/fartclock/internal/platform/windows"
 	"github.com/blobbyofficial/fartclock/internal/server"
@@ -46,8 +47,7 @@ func main() {
 
 func persistStartupError(err error) {
 	if dir, e := config.DataDir(); e == nil {
-		_ = os.MkdirAll(dir, 0o700)
-		_ = os.WriteFile(filepath.Join(dir, "startup-error.txt"), []byte(err.Error()+"\n"), 0o600)
+		_ = diagnostics.WriteStartupFailure(filepath.Join(dir, "startup-error.txt"), err)
 	}
 }
 
@@ -65,7 +65,15 @@ func run() error {
 		log.SetOutput(logFile)
 	}
 	settingsPath := filepath.Join(dataDir, "settings.json")
+	startupFailurePath := filepath.Join(dataDir, "startup-error.txt")
+	previousStartupFailure, startupFailureReadErr := diagnostics.ReadStartupFailure(startupFailurePath)
 	var startupWarnings []string
+	if startupFailureReadErr != nil {
+		log.Printf("previous startup diagnostic could not be read: %v", startupFailureReadErr)
+		startupWarnings = append(startupWarnings, "FartClock could not start successfully the previous time. Its diagnostic could not be read; see fartclock.log.")
+	} else if previousStartupFailure != "" {
+		startupWarnings = append(startupWarnings, "FartClock could not start successfully the previous time: "+previousStartupFailure)
+	}
 	settings, settingsRecovered, err := config.LoadWithRecovery(settingsPath)
 	if err != nil {
 		log.Printf("settings ignored: %v", err)
@@ -102,6 +110,11 @@ func run() error {
 	windows.UpdateTintSettings(settings)
 	for _, warning := range startupWarnings {
 		manager.RecordEvent("warning", warning)
+	}
+	if startupFailureReadErr == nil && previousStartupFailure != "" {
+		if err := diagnostics.ClearStartupFailure(startupFailurePath); err != nil {
+			log.Printf("could not clear the reported startup diagnostic: %v", err)
+		}
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
