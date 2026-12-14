@@ -570,6 +570,19 @@ async function main() {
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'upload progress should be hidden after a rejected upload');
 
+  await page.locator('#soundUpload').setInputFiles({
+    name: 'oversized.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.alloc(10 * 1024 * 1024 + 1)
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('#uploadStatus')?.textContent.includes('larger than the 10 MB per-sound limit.')
+  );
+  assert.equal(soundUploadRequests, 2,
+    'oversized files must be rejected before an upload request is sent');
+  assert.equal(await page.locator('#uploadProgress').isHidden(), true,
+    'oversized files must not display an active upload progress bar');
+
   // The host-only diagnostics action downloads a summary and does not expose
   // a second activity feed or sound payload through the browser request.
   await page.locator('.nav-item[data-view="activity"]').click();
