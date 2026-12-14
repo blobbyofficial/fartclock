@@ -575,6 +575,24 @@
     }
   });
   $('exportDiagnostics').hidden = !isHostBrowser;
+  $('clearActivity').hidden = !isHostBrowser;
+  $('clearActivity').addEventListener('click', async () => {
+    if (!isHostBrowser) return;
+    if (!window.confirm('Clear the current Activity history from this FartClock session? This cannot be undone.')) return;
+    const button = $('clearActivity');
+    button.disabled = true;
+    try {
+      await api('/api/host/activity/clear', {method: 'POST'});
+      if (state) state.events = [];
+      renderEvents('allEvents', []);
+      renderEvents('recentEvents', []);
+      toast('Activity history cleared.');
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
   $('exportDiagnostics').addEventListener('click', async () => {
     const button = $('exportDiagnostics');
     button.disabled = true;
