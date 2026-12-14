@@ -55,3 +55,7 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 .verification-code small{font-size:9px;color:var(--muted);line-height:1.45;letter-spacing:.35px}
 .verification-code strong{font:750 20px ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:2px;color:var(--accent2)}
 #tlsIdentityFingerprint{overflow-wrap:anywhere}
+
+
+.panel-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media(max-width:480px){.panel-heading{flex-wrap:wrap;gap:12px}.panel-actions{width:100%}.panel-actions .button{flex:1}}
