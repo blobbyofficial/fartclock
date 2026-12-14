@@ -595,6 +595,16 @@ async function main() {
   await page.locator('.nav-item[data-view="sounds"]').click();
   state.sounds.push({ name: 'default.wav', size: 85070, durationMs: 2500 });
   await page.locator('#refreshBtn').click();
+  const previewExplanation = await page.locator('.sound-preview-help').textContent();
+  assert.ok(previewExplanation.includes('once') &&
+    previewExplanation.includes('selected sound') &&
+    previewExplanation.includes('playback totals'),
+    'sound library should explain that previews are one-off and do not affect the selected sound or playback totals');
+  assert.equal(
+    await page.locator('[data-preview-sound="' + longSoundName + '"]').textContent(),
+    'Preview',
+    'sound preview control should use an explicit action label rather than a play glyph'
+  );
   const displayedSoundMetadata = await page.locator('#soundList').textContent();
   assert.equal(await page.locator('[data-select-sound="default.wav"]').textContent(), 'Restore default',
     'the built-in sound must provide a clear restore-default action');
