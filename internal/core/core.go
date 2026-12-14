@@ -408,20 +408,11 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 			return nil
 		default:
 		}
-		// A scheduled tick is a one-shot opportunity. Skip it while the
-		// scheduler, master switch, pause or quiet hours block playback.
-		if !m.settings.HourlyEnabled || !m.settings.Enabled {
-			m.addPlaybackEventLocked("blocked", "Scheduled playback skipped", attribution, name, "skipped", "The schedule or master playback switch is disabled")
-			m.mu.Unlock()
-			return nil
-		}
-		if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
-			m.addPlaybackEventLocked("blocked", "Scheduled playback skipped", attribution, name, "skipped", "Playback is paused")
-			m.mu.Unlock()
-			return nil
-		}
-		if m.isQuietLocked(now) {
-			m.addPlaybackEventLocked("blocked", "Scheduled playback skipped", attribution, name, "skipped", "Quiet hours are active")
+		// A scheduled tick is a one-shot opportunity. Settings, pause and
+		// quiet-hours overrides are intentionally silent; only an overlap with
+		// an already-playing sound creates the bounded "skipped" Activity entry.
+		if !m.settings.HourlyEnabled || !m.settings.Enabled ||
+			(!m.pauseUntil.IsZero() && now.Before(m.pauseUntil)) || m.isQuietLocked(now) {
 			m.mu.Unlock()
 			return nil
 		}
