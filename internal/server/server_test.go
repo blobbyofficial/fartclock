@@ -201,6 +201,38 @@ func TestDiagnosticsExportIsHostOnlyAndReadOnly(t *testing.T) {
 	}
 }
 
+func TestUnavailableUpdateFeedLeavesDashboardResponsive(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		return update.Result{}, fmt.Errorf("simulated update feed unavailable")
+	}
+
+	check := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if check.Code != http.StatusBadGateway {
+		t.Fatalf("unavailable update feed returned %d, wanted 502: %s", check.Code, check.Body.String())
+	}
+	if !strings.Contains(check.Body.String(), "simulated update feed unavailable") {
+		t.Fatalf("update failure did not explain the problem: %s", check.Body.String())
+	}
+
+	statusResponse := hostRequest(t, api, http.MethodGet, "/api/update/status", "")
+	if statusResponse.Code != http.StatusOK {
+		t.Fatalf("update status became unavailable after feed failure: %d: %s", statusResponse.Code, statusResponse.Body.String())
+	}
+	var status UpdateStatus
+	if err := json.Unmarshal(statusResponse.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if !status.Checked || status.Checking || status.Error != "simulated update feed unavailable" {
+		t.Fatalf("update status did not retain the failed check: %#v", status)
+	}
+
+	stateResponse := hostRequest(t, api, http.MethodGet, "/api/state", "")
+	if stateResponse.Code != http.StatusOK {
+		t.Fatalf("dashboard state became unavailable after update failure: %d: %s", stateResponse.Code, stateResponse.Body.String())
+	}
+}
+
 func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	dir := t.TempDir()
 	sounds := filepath.Join(dir, "sounds")
