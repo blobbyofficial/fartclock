@@ -328,9 +328,18 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
+	attribution := core.PlaybackAttribution{
+		Source: "dashboard",
+		Trigger: "Dashboard play",
+	}
+	if controller, ok := authenticatedControllerFromContext(r.Context()); ok {
+		attribution.Source = "remote"
+		attribution.Trigger = "Remote play"
+		attribution.ControllerName = controller.Name
+	}
 	switch req.Action {
 	case "play":
-		err = s.manager.Play("dashboard")
+		err = s.manager.PlayWithAttribution(attribution)
 	case "enable":
 		err = s.manager.SetEnabled(true)
 	case "disable":
@@ -346,7 +355,11 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request) {
 	case "selectSound":
 		err = s.manager.SetCurrentSound(req.Name)
 	case "previewSound":
-		err = s.manager.PreviewSound(req.Name)
+		attribution.Trigger = "Sound preview"
+		if attribution.Source == "remote" {
+			attribution.Trigger = "Remote sound preview"
+		}
+		err = s.manager.PreviewSoundWithAttribution(req.Name, attribution)
 	default:
 		err = errors.New("unknown action")
 	}
