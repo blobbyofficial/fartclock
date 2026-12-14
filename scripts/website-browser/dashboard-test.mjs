@@ -548,7 +548,8 @@ async function main() {
     buffer: Buffer.from('RIFF0000WAVEfmt ')
   });
   await page.waitForFunction(() =>
-    document.querySelector('#uploadStatus')?.textContent.includes('Upload complete')
+    document.querySelector('#uploadStatus')?.textContent.includes('Select the new sound in the library.') &&
+    document.querySelector('#uploadProgress')?.hidden === true
   );
   assert.equal(soundUploadRequests, 1,
     'selecting a WAV should submit exactly one upload request');
@@ -561,7 +562,8 @@ async function main() {
     buffer: Buffer.from('not a supported WAV')
   });
   await page.waitForFunction(() =>
-    document.querySelector('#uploadStatus')?.textContent.includes('Only uncompressed PCM WAV files are supported.')
+    document.querySelector('#uploadStatus')?.textContent.includes('Only uncompressed PCM WAV files are supported.') &&
+    document.querySelector('#uploadProgress')?.hidden === true
   );
   assert.equal(soundUploadRequests, 2,
     'server-side WAV validation should be displayed after the second upload request');
