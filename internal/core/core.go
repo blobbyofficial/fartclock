@@ -837,6 +837,16 @@ func (m *Manager) RecordEvent(kind, msg string) {
 	m.mu.Unlock()
 }
 
+// ClearEvents removes only the in-memory Activity history. It deliberately does
+// not record its own action, persist the log or change playback counters/settings.
+func (m *Manager) ClearEvents() {
+	m.mu.Lock()
+	if !m.closed {
+		m.events = []Event{}
+	}
+	m.mu.Unlock()
+}
+
 func (m *Manager) addEvent(kind, msg string) { m.mu.Lock(); m.addEventLocked(kind, msg); m.mu.Unlock() }
 func (m *Manager) addEventLocked(kind, msg string) {
 	m.addStructuredEventLocked(Event{At: time.Now(), Kind: kind, Message: msg})
