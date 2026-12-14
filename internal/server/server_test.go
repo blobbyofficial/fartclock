@@ -107,6 +107,100 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 	}
 }
 
+func TestDiagnosticsExportOmitsPrivateDataAndSecrets(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-test-install.local")
+	if err := api.SetTLSIdentity(config.DefaultHTTPSPort, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+
+	const controllerToken = "controller-secret-that-must-never-be-exported"
+	const controllerName = "Private Controller Name"
+	const privateSoundName = "private-user-recording.wav"
+	const privateEventMessage = "private event text must never be exported"
+	api.auth.mu.Lock()
+	api.auth.store.RemoteControlEnabled = true
+	api.auth.store.Controllers = []storedController{{
+		ID: "0123456789abcdef0123456789abcdef",
+		Name: controllerName,
+		TokenHash: hashCredential(controllerToken),
+		CreatedAt: time.Now().Add(-time.Hour),
+		LastSeenAt: time.Now(),
+		ExpiresAt: time.Now().Add(time.Hour),
+	}}
+	api.auth.mu.Unlock()
+	if err := os.WriteFile(filepath.Join(api.soundDir, privateSoundName), pcmWAV(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	api.manager.RecordEvent("warning", privateEventMessage)
+
+	response := hostRequest(t, api, http.MethodGet, "/api/host/diagnostics", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("diagnostics export returned %d: %s", response.Code, response.Body.String())
+	}
+	if got := response.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+		t.Fatalf("diagnostics content type=%q", got)
+	}
+	if got := response.Header().Get("Content-Disposition"); !strings.Contains(got, "fartclock-diagnostics.json") {
+		t.Fatalf("diagnostics Content-Disposition=%q", got)
+	}
+	if got := response.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("diagnostics Cache-Control=%q, want no-store", got)
+	}
+
+	var report diagnosticsReport
+	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+		t.Fatalf("decode diagnostics report: %v", err)
+	}
+	if report.SchemaVersion != 1 || report.Application.Version != "test" {
+		t.Fatalf("diagnostics report omitted its schema or app version: %#v", report)
+	}
+	if report.Host.Hostname != "fartclock-test-install.local" ||
+		!report.Host.ControllerHTTPSAvailable ||
+		!report.Host.RemoteControlEnabled ||
+		report.Host.TrustedDeviceCount != 1 ||
+		!report.Host.TrustStoreHealthy {
+		t.Fatalf("diagnostics report omitted host status: %#v", report.Host)
+	}
+	if report.Activity.WarningCount < 1 {
+		t.Fatalf("diagnostics report omitted warning count: %#v", report.Activity)
+	}
+
+	body := response.Body.String()
+	for _, privateValue := range []string{
+		controllerToken,
+		hashCredential(controllerToken),
+		controllerName,
+		privateSoundName,
+		privateEventMessage,
+		api.soundDir,
+		filepath.Join(filepath.Dir(api.soundDir), "controllers.json"),
+	} {
+		if strings.Contains(body, privateValue) {
+			t.Fatalf("diagnostics export leaked private value %q: %s", privateValue, body)
+		}
+	}
+}
+
+func TestDiagnosticsExportIsHostOnlyAndReadOnly(t *testing.T) {
+	api := newPairingTestServer(t)
+
+	remote := httptest.NewRequest(http.MethodGet, "http://fartclock-test-install.local:47821/api/host/diagnostics", nil)
+	remote.RemoteAddr = "192.0.2.25:45678"
+	blocked := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(blocked, remote)
+	if blocked.Code != http.StatusForbidden {
+		t.Fatalf("non-host diagnostics request returned %d, wanted 403", blocked.Code)
+	}
+
+	wrongMethod := hostRequest(t, api, http.MethodPost, "/api/host/diagnostics", "{}")
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST diagnostics returned %d, wanted 405: %s", wrongMethod.Code, wrongMethod.Body.String())
+	}
+}
+
 func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	dir := t.TempDir()
 	sounds := filepath.Join(dir, "sounds")
