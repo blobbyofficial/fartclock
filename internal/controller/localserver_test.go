@@ -187,3 +187,113 @@ func TestLocalServerRejectsHostHeaderAndRemotePeer(t *testing.T) {
 	local.ServeHTTP(peerRecorder,nonLoopback)
 	if peerRecorder.Code!=http.StatusForbidden{t.Fatalf("non-loopback peer status=%d",peerRecorder.Code)}
 }
+
+
+func TestDiscoveryFailureDoesNotBlockLocalStatusInterface(t *testing.T) {
+	scanStarted := make(chan struct{})
+	releaseScan := make(chan struct{})
+	app := &Application{
+		vaultPath: t.TempDir() + "/vault.bin",
+		vault: NewVault(),
+		discovered: map[string]discovery.Advertisement{},
+		discoverHosts: func(timeout time.Duration) ([]discovery.Advertisement, error) {
+			if timeout <= 0 || timeout > 10*time.Second {
+				t.Errorf("discovery received unbounded timeout: %s", timeout)
+			}
+			close(scanStarted)
+			<-releaseScan
+			return nil, io.ErrUnexpectedEOF
+		},
+	}
+	local, err := StartLocalServer(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		select {
+		case <-releaseScan:
+		default:
+			close(releaseScan)
+		}
+		_ = local.Close(nil)
+	}()
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	root, err := client.Get(local.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Body.Close()
+	if root.StatusCode != http.StatusOK {
+		t.Fatalf("local UI returned %d", root.StatusCode)
+	}
+	var sessionCookie *http.Cookie
+	for _, cookie := range root.Cookies() {
+		if cookie.Name == localSessionCookie {
+			sessionCookie = cookie
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("local UI did not issue a session cookie")
+	}
+
+	scanDone := make(chan *http.Response, 1)
+	scanErrors := make(chan error, 1)
+	go func() {
+		request, requestErr := http.NewRequest(http.MethodPost, local.URL()+"/api/local/scan", strings.NewReader("{}"))
+		if requestErr != nil {
+			scanErrors <- requestErr
+			return
+		}
+		request.AddCookie(sessionCookie)
+		request.Header.Set("Origin", local.URL())
+		request.Header.Set("Content-Type", "application/json")
+		response, requestErr := client.Do(request)
+		if requestErr != nil {
+			scanErrors <- requestErr
+			return
+		}
+		scanDone <- response
+	}()
+
+	select {
+	case <-scanStarted:
+	case <-time.After(time.Second):
+		t.Fatal("discovery scan did not start")
+	}
+
+	statusRequest, err := http.NewRequest(http.MethodGet, local.URL()+"/api/local/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusRequest.AddCookie(sessionCookie)
+	statusResponse, err := client.Do(statusRequest)
+	if err != nil {
+		t.Fatalf("local status stopped responding while discovery was stalled: %v", err)
+	}
+	_ = statusResponse.Body.Close()
+	if statusResponse.StatusCode != http.StatusOK {
+		t.Fatalf("local status while discovery was stalled returned %d", statusResponse.StatusCode)
+	}
+
+	close(releaseScan)
+	select {
+	case requestErr := <-scanErrors:
+		t.Fatal(requestErr)
+	case response := <-scanDone:
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			t.Fatalf("failed scan returned HTTP %d", response.StatusCode)
+		}
+		var payload map[string]any
+		if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		failure, _ := payload["error"].(string)
+		if !strings.Contains(failure, io.ErrUnexpectedEOF.Error()) {
+			t.Fatalf("scan failure was not reported to the UI: %q", failure)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("failed discovery request did not finish after the simulated network error")
+	}
+}
