@@ -575,7 +575,11 @@ async function main() {
   // Sound uploads use the progress-aware request path and retain a useful
   // completion message after the library refresh has finished.
   await page.locator('.nav-item[data-view="sounds"]').click();
+  state.sounds.push({ name: 'default.wav', size: 85070, durationMs: 2500 });
+  await page.locator('#refreshBtn').click();
   const displayedSoundMetadata = await page.locator('#soundList').textContent();
+  assert.equal(await page.locator('[data-select-sound="default.wav"]').textContent(), 'Restore default',
+    'the built-in sound must provide a clear restore-default action');
   assert.ok(displayedSoundMetadata.includes('WAV') && displayedSoundMetadata.includes('00:02'),
     'sound library should display the WAV format and parsed duration when available; rendered text: ' + JSON.stringify(displayedSoundMetadata));
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
