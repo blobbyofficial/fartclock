@@ -91,6 +91,11 @@ func (s *LocalServer) ServeHTTP(w http.ResponseWriter,r *http.Request){
 	}
 	if strings.HasPrefix(r.URL.Path,"/assets/"){
 		if !s.validSession(r){http.Error(w,"local app session required",http.StatusForbidden);return}
+		if r.Method!=http.MethodGet&&r.Method!=http.MethodHead{
+			w.Header().Set("Allow","GET, HEAD")
+			http.Error(w,"method not allowed",http.StatusMethodNotAllowed)
+			return
+		}
 		s.serveAsset(w,r)
 		return
 	}
