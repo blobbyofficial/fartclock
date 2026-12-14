@@ -88,6 +88,11 @@ type revokeControllerBody struct {
 	ControllerID string `json:"controllerId"`
 }
 
+type renameControllerBody struct {
+	ControllerID string `json:"controllerId"`
+	Name         string `json:"name"`
+}
+
 type remoteControlBody struct {
 	Enabled *bool `json:"enabled"`
 }
@@ -882,6 +887,49 @@ func (s *Server) hostDenyPairing(w http.ResponseWriter, r *http.Request) {
 	pending.Token = ""
 	s.auth.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) hostRenameController(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req renameControllerBody
+	if err := decodeJSON(w, r, &req, 4<<10); err != nil || req.ControllerID == "" || strings.TrimSpace(req.Name) == "" {
+		writeError(w, http.StatusBadRequest, "enter a valid controller name")
+		return
+	}
+	if len([]rune(strings.TrimSpace(req.Name))) > 48 {
+		writeError(w, http.StatusBadRequest, "controller names must be 48 characters or fewer")
+		return
+	}
+	name := sanitiseControllerName(req.Name)
+	if name == "Unnamed device" && strings.TrimSpace(req.Name) != "Unnamed device" {
+		writeError(w, http.StatusBadRequest, "controller name must contain a visible character")
+		return
+	}
+
+	s.auth.mu.Lock()
+	defer s.auth.mu.Unlock()
+	for index := range s.auth.store.Controllers {
+		if s.auth.store.Controllers[index].ID != req.ControllerID {
+			continue
+		}
+		previousName := s.auth.store.Controllers[index].Name
+		if previousName == name {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": name})
+			return
+		}
+		s.auth.store.Controllers[index].Name = name
+		if err := s.auth.saveLocked(); err != nil {
+			s.auth.store.Controllers[index].Name = previousName
+			writeError(w, http.StatusInternalServerError, "could not save the trusted-device name")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": name})
+		return
+	}
+	writeError(w, http.StatusNotFound, "controller not found")
 }
 
 func (s *Server) hostRevokeController(w http.ResponseWriter, r *http.Request) {
