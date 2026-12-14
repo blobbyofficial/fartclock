@@ -155,7 +155,7 @@ func TestDiagnosticsExportOmitsPrivateDataAndSecrets(t *testing.T) {
 	if report.SchemaVersion != 1 || report.Application.Version != "test" {
 		t.Fatalf("diagnostics report omitted its schema or app version: %#v", report)
 	}
-	if report.Host.Hostname != "fartclock-test-install.local" ||
+	if !report.Host.HostnameConfigured ||
 		!report.Host.ControllerHTTPSAvailable ||
 		!report.Host.RemoteControlEnabled ||
 		report.Host.TrustedDeviceCount != 1 ||
@@ -171,6 +171,7 @@ func TestDiagnosticsExportOmitsPrivateDataAndSecrets(t *testing.T) {
 		controllerToken,
 		hashCredential(controllerToken),
 		controllerName,
+		"fartclock-test-install.local",
 		privateSoundName,
 		privateEventMessage,
 		api.soundDir,
