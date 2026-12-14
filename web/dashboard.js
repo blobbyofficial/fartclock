@@ -504,6 +504,29 @@
       toast(error.message,true);
     }
   });
+  $('exportDiagnostics').hidden = !isHostBrowser;
+  $('exportDiagnostics').addEventListener('click', async () => {
+    const button = $('exportDiagnostics');
+    button.disabled = true;
+    try {
+      const report = await api('/api/host/diagnostics');
+      const blob = new Blob([JSON.stringify(report, null, 2) + '\\n'], {type:'application/json'});
+      const objectURL = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectURL;
+      link.download = 'fartclock-diagnostics.json';
+      link.hidden = true;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
+      toast('Privacy-safe diagnostics report exported.');
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      button.disabled = false;
+    }
+  });
   $('refreshDevices').addEventListener('click',refreshHostDevices);
   $('pendingPairings').addEventListener('click',async event=>{const approve=event.target.closest('[data-approve-pair]');const deny=event.target.closest('[data-deny-pair]');if(!approve&&!deny)return;const requestId=(approve||deny).dataset.approvePair||(approve||deny).dataset.denyPair;const route=approve?'/api/host/pairings/approve':'/api/host/pairings/deny';try{await api(route,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({requestId})});await refreshHostDevices();toast(approve?'Device approved.':'Pairing request cancelled or denied.');}catch(error){toast(error.message,true);}});
   $('controllerList').addEventListener('click',async event=>{const button=event.target.closest('[data-revoke-controller]');if(!button)return;if(!confirm('Revoke this device? Its current session will stop working immediately.'))return;try{await api('/api/host/devices/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({controllerId:button.dataset.revokeController})});await refreshHostDevices();toast('Device access revoked.');}catch(error){toast(error.message,true);}});
