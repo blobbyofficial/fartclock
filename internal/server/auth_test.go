@@ -1700,3 +1700,109 @@ func TestPairCancelRequiresTLSAndOnlyCancelsTheRequestingIP(t *testing.T) {
 		t.Fatalf("repeated cancellation returned %d, wanted idempotent 200: %s", repeated.Code, repeated.Body.String())
 	}
 }
+
+
+
+func TestHostCanRenameTrustedControllerWithoutChangingCredential(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	controllerID, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Old tablet name")
+
+	api.auth.mu.Lock()
+	before := api.auth.store.Controllers[0]
+	api.auth.mu.Unlock()
+
+	body, _ := json.Marshal(renameControllerBody{
+		ControllerID: controllerID,
+		Name: "Kitchen tablet",
+	})
+	response := hostRequest(t, api, http.MethodPost, "/api/host/devices/rename", string(body))
+	if response.Code != http.StatusOK {
+		t.Fatalf("rename returned %d: %s", response.Code, response.Body.String())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["ok"] != true || payload["name"] != "Kitchen tablet" {
+		t.Fatalf("rename response=%#v", payload)
+	}
+
+	api.auth.mu.Lock()
+	after := api.auth.store.Controllers[0]
+	api.auth.mu.Unlock()
+	if after.ID != before.ID || after.TokenHash != before.TokenHash ||
+		!after.CreatedAt.Equal(before.CreatedAt) || !after.ExpiresAt.Equal(before.ExpiresAt) {
+		t.Fatalf("renaming changed controller identity or credentials: before=%#v after=%#v", before, after)
+	}
+	if after.Name != "Kitchen tablet" {
+		t.Fatalf("persisted controller name=%q, want Kitchen tablet", after.Name)
+	}
+
+	remote := httptest.NewRequest(http.MethodGet, "https://fartclock.local:47823/api/state", nil)
+	remote.RemoteAddr = "192.0.2.20:45678"
+	remote.TLS = testPairingTLSState(t)
+	remote.AddCookie(cookie)
+	access := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(access, remote)
+	if access.Code != http.StatusNoContent {
+		t.Fatalf("renamed controller's existing credential stopped working: %d %s", access.Code, access.Body.String())
+	}
+}
+
+func TestControllerRenameRejectsInvalidInputAndUnknownDevices(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	controllerID, _ := createTrustedControllerForTest(t, api, "192.0.2.20", "Existing name")
+	makeBody := func(id, name string) string {
+		body, _ := json.Marshal(renameControllerBody{ControllerID: id, Name: name})
+		return string(body)
+	}
+
+	cases := []struct {
+		name string
+		body string
+		want int
+	}{
+		{name: "empty name", body: makeBody(controllerID, "   "), want: http.StatusBadRequest},
+		{name: "name too long", body: makeBody(controllerID, strings.Repeat("a", 49)), want: http.StatusBadRequest},
+		{name: "unknown device", body: makeBody("00000000000000000000000000000000", "New name"), want: http.StatusNotFound},
+		{name: "unknown JSON field", body: "{\"controllerId\":\"" + controllerID + "\",\"name\":\"New name\",\"token\":\"secret\"}", want: http.StatusBadRequest},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			response := hostRequest(t, api, http.MethodPost, "/api/host/devices/rename", test.body)
+			if response.Code != test.want {
+				t.Fatalf("rename returned %d, want %d: %s", response.Code, test.want, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestControllerRenameRollsBackWhenTrustStoreSaveFails(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	controllerID, _ := createTrustedControllerForTest(t, api, "192.0.2.20", "Original name")
+
+	api.auth.mu.Lock()
+	originalPath := api.auth.path
+	api.auth.path = t.TempDir()
+	api.auth.mu.Unlock()
+
+	body, _ := json.Marshal(renameControllerBody{
+		ControllerID: controllerID,
+		Name: "Unsaved name",
+	})
+	response := hostRequest(t, api, http.MethodPost, "/api/host/devices/rename", string(body))
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("rename save failure returned %d, want 500: %s", response.Code, response.Body.String())
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	api.auth.path = originalPath
+	if len(api.auth.store.Controllers) != 1 || api.auth.store.Controllers[0].Name != "Original name" {
+		t.Fatalf("failed rename was not rolled back: %#v", api.auth.store.Controllers)
+	}
+}
