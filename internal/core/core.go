@@ -213,6 +213,10 @@ func pauseMessage(d time.Duration) string {
 	return "Farts paused for " + d.Round(time.Minute).String()
 }
 
+func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error {
+	return m.playWithPolicy(PlaybackAttribution{Source: "manual", Trigger: reason}, bypassMaster, bypassRateLimits, false, nil)
+}
+
 func (m *Manager) Play(reason string) error {
 	source := "manual"
 	trigger := cleanActivityLabel(reason, 64)
