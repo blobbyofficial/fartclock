@@ -523,7 +523,10 @@ func wavDurationMilliseconds(filename string) int64 {
 
 	for {
 		position, err := file.Seek(0, io.SeekCurrent)
-		if err != nil || position == info.Size() {
+		if err != nil {
+			return 0
+		}
+		if position == info.Size() {
 			break
 		}
 		if position > info.Size() || info.Size()-position < 8 {
