@@ -3,6 +3,7 @@ package diagnostics
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -39,17 +40,23 @@ func WriteStartupFailure(path string, failure error) error {
 // ReadStartupFailure returns the previous launch failure without ever reading
 // an unbounded file. A missing file means there is no prior failure to report.
 func ReadStartupFailure(path string) (string, error) {
-	info, err := os.Stat(path)
+	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", nil
 	}
+	if err != nil {
+		return "", fmt.Errorf("open startup diagnostic: %w", err)
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
 	if err != nil {
 		return "", fmt.Errorf("inspect startup diagnostic: %w", err)
 	}
 	if info.Size() > maxStartupFailureBytes {
 		return "", errors.New("startup diagnostic exceeds the supported size")
 	}
-	data, err := os.ReadFile(path)
+	data, err := io.ReadAll(io.LimitReader(file, maxStartupFailureBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read startup diagnostic: %w", err)
 	}
