@@ -682,7 +682,8 @@ async function main() {
     'Blocked', 'Quiet hours are active', 'FartClock started'
   ]) {
     assert.ok(activityText.includes(expected),
-      'Activity view should display structured or legacy detail: missing ' + expected);
+      'Activity view should display structured or legacy detail: missing ' + expected +
+      '; rendered Activity text: ' + JSON.stringify(activityText));
   }
   assert.equal(await page.locator('#exportDiagnostics').isVisible(), true,
     'host dashboard should show the diagnostics export action');
