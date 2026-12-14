@@ -220,3 +220,34 @@ func TestCancelPairingClearsOnlyThePendingRequest(t *testing.T) {
 		t.Fatal("cancel removed a saved pairing")
 	}
 }
+
+
+func TestDecodeVaultRequiresExactlyOneJSONValue(t *testing.T) {
+	valid := []byte("{\"version\":1,\"hosts\":[]}\n")
+	if vault, err := decodeVault(valid); err != nil {
+		t.Fatalf("valid vault with trailing whitespace rejected: %v", err)
+	} else if vault.Version != vaultVersion || len(vault.Hosts) != 0 {
+		t.Fatalf("unexpected decoded vault: %#v", vault)
+	}
+
+	cases := []struct {
+		name string
+		data []byte
+	}{
+		{name: "second JSON object", data: []byte("{\"version\":1,\"hosts\":[]} {}")},
+		{name: "trailing primitive", data: []byte("{\"version\":1,\"hosts\":[]} true")},
+		{name: "trailing garbage", data: []byte("{\"version\":1,\"hosts\":[]} unexpected")},
+		{name: "truncated JSON", data: []byte("{\"version\":1,\"hosts\":[]")},
+		{name: "unknown field", data: []byte("{\"version\":1,\"hosts\":[],\"unexpected\":true}")},
+		{name: "wrong top-level type", data: []byte("[]")},
+		{name: "empty input", data: nil},
+		{name: "oversized plaintext", data: append(append([]byte(nil), valid...), make([]byte, maxVaultBytes)... )},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := decodeVault(test.data); err == nil {
+				t.Fatal("invalid vault payload was accepted")
+			}
+		})
+	}
+}
