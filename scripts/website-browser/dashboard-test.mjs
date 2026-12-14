@@ -644,9 +644,46 @@ async function main() {
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'oversized files must not display an active upload progress bar');
 
-  // The host-only diagnostics action downloads a summary and does not expose
-  // a second activity feed or sound payload through the browser request.
+  // Structured Activity entries show the source, trigger, sound, controller
+  // and outcome while legacy free-text system events remain readable.
+  state.events = [
+    {
+      at: '2026-12-14T12:30:00.000Z',
+      kind: 'play',
+      message: 'Playback completed',
+      source: 'remote',
+      trigger: 'Remote play',
+      sound: 'default.wav',
+      result: 'completed',
+      controllerName: 'Kitchen tablet'
+    },
+    {
+      at: '2026-12-14T12:29:00.000Z',
+      kind: 'blocked',
+      message: 'Playback blocked',
+      source: 'keyboard',
+      trigger: 'Keyboard · F8',
+      sound: 'default.wav',
+      result: 'blocked',
+      reason: 'Quiet hours are active'
+    },
+    {
+      at: '2026-12-14T12:28:00.000Z',
+      kind: 'system',
+      message: 'FartClock started'
+    }
+  ];
   await page.locator('.nav-item[data-view="activity"]').click();
+  await page.locator('#refreshActivity').click();
+  const activityText = await page.locator('#allEvents').textContent();
+  for (const expected of [
+    'Remote controller', 'Remote play', 'Sound · default.wav',
+    'Device · Kitchen tablet', 'Completed', 'Keyboard', 'Keyboard · F8',
+    'Blocked', 'Quiet hours are active', 'FartClock started'
+  ]) {
+    assert.ok(activityText.includes(expected),
+      'Activity view should display structured or legacy detail: missing ' + expected);
+  }
   assert.equal(await page.locator('#exportDiagnostics').isVisible(), true,
     'host dashboard should show the diagnostics export action');
   const diagnosticsDownloadPromise = page.waitForEvent('download');
