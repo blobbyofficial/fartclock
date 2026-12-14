@@ -675,6 +675,9 @@ async function main() {
   ];
   await page.locator('.nav-item[data-view="activity"]').click();
   await page.locator('#refreshActivity').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#allEvents')?.textContent.includes('Kitchen tablet')
+  );
   const activityText = await page.locator('#allEvents').textContent();
   for (const expected of [
     'Remote controller', 'Remote play', 'Sound · default.wav',
