@@ -153,13 +153,28 @@
     if (!events?.length) { el.innerHTML = '<div class="empty-state">Nothing has happened yet. Suspiciously peaceful.</div>'; return; }
     el.innerHTML = events.slice().reverse().map(event => `<div class="event-row"><span class="event-time">${fmtTime(event.at)}</span><span class="event-kind">${esc(event.kind)}</span><span class="event-message">${esc(event.message)}</span></div>`).join('');
   }
+  function formatAudioDuration(milliseconds) {
+    if (!Number.isFinite(milliseconds) || milliseconds <= 0) return '';
+    if (milliseconds < 1000) return '<1s';
+    const totalSeconds = Math.floor(milliseconds / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const twoDigits = value => String(value).padStart(2, '0');
+    return hours > 0
+      ? hours + ':' + twoDigits(minutes) + ':' + twoDigits(seconds)
+      : twoDigits(minutes) + ':' + twoDigits(seconds);
+  }
   function renderSounds(sounds) {
     $('soundCount').textContent = `${sounds.length} sound${sounds.length===1?'':'s'}`;
     const list = $('soundList');
     if (!sounds.length) { list.innerHTML = '<div class="empty-state">No WAV sounds found. Upload one to get started.</div>'; return; }
     list.innerHTML = sounds.map(sound => {
       const selected = sound.name === state.settings.currentSound;
-      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${(sound.size/1024).toFixed(1)} KB${selected?' · Currently selected':''}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound" aria-label="Preview ${esc(sound.name)}">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':'Use'}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
+      const duration = formatAudioDuration(Number(sound.durationMs));
+      const metadata = 'WAV · ' + (sound.size / 1024).toFixed(1) + ' KB' +
+        (duration ? ' · ' + duration : '') + (selected ? ' · Currently selected' : '');
+      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${esc(metadata)}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound" aria-label="Preview ${esc(sound.name)}">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':'Use'}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
     }).join('');
   }
   function applySettings(s) {
