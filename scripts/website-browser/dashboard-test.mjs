@@ -577,7 +577,7 @@ async function main() {
   await page.locator('.nav-item[data-view="sounds"]').click();
   const displayedSoundMetadata = await page.locator('#soundList').textContent();
   assert.ok(displayedSoundMetadata.includes('WAV') && displayedSoundMetadata.includes('00:02'),
-    'sound library should display the WAV format and parsed duration when available');
+    'sound library should display the WAV format and parsed duration when available; rendered text: ' + JSON.stringify(displayedSoundMetadata));
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'upload progress should be hidden before a file is selected');
   await page.locator('#soundUpload').setInputFiles({
