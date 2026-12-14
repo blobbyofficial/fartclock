@@ -98,7 +98,7 @@ const state = {
   nextFart: null,
   pauseUntil: null,
   settings,
-  sounds: [{ name: 'default.wav', size: 46 }],
+  sounds: [{ name: 'default.wav', size: 46, durationMs: 2500 }],
   events: []
 };
 
@@ -540,6 +540,9 @@ async function main() {
   // Sound uploads use the progress-aware request path and retain a useful
   // completion message after the library refresh has finished.
   await page.locator('.nav-item[data-view="sounds"]').click();
+  const displayedSoundMetadata = await page.locator('#soundList').textContent();
+  assert.ok(displayedSoundMetadata.includes('WAV') && displayedSoundMetadata.includes('00:02'),
+    'sound library should display the WAV format and parsed duration when available');
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'upload progress should be hidden before a file is selected');
   await page.locator('#soundUpload').setInputFiles({
