@@ -26,6 +26,7 @@ func TestAllowedControllerRoutesAreNarrow(t *testing.T) {
 		{"POST", "/api/update/check", true},
 		{"POST", "/api/update/install", true},
 		{"GET", "/api/host/devices", false},
+		{"GET", "/api/host/diagnostics", false},
 		{"POST", "/api/host/remote-control", false},
 		{"POST", "/api/pair/request", false},
 		{"POST", "/api/logout", false},
