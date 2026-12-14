@@ -162,6 +162,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/host/devices", s.hostDevices)
 	mux.HandleFunc("/api/host/devices/rename", s.hostRenameController)
 	mux.HandleFunc("/api/host/diagnostics", s.diagnostics)
+	mux.HandleFunc("/api/host/activity/clear", s.hostClearActivity)
 	mux.HandleFunc("/api/host/startup", s.startup)
 	mux.HandleFunc("/api/host/remote-control", s.hostRemoteControl)
 	mux.HandleFunc("/api/host/pairings/approve", s.hostApprovePairing)
@@ -218,6 +219,19 @@ func (s *Server) staticAsset(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", contentType)
 	_, _ = io.Copy(w, bytes.NewReader(data))
+}
+
+func (s *Server) hostClearActivity(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if r.Body != nil && r.ContentLength > 0 {
+		writeError(w, http.StatusBadRequest, "activity clear does not accept a request body")
+		return
+	}
+	s.manager.ClearEvents()
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
