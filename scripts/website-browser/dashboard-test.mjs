@@ -404,6 +404,160 @@ async function main() {
   assert.ok(soundLayout.right <= soundLayout.viewport + 1,
     'long sound filename must stay inside the mobile viewport');
 
+  // Exercise every dashboard section at the three documented phone widths.
+  // A horizontally scrollable navigation strip is acceptable; the page itself
+  // must not gain horizontal overflow.
+  const availableViews = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
+    items.map(item => item.dataset.view)
+  );
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    for (const view of availableViews) {
+      await page.locator('.nav-item[data-view="' + view + '"]').click();
+      await page.waitForFunction(name =>
+        document.querySelector('#view-' + name)?.classList.contains('active') &&
+        document.querySelector('.nav-item[data-view="' + name + '"]')?.getAttribute('aria-current') === 'page',
+      view);
+      const layout = await page.evaluate(() => ({
+        viewport: innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        activeView: document.querySelector('.view.active')?.id,
+        pageTitle: document.querySelector('#pageTitle')?.textContent
+      }));
+      assert.ok(layout.documentWidth <= width,
+        view + ' view overflows the ' + width + 'px viewport: ' + JSON.stringify(layout));
+      assert.ok(layout.bodyWidth <= width,
+        view + ' view makes the body wider than ' + width + 'px: ' + JSON.stringify(layout));
+    }
+
+    const touchTargets = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
+      items.map(item => ({
+        view: item.dataset.view,
+        height: item.getBoundingClientRect().height
+      }))
+    );
+    for (const target of touchTargets) {
+      assert.ok(target.height >= 44,
+        target.view + ' navigation target is only ' + target.height + 'px high at ' + width + 'px');
+    }
+  }
+
+  // Keyboard navigation must move through the sidebar in document order,
+  // expose the focus ring and activate the selected view with Enter.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator('.nav-item[data-view="overview"]').focus();
+  await page.keyboard.press('Tab');
+  const keyboardFocus = await page.evaluate(() => ({
+    view: document.activeElement?.dataset?.view || '',
+    outlineStyle: getComputedStyle(document.activeElement).outlineStyle,
+    outlineWidth: getComputedStyle(document.activeElement).outlineWidth
+  }));
+  assert.equal(keyboardFocus.view, 'triggers',
+    'Tab from Overview should move to the next dashboard section');
+  assert.equal(keyboardFocus.outlineStyle, 'solid',
+    'keyboard-focused navigation must show a visible outline');
+  assert.ok(parseFloat(keyboardFocus.outlineWidth) >= 2,
+    'keyboard focus outline must be at least 2px wide');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() =>
+    document.querySelector('#view-triggers')?.classList.contains('active') &&
+    document.querySelector('.nav-item[data-view="triggers"]')?.getAttribute('aria-current') === 'page'
+  );
+  assert.equal(await page.locator('#pageTitle').textContent(), 'Triggers',
+    'keyboard activation must update the page title');
+
+  // Every control in the active views must expose a programmatic name, and
+  // form fields must have a label association or explicit accessible name.
+  for (const view of availableViews) {
+    await page.locator('.nav-item[data-view="' + view + '"]').click();
+    const audit = await page.evaluate(() => {
+      const active = document.querySelector('.view.active');
+      const visible = element => {
+        const style = getComputedStyle(element);
+        return style.display !== 'none' && style.visibility !== 'hidden' &&
+          !element.closest('[hidden]');
+      };
+      const text = value => (value || '').replace(/\s+/g, ' ').trim();
+      const labelledBy = element => {
+        const ids = (element.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+        return ids.map(id => document.getElementById(id)?.textContent || '').join(' ');
+      };
+      const controls = [...(active?.querySelectorAll('button,a,input,select,textarea') || [])]
+        .filter(visible)
+        .map(element => {
+          const labels = [...(element.labels || [])].map(label => label.textContent).join(' ');
+          const name = text(element.getAttribute('aria-label') || labelledBy(element) ||
+            labels || element.getAttribute('title') || element.innerText ||
+            (element.tagName === 'IMG' ? element.alt : ''));
+          return {
+            tag: element.tagName.toLowerCase(),
+            id: element.id,
+            type: element.getAttribute('type') || '',
+            name
+          };
+        });
+      return {
+        unnamedButtons: controls.filter(item => item.tag === 'button' && !item.name),
+        unnamedLinks: controls.filter(item => item.tag === 'a' && !item.name),
+        unnamedFields: controls.filter(item =>
+          ['input', 'select', 'textarea'].includes(item.tag) &&
+          item.type !== 'hidden' && !item.name
+        )
+      };
+    });
+    assert.deepEqual(audit.unnamedButtons, [],
+      view + ' view has buttons without accessible names: ' + JSON.stringify(audit.unnamedButtons));
+    assert.deepEqual(audit.unnamedLinks, [],
+      view + ' view has links without accessible names: ' + JSON.stringify(audit.unnamedLinks));
+    assert.deepEqual(audit.unnamedFields, [],
+      view + ' view has form fields without accessible names: ' + JSON.stringify(audit.unnamedFields));
+  }
+
+  // The dashboard's documented reduced-motion mode must suppress meaningful
+  // animation/transition timing, while small helper text keeps its contrast.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const accessibilityStyles = await page.evaluate(() => {
+    const seconds = value => {
+      const number = parseFloat(value) || 0;
+      return value.trim().endsWith('ms') ? number / 1000 : number;
+    };
+    const motion = getComputedStyle(document.querySelector('.switch span'));
+    const root = getComputedStyle(document.documentElement);
+    const rgb = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
+    const luminance = value => {
+      const channel = c => {
+        c /= 255;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      };
+      const [r, g, b] = rgb(value).map(channel);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const dim = root.getPropertyValue('--dim').trim();
+    const panel = root.getPropertyValue('--panel').trim();
+    const background = root.getPropertyValue('--bg').trim();
+    const ratio = (a, b) => {
+      const first = luminance(a);
+      const second = luminance(b);
+      return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+    };
+    return {
+      transition: seconds(motion.transitionDuration),
+      animation: seconds(motion.animationDuration),
+      dimOnPanel: ratio(getComputedStyle(document.querySelector('.hint')).color, panel),
+      dimOnBackground: ratio(dim, background)
+    };
+  });
+  assert.ok(accessibilityStyles.transition <= 0.001,
+    'reduced-motion mode must suppress control transitions: ' + JSON.stringify(accessibilityStyles));
+  assert.ok(accessibilityStyles.animation <= 0.001,
+    'reduced-motion mode must suppress control animations: ' + JSON.stringify(accessibilityStyles));
+  assert.ok(accessibilityStyles.dimOnPanel >= 4.5,
+    'helper text must meet normal-text contrast on dashboard panels: ' + JSON.stringify(accessibilityStyles));
+  assert.ok(accessibilityStyles.dimOnBackground >= 4.5,
+    'muted text token must meet normal-text contrast on the page: ' + JSON.stringify(accessibilityStyles));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
