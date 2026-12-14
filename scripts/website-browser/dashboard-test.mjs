@@ -388,6 +388,7 @@ async function main() {
   state.settings.intervalMilliseconds = 292 * 365 * 24 * 60 * 60 * 1000;
   state.nextFart = '2318-12-12T15:30:00.000Z';
   state.sounds = [{ name: longSoundName, size: 46, durationMs: 2500 }];
+  state.settings.currentSound = longSoundName;
   state.events = [{ at: '2318-12-12T15:30:00.000Z', kind: 'scheduled', message: longActivityMessage }];
   await page.locator('#refreshBtn').click();
   await page.waitForFunction(() => document.querySelector('#summarySchedule')?.textContent === 'Every 292 years');
