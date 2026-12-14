@@ -1806,3 +1806,20 @@ func TestControllerRenameRollsBackWhenTrustStoreSaveFails(t *testing.T) {
 		t.Fatalf("failed rename was not rolled back: %#v", api.auth.store.Controllers)
 	}
 }
+
+
+func TestControllerRenameEndpointCannotBeUsedRemotely(t *testing.T) {
+	api := newPairingTestServer(t)
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		req := httptest.NewRequest(method, "https://fartclock.local:47823/api/host/devices/rename", strings.NewReader("{}"))
+		req.RemoteAddr = "192.0.2.25:45678"
+		req.TLS = testPairingTLSState(t)
+		res := httptest.NewRecorder()
+		api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(res, req)
+		if res.Code != http.StatusForbidden {
+			t.Fatalf("remote %s rename request returned %d, want 403", method, res.Code)
+		}
+	}
+}
