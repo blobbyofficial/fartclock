@@ -106,6 +106,9 @@ let playRequests = 0;
 let startupEnabled = true;
 let diagnosticsExportRequests = 0;
 let soundUploadRequests = 0;
+let controllerRenameRequests = 0;
+let mockControllerName = 'Office laptop';
+const mockControllerId = '0123456789abcdef0123456789abcdef';
 let rejectNextPlay = false;
 let playbackCompletionTimer = null;
 const diagnostics = [];
@@ -180,10 +183,26 @@ async function main() {
         remoteControlAvailable: false,
         remoteControlEnabled: false,
         pending: [],
-        controllers: [],
+        controllers: [{
+          id: mockControllerId,
+          name: mockControllerName,
+          createdAt: '2026-12-01T10:00:00.000Z',
+          lastSeenAt: '2026-12-14T08:00:00.000Z',
+          expiresAt: '2027-01-01T10:00:00.000Z'
+        }],
         storageError: '',
         storageWarning: ''
       };
+    } else if (method === 'POST' && pathname === '/api/host/devices/rename') {
+      controllerRenameRequests += 1;
+      const body = request.postDataJSON();
+      if (body.controllerId !== mockControllerId || typeof body.name !== 'string' || !body.name.trim()) {
+        status = 400;
+        payload = { error: 'Invalid controller rename.' };
+      } else {
+        mockControllerName = body.name;
+        payload = { ok: true, name: mockControllerName };
+      }
     } else if (method === 'POST' && pathname === '/api/sounds') {
       soundUploadRequests += 1;
       const multipartBody = request.postDataBuffer()?.toString('latin1') || '';
@@ -536,6 +555,22 @@ async function main() {
     assert.deepEqual(audit.unnamedFields, [],
       view + ' view has form fields without accessible names: ' + JSON.stringify(audit.unnamedFields));
   }
+
+  // Host device management supports renaming without revoking or re-pairing.
+  await page.locator('.nav-item[data-view="devices"]').click();
+  const renameDeviceButton = page.locator('[data-rename-controller="' + mockControllerId + '"]');
+  assert.equal(await renameDeviceButton.count(), 1,
+    'host Devices page should provide a rename action for each trusted controller');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'prompt');
+    dialog.accept('Kitchen tablet');
+  });
+  await renameDeviceButton.click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerList')?.textContent.includes('Kitchen tablet')
+  );
+  assert.equal(controllerRenameRequests, 1,
+    'renaming a trusted device should send exactly one host-only request');
 
   // Sound uploads use the progress-aware request path and retain a useful
   // completion message after the library refresh has finished.
