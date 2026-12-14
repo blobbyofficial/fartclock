@@ -104,6 +104,7 @@ const state = {
 
 let playRequests = 0;
 let startupEnabled = true;
+let diagnosticsExportRequests = 0;
 let rejectNextPlay = false;
 let playbackCompletionTimer = null;
 const diagnostics = [];
@@ -181,6 +182,16 @@ async function main() {
         controllers: [],
         storageError: '',
         storageWarning: ''
+      };
+    } else if (method === 'GET' && pathname === '/api/host/diagnostics') {
+      diagnosticsExportRequests += 1;
+      payload = {
+        schemaVersion: 1,
+        application: { version: state.version, enabled: state.enabled, playing: state.playing },
+        platform: { os: 'test', architecture: 'test' },
+        host: { hostname: 'FartClock-Test', remoteControlEnabled: false, trustedDeviceCount: 0 },
+        configuration: { scheduleEnabled: false, keyboardTriggerEnabled: false, mouseTriggerEnabled: false },
+        activity: { retainedEventCount: 0, warningCount: 0, errorCount: 0 }
       };
     } else if (method === 'GET' && pathname === '/api/update/status') {
       payload = { checking: false, installing: false, checked: false, error: '' };
@@ -513,6 +524,18 @@ async function main() {
     assert.deepEqual(audit.unnamedFields, [],
       view + ' view has form fields without accessible names: ' + JSON.stringify(audit.unnamedFields));
   }
+
+  // The host-only diagnostics action downloads a summary and does not expose
+  // a second activity feed or sound payload through the browser request.
+  await page.locator('.nav-item[data-view="activity"]').click();
+  assert.equal(await page.locator('#exportDiagnostics').isVisible(), true,
+    'host dashboard should show the diagnostics export action');
+  const diagnosticsDownloadPromise = page.waitForEvent('download');
+  await page.locator('#exportDiagnostics').click();
+  const diagnosticsDownload = await diagnosticsDownloadPromise;
+  assert.equal(diagnosticsDownload.suggestedFilename(), 'fartclock-diagnostics.json');
+  assert.equal(diagnosticsExportRequests, 1,
+    'export action should request the host diagnostics endpoint exactly once');
 
   // The dashboard's documented reduced-motion mode must suppress meaningful
   // animation/transition timing, while small helper text keeps its contrast.
