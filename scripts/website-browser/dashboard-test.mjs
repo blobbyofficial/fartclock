@@ -105,6 +105,7 @@ const state = {
 let playRequests = 0;
 let startupEnabled = true;
 let diagnosticsExportRequests = 0;
+let activityClearRequests = 0;
 let soundUploadRequests = 0;
 let controllerRenameRequests = 0;
 let mockControllerName = 'Office laptop';
@@ -226,6 +227,10 @@ async function main() {
         status = 201;
         payload = { name: 'progress-test.wav' };
       }
+    } else if (method === 'POST' && pathname === '/api/host/activity/clear') {
+      activityClearRequests += 1;
+      state.events = [];
+      payload = { ok: true };
     } else if (method === 'GET' && pathname === '/api/host/diagnostics') {
       diagnosticsExportRequests += 1;
       payload = {
@@ -688,6 +693,21 @@ async function main() {
       'Activity view should display structured or legacy detail: missing ' + expected +
       '; rendered Activity text: ' + JSON.stringify(activityText));
   }
+  assert.equal(await page.locator('#clearActivity').isVisible(), true,
+    'host dashboard should show the clear Activity action');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('#clearActivity').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#allEvents')?.textContent.includes('Nothing has happened yet.')
+  );
+  assert.equal(activityClearRequests, 1,
+    'clearing Activity should send exactly one host-only request');
+  assert.equal(state.events.length, 0,
+    'clearing Activity should empty only the in-memory event list');
+
   assert.equal(await page.locator('#exportDiagnostics').isVisible(), true,
     'host dashboard should show the diagnostics export action');
   const diagnosticsDownloadPromise = page.waitForEvent('download');
