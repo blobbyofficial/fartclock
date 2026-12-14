@@ -1062,7 +1062,7 @@ func TestRemotePlaybackActivityUsesAuthenticatedControllerName(t *testing.T) {
 	request := httptest.NewRequest(
 		http.MethodPost,
 		"https://fartclock.local:47823/api/command",
-		strings.NewReader(\`{"action":"play"}\`),
+		strings.NewReader(`{"action":"play"}`),
 	)
 	request.RemoteAddr = "192.0.2.20:45678"
 	request.TLS = testPairingTLSState(t)
