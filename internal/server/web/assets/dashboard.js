@@ -538,7 +538,82 @@
   document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>{const map={pause15:['pause',{minutes:15}],pause60:['pause',{minutes:60}],resume:['resume',{}]};const [action,extra]=map[el.dataset.action];command(action,extra);}));
   $('saveTriggers').addEventListener('click',()=>saveSettings('triggers')); $('saveSchedule').addEventListener('click',()=>saveSettings('schedule')); $('saveEffects').addEventListener('click',()=>saveSettings('effects')); $('saveUpdates').addEventListener('click',()=>saveSettings('updates'));
   $('tintOpacity').addEventListener('input',()=> $('opacityValue').textContent=`${$('tintOpacity').value}%`);
-  $('soundUpload').addEventListener('change',async event=>{const file=event.target.files?.[0];if(!file)return;const form=new FormData();form.append('file',file);$('uploadStatus').textContent='Uploading…';try{await api('/api/sounds',{method:'POST',body:form});await refresh();$('uploadStatus').textContent='Upload complete. Select the new sound in the library.';toast('Sound added to this computer.');}catch(error){$('uploadStatus').textContent=error.message;toast(error.message,true);}finally{event.target.value='';}});
+  function uploadSoundFile(file) {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      const form = new FormData();
+      form.append('file', file);
+      request.open('POST', '/api/sounds');
+      request.responseType = 'json';
+      request.timeout = 120000;
+      request.upload.addEventListener('progress', event => {
+        const progress = $('uploadProgress');
+        progress.hidden = false;
+        if (event.lengthComputable && event.total > 0) {
+          const percentage = Math.min(100, Math.round((event.loaded / event.total) * 100));
+          progress.max = 100;
+          progress.value = percentage;
+          $('uploadStatus').textContent = 'Uploading WAV… ' + percentage + '%';
+        } else {
+          progress.removeAttribute('value');
+          $('uploadStatus').textContent = 'Uploading WAV…';
+        }
+      });
+      request.addEventListener('load', () => {
+        const data = request.response && typeof request.response === 'object' ? request.response : {};
+        if (request.status >= 200 && request.status < 300) {
+          resolve(data);
+          return;
+        }
+        const error = new Error(data.error || 'Upload failed (' + request.status + ').');
+        error.status = request.status;
+        reject(error);
+      });
+      request.addEventListener('error', () => reject(new Error('Network error while uploading the WAV file. Check the connection and try again.')));
+      request.addEventListener('timeout', () => reject(new Error('The WAV upload timed out. Try again with a smaller file or a more reliable connection.')));
+      request.addEventListener('abort', () => reject(new Error('The WAV upload was cancelled.')));
+      request.send(form);
+    });
+  }
+
+  $('soundUpload').addEventListener('change', async event => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    const maxBytes = 10 * 1024 * 1024;
+    const progress = $('uploadProgress');
+    const status = $('uploadStatus');
+    const uploadButton = document.querySelector('label[for="soundUpload"]');
+    if (file.size > maxBytes) {
+      status.textContent = 'This file is larger than the 10 MB per-sound limit.';
+      input.value = '';
+      return;
+    }
+    input.disabled = true;
+    uploadButton.setAttribute('aria-disabled', 'true');
+    progress.hidden = false;
+    progress.value = 0;
+    status.textContent = 'Preparing WAV upload…';
+    try {
+      await uploadSoundFile(file);
+      progress.value = 100;
+      status.textContent = 'Upload complete. Select the new sound in the library.';
+      toast('Sound added to this computer.');
+      await refresh();
+    } catch (error) {
+      if (!isHostBrowser && (error.status === 401 || error.status === 403)) {
+        showPairingGate('This controller is no longer authorised. Pair it again with the host.');
+      }
+      status.textContent = error.message;
+      toast(error.message, true);
+    } finally {
+      progress.hidden = true;
+      progress.value = 0;
+      input.disabled = false;
+      uploadButton.removeAttribute('aria-disabled');
+      input.value = '';
+    }
+  });
   $('soundList').addEventListener('click',async event=>{const preview=event.target.closest('[data-preview-sound]');const select=event.target.closest('[data-select-sound]');const del=event.target.closest('[data-delete-sound]');if(preview)await command('previewSound',{name:preview.dataset.previewSound});if(select)await command('selectSound',{name:select.dataset.selectSound});if(del){if(!confirm(`Delete ${del.dataset.deleteSound}?`))return;try{await api(`/api/sounds/${encodeURIComponent(del.dataset.deleteSound)}`,{method:'DELETE'});await refresh();toast('Sound deleted.');}catch(error){toast(error.message,true);}}});
   $('checkUpdates').addEventListener('click',async()=>{pendingUpdate=false;$('installUpdate').disabled=true;$('updateStatus').textContent='Checking the update feed…';try{const result=await api('/api/update/check',{method:'POST'});renderUpdateStatus({checked:true,result});toast(result.available?'An update is available.':'FartClock is up to date.');}catch(error){$('updateStatus').textContent=error.message;toast(error.message,true);}});
   $('installUpdate').addEventListener('click',async()=>{if(!pendingUpdate)return;if(!confirm('Download, verify and launch the update installer? FartClock will close during the update.'))return;try{const result=await api('/api/update/install',{method:'POST'});$('updateStatus').textContent=result.message;toast('Verified update installer launched.');}catch(error){pendingUpdate=false;$('installUpdate').disabled=true;$('updateStatus').textContent=error.message;toast(error.message,true);}});
