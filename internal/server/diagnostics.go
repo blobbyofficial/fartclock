@@ -21,7 +21,7 @@ type diagnosticsReport struct {
 		GoVersion  string `json:"goVersion"`
 	} `json:"platform"`
 	Host struct {
-		Hostname                    string `json:"hostname"`
+		HostnameConfigured          bool   `json:"hostnameConfigured"`
 		DashboardHTTPPort           int    `json:"dashboardHttpPort"`
 		ControllerHTTPSAvailable    bool   `json:"controllerHttpsAvailable"`
 		ControllerHTTPSPort         int    `json:"controllerHttpsPort,omitempty"`
@@ -62,11 +62,8 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	tlsAvailable, httpsPort, _ := s.TLSIdentity()
 
 	s.mu.Lock()
-	hostname := s.hostname
+	hostnameConfigured := strings.TrimSpace(s.hostname) != ""
 	s.mu.Unlock()
-	if hostname == "" {
-		hostname = "unknown"
-	}
 
 	s.auth.mu.Lock()
 	trustedDeviceCount := len(s.auth.store.Controllers)
@@ -85,7 +82,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request) {
 	report.Platform.OS = runtime.GOOS
 	report.Platform.Architecture = runtime.GOARCH
 	report.Platform.GoVersion = runtime.Version()
-	report.Host.Hostname = hostname
+	report.Host.HostnameConfigured = hostnameConfigured
 	report.Host.DashboardHTTPPort = settings.HTTPPort
 	report.Host.ControllerHTTPSAvailable = tlsAvailable
 	if tlsAvailable {
