@@ -1118,8 +1118,8 @@ func TestHostClearActivityOnlyClearsInMemoryHistory(t *testing.T) {
 	if invalidBody.Code != http.StatusBadRequest {
 		t.Fatalf("activity clear with a body returned %d, wanted 400", invalidBody.Code)
 	}
-	if got := len(api.manager.State().Events); got != 2 {
-		t.Fatalf("invalid requests changed Activity history: got %d events, want 2", got)
+	if got := len(api.manager.State().Events); got != len(before.Events) {
+		t.Fatalf("invalid requests changed Activity history: got %d events, want original %d", got, len(before.Events))
 	}
 
 	response := hostRequest(t, api, http.MethodPost, "/api/host/activity/clear", "")
