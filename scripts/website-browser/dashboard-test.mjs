@@ -523,28 +523,25 @@ async function main() {
       return value.trim().endsWith('ms') ? number / 1000 : number;
     };
     const motion = getComputedStyle(document.querySelector('.switch span'));
-    const root = getComputedStyle(document.documentElement);
-    const rgb = value => value.match(/[\d.]+/g).slice(0, 3).map(Number);
     const luminance = value => {
-      const channel = c => {
+      const [r, g, b] = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(c => {
         c /= 255;
         return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
-      };
-      const [r, g, b] = rgb(value).map(channel);
+      });
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const dim = root.getPropertyValue('--dim').trim();
-    const panel = root.getPropertyValue('--panel').trim();
-    const background = root.getPropertyValue('--bg').trim();
     const ratio = (a, b) => {
       const first = luminance(a);
       const second = luminance(b);
       return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
     };
+    const dim = getComputedStyle(document.querySelector('.hint')).color;
+    const panel = getComputedStyle(document.querySelector('.panel')).backgroundColor;
+    const background = getComputedStyle(document.body).backgroundColor;
     return {
       transition: seconds(motion.transitionDuration),
       animation: seconds(motion.animationDuration),
-      dimOnPanel: ratio(getComputedStyle(document.querySelector('.hint')).color, panel),
+      dimOnPanel: ratio(dim, panel),
       dimOnBackground: ratio(dim, background)
     };
   });
