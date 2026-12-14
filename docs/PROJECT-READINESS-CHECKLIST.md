@@ -2,15 +2,20 @@
 
 # FartClock — project readiness and public alpha checklist
 
-**Last reviewed:** 13 December 2026  
+**Last reviewed:** 14 December 2026  
 **Repository:** [blobbyofficial/fartclock](https://github.com/blobbyofficial/fartclock)  
 **Purpose:** one durable, end-to-end checklist for turning the current development project into a safe, reliable and understandable public Windows alpha.
 
 This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
 
-**Standalone Villain implementation update (13 December 2026):** PR [#16](https://github.com/blobbyofficial/fartclock/pull/16) contains a separate `FartClock-Villain.exe`, loopback-only browser UI/server, its own tray and single-instance lifecycle, validated discovery, certificate-pinned HTTPS client, TLS-exporter pairing code, host approval, DPAPI-protected token vault and separate `FartClock-Villain.zip` package. The host dashboard remains local on TCP 47821; the controller API uses dedicated HTTPS TCP 47823 and discovery UDP 47822. Disconnect preserves a locally saved pairing; Log out revokes the host credential and removes that saved pairing. Interrupted pairing can resume after a UI reload; explicit cancellation removes only the matching pending request on the host over pinned HTTPS and is bound to the request's original source IP. If the host cannot be reached, local pairing state is cleared and the host request expires under its short TTL. Current development head `83821c80b1c02aad97f46d10eb336be1a28ece0e` passed Linux push [49161547115](https://github.com/blobbyofficial/fartclock/actions/runs/49161547115), Windows package push [49161547103](https://github.com/blobbyofficial/fartclock/actions/runs/49161547103), Linux PR [49161551491](https://github.com/blobbyofficial/fartclock/actions/runs/49161551491) and Windows package PR [49161551492](https://github.com/blobbyofficial/fartclock/actions/runs/49161551492). These are hosted checks, not physical QA. PR #16 is still open and unmerged; the published alpha.1 is unchanged. Physical two-PC Windows, network, firewall, certificate mismatch, revocation and reconnect tests remain outstanding.
+**Standalone Villain implementation update (13 December 2026):** PR [#16](https://github.com/blobbyofficial/fartclock/pull/16) contains a separate `FartClock-Villain.exe`, loopback-only browser UI/server, its own tray and single-instance lifecycle, validated discovery, certificate-pinned HTTPS client, TLS-exporter pairing code, host approval, DPAPI-protected token vault and separate `FartClock-Villain.zip` package. The host dashboard remains local on TCP 47821; the controller API uses dedicated HTTPS TCP 47823 and discovery UDP 47822. Disconnect preserves a locally saved pairing; Log out revokes the host credential and removes that saved pairing. Interrupted pairing can resume after a UI reload; explicit cancellation removes only the matching pending request on the host over pinned HTTPS and is bound to the request's original source IP. If the host cannot be reached, local pairing state is cleared and the host request expires under its short TTL. Development code head `7491a8580906af997e278487e09674d1dd1eb99d` passed all four hosted checks: Linux push [49244205176](https://github.com/blobbyofficial/fartclock/actions/runs/49244205176), Windows package push [49244205335](https://github.com/blobbyofficial/fartclock/actions/runs/49244205335), Linux PR [49244219433](https://github.com/blobbyofficial/fartclock/actions/runs/49244219433) and Windows package PR [49244219420](https://github.com/blobbyofficial/fartclock/actions/runs/49244219420). Linux passed both Chromium suites, Go tests, static analysis, the race detector and Windows cross-build/vet; Windows passed Go tests/vet, native icon resource verification, installer build/lifecycle smoke and separate package/checksum validation. These are hosted checks, not physical QA. PR #16 is still open and unmerged; the published alpha.1 is unchanged. Physical two-PC Windows, network, firewall, certificate mismatch, revocation and reconnect tests remain outstanding.
 
 **Integration update (13 December 2026; current development state):** PRs [#11](https://github.com/blobbyofficial/fartclock/pull/11) and [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`. PR #15 then integrated the owner-only release workflow; `main` is now `a08bf39c83d345eb110ff6e1e09af7125dac27fc`. `v0.1.0-alpha.1` was published on 13 December 2026 and contains the Victim installer, legacy discovery-only Finder ZIP and checksum file. That release is experimental and physically unvalidated. It remains unchanged. No `0.1.0-alpha.2` candidate has been prepared. `main` remains unprotected and the repository has no rulesets, so the owner must configure the branch ruleset described in [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md). The `github-pages` environment approval rule remains unverified.
+
+
+**Dashboard, diagnostics and sound-library implementation update (14 December 2026):** the `development` branch now includes the responsive/keyboard/accessibility browser suite, the 320px Schedule-layout correction, host-only privacy-limited diagnostics export, previous-startup-failure Activity reporting, discovery/update-feed failure-injection tests, WAV upload progress and clearer failures, PCM WAV duration metadata and an explicit default-sound restore action. The host Devices page can rename trusted controllers without changing their credentials; failed trust-store writes roll back. Villain vault parsing rejects trailing data, saved credentials use matching length bounds, and static UI assets accept only GET/HEAD. Canonical and embedded dashboard HTML/CSS/JavaScript are byte-identical.
+
+All four Linux/Windows push/PR checks passed on code head `7491a8580906af997e278487e09674d1dd1eb99d` (run links above). The published `0.1.0-alpha.1`, `main` at `a08bf39c83d345eb110ff6e1e09af7125dac27fc`, and PR #16 integration boundary are unchanged. Physical two-PC networking, Windows tray/audio/session/DPI, clean-machine install/update/uninstall and Defender/SmartScreen checks remain open; no alpha.2 candidate, release or deployment was created.
 
 ## Release gates
 
@@ -102,7 +107,7 @@ Record the reproduction steps, expected behaviour, actual behaviour, affected Wi
 - [ ] Run the Go race detector where supported and address race reports.
 - [ ] Test repeated start/stop, repeated enable/disable, rapid setting changes and simultaneous dashboard requests.
 - [ ] Verify app shutdown waits for any required audio-state restoration and file cleanup.
-- [ ] Verify the app remains responsive when network discovery or an update server is unavailable.
+- [x] Verify the app remains responsive when network discovery or an update server is unavailable. Failure-injection tests hold discovery open while checking the Villain status UI, and simulate a failed update feed while checking dashboard state and update status; Linux unit/race CI passes.
 - [ ] Verify that failure of the optional visual tint effect does not prevent sound playback.
 - [ ] Verify temporary files and stale installer downloads are cleaned up safely.
 
@@ -188,12 +193,12 @@ The existing keyboard and mouse triggers are a starting point. The following eig
 - [ ] Verify every right-click menu item and its enabled/disabled state.
 - [ ] Verify the tray tooltip and icon reflect the current state.
 - [ ] Verify startup registration is per-user and removable.
-- [ ] Verify startup failures are shown in the activity view or a helpful diagnostic.
+- [x] Verify startup failures are surfaced after the next successful launch. A bounded private startup-failure record is added to Activity and cleared once recorded; automated tests cover write/read/clear and size limits. Physical Windows launch-failure presentation remains part of manual QA.
 - [ ] Verify process termination and normal shutdown both release the single-instance mutex.
 - [ ] Verify the app does not open a visible console window.
 - [ ] Verify the app does not install a Windows service.
 - [ ] Test sleep/resume, display changes and user-session changes.
-- [ ] Add a simple diagnostics/export option that excludes secrets and private sound contents.
+- [x] Add a host-only diagnostics/export option that excludes secrets and private sound contents. The report omits raw logs, controller IDs/names/tokens, host DNS name, sound filenames/audio, event messages and local filesystem paths; server, browser and privacy regression tests cover the output.
 
 ---
 
@@ -219,7 +224,7 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 - [ ] Show the device currently connected.
 - [ ] Allow revoking one device.
 - [ ] Allow revoking all devices.
-- [ ] Allow renaming a paired device.
+- [x] Allow renaming a paired device. The host-only API validates the name, persists the change with rollback on failure and preserves the controller ID/token; server and browser regression tests cover it.
 - [ ] Show a confirmation before revoking all access.
 - [ ] Show a visible connection/reconnection state.
 
@@ -234,13 +239,13 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 
 ### Sound library
 - [ ] Improve long filename handling.
-- [ ] Show supported format, duration and file size where available.
-- [ ] Show upload progress and useful validation errors.
-- [ ] Confirm before deleting a sound.
-- [ ] Prevent deletion of the active or currently playing sound.
+- [x] Show supported format, duration and file size where available. The sound library reports WAV, size and parsed PCM duration; Go tests cover chunk ordering/padding and malformed files, and the dashboard browser test covers rendered metadata.
+- [x] Show upload progress and useful validation errors. The dashboard reports transfer progress, rejects files over 10 MB before sending and surfaces server, network and timeout errors; browser tests cover success, invalid WAV and oversized-file handling.
+- [x] Confirm before deleting a sound. The dashboard prompts before issuing the delete request.
+- [x] Prevent deletion of the active or currently playing sound. Core serialises deletion with selection/playback reservation and has regression coverage for selected, previewing and post-playback deletion.
 - [ ] Make sound preview behaviour clear and separate from scheduled playback.
 - [ ] Verify storage quotas and concurrent upload handling.
-- [ ] Add a default-sound restore action if the user deletes or replaces their custom sound.
+- [x] Add a clearly labelled `Restore default` action for the built-in sound when another sound is selected; browser regression coverage confirms the action is displayed.
 
 ### Activity
 - [ ] Show timestamp, source trigger, sound name and result.
@@ -251,12 +256,12 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 - [ ] Add a clear-history action if appropriate.
 
 ### Mobile and accessibility
-- [ ] Test the dashboard at 320 px, 360 px, 390 px and tablet widths.
+- [ ] Test the dashboard at 320 px, 360 px, 390 px and tablet widths. Chromium now exercises every visible section at 320/360/390 px and checks page overflow; tablet, landscape, zoom/DPI and physical-device verification remain open.
 - [ ] Test portrait and landscape orientation.
 - [ ] Ensure buttons are comfortably tappable.
 - [ ] Ensure uploads work from supported mobile browsers.
 - [ ] Ensure select controls and numeric inputs remain usable on touch screens.
-- [ ] Ensure keyboard focus, labels and accessible names are present.
+- [x] Ensure keyboard focus, labels and accessible names are present. Chromium checks keyboard focus/Enter activation and accessible names for visible controls and fields in each dashboard section; physical assistive-technology QA remains open.
 - [ ] Ensure colour is not the only indication of state.
 - [ ] Test long device names, sound names and errors.
 
