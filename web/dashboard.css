@@ -49,6 +49,7 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 .session-role{display:inline-flex;align-items:center;min-height:28px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:11px;font-weight:650;white-space:nowrap}
 .session-role.remote{color:var(--accent);border-color:#786238}
 @media(max-width:480px){.topbar{height:auto;min-height:83px;flex-wrap:wrap;gap:10px;padding:12px 0}.top-actions{gap:7px;flex-wrap:wrap;justify-content:flex-end}.session-role{min-height:30px;padding:0 8px;font-size:10px}}
+@media(max-width:480px){.form-row.two-fields{grid-template-columns:minmax(0,1fr)}}
 
 .verification-code{display:grid;gap:4px;margin-top:10px;padding:9px 11px;border:1px solid #65512c;background:#282317;border-radius:9px;width:max-content;max-width:100%}
 .verification-code small{font-size:9px;color:var(--muted);line-height:1.45;letter-spacing:.35px}
