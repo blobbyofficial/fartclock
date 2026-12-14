@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -55,11 +56,30 @@ func LoadVault(filePath string) (*Vault,error) {
 	plaintext,err:=winplatform.UnprotectUserData(data)
 	if err!=nil{return nil,fmt.Errorf("unlock controller vault: %w",err)}
 	defer zeroBytes(plaintext)
+	return decodeVault(plaintext)
+}
+
+// decodeVault accepts exactly one JSON object. A valid prefix followed by
+// another JSON value or arbitrary bytes is rejected rather than silently
+// ignoring data appended to the protected vault.
+func decodeVault(plaintext []byte) (*Vault,error) {
+	if len(plaintext)==0||len(plaintext)>maxVaultBytes {
+		return nil,errors.New("controller vault has an invalid plaintext size")
+	}
 	var saved Vault
 	decoder:=json.NewDecoder(bytes.NewReader(plaintext))
 	decoder.DisallowUnknownFields()
-	if err:=decoder.Decode(&saved);err!=nil{return nil,fmt.Errorf("decode controller vault: %w",err)}
-	if saved.Version!=vaultVersion||len(saved.Hosts)>128{return nil,errors.New("controller vault has an unsupported version or invalid number of hosts")}
+	if err:=decoder.Decode(&saved);err!=nil {
+		return nil,fmt.Errorf("decode controller vault: %w",err)
+	}
+	var trailing json.RawMessage
+	if err:=decoder.Decode(&trailing);err!=io.EOF {
+		if err==nil{return nil,errors.New("controller vault contains trailing JSON data")}
+		return nil,fmt.Errorf("controller vault contains trailing data: %w",err)
+	}
+	if saved.Version!=vaultVersion||len(saved.Hosts)>128 {
+		return nil,errors.New("controller vault has an unsupported version or invalid number of hosts")
+	}
 	seen:=make(map[string]struct{},len(saved.Hosts))
 	for _,host:=range saved.Hosts{
 		if err:=validateSavedHost(host);err!=nil{return nil,err}
