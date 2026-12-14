@@ -105,6 +105,7 @@ const state = {
 let playRequests = 0;
 let startupEnabled = true;
 let diagnosticsExportRequests = 0;
+let soundUploadRequests = 0;
 let rejectNextPlay = false;
 let playbackCompletionTimer = null;
 const diagnostics = [];
@@ -183,6 +184,11 @@ async function main() {
         storageError: '',
         storageWarning: ''
       };
+    } else if (method === 'POST' && pathname === '/api/sounds') {
+      soundUploadRequests += 1;
+      await new Promise(resolve => setTimeout(resolve, 150));
+      status = 201;
+      payload = { name: 'progress-test.wav' };
     } else if (method === 'GET' && pathname === '/api/host/diagnostics') {
       diagnosticsExportRequests += 1;
       payload = {
@@ -524,6 +530,24 @@ async function main() {
     assert.deepEqual(audit.unnamedFields, [],
       view + ' view has form fields without accessible names: ' + JSON.stringify(audit.unnamedFields));
   }
+
+  // Sound uploads use the progress-aware request path and retain a useful
+  // completion message after the library refresh has finished.
+  await page.locator('.nav-item[data-view="sounds"]').click();
+  assert.equal(await page.locator('#uploadProgress').isHidden(), true,
+    'upload progress should be hidden before a file is selected');
+  await page.locator('#soundUpload').setInputFiles({
+    name: 'progress-test.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.from('RIFF0000WAVEfmt ')
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('#uploadStatus')?.textContent.includes('Upload complete')
+  );
+  assert.equal(soundUploadRequests, 1,
+    'selecting a WAV should submit exactly one upload request');
+  assert.equal(await page.locator('#uploadProgress').isHidden(), true,
+    'upload progress should be hidden once the request completes');
 
   // The host-only diagnostics action downloads a summary and does not expose
   // a second activity feed or sound payload through the browser request.
