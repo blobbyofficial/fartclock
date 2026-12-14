@@ -160,6 +160,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/api/pair/cancel", s.pairCancel)
 	mux.HandleFunc("/api/logout", s.logout)
 	mux.HandleFunc("/api/host/devices", s.hostDevices)
+	mux.HandleFunc("/api/host/diagnostics", s.diagnostics)
 	mux.HandleFunc("/api/host/startup", s.startup)
 	mux.HandleFunc("/api/host/remote-control", s.hostRemoteControl)
 	mux.HandleFunc("/api/host/pairings/approve", s.hostApprovePairing)
