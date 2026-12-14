@@ -116,6 +116,9 @@ const networkTrace = [];
 let expectingSimulatedPlayFailure = false;
 let expectedPlayFailureResponses = 0;
 let expectedPlayFailureConsoleErrors = 0;
+let expectingInvalidSoundUpload = false;
+let expectedInvalidSoundResponses = 0;
+let expectedInvalidSoundConsoleErrors = 0;
 let browser;
 
 async function main() {
@@ -140,12 +143,21 @@ async function main() {
       expectedPlayFailureConsoleErrors += 1;
       return;
     }
+    if (expectingInvalidSoundUpload && text.includes('status of 400 (Bad Request)')) {
+      expectedInvalidSoundConsoleErrors += 1;
+      return;
+    }
     diagnostics.push('console.error: ' + text);
   });
   page.on('requestfailed', request => diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
   page.on('response', response => {
     if (response.url().includes('/api/')) networkTrace.push('api: ' + response.status() + ' ' + response.url());
     const url = new URL(response.url());
+    if (expectingInvalidSoundUpload && response.status() === 400 &&
+        url.pathname === '/api/sounds' && response.request().method() === 'POST') {
+      expectedInvalidSoundResponses += 1;
+      return;
+    }
     if (response.status() >= 500) {
       if (expectingSimulatedPlayFailure && response.status() === 500 &&
           url.pathname === '/api/command' && response.request().method() === 'POST') {
@@ -599,6 +611,7 @@ async function main() {
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'upload progress should be hidden once the request completes');
 
+  expectingInvalidSoundUpload = true;
   await page.locator('#soundUpload').setInputFiles({
     name: 'invalid-format.wav',
     mimeType: 'audio/wav',
@@ -608,8 +621,13 @@ async function main() {
     document.querySelector('#uploadStatus')?.textContent.includes('Only uncompressed PCM WAV files are supported.') &&
     document.querySelector('#uploadProgress')?.hidden === true
   );
+  expectingInvalidSoundUpload = false;
   assert.equal(soundUploadRequests, 2,
     'server-side WAV validation should be displayed after the second upload request');
+  assert.equal(expectedInvalidSoundResponses, 1,
+    'the intentionally rejected WAV upload should be the only expected HTTP 400');
+  assert.ok(expectedInvalidSoundConsoleErrors <= 1,
+    'the intentionally rejected WAV upload may produce at most one expected Chromium console message');
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'upload progress should be hidden after a rejected upload');
 
