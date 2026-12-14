@@ -1,8 +1,10 @@
 package core
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
@@ -21,8 +23,9 @@ type Event struct {
 }
 
 type Sound struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	Name       string `json:"name"`
+	Size       int64  `json:"size"`
+	DurationMS int64  `json:"durationMs,omitempty"`
 }
 
 type State struct {
@@ -489,6 +492,98 @@ func (m *Manager) HandleInput(kind, key, foregroundApp string) {
 	})
 }
 
+// wavDurationMilliseconds reads only the RIFF/WAVE chunk headers. It returns
+// zero for unsupported, malformed or incomplete audio so callers can omit
+// duration rather than show a misleading value. Audio payloads are skipped
+// with seeks; loading a large sound is not necessary to display its duration.
+func wavDurationMilliseconds(filename string) int64 {
+	file, err := os.Open(filename)
+	if err != nil {
+		return 0
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil || info.Size() < 12 {
+		return 0
+	}
+	var header [12]byte
+	if _, err := io.ReadFull(file, header[:]); err != nil ||
+		string(header[0:4]) != "RIFF" || string(header[8:12]) != "WAVE" {
+		return 0
+	}
+
+	var audioFormat uint16
+	var blockAlign uint16
+	var sampleRate uint32
+	var byteRate uint32
+	var dataSize uint64
+	haveFormat := false
+	haveData := false
+
+	for {
+		position, err := file.Seek(0, io.SeekCurrent)
+		if err != nil || position == info.Size() {
+			break
+		}
+		if position > info.Size() || info.Size()-position < 8 {
+			return 0
+		}
+		var chunkHeader [8]byte
+		if _, err := io.ReadFull(file, chunkHeader[:]); err != nil {
+			return 0
+		}
+		chunkSize := binary.LittleEndian.Uint32(chunkHeader[4:8])
+		remaining, err := file.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return 0
+		}
+		paddedSize := int64(chunkSize) + int64(chunkSize%2)
+		if paddedSize > info.Size()-remaining {
+			return 0
+		}
+
+		switch string(chunkHeader[0:4]) {
+		case "fmt ":
+			if chunkSize < 16 || chunkSize > 64<<10 {
+				return 0
+			}
+			var format [16]byte
+			if _, err := io.ReadFull(file, format[:]); err != nil {
+				return 0
+			}
+			audioFormat = binary.LittleEndian.Uint16(format[0:2])
+			blockAlign = binary.LittleEndian.Uint16(format[12:14])
+			sampleRate = binary.LittleEndian.Uint32(format[4:8])
+			byteRate = binary.LittleEndian.Uint32(format[8:12])
+			haveFormat = true
+			if _, err := file.Seek(int64(chunkSize)-16+int64(chunkSize%2), io.SeekCurrent); err != nil {
+				return 0
+			}
+		case "data":
+			dataSize = uint64(chunkSize)
+			haveData = true
+			if _, err := file.Seek(paddedSize, io.SeekCurrent); err != nil {
+				return 0
+			}
+		default:
+			if _, err := file.Seek(paddedSize, io.SeekCurrent); err != nil {
+				return 0
+			}
+		}
+	}
+
+	if !haveFormat || !haveData || audioFormat != 1 ||
+		blockAlign == 0 || sampleRate == 0 || byteRate == 0 || dataSize == 0 {
+		return 0
+	}
+	if uint64(byteRate) != uint64(sampleRate)*uint64(blockAlign) ||
+		dataSize%uint64(blockAlign) != 0 {
+		return 0
+	}
+	return int64(dataSize * 1000 / uint64(byteRate))
+}
+
 func (m *Manager) State() State {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -502,7 +597,10 @@ func (m *Manager) State() State {
 		}
 		info, err := entry.Info()
 		if err == nil {
-			sounds = append(sounds, Sound{Name: entry.Name(), Size: info.Size()})
+			sounds = append(sounds, Sound{
+				Name: entry.Name(), Size: info.Size(),
+				DurationMS: wavDurationMilliseconds(filepath.Join(m.soundDir, entry.Name())),
+			})
 		}
 	}
 	sort.Slice(sounds, func(i, j int) bool { return strings.ToLower(sounds[i].Name) < strings.ToLower(sounds[j].Name) })
