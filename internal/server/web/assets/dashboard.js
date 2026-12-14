@@ -229,7 +229,7 @@
       const duration = formatAudioDuration(Number(sound.durationMs));
       const metadata = 'WAV · ' + (sound.size / 1024).toFixed(1) + ' KB' +
         (duration ? ' · ' + duration : '') + (selected ? ' · Currently selected' : '');
-      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${esc(metadata)}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound" aria-label="Preview ${esc(sound.name)}">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':(sound.name.toLowerCase()==='default.wav'?'Restore default':'Use')}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
+      return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${esc(metadata)}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview this sound once" aria-label="Preview ${esc(sound.name)}">Preview</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':(sound.name.toLowerCase()==='default.wav'?'Restore default':'Use')}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
     }).join('');
   }
   function applySettings(s) {
