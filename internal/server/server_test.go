@@ -1104,6 +1104,48 @@ func TestRemotePlaybackActivityUsesAuthenticatedControllerName(t *testing.T) {
 	t.Fatal("completed remote playback event was not recorded")
 }
 
+func TestHostClearActivityOnlyClearsInMemoryHistory(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.manager.RecordEvent("system", "startup message")
+	api.manager.RecordEvent("error", "test failure")
+	before := api.manager.State()
+
+	wrongMethod := hostRequest(t, api, http.MethodGet, "/api/host/activity/clear", "")
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET activity clear returned %d, wanted 405", wrongMethod.Code)
+	}
+	invalidBody := hostRequest(t, api, http.MethodPost, "/api/host/activity/clear", "{}")
+	if invalidBody.Code != http.StatusBadRequest {
+		t.Fatalf("activity clear with a body returned %d, wanted 400", invalidBody.Code)
+	}
+	if got := len(api.manager.State().Events); got != 2 {
+		t.Fatalf("invalid requests changed Activity history: got %d events, want 2", got)
+	}
+
+	response := hostRequest(t, api, http.MethodPost, "/api/host/activity/clear", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("host Activity clear returned %d: %s", response.Code, response.Body.String())
+	}
+	after := api.manager.State()
+	if len(after.Events) != 0 {
+		t.Fatalf("Activity history still contains %d entries after clear", len(after.Events))
+	}
+	if after.TotalFarts != before.TotalFarts ||
+		after.FartsThisHour != before.FartsThisHour ||
+		after.CurrentSound != before.CurrentSound ||
+		!reflect.DeepEqual(after.Settings, before.Settings) {
+		t.Fatalf("clearing Activity changed app state: before=%#v after=%#v", before, after)
+	}
+
+	remote := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47823/api/host/activity/clear", nil)
+	remote.RemoteAddr = "192.0.2.20:45678"
+	blocked := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(api.hostClearActivity)).ServeHTTP(blocked, remote)
+	if blocked.Code != http.StatusForbidden {
+		t.Fatalf("remote Activity clear returned %d, wanted 403", blocked.Code)
+	}
+}
+
 func TestCommandRejectsMalformedInputAndWrongMethods(t *testing.T) {
 	api := newPairingTestServer(t)
 	before := api.manager.State()
