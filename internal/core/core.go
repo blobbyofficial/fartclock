@@ -425,7 +425,7 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 			// Retain one useful activity record rather than generating one event
 			// for every tick while the current sound is playing.
 			if !m.scheduledSkipLoggedForCurrentPlayback {
-				m.addPlaybackEventLocked("blocked", "Scheduled playback skipped", attribution, name, "skipped", "Another sound was already playing")
+				m.addPlaybackEventLocked("blocked", "Scheduled playback skipped because a sound is already playing", attribution, name, "skipped", "Another sound was already playing")
 				m.scheduledSkipLoggedForCurrentPlayback = true
 			}
 			m.mu.Unlock()
@@ -493,7 +493,7 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 		m.playing = false
 		m.playingSound = ""
 		if err != nil {
-			m.addPlaybackEventLocked("error", "Playback failed", attribution, name, "failed", err.Error())
+			m.addPlaybackEventLocked("error", "Audio playback failed: "+err.Error(), attribution, name, "failed", err.Error())
 		} else {
 			// Count only completed playback. A failed or muted/unavailable output
 			// must not consume the hourly allowance or start the cooldown.
@@ -580,7 +580,7 @@ func (m *Manager) PreviewSoundWithAttribution(name string, attribution PlaybackA
 		m.playing = false
 		m.playingSound = ""
 		if err != nil {
-			m.addPlaybackEventLocked("error", "Sound preview failed", attribution, name, "failed", err.Error())
+			m.addPlaybackEventLocked("error", "Audio preview failed: "+err.Error(), attribution, name, "failed", err.Error())
 		} else {
 			m.addPlaybackEventLocked("preview", "Sound preview completed", attribution, name, "completed", "")
 		}
