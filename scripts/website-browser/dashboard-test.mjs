@@ -337,6 +337,30 @@ async function main() {
   assert.equal(await page.locator('#overviewTrustedDevices').textContent(), '2',
     'the Overview should show the number of approved controllers');
 
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  const keyboardToggle = page.locator('label.switch:has(#keyboardEnabled)');
+  const mouseToggle = page.locator('label.switch:has(#mouseEnabled)');
+  const keyboardKey = page.locator('#keyboardKey');
+  const mouseButton = page.locator('#mouseButton');
+  assert.equal(await keyboardKey.isDisabled(), true,
+    'the keyboard key selector should be disabled while the keyboard trigger is off');
+  assert.equal(await mouseButton.isDisabled(), true,
+    'the mouse button selector should be disabled while the mouse trigger is off');
+  await keyboardToggle.click();
+  assert.equal(await keyboardKey.isDisabled(), false,
+    'enabling the keyboard trigger should enable its key selector immediately');
+  assert.equal(await mouseButton.isDisabled(), true,
+    'enabling the keyboard trigger must not enable the separate mouse selector');
+  await mouseToggle.click();
+  assert.equal(await mouseButton.isDisabled(), false,
+    'enabling the mouse trigger should enable its button selector immediately');
+  await keyboardToggle.click();
+  await mouseToggle.click();
+  assert.equal(await keyboardKey.isDisabled(), true,
+    'disabling the keyboard trigger should disable its key selector again');
+  assert.equal(await mouseButton.isDisabled(), true,
+    'disabling the mouse trigger should disable its button selector again');
+
   await page.locator('.nav-item[data-view="startup"]').click();
   const startupToggle = page.locator('#startupEnabled');
   const startupSwitch = page.locator('label.switch:has(#startupEnabled)');
