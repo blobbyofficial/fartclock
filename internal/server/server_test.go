@@ -694,6 +694,103 @@ func TestSoundUploadSerialisesDuplicateFilenames(t *testing.T) {
 	}
 }
 
+func TestSoundUploadEnforcesTotalStorageLimit(t *testing.T) {
+	api := newPairingTestServer(t)
+	largeFile := filepath.Join(api.soundDir, "existing-large.wav")
+	file, err := os.Create(largeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(maxTotalSoundBytes); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	res := uploadSoundRequest(t, api, "would-exceed-library.wav", pcmWAV())
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "sound library would exceed 100 MB") {
+		t.Fatalf("upload beyond storage quota returned %d: %s", res.Code, res.Body.String())
+	}
+	info, err := os.Stat(largeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != maxTotalSoundBytes {
+		t.Fatalf("rejected upload changed existing sound size to %d", info.Size())
+	}
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("rejected upload left an extra file behind: found %d entries", len(entries))
+	}
+}
+
+func TestConcurrentSoundUploadsCannotExceedSoundCountLimit(t *testing.T) {
+	api := newPairingTestServer(t)
+	for i := 0; i < maxSoundCount-1; i++ {
+		name := filepath.Join(api.soundDir, fmt.Sprintf("existing-%02d.wav", i))
+		if err := os.WriteFile(name, []byte("existing"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	requests := make([]*http.Request, 2)
+	for i, name := range []string{"final-slot-one.wav", "final-slot-two.wav"} {
+		req, err := newUploadSoundRequest(name, pcmWAV())
+		if err != nil {
+			t.Fatal(err)
+		}
+		requests[i] = req
+	}
+
+	var wg sync.WaitGroup
+	type uploadResult struct {
+		code int
+		body string
+	}
+	results := make(chan uploadResult, len(requests))
+	for _, req := range requests {
+		wg.Add(1)
+		go func(request *http.Request) {
+			defer wg.Done()
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, request)
+			results <- uploadResult{code: res.Code, body: res.Body.String()}
+		}(req)
+	}
+	wg.Wait()
+	close(results)
+
+	created, rejected := 0, 0
+	for result := range results {
+		switch result.code {
+		case http.StatusCreated:
+			created++
+		case http.StatusBadRequest:
+			rejected++
+			if !strings.Contains(result.body, "sound library is full") {
+				t.Fatalf("rejected concurrent upload had an unexpected response: %s", result.body)
+			}
+		default:
+			t.Fatalf("concurrent upload returned unexpected status %d: %s", result.code, result.body)
+		}
+	}
+	if created != 1 || rejected != 1 {
+		t.Fatalf("concurrent uploads at the final slot: created=%d rejected=%d, wanted one of each", created, rejected)
+	}
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != maxSoundCount {
+		t.Fatalf("concurrent uploads exceeded or under-filled the sound count limit: got %d files, want %d", len(entries), maxSoundCount)
+	}
+}
+	
 func TestSoundUploadEnforcesSoundCountLimit(t *testing.T) {
 	api := newPairingTestServer(t)
 	for i := 0; i < maxSoundCount; i++ {
