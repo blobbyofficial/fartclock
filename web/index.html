@@ -69,6 +69,11 @@
           <article class="stat-card"><span class="stat-label">SOUND SELECTED</span><b id="statSound" class="stat-sound">default.wav</b><small>Current playback sound</small></article>
           <article class="stat-card"><span class="stat-label">REMOTE ADDRESS</span><b id="statAddress" class="stat-address">Discovering…</b><small>Stable address for this computer</small><button class="text-button" id="copyAddress" type="button">Copy dashboard address</button></article>
         </div>
+        <div class="host-overview panel" aria-label="Host and session status">
+          <div class="host-overview-item"><span>HOST COMPUTER</span><b id="overviewHostName">Connecting…</b><small>Computer running FartClock</small></div>
+          <div class="host-overview-item"><span>REMOTE ACCESS</span><b id="overviewRemoteControl">Checking…</b><small id="overviewRemoteControlDetail">Checking secure controller service</small></div>
+          <div class="host-overview-item"><span>TRUSTED DEVICES</span><b id="overviewTrustedDevices">Checking…</b><small id="overviewTrustedDevicesDetail">Approved controllers</small></div>
+        </div>
         <div class="content-grid">
           <article class="panel"><div class="panel-heading"><div><span class="eyebrow">QUICK CONTROLS</span><h3>Make some noise</h3></div><span class="panel-mark">01</span></div>
             <div class="quick-grid"><button class="quick-tile" data-action="pause15"><span>Ⅱ</span><b>Pause 15 min</b><small>Temporary silence</small></button><button class="quick-tile" data-action="pause60"><span>◷</span><b>Pause 1 hour</b><small>Take a breather</small></button><button class="quick-tile" data-action="resume"><span>↻</span><b>Resume</b><small>End the pause</small></button><button class="quick-tile" data-view-link="sounds"><span>♫</span><b>Change sound</b><small>Pick your weapon</small></button></div>
