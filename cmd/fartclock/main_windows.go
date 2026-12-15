@@ -179,6 +179,9 @@ func run() error {
 	}
 	api := server.New(manager, soundDir, version, installUpdate)
 	api.SetHostname(dashboardHost)
+	if deviceName, nameErr := os.Hostname(); nameErr == nil {
+		api.SetDeviceName(deviceName)
+	}
 	api.SetSettingsChanged(func(s config.Settings) {
 		windows.UpdateInputSettings(s)
 		windows.UpdateTintSettings(s)
