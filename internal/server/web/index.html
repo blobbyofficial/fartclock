@@ -159,7 +159,8 @@
             <div id="pendingPairings" class="device-list"><div class="empty-state">No pending requests.</div></div>
           </article>
           <article class="panel setting-card wide">
-            <div class="panel-heading"><div><span class="eyebrow">APPROVED CONTROLLERS</span><h3>Paired devices</h3></div><button class="button button-outline" id="revokeAllDevices">Revoke all</button></div>
+            <div class="panel-heading"><div><span class="eyebrow">APPROVED CONTROLLERS</span><h3>Paired devices</h3></div><button class="button button-outline" id="revokeAllDevices" type="button" disabled title="There are no paired devices to revoke.">Revoke all</button></div>
+            <p class="device-presence-note">Last-seen times show the most recent authenticated request. They are not a live connection indicator.</p>
             <div id="controllerList" class="device-list"><div class="empty-state">No paired devices.</div></div>
           </article>
         </div>
