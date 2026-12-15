@@ -108,11 +108,16 @@ let diagnosticsExportRequests = 0;
 let activityClearRequests = 0;
   let hostDeviceRequests = 0;
 let revokeAllRequests = 0;
+let revokeSingleRequests = 0;
 let soundUploadRequests = 0;
 let controllerRenameRequests = 0;
 let mockControllerName = 'Office laptop';
-let mockControllers = [{ id: '0123456789abcdef0123456789abcdef', createdAt: '2026-12-01T10:00:00.000Z', lastSeenAt: new Date(Date.now() - 30_000).toISOString(), expiresAt: '2027-01-01T10:00:00.000Z' }];
+let mockControllers = [
+  { id: '0123456789abcdef0123456789abcdef', createdAt: '2026-12-01T10:00:00.000Z', lastSeenAt: new Date(Date.now() - 30_000).toISOString(), expiresAt: '2027-01-01T10:00:00.000Z' },
+  { id: 'abcdef0123456789abcdef0123456789', createdAt: '2026-12-02T10:00:00.000Z', lastSeenAt: new Date(Date.now() - 4 * 60_000).toISOString(), expiresAt: '2027-01-02T10:00:00.000Z', name: 'Office desktop' }
+];
 const mockControllerId = '0123456789abcdef0123456789abcdef';
+const secondMockControllerId = 'abcdef0123456789abcdef0123456789';
 let rejectNextPlay = false;
 let playbackCompletionTimer = null;
 const diagnostics = [];
@@ -200,10 +205,21 @@ async function main() {
         remoteControlAvailable: false,
         remoteControlEnabled: false,
         pending: [],
-        controllers: mockControllers.map(item => ({ ...item, name: mockControllerName })),
+        controllers: mockControllers.map(item => ({ ...item, name: item.id === mockControllerId ? mockControllerName : item.name })),
         storageError: '',
         storageWarning: ''
       };
+    } else if (method === 'POST' && pathname === '/api/host/devices/revoke') {
+      revokeSingleRequests += 1;
+      const body = request.postDataJSON();
+      const originalCount = mockControllers.length;
+      mockControllers = mockControllers.filter(item => item.id !== body.controllerId);
+      if (mockControllers.length === originalCount) {
+        status = 404;
+        payload = { error: 'Controller not found.' };
+      } else {
+        payload = { ok: true };
+      }
     } else if (method === 'POST' && pathname === '/api/host/devices/revoke-all') {
       revokeAllRequests += 1;
       mockControllers = [];
@@ -310,7 +326,7 @@ async function main() {
   }
 
   await page.waitForFunction(() =>
-    document.querySelector('#overviewTrustedDevices')?.textContent === '1'
+    document.querySelector('#overviewTrustedDevices')?.textContent === '2'
   );
   assert.equal(await page.locator('#sessionRole').textContent(), 'Local host session',
     'the dashboard should explicitly identify a local host session');
@@ -605,6 +621,20 @@ async function main() {
     'renaming a trusted device should send exactly one host-only request');
   assert.match(await page.locator('#controllerList').textContent(), /Seen \d+ seconds ago|Seen just now/,
     'device presence should be described as recent authenticated activity, not a guaranteed live connection');
+  const revokeSingleButton = page.locator('[data-revoke-controller="' + secondMockControllerId + '"]');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await revokeSingleButton.click();
+  await page.waitForFunction(() =>
+    !document.querySelector('#controllerList')?.textContent.includes('Office desktop')
+  );
+  assert.equal(revokeSingleRequests, 1,
+    'revoking one device should send exactly one host-only request');
+  assert.equal(await page.locator('#controllerList [data-revoke-controller]').count(), 1,
+    'revoking one controller should retain the other trusted device');
+
 
   const revokeAllButton = page.locator('#revokeAllDevices');
   assert.equal(await revokeAllButton.isEnabled(), true,
