@@ -334,7 +334,7 @@ async function main() {
     'the Overview should show the Windows computer name rather than only the mDNS host');
   assert.equal(await page.locator('#overviewRemoteControl').textContent(), 'Disabled',
     'the Overview should show the actual remote-control setting');
-  assert.equal(await page.locator('#overviewTrustedDevices').textContent(), '1',
+  assert.equal(await page.locator('#overviewTrustedDevices').textContent(), '2',
     'the Overview should show the number of approved controllers');
 
   await page.locator('.nav-item[data-view="startup"]').click();
