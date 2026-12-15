@@ -179,7 +179,7 @@ async function main() {
     if (method === 'GET' && pathname === '/api/state') {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
-      payload = { hostname: 'FartClock-Test', url: baseUrl };
+      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', url: baseUrl };
     } else if (method === 'GET' && pathname === '/api/host/startup') {
       payload = { enabled: startupEnabled };
     } else if (method === 'POST' && pathname === '/api/host/startup') {
@@ -306,6 +306,15 @@ async function main() {
       '\\nDashboard directory: ' + dashboardDirectory + '\\nStatic failures: ' + JSON.stringify(staticFailures) +
       '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\nNetwork trace: ' + networkTrace.join(' | ') + '\\n' + error.message);
   }
+
+  assert.equal(await page.locator('#sessionRole').textContent(), 'Local host session',
+    'the dashboard should explicitly identify a local host session');
+  assert.equal(await page.locator('#overviewHostName').textContent(), 'Office desktop',
+    'the Overview should show the Windows computer name rather than only the mDNS host');
+  assert.equal(await page.locator('#overviewRemoteControl').textContent(), 'Disabled',
+    'the Overview should show the actual remote-control setting');
+  assert.equal(await page.locator('#overviewTrustedDevices').textContent(), '1',
+    'the Overview should show the number of approved controllers');
 
   await page.locator('.nav-item[data-view="startup"]').click();
   const startupToggle = page.locator('#startupEnabled');
