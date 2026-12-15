@@ -24,7 +24,7 @@
     return octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
   }
   const isHostBrowser = isLoopbackHostname(location.hostname);
-  $('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller';
+  $('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller';
   $('sessionRole').classList.toggle('remote', !isHostBrowser);
   const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
@@ -415,9 +415,23 @@
           : '<small class="security-note">This request did not provide a TLS verification code and cannot be safely approved.</small>';
         return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${esc(item.remoteIP)} · Expires ${new Date(item.expiresAt).toLocaleTimeString()}</small>${verification}</div>${status}</div>`;
       }).join('') : '<div class="empty-state">No pending requests.</div>';
-      const controllers = data.controllers || [];
+      const controllers = Array.isArray(data.controllers) ? data.controllers : [];
+      $('overviewRemoteControl').textContent = data.remoteControlEnabled === true ? 'Enabled' : 'Disabled';
+      $('overviewRemoteControlDetail').textContent = remoteControlAvailable
+        ? 'Secure controller service available'
+        : 'Secure controller service unavailable';
+      $('overviewTrustedDevices').textContent = String(controllers.length);
+      $('overviewTrustedDevicesDetail').textContent = controllers.length === 1
+        ? '1 approved controller'
+        : 'Approved controllers';
       $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-rename-controller="${esc(item.id)}" data-controller-name="${esc(item.name)}">Rename</button><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
-    } catch (error) { if (!silent) toast(error.message, true); }
+    } catch (error) {
+      $('overviewRemoteControl').textContent = 'Unavailable';
+      $('overviewRemoteControlDetail').textContent = 'Could not read host settings';
+      $('overviewTrustedDevices').textContent = 'Unavailable';
+      $('overviewTrustedDevicesDetail').textContent = 'Could not read trusted devices';
+      if (!silent) toast(error.message, true);
+    }
   }
   async function refreshStartup() {
     if (!isHostBrowser || startupRequestPending) return;
@@ -474,10 +488,13 @@
         const connection = await api('/api/connect');
         dashboardAddress = connection.url ? connection.url.replace(/^https?:\/\//, '') : (connection.hostname || 'LAN address unavailable');
         dashboardURL = connection.url || '';
+        const displayName = connection.deviceName || connection.hostname || 'Host name unavailable';
+        $('overviewHostName').textContent = displayName;
         if ($('hostIdentity')) $('hostIdentity').textContent = connection.hostname || dashboardAddress;
       } catch {
         dashboardAddress = 'LAN address unavailable';
         dashboardURL = '';
+        $('overviewHostName').textContent = 'Host name unavailable';
         if ($('hostIdentity')) $('hostIdentity').textContent = 'Installation identity unavailable';
       }
       render();
@@ -485,6 +502,11 @@
       if (isHostBrowser) {
         await refreshStartup();
         await refreshHostDevices();
+      } else {
+        $('overviewRemoteControl').textContent = 'Enabled';
+        $('overviewRemoteControlDetail').textContent = 'This paired session is authorised';
+        $('overviewTrustedDevices').textContent = 'Host only';
+        $('overviewTrustedDevicesDetail').textContent = 'View on the host computer';
       }
       try {
         const updateStatus = await api('/api/update/status');
