@@ -622,6 +622,62 @@ func TestSoundUploadSanitisesFilenameAndKeepsFileInsideLibrary(t *testing.T) {
 	}
 }
 
+func TestSoundUploadSanitisesWindowsReservedFilenames(t *testing.T) {
+	api := newPairingTestServer(t)
+	tests := []struct {
+		filename string
+		want     string
+	}{
+		{filename: "CON.wav", want: "sound-CON.wav"},
+		{filename: "prn.wav", want: "sound-prn.wav"},
+		{filename: "AUX.wav", want: "sound-AUX.wav"},
+		{filename: "NUL.wav", want: "sound-NUL.wav"},
+		{filename: "COM1.wav", want: "sound-COM1.wav"},
+		{filename: "lpt9.wav", want: "sound-lpt9.wav"},
+	}
+	for _, test := range tests {
+		t.Run(test.filename, func(t *testing.T) {
+			res := uploadSoundRequest(t, api, test.filename, pcmWAV())
+			if res.Code != http.StatusCreated {
+				t.Fatalf("reserved-name upload returned %d: %s", res.Code, res.Body.String())
+			}
+			var response struct {
+				Name string `json:"name"`
+			}
+			if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if response.Name != test.want {
+				t.Fatalf("sanitised name=%q, want %q", response.Name, test.want)
+			}
+			if _, err := os.Stat(filepath.Join(api.soundDir, response.Name)); err != nil {
+				t.Fatalf("sanitised file does not exist: %v", err)
+			}
+		})
+	}
+}
+
+func TestSoundUploadTruncatesVeryLongFilenamesSafely(t *testing.T) {
+	api := newPairingTestServer(t)
+	filename := strings.Repeat("x", 120) + ".wav"
+	res := uploadSoundRequest(t, api, filename, pcmWAV())
+	if res.Code != http.StatusCreated {
+		t.Fatalf("long filename upload returned %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(strings.TrimSuffix(response.Name, ".wav")) != 96 {
+		t.Fatalf("sanitised base filename has %d characters, want 96: %q", len(strings.TrimSuffix(response.Name, ".wav")), response.Name)
+	}
+	if _, err := os.Stat(filepath.Join(api.soundDir, response.Name)); err != nil {
+		t.Fatalf("truncated sound file does not exist: %v", err)
+	}
+}
+
 func TestSoundUploadRejectsInvalidWAVWithoutWritingFile(t *testing.T) {
 	api := newPairingTestServer(t)
 	res := uploadSoundRequest(t, api, "broken.wav", []byte("not a wav"))
