@@ -106,6 +106,7 @@ let playRequests = 0;
 let startupEnabled = true;
 let diagnosticsExportRequests = 0;
 let activityClearRequests = 0;
+  let hostDeviceRequests = 0;
 let soundUploadRequests = 0;
 let controllerRenameRequests = 0;
 let mockControllerName = 'Office laptop';
@@ -131,7 +132,7 @@ async function main() {
   if (!address || typeof address === 'string') throw new Error('Dashboard test server did not bind.');
 
   const baseUrl = 'http://127.0.0.1:' + address.port + '/';
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, args: ['--host-resolver-rules=MAP fartclock-remote.test 127.0.0.1'] });
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on('pageerror', error => diagnostics.push('pageerror: ' + error.message));
@@ -169,7 +170,7 @@ async function main() {
     }
   });
 
-  await page.route('**/api/**', async route => {
+  await context.route('**/api/**', async route => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
     const method = request.method();
@@ -179,7 +180,7 @@ async function main() {
     if (method === 'GET' && pathname === '/api/state') {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
-      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', url: baseUrl };
+      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: new URL(request.url()).hostname === '127.0.0.1', url: baseUrl };
     } else if (method === 'GET' && pathname === '/api/host/startup') {
       payload = { enabled: startupEnabled };
     } else if (method === 'POST' && pathname === '/api/host/startup') {
@@ -192,6 +193,7 @@ async function main() {
         payload = { ok: true, enabled: startupEnabled };
       }
     } else if (method === 'GET' && pathname === '/api/host/devices') {
+      hostDeviceRequests += 1;
       payload = {
         remoteControlAvailable: false,
         remoteControlEnabled: false,
@@ -782,6 +784,24 @@ async function main() {
   assert.ok(accessibilityStyles.dimOnBackground >= 4.5,
     'muted text token must meet normal-text contrast on the page: ' + JSON.stringify(accessibilityStyles));
   await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // A paired controller uses a different hostname and must never call the
+  // host-only device-management API, even though the host metadata is visible.
+  const hostDeviceRequestsBeforeRemote = hostDeviceRequests;
+  const remotePage = await context.newPage();
+  remotePage.on('pageerror', error => diagnostics.push('remote pageerror: ' + error.message));
+  await remotePage.goto('http://fartclock-remote.test:' + address.port + '/', { waitUntil: 'load' });
+  await remotePage.waitForFunction(() =>
+    document.querySelector('#sessionRole')?.textContent === 'Paired remote controller' &&
+    document.querySelector('#overviewRemoteControl')?.textContent === 'Enabled'
+  );
+  assert.equal(await remotePage.locator('#overviewHostName').textContent(), 'Office desktop',
+    'paired controllers should see the name of the host computer they control');
+  assert.equal(await remotePage.locator('#overviewTrustedDevices').textContent(), 'Host only',
+    'trusted-device inventory must remain host-only');
+  assert.equal(hostDeviceRequests, hostDeviceRequestsBeforeRemote,
+    'a paired remote controller must not request the host-only device-management endpoint');
+  await remotePage.close();
 
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
