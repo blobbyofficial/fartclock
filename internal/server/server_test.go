@@ -1583,6 +1583,33 @@ func TestConnectPreservesValidatedHostIdentityForVillain(t *testing.T) {
 }
 
 
+func TestConnectIncludesFriendlyComputerName(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+	api.SetDeviceName("Office desktop")
+
+	req := httptest.NewRequest(http.MethodGet, "http://localhost:47821/api/connect", nil)
+	req.RemoteAddr = "127.0.0.1:45678"
+	res := httptest.NewRecorder()
+	api.connect(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("connect returned %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		DeviceName string `json:"deviceName"`
+		Hostname   string `json:"hostname"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.DeviceName != "Office desktop" {
+		t.Fatalf("deviceName=%q, want Office desktop", response.DeviceName)
+	}
+	if response.Hostname != "fartclock-0123456789ab.local" {
+		t.Fatalf("network hostname=%q, want stable installation hostname", response.Hostname)
+	}
+}
+
 func TestConnectUsesInstallationHostnameForLoopbackHostDashboard(t *testing.T) {
 	api := newPairingTestServer(t)
 	api.SetHostname("fartclock-0123456789ab.local")
