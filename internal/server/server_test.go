@@ -1580,6 +1580,9 @@ func TestConnectPreservesValidatedHostIdentityForVillain(t *testing.T) {
 	if !strings.Contains(res.Body.String(), `"url":"https://fartclock-0123456789ab.local:47823"`) {
 		t.Fatalf("remote connection response did not preserve the verified host identity: %s", res.Body.String())
 	}
+	if !strings.Contains(res.Body.String(), `"hostSession":false`) {
+		t.Fatalf("remote controller must not be identified as a host session: %s", res.Body.String())
+	}
 }
 
 
@@ -1596,8 +1599,9 @@ func TestConnectIncludesFriendlyComputerName(t *testing.T) {
 		t.Fatalf("connect returned %d: %s", res.Code, res.Body.String())
 	}
 	var response struct {
-		DeviceName string `json:"deviceName"`
-		Hostname   string `json:"hostname"`
+		DeviceName  string `json:"deviceName"`
+		Hostname    string `json:"hostname"`
+		HostSession bool   `json:"hostSession"`
 	}
 	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
 		t.Fatal(err)
@@ -1607,6 +1611,28 @@ func TestConnectIncludesFriendlyComputerName(t *testing.T) {
 	}
 	if response.Hostname != "fartclock-0123456789ab.local" {
 		t.Fatalf("network hostname=%q, want stable installation hostname", response.Hostname)
+	}
+	if !response.HostSession {
+		t.Fatal("loopback host session was not identified as local")
+	}
+}
+
+func TestConnectIdentifiesHostInterfaceSession(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+
+	localIP := net.ParseIP("192.168.1.20")
+	req := httptest.NewRequest(http.MethodGet, "http://fartclock-0123456789ab.local:47821/api/connect", nil)
+	req.RemoteAddr = "192.168.1.20:45678"
+	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey,
+		&net.TCPAddr{IP: localIP, Port: 47821}))
+	res := httptest.NewRecorder()
+	api.connect(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("host-interface connect returned %d: %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"hostSession":true`) {
+		t.Fatalf("host-interface browser must be identified as a local host session: %s", res.Body.String())
 	}
 }
 
