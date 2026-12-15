@@ -111,6 +111,7 @@ let revokeAllRequests = 0;
 let soundUploadRequests = 0;
 let controllerRenameRequests = 0;
 let mockControllerName = 'Office laptop';
+let mockControllers = [{ id: '0123456789abcdef0123456789abcdef', createdAt: '2026-12-01T10:00:00.000Z', lastSeenAt: new Date(Date.now() - 30_000).toISOString(), expiresAt: '2027-01-01T10:00:00.000Z' }];
 const mockControllerId = '0123456789abcdef0123456789abcdef';
 let rejectNextPlay = false;
 let playbackCompletionTimer = null;
@@ -199,18 +200,13 @@ async function main() {
         remoteControlAvailable: false,
         remoteControlEnabled: false,
         pending: [],
-        controllers: [{
-          id: mockControllerId,
-          name: mockControllerName,
-          createdAt: '2026-12-01T10:00:00.000Z',
-          lastSeenAt: new Date(Date.now() - 30_000).toISOString(),
-          expiresAt: '2027-01-01T10:00:00.000Z'
-        }],
+        controllers: mockControllers.map(item => ({ ...item, name: mockControllerName })),
         storageError: '',
         storageWarning: ''
       };
     } else if (method === 'POST' && pathname === '/api/host/devices/revoke-all') {
       revokeAllRequests += 1;
+      mockControllers = [];
       payload = { ok: true };
     } else if (method === 'POST' && pathname === '/api/host/devices/rename') {
       controllerRenameRequests += 1;
@@ -607,7 +603,7 @@ async function main() {
   );
   assert.equal(controllerRenameRequests, 1,
     'renaming a trusted device should send exactly one host-only request');
-  assert.match(await page.locator('#controllerList').textContent(), /Seen \\d+ seconds ago|Seen just now/,
+  assert.match(await page.locator('#controllerList').textContent(), /Seen \d+ seconds ago|Seen just now/,
     'device presence should be described as recent authenticated activity, not a guaranteed live connection');
 
   const revokeAllButton = page.locator('#revokeAllDevices');
