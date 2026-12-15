@@ -107,6 +107,7 @@ let startupEnabled = true;
 let diagnosticsExportRequests = 0;
 let activityClearRequests = 0;
   let hostDeviceRequests = 0;
+let revokeAllRequests = 0;
 let soundUploadRequests = 0;
 let controllerRenameRequests = 0;
 let mockControllerName = 'Office laptop';
@@ -202,12 +203,15 @@ async function main() {
           id: mockControllerId,
           name: mockControllerName,
           createdAt: '2026-12-01T10:00:00.000Z',
-          lastSeenAt: '2026-12-14T08:00:00.000Z',
+          lastSeenAt: new Date(Date.now() - 30_000).toISOString(),
           expiresAt: '2027-01-01T10:00:00.000Z'
         }],
         storageError: '',
         storageWarning: ''
       };
+    } else if (method === 'POST' && pathname === '/api/host/devices/revoke-all') {
+      revokeAllRequests += 1;
+      payload = { ok: true };
     } else if (method === 'POST' && pathname === '/api/host/devices/rename') {
       controllerRenameRequests += 1;
       const body = request.postDataJSON();
@@ -603,6 +607,34 @@ async function main() {
   );
   assert.equal(controllerRenameRequests, 1,
     'renaming a trusted device should send exactly one host-only request');
+  assert.match(await page.locator('#controllerList').textContent(), /Seen \\d+ seconds ago|Seen just now/,
+    'device presence should be described as recent authenticated activity, not a guaranteed live connection');
+
+  const revokeAllButton = page.locator('#revokeAllDevices');
+  assert.equal(await revokeAllButton.isEnabled(), true,
+    'Revoke all should be available while a trusted device exists');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.dismiss();
+  });
+  await revokeAllButton.click();
+  assert.equal(revokeAllRequests, 0,
+    'cancelling the revoke-all confirmation must not send a request');
+  assert.equal(await revokeAllButton.isEnabled(), true,
+    'cancelling revoke-all must leave the trusted devices unchanged');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await revokeAllButton.click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerList')?.textContent.includes('No paired devices.')
+  );
+  assert.equal(revokeAllRequests, 1,
+    'confirming revoke-all should send exactly one host-only request');
+  assert.equal(await revokeAllButton.isEnabled(), false,
+    'Revoke all must be disabled once there are no trusted devices');
 
   // Sound uploads use the progress-aware request path and retain a useful
   // completion message after the library refresh has finished.
