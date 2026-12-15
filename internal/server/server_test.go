@@ -1648,8 +1648,14 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		!strings.Contains(string(js), `$('hostIdentity').textContent`) {
 		t.Fatal("host Devices page does not display the installation identity from /api/connect")
 	}
+	if !strings.Contains(string(html), `id="overviewHostName"`) ||
+		!strings.Contains(string(js), `$('overviewHostName').textContent = displayName`) ||
+		!strings.Contains(string(js), `$('overviewRemoteControl').textContent`) ||
+		!strings.Contains(string(js), `$('overviewTrustedDevices').textContent`) {
+		t.Fatal("Overview does not display the host computer name, remote-access state and trusted-device count")
+	}
 	if !strings.Contains(string(html), `id="sessionRole"`) ||
-		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller'`) {
+		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller'`) {
 		t.Fatal("dashboard does not distinguish host-computer and remote-controller sessions")
 	}
 	if !strings.Contains(string(js), "switchView(isHostBrowser ? 'devices' : 'overview')") {
