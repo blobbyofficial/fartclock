@@ -307,6 +307,9 @@ async function main() {
       '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\nNetwork trace: ' + networkTrace.join(' | ') + '\\n' + error.message);
   }
 
+  await page.waitForFunction(() =>
+    document.querySelector('#overviewTrustedDevices')?.textContent === '1'
+  );
   assert.equal(await page.locator('#sessionRole').textContent(), 'Local host session',
     'the dashboard should explicitly identify a local host session');
   assert.equal(await page.locator('#overviewHostName').textContent(), 'Office desktop',
