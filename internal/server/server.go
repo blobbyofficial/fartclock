@@ -672,6 +672,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	hostname := s.hostname
 	deviceName := s.deviceName
 	s.mu.Unlock()
+	hostSession := s.isHostLocalRequest(r)
 	if hostname == "" {
 		hostname = config.MDNSHostname
 	}
@@ -693,10 +694,11 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "remote connections require HTTPS")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{
-		"url":        fmt.Sprintf("%s://%s:%d", scheme, hostname, port),
-		"hostname":   hostname,
-		"deviceName": deviceName,
+	writeJSON(w, http.StatusOK, map[string]any{
+		"url":         fmt.Sprintf("%s://%s:%d", scheme, hostname, port),
+		"hostname":    hostname,
+		"deviceName":  deviceName,
+		"hostSession": hostSession,
 	})
 }
 
