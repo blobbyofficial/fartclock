@@ -595,6 +595,9 @@ async function main() {
   await page.locator('.nav-item[data-view="sounds"]').click();
   state.sounds.push({ name: 'default.wav', size: 85070, durationMs: 2500 });
   await page.locator('#refreshBtn').click();
+  const uploadLimits = await page.locator('.upload-panel > p').textContent();
+  assert.ok(uploadLimits.includes('10 MB per sound') && uploadLimits.includes('64 sounds') && uploadLimits.includes('100 MB total'),
+    'the Sound Library should explain the per-file, file-count and total-storage limits');
   const previewExplanation = await page.locator('.sound-preview-help').textContent();
   assert.ok(previewExplanation.includes('once') &&
     previewExplanation.includes('selected sound') &&
