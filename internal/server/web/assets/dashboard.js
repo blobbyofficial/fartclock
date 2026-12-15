@@ -23,14 +23,18 @@
     if (octets.length !== 4 || octets[0] !== '127') return false;
     return octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
   }
-  const isHostBrowser = isLoopbackHostname(location.hostname);
-  $('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller';
-  $('sessionRole').classList.toggle('remote', !isHostBrowser);
+  let isHostBrowser = isLoopbackHostname(location.hostname);
+  function applySessionMode(hostSession) {
+    isHostBrowser = hostSession === true;
+    $('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller';
+    $('sessionRole').classList.toggle('remote', !isHostBrowser);
+    $('devicesNav').hidden = !isHostBrowser;
+    $('startupNav').hidden = !isHostBrowser;
+    $('logoutButton').hidden = isHostBrowser;
+  }
   const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
-  $('devicesNav').hidden = !isHostBrowser;
-  $('startupNav').hidden = !isHostBrowser;
-  $('logoutButton').hidden = isHostBrowser;
+  applySessionMode(isHostBrowser);
 
   function toast(message, error=false) {
     // The dashboard can be initialised while its live-region node is not yet
@@ -490,6 +494,9 @@
         dashboardURL = connection.url || '';
         const displayName = connection.deviceName || connection.hostname || 'Host name unavailable';
         $('overviewHostName').textContent = displayName;
+        if (typeof connection.hostSession === 'boolean') {
+          applySessionMode(connection.hostSession);
+        }
         if ($('hostIdentity')) $('hostIdentity').textContent = connection.hostname || dashboardAddress;
       } catch {
         dashboardAddress = 'LAN address unavailable';
