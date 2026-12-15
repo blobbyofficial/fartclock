@@ -213,20 +213,20 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 - [x] Display whether this is a local host session or a paired remote controller session. The server calculates `hostSession` with the same host-local request check used by access control, so localhost and the computer's own LAN interface are classified correctly; remote clients are not trusted based on URL shape.
 - [x] Display remote-control enabled/disabled state. The host view reflects the effective persisted setting and indicates whether the HTTPS controller service is available; an active paired session is shown as authorised.
 - [x] Display the number of paired/trusted devices. The count comes from the host-only device endpoint; remote controllers see a host-only placeholder and never request the full device inventory.
-- [ ] Display current sound and current playback state.
-- [ ] Display the next scheduled time and selected interval clearly.
-- [ ] Distinguish scheduled, manual, keyboard, mouse and future trigger events.
-- [ ] Make errors and disconnected state visually unambiguous.
+- [x] Display current sound and current playback state. The Overview shows the selected sound, whether playback is active, and changes the Play control label/disabled state while playback is in progress.
+- [x] Display the next scheduled time and selected interval clearly. The hero panel reports the next scheduled playback or that timed playback is off; the schedule summary shows fixed intervals or the random minimum-to-maximum range.
+- [x] Distinguish scheduled, manual, keyboard, mouse and future trigger events. Structured Activity entries show source and trigger separately; known sources receive readable labels and unknown future source values remain visible rather than being dropped.
+- [x] Make errors and disconnected state visually unambiguous. Failed dashboard refreshes surface an error notification and replace the connection pill with `Disconnected`; playback-status polling also has an explicit unavailable state.
 
 ### Device management
-- [ ] Add a Devices page or equivalent clearly labelled section.
-- [ ] List paired controllers with friendly name and last-seen time.
-- [ ] Show the device currently connected.
-- [ ] Allow revoking one device.
-- [ ] Allow revoking all devices.
+- [x] Add a Devices page or equivalent clearly labelled section. Host-only navigation exposes pending pairing requests, approved devices and trust-store controls.
+- [x] List paired controllers with friendly name and last-seen time. Each row shows its friendly name, relative recent-activity time (or an absolute older timestamp), expiry and device ID.
+- [ ] Show the device currently connected. The host currently records the most recent authenticated request, not a dedicated heartbeat; the UI deliberately does not misrepresent a recent timestamp as proof of a live connection.
+- [x] Allow revoking one device. The host-only endpoint removes that credential transactionally; the dashboard asks for confirmation and refreshes the list. Server tests verify revoked credentials fail authentication.
+- [x] Allow revoking all devices. The host-only endpoint invalidates every controller and pending approval; server tests verify the existing controller credentials immediately fail authentication.
 - [x] Allow renaming a paired device. The host-only API validates the name, persists the change with rollback on failure and preserves the controller ID/token; server and browser regression tests cover it.
-- [ ] Show a confirmation before revoking all access.
-- [ ] Show a visible connection/reconnection state.
+- [x] Show a confirmation before revoking all access. Cancelling the confirmation sends no request; Chromium now verifies both cancel and confirm paths.
+- [ ] Show a visible connection/reconnection state. The Devices page refreshes pending requests and last-seen metadata while open, but no dedicated connected/disconnected heartbeat indicator is implemented yet.
 
 ### Triggers and scheduling
 - [ ] Group triggers by category: input, Windows session, application and system state.
