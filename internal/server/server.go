@@ -397,6 +397,34 @@ func (s *Server) sounds(w http.ResponseWriter, r *http.Request) {
 
 var safeName = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
 
+func sanitiseSoundBase(filename string) string {
+	originalName := filepath.Base(filename)
+	base := strings.TrimSuffix(originalName, filepath.Ext(originalName))
+	base = safeName.ReplaceAllString(base, "_")
+	base = strings.Trim(base, "._-")
+	if base == "" {
+		base = "custom-sound"
+	}
+	// Keep filenames short enough for Windows filesystems and error messages.
+	// safeName leaves ASCII only, so this byte limit is also a character limit.
+	if len(base) > 96 {
+		base = base[:96]
+	}
+
+	// Windows reserves device names even when an extension is present. Prefix
+	// them so uploads such as CON.wav and AUX.wav remain usable on the host.
+	upper := strings.ToUpper(base)
+	reserved := upper == "CON" || upper == "PRN" || upper == "AUX" || upper == "NUL"
+	if len(upper) == 4 && (strings.HasPrefix(upper, "COM") || strings.HasPrefix(upper, "LPT")) {
+		last := upper[3]
+		reserved = reserved || (last >= '1' && last <= '9')
+	}
+	if reserved {
+		base = "sound-" + base
+	}
+	return base
+}
+
 func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
 	s.uploadMu.Lock()
 	defer s.uploadMu.Unlock()
@@ -423,17 +451,7 @@ func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 413, "each sound must be 10 MB or smaller")
 		return
 	}
-	originalName := filepath.Base(header.Filename)
-	base := strings.TrimSuffix(originalName, filepath.Ext(originalName))
-	base = safeName.ReplaceAllString(base, "_")
-	base = strings.Trim(base, "._-")
-	if base == "" {
-		base = "custom-sound"
-	}
-	// Keep filenames short enough for Windows filesystems and error messages.
-	if len(base) > 96 {
-		base = base[:96]
-	}
+	base := sanitiseSoundBase(header.Filename)
 	name := base + ".wav"
 	data, err := io.ReadAll(io.LimitReader(file, maxSoundBytes+1))
 	if err != nil {
