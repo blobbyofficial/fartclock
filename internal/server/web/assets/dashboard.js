@@ -374,7 +374,13 @@
   function formatLastSeen(value) {
     if (!value) return 'Not seen since pairing';
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? 'Last seen time unavailable' : `Last seen ${date.toLocaleString()}`;
+    if (Number.isNaN(date.getTime())) return 'Last seen time unavailable';
+
+    const elapsedSeconds = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+    if (elapsedSeconds < 60) return elapsedSeconds < 5 ? 'Seen just now' : `Seen ${elapsedSeconds} seconds ago`;
+    if (elapsedSeconds < 3600) return `Seen ${Math.floor(elapsedSeconds / 60)} minutes ago`;
+    if (elapsedSeconds < 86400) return `Seen ${Math.floor(elapsedSeconds / 3600)} hours ago`;
+    return `Last seen ${date.toLocaleString()}`;
   }
   function scheduleHostDeviceRefresh() {
     if (!isHostBrowser || !$('view-devices').classList.contains('active')) return;
@@ -420,6 +426,11 @@
         return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${esc(item.remoteIP)} · Expires ${new Date(item.expiresAt).toLocaleTimeString()}</small>${verification}</div>${status}</div>`;
       }).join('') : '<div class="empty-state">No pending requests.</div>';
       const controllers = Array.isArray(data.controllers) ? data.controllers : [];
+      $('revokeAllDevices').disabled = controllers.length === 0;
+      $('revokeAllDevices').textContent = 'Revoke all';
+      $('revokeAllDevices').title = controllers.length === 0
+        ? 'There are no paired devices to revoke.'
+        : 'Revoke access for every paired device.';
       $('overviewRemoteControl').textContent = data.remoteControlEnabled === true ? 'Enabled' : 'Disabled';
       $('overviewRemoteControlDetail').textContent = remoteControlAvailable
         ? 'Secure controller service available'
@@ -428,7 +439,7 @@
       $('overviewTrustedDevicesDetail').textContent = controllers.length === 1
         ? '1 approved controller'
         : 'Approved controllers';
-      $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-rename-controller="${esc(item.id)}" data-controller-name="${esc(item.name)}">Rename</button><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
+      $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" aria-label="Rename ${esc(item.name)}" data-rename-controller="${esc(item.id)}" data-controller-name="${esc(item.name)}">Rename</button><button class="mini-button" aria-label="Revoke ${esc(item.name)}" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
     } catch (error) {
       $('overviewRemoteControl').textContent = 'Unavailable';
       $('overviewRemoteControlDetail').textContent = 'Could not read host settings';
@@ -684,7 +695,26 @@
       toast(error.message, true);
     }
   });
-  $('revokeAllDevices').addEventListener('click',async()=>{if(!confirm('Revoke every paired device? All remote sessions will stop working immediately.'))return;try{await api('/api/host/devices/revoke-all',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('All remote devices have been revoked.');}catch(error){toast(error.message,true);}});
+  $('revokeAllDevices').addEventListener('click', async () => {
+    const button = $('revokeAllDevices');
+    if (button.disabled) return;
+    if (!window.confirm('Revoke every paired device? All remote sessions will stop working immediately.')) return;
+    button.disabled = true;
+    button.textContent = 'Revoking…';
+    try {
+      await api('/api/host/devices/revoke-all', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: '{}'
+      });
+      await refreshHostDevices();
+      toast('All remote devices have been revoked.');
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = 'Revoke all';
+      toast(error.message, true);
+    }
+  });
   $('resetTrustStore').addEventListener('click',async()=>{if(!confirm('Reset the trust store? This removes all paired devices and leaves remote control disabled.'))return;try{await api('/api/host/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('Trust store reset.');}catch(error){toast(error.message,true);}});
   $('copyAddress').addEventListener('click',async()=>{if(!dashboardURL)return;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(dashboardURL);}else{const input=document.createElement('textarea');input.value=dashboardURL;input.setAttribute('readonly','');input.className='copy-fallback-input';document.body.appendChild(input);input.select();const copied=document.execCommand('copy');input.remove();if(!copied)throw new Error('copy unavailable');}toast('Dashboard address copied.');}catch{toast('Copy failed. Use the address shown here.',true);}}); $('refreshActivity').addEventListener('click',refresh);
   $('playButton').addEventListener('click',()=>command('play'));
