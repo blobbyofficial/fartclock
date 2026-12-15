@@ -63,6 +63,7 @@ type Server struct {
 	soundDir        string
 	version         string
 	hostname        string
+	deviceName      string
 	checkUpdate     UpdateCheck
 	installUpdate   UpdateInstaller
 	mu              sync.Mutex
@@ -89,7 +90,28 @@ type UpdateStatus struct {
 }
 
 func New(manager *core.Manager, soundDir, version string, install UpdateInstaller) *Server {
-	return &Server{manager: manager, soundDir: soundDir, version: version, hostname: config.MDNSHostname, checkUpdate: update.Check, installUpdate: install, auth: newControllerAuth(filepath.Join(filepath.Dir(soundDir), "controllers.json"))}
+	return &Server{manager: manager, soundDir: soundDir, version: version, hostname: config.MDNSHostname, deviceName: "FartClock host", checkUpdate: update.Check, installUpdate: install, auth: newControllerAuth(filepath.Join(filepath.Dir(soundDir), "controllers.json"))}
+}
+
+// SetDeviceName records the local computer name for the dashboard. It is
+// descriptive metadata only; the installation hostname remains the network identity.
+func (s *Server) SetDeviceName(name string) {
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return ' '
+		}
+		return r
+	}, name))
+	runes := []rune(name)
+	if len(runes) > 64 {
+		name = string(runes[:64])
+	}
+	if name == "" {
+		return
+	}
+	s.mu.Lock()
+	s.deviceName = name
+	s.mu.Unlock()
 }
 
 func (s *Server) SetHostname(hostname string) {
@@ -648,6 +670,7 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	hostname := s.hostname
+	deviceName := s.deviceName
 	s.mu.Unlock()
 	if hostname == "" {
 		hostname = config.MDNSHostname
@@ -671,8 +694,9 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{
-		"url": fmt.Sprintf("%s://%s:%d", scheme, hostname, port),
-		"hostname": hostname,
+		"url":        fmt.Sprintf("%s://%s:%d", scheme, hostname, port),
+		"hostname":   hostname,
+		"deviceName": deviceName,
 	})
 }
 
