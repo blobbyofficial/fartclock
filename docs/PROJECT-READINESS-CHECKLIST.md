@@ -230,7 +230,7 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 
 ### Triggers and scheduling
 - [ ] Group triggers by category: input, Windows session, application and system state.
-- [ ] Make disabled triggers visibly disabled.
+- [x] Make disabled triggers visibly disabled. The keyboard-key and mouse-button selectors are disabled while their individual trigger switches are off, re-enabled immediately when their switch is turned on, and retain their saved selections. Browser regression tests exercise both directions independently.
 - [ ] Add per-trigger sound selection where appropriate.
 - [ ] Add per-trigger cooldown/debounce where appropriate.
 - [ ] Make the interval unit and value visible in the overview.
