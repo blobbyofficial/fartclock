@@ -236,10 +236,16 @@
       return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${esc(metadata)}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview this sound once" aria-label="Preview ${esc(sound.name)}">Preview</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':(sound.name.toLowerCase()==='default.wav'?'Restore default':'Use')}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
     }).join('');
   }
+  function updateTriggerControlAvailability() {
+    $('keyboardKey').disabled = !$('keyboardEnabled').checked;
+    $('mouseButton').disabled = !$('mouseEnabled').checked;
+  }
+
   function applySettings(s) {
     $('keyboardEnabled').checked=s.keyboardEnabled; $('keyboardKey').value=s.keyboardKey;
     $('mouseEnabled').checked=s.mouseEnabled; $('mouseButton').value=s.mouseButton; $('triggerScope').value=s.triggerScope || 'global';
     $('allowedApps').value=(s.allowedApps||[]).join('\n'); $('excludedApps').value=(s.excludedApps||[]).join('\n');
+    updateTriggerControlAvailability();
     $('hourlyEnabled').checked=s.hourlyEnabled;
     setDurationInputs(s.intervalMilliseconds, 'intervalValue', 'intervalUnit');
     $('randomInterval').checked=s.randomInterval;
@@ -720,6 +726,8 @@
   $('playButton').addEventListener('click',()=>command('play'));
   $('toggleButton').addEventListener('click',()=>command(state?.enabled?'disable':'enable'));
   document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>{const map={pause15:['pause',{minutes:15}],pause60:['pause',{minutes:60}],resume:['resume',{}]};const [action,extra]=map[el.dataset.action];command(action,extra);}));
+  $('keyboardEnabled').addEventListener('change', updateTriggerControlAvailability);
+  $('mouseEnabled').addEventListener('change', updateTriggerControlAvailability);
   $('saveTriggers').addEventListener('click',()=>saveSettings('triggers')); $('saveSchedule').addEventListener('click',()=>saveSettings('schedule')); $('saveEffects').addEventListener('click',()=>saveSettings('effects')); $('saveUpdates').addEventListener('click',()=>saveSettings('updates'));
   $('tintOpacity').addEventListener('input',()=> $('opacityValue').textContent=`${$('tintOpacity').value}%`);
   function uploadSoundFile(file) {
