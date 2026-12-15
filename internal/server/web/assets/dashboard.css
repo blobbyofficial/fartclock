@@ -14,6 +14,7 @@
 .pairing-card code{color:var(--accent2);font-size:11px}
 .pairing-card .security-note{font-size:10px;color:var(--dim)}
 .device-list{display:grid}
+.device-presence-note{margin:0 0 8px;color:var(--dim);font-size:10px;line-height:1.5}
 .device-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px;align-items:center;padding:13px 0;border-bottom:1px solid #2d2c26}
 .device-row:last-child{border:0}
 .device-copy{min-width:0}
