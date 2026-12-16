@@ -68,3 +68,5 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 .controller-selected .verification-code strong{font-size:24px}
 .controller-selected .text-input{width:100%}
 .controller-card .security-note{line-height:1.55}
+
+.status-pill.reconnecting{border-color:#786238;color:var(--accent2)}.status-pill.reconnecting i{background:var(--accent);box-shadow:0 0 0 4px #e8b84f18}.status-pill.connected{border-color:#2c3b2f;color:var(--green)}.device-connection{display:inline-flex;align-items:center;gap:6px;font-size:10px;font-weight:750}.device-connection:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}.device-connection.connected{color:var(--green)}.device-connection.offline{color:var(--muted)}@media(max-width:480px){.controller-app .status-pill{font-size:10px;width:auto;height:30px;justify-content:flex-start;padding:7px 9px}}

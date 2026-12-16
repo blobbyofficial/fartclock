@@ -12,6 +12,8 @@
   let toastTimer = null;
   let pairingRequestID = '';
   let deviceRefreshTimer = null;
+  let controllerStatusRefreshTimer = null;
+  let controllerConnectionState = 'connecting';
   let savedRemoteControlEnabled = false;
   let hostDeviceRefreshSequence = 0;
   let startupEnabled = null;
@@ -24,6 +26,7 @@
     return octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
   }
   const isControllerApp = window.FARTCLOCK_ROLE === 'controller';
+  document.body.classList.toggle('controller-app', isControllerApp);
   const isHostBrowser = !isControllerApp && isLoopbackHostname(location.hostname);
   $('sessionRole').textContent = isHostBrowser ? 'Host computer' : (isControllerApp ? 'Villain controller' : 'Paired controller');
   $('sessionRole').classList.toggle('remote', !isHostBrowser);
@@ -230,12 +233,69 @@
     }
   }
 
+  function renderControllerConnection(status) {
+    controllerConnectionState = status;
+    const labels = {
+      connected: 'Host connected',
+      connecting: 'Connecting…',
+      reconnecting: 'Reconnecting…',
+      offline: 'Host offline'
+    };
+    const pill = $('statusPill');
+    pill.classList.toggle('off', status === 'offline');
+    pill.classList.toggle('reconnecting', status === 'connecting' || status === 'reconnecting');
+    pill.classList.toggle('connected', status === 'connected');
+    pill.innerHTML = `<i aria-hidden="true"></i>${labels[status] || labels.reconnecting}`;
+  }
+  function stopControllerStatusRefresh() {
+    if (controllerStatusRefreshTimer !== null) {
+      window.clearTimeout(controllerStatusRefreshTimer);
+      controllerStatusRefreshTimer = null;
+    }
+  }
+  async function refreshControllerConnection() {
+    controllerStatusRefreshTimer = null;
+    if (!isControllerApp || $('appShell').hidden) return;
+    let retryDelay = 2000;
+    try {
+      const status = await api('/api/local/status');
+      if (!status.paired || !status.selectedHost) {
+        showControllerGate('This controller is no longer paired with the selected host. Select the host and pair again.');
+        return;
+      }
+      const connection = status.connection || {};
+      if (connection.connected === true) {
+        renderControllerConnection('connected');
+      } else if (Number(connection.heartbeatFailures || 0) >= 3) {
+        renderControllerConnection('offline');
+      } else {
+        renderControllerConnection('reconnecting');
+      }
+    } catch {
+      renderControllerConnection('reconnecting');
+      retryDelay = 3000;
+    } finally {
+      if (!$('appShell').hidden) {
+        controllerStatusRefreshTimer = window.setTimeout(refreshControllerConnection, retryDelay);
+      }
+    }
+  }
+  function startControllerStatusRefresh() {
+    stopControllerStatusRefresh();
+    if (!isControllerApp || $('appShell').hidden) return;
+    renderControllerConnection('connecting');
+    refreshControllerConnection();
+  }
   function render() {
     if (!state) return;
     updatePlaybackControls();
     $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
-    $('statusPill').classList.toggle('off',!state.enabled);
-    $('statusPill').innerHTML=`<i aria-hidden="true"></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
+    if (isControllerApp) {
+      renderControllerConnection(controllerConnectionState);
+    } else {
+      $('statusPill').classList.toggle('off',!state.enabled);
+      $('statusPill').innerHTML=`<i aria-hidden="true"></i>${state.enabled?'Farting enabled':'Farting disabled'}`;
+    }
     $('toggleButton').textContent=state.enabled?'Disable farting':'Enable farting';
     $('statTotal').textContent=state.totalFarts.toLocaleString(); $('statHour').textContent=state.fartsThisHour;
     $('statSound').textContent=state.currentSound; $('statAddress').textContent=dashboardAddress;
@@ -260,6 +320,7 @@
     $('updateStatus').textContent=result.available?`Version ${result.latest} is available. ${result.notes||''}`:`You're up to date (${result.current||state?.version||''}).`;
   }
   function showControllerGate(message) {
+    stopControllerStatusRefresh();
     $('appShell').hidden = true;
     $('controllerGate').hidden = false;
     if (message) $('controllerStatus').textContent = message;
@@ -401,6 +462,7 @@
           switchView('overview');
           toast('The host approved this Villain installation.');
           await refresh();
+          startControllerStatusRefresh();
           return;
         }
         await new Promise(resolve => window.setTimeout(resolve, 1400));
@@ -420,6 +482,7 @@
         $('appShell').hidden = false;
         switchView('overview');
         await refresh();
+        startControllerStatusRefresh();
         return;
       }
       if (status.pairing) {
@@ -521,7 +584,11 @@
         return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${esc(item.remoteIP)} · Expires ${new Date(item.expiresAt).toLocaleTimeString()}</small>${verification}</div>${status}</div>`;
       }).join('') : '<div class="empty-state">No pending requests.</div>';
       const controllers = data.controllers || [];
-      $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
+      $('controllerList').innerHTML = controllers.length ? controllers.map(item => {
+        const connected = item.connected === true;
+        const liveStatus = `<span class="device-connection ${connected ? 'connected' : 'offline'}">${connected ? 'Connected' : 'Offline'}</span>`;
+        return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${liveStatus} · ${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`;
+      }).join('') : '<div class="empty-state">No paired devices.</div>';
     } catch (error) { if (!silent) toast(error.message, true); }
   }
   async function refreshStartup() {
@@ -681,6 +748,7 @@
     const button=$('disconnectButton');
     button.disabled=true;
     try{
+      stopControllerStatusRefresh();
       await api('/api/local/disconnect',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
       $('appShell').hidden=true;
       $('controllerGate').hidden=false;

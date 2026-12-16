@@ -343,7 +343,7 @@ func allowedControllerRoute(method, route string) bool {
 	switch u.Path {
 	case "/api/state", "/api/sounds", "/api/update/status":
 		return method == http.MethodGet || (u.Path == "/api/sounds" && method == http.MethodPost)
-	case "/api/settings", "/api/command", "/api/update/check", "/api/update/install":
+	case "/api/settings", "/api/command", "/api/update/check", "/api/update/install", "/api/heartbeat":
 		return method == http.MethodPost
 	}
 	if strings.HasPrefix(u.Path, "/api/sounds/") && method == http.MethodDelete {

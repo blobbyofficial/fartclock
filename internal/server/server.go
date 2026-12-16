@@ -169,6 +169,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", s.dashboard)
 	mux.HandleFunc("/assets/", s.staticAsset)
 	mux.HandleFunc("/api/state", s.state)
+	mux.HandleFunc("/api/heartbeat", s.heartbeat)
 	mux.HandleFunc("/api/settings", s.settings)
 	mux.HandleFunc("/api/command", s.command)
 	mux.HandleFunc("/api/sounds", s.sounds)
@@ -262,6 +263,21 @@ func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, s.manager.State())
+}
+
+// heartbeat is reached only after authenticationRequired validates the
+// controller's credential over the dedicated HTTPS listener.
+func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	identity, ok := authenticatedControllerFromContext(r.Context())
+	if !ok || identity.ID == "" || !s.auth.recordHeartbeat(identity.ID, time.Now().UTC()) {
+		writeError(w, http.StatusUnauthorized, "controller session is no longer authorised")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "connected": true})
 }
 
 type settingsRequest struct {

@@ -34,6 +34,7 @@ const (
 	maxPendingPairings = 32
 	maxTrustedControllers = 24
 	maxTrustStoreBytes = 1 << 20
+	controllerHeartbeatTimeout = 30 * time.Second
 )
 
 type controllerStore struct {
@@ -64,13 +65,14 @@ type pendingPairing struct {
 }
 
 type controllerAuth struct {
-	mu       sync.Mutex
-	path     string
-	store    controllerStore
-	pending  map[string]*pendingPairing
-	attempts map[string][]time.Time
-	pollAttempts map[string][]time.Time
-	loadErr  error
+	mu            sync.Mutex
+	path          string
+	store         controllerStore
+	pending       map[string]*pendingPairing
+	attempts      map[string][]time.Time
+	pollAttempts  map[string][]time.Time
+	heartbeats    map[string]time.Time
+	loadErr       error
 }
 
 type pairingRequestBody struct {
@@ -101,6 +103,7 @@ type remoteControlBody struct {
 type authenticatedControllerContextKey struct{}
 
 type authenticatedControllerIdentity struct {
+	ID   string
 	Name string
 }
 
@@ -115,6 +118,7 @@ type publicController struct {
 	CreatedAt  time.Time `json:"createdAt"`
 	LastSeenAt time.Time `json:"lastSeenAt,omitempty"`
 	ExpiresAt  time.Time `json:"expiresAt"`
+	Connected  bool      `json:"connected"`
 }
 
 type publicPairing struct {
@@ -134,6 +138,7 @@ func newControllerAuth(path string) *controllerAuth {
 		pending: make(map[string]*pendingPairing),
 		attempts: make(map[string][]time.Time),
 		pollAttempts: make(map[string][]time.Time),
+		heartbeats: make(map[string]time.Time),
 	}
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -469,12 +474,11 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
 			return
 		}
-		controllerName, ok := s.controllerNameForCredential(cookie.Value)
+		identity, ok := s.controllerIdentityForCredential(cookie.Value)
 		if !ok {
 			writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
 			return
 		}
-		identity := authenticatedControllerIdentity{Name: controllerName}
 		ctx := context.WithValue(r.Context(), authenticatedControllerContextKey{}, identity)
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -485,19 +489,24 @@ func (s *Server) validControllerCredential(token string) bool {
 	return ok
 }
 
-// controllerNameForCredential validates the same protected cookie used by the
-// remote API and returns only the trusted, user-facing name. The token itself
-// never leaves this function and is never attached to request context.
+// controllerNameForCredential is retained for older internal callers. The
+// middleware uses controllerIdentityForCredential to bind heartbeat updates
+// to the exact trusted device without trusting caller-controlled headers.
 func (s *Server) controllerNameForCredential(token string) (string, bool) {
+	identity, ok := s.controllerIdentityForCredential(token)
+	return identity.Name, ok
+}
+
+func (s *Server) controllerIdentityForCredential(token string) (authenticatedControllerIdentity, bool) {
 	if token == "" || len(token) > 128 {
-		return "", false
+		return authenticatedControllerIdentity{}, false
 	}
 	hash := hashCredential(token)
 	now := time.Now()
 	s.auth.mu.Lock()
 	defer s.auth.mu.Unlock()
 	if !s.auth.store.RemoteControlEnabled || s.auth.loadErr != nil {
-		return "", false
+		return authenticatedControllerIdentity{}, false
 	}
 	for i := range s.auth.store.Controllers {
 		controller := &s.auth.store.Controllers[i]
@@ -505,7 +514,7 @@ func (s *Server) controllerNameForCredential(token string) (string, bool) {
 			continue
 		}
 		if !controller.ExpiresAt.After(now) {
-			return "", false
+			return authenticatedControllerIdentity{}, false
 		}
 		if now.Sub(controller.LastSeenAt) >= time.Minute || controller.LastSeenAt.IsZero() {
 			previousLastSeen := controller.LastSeenAt
@@ -516,9 +525,42 @@ func (s *Server) controllerNameForCredential(token string) (string, bool) {
 				controller.LastSeenAt = previousLastSeen
 			}
 		}
-		return controller.Name, true
+		return authenticatedControllerIdentity{ID: controller.ID, Name: controller.Name}, true
 	}
-	return "", false
+	return authenticatedControllerIdentity{}, false
+}
+
+// recordHeartbeat updates ephemeral live-session state only for a trusted,
+// unexpired controller while remote access remains enabled.
+func (a *controllerAuth) recordHeartbeat(controllerID string, at time.Time) bool {
+	if controllerID == "" {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.store.RemoteControlEnabled || a.loadErr != nil {
+		delete(a.heartbeats, controllerID)
+		return false
+	}
+	for _, controller := range a.store.Controllers {
+		if controller.ID != controllerID || !controller.ExpiresAt.After(at) {
+			continue
+		}
+		if a.heartbeats == nil {
+			a.heartbeats = make(map[string]time.Time)
+		}
+		a.heartbeats[controllerID] = at.UTC()
+		return true
+	}
+	delete(a.heartbeats, controllerID)
+	return false
+}
+
+func controllerHeartbeatIsFresh(lastHeartbeat, now time.Time) bool {
+	if lastHeartbeat.IsZero() || lastHeartbeat.After(now.Add(time.Second)) {
+		return false
+	}
+	return now.Sub(lastHeartbeat) <= controllerHeartbeatTimeout
 }
 
 func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
@@ -745,10 +787,16 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 	s.auth.mu.Lock()
 	s.prunePendingPairingsLocked(now)
 	pruneErr := s.pruneExpiredControllersLocked(now)
+	for id, lastHeartbeat := range s.auth.heartbeats {
+		if !controllerHeartbeatIsFresh(lastHeartbeat, now) {
+			delete(s.auth.heartbeats, id)
+		}
+	}
 	controllers := make([]publicController, 0, len(s.auth.store.Controllers))
 	for _, c := range s.auth.store.Controllers {
 		controllers = append(controllers, publicController{
-			ID: c.ID, Name: c.Name, CreatedAt: c.CreatedAt, LastSeenAt: c.LastSeenAt, ExpiresAt: c.ExpiresAt,
+			ID: c.ID, Name: c.Name, CreatedAt: c.CreatedAt, LastSeenAt: c.LastSeenAt,
+			ExpiresAt: c.ExpiresAt, Connected: controllerHeartbeatIsFresh(s.auth.heartbeats[c.ID], now),
 		})
 	}
 	pending := make([]publicPairing, 0, len(s.auth.pending))

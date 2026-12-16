@@ -445,7 +445,11 @@
       $('overviewTrustedDevicesDetail').textContent = controllers.length === 1
         ? '1 approved controller'
         : 'Approved controllers';
-      $('controllerList').innerHTML = controllers.length ? controllers.map(item => `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" aria-label="Rename ${esc(item.name)}" data-rename-controller="${esc(item.id)}" data-controller-name="${esc(item.name)}">Rename</button><button class="mini-button" aria-label="Revoke ${esc(item.name)}" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`).join('') : '<div class="empty-state">No paired devices.</div>';
+      $('controllerList').innerHTML = controllers.length ? controllers.map(item => {
+        const connected = item.connected === true;
+        const liveStatus = `<span class="device-connection ${connected ? 'connected' : 'offline'}">${connected ? 'Connected' : 'Offline'}</span>`;
+        return `<div class="device-row"><div class="device-copy"><b>${esc(item.name)}</b><small>${liveStatus} · ${formatLastSeen(item.lastSeenAt)} · Expires ${new Date(item.expiresAt).toLocaleDateString()}</small><small class="device-id">Device ID: ${esc(item.id)}</small></div><div class="device-actions"><button class="mini-button" aria-label="Rename ${esc(item.name)}" data-rename-controller="${esc(item.id)}" data-controller-name="${esc(item.name)}">Rename</button><button class="mini-button" aria-label="Revoke ${esc(item.name)}" data-revoke-controller="${esc(item.id)}">Revoke</button></div></div>`;
+      }).join('') : '<div class="empty-state">No paired devices.</div>';
     } catch (error) {
       $('overviewRemoteControl').textContent = 'Unavailable';
       $('overviewRemoteControlDetail').textContent = 'Could not read host settings';

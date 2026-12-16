@@ -35,6 +35,8 @@ type LocalServer struct {
 	origin string
 	url string
 	sessionToken string
+	heartbeatCancel context.CancelFunc
+	heartbeatWake chan struct{}
 }
 
 func StartLocalServer(app *Application) (*LocalServer,error) {
@@ -50,6 +52,9 @@ func StartLocalServer(app *Application) (*LocalServer,error) {
 	local:=&LocalServer{
 		app:app,listener:listener,origin:origin,url:origin,sessionToken:token,
 	}
+	heartbeatCtx, heartbeatCancel := context.WithCancel(context.Background())
+	local.heartbeatCancel = heartbeatCancel
+	local.heartbeatWake = make(chan struct{}, 1)
 	local.server=&http.Server{
 		Handler:local,
 		ReadHeaderTimeout:4*time.Second,
@@ -63,6 +68,8 @@ func StartLocalServer(app *Application) (*LocalServer,error) {
 			// The owning desktop process observes shutdown through its context.
 		}
 	}()
+	go local.heartbeatLoop(heartbeatCtx)
+	local.wakeHeartbeat()
 	return local,nil
 }
 
@@ -70,7 +77,38 @@ func (s *LocalServer) URL()string{return s.url}
 
 func (s *LocalServer) Close(ctx context.Context)error{
 	if ctx==nil{ctx=context.Background()}
+	if s.heartbeatCancel != nil {
+		s.heartbeatCancel()
+	}
 	return s.server.Shutdown(ctx)
+}
+
+// wakeHeartbeat coalesces immediate checks after selecting or pairing a host.
+func (s *LocalServer) wakeHeartbeat() {
+	if s.heartbeatWake == nil {
+		return
+	}
+	select {
+	case s.heartbeatWake <- struct{}{}:
+	default:
+	}
+}
+
+func (s *LocalServer) heartbeatLoop(ctx context.Context) {
+	ticker := time.NewTicker(10 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		case <-s.heartbeatWake:
+		}
+		if s.app.Status()["paired"] != true {
+			continue
+		}
+		_ = s.app.Heartbeat(ctx)
+	}
 }
 
 func (s *LocalServer) ServeHTTP(w http.ResponseWriter,r *http.Request){
@@ -195,6 +233,9 @@ func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
 		if err:=decodeLocalJSON(w,r,&request,4<<10);err!=nil{writeLocalError(w,http.StatusBadRequest,"invalid host selection");return}
 		if err:=s.app.SelectHost(request.ID);err!=nil{writeLocalError(w,http.StatusBadRequest,err.Error());return}
 		status:=s.app.Status()
+		if status["paired"] == true {
+			s.wakeHeartbeat()
+		}
 		status["paired"]=status["paired"]==true
 		writeLocalJSON(w,http.StatusOK,status)
 		return
@@ -217,6 +258,9 @@ func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
 		if r.Method!=http.MethodPost{localMethodNotAllowed(w);return}
 		approved,err:=s.app.PollPairing(r.Context())
 		if err!=nil{writeLocalError(w,http.StatusForbidden,err.Error());return}
+		if approved {
+			s.wakeHeartbeat()
+		}
 		writeLocalJSON(w,http.StatusOK,map[string]bool{"approved":approved})
 		return
 	case "/api/local/pair/cancel":

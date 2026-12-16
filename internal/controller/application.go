@@ -38,6 +38,9 @@ type Application struct {
 	selected *HostClient
 	selectedAd discovery.Advertisement
 	selectedPaired bool
+	connected bool
+	heartbeatFailures int
+	lastHeartbeatAt time.Time
 	pairing *PairingProgress
 	discoverHosts func(time.Duration) ([]discovery.Advertisement,error)
 }
@@ -112,6 +115,7 @@ func (a *Application) SelectHost(id string) error {
 	a.selected=client
 	a.selectedAd=ad
 	a.selectedPaired=paired
+	a.resetHeartbeatLocked()
 	a.pairing=nil
 	return nil
 }
@@ -243,6 +247,7 @@ func (a *Application) PollPairing(ctx context.Context)(bool,error){
 		return false, revokeUnstoredCredential(ctx, client, cause)
 	}
 	a.selectedPaired=true
+	a.resetHeartbeatLocked()
 	a.pairing=nil
 	a.mu.Unlock()
 	return true,nil
@@ -272,6 +277,10 @@ func (a *Application) Status() map[string]any {
 	status:=map[string]any{
 		"paired":a.selectedPaired,
 		"savedHosts":publicSavedHostList(a.vault.Hosts),
+		"connection": map[string]any{
+			"connected": a.connected,
+			"heartbeatFailures": a.heartbeatFailures,
+		},
 	}
 	if a.selected!=nil{
 		status["selectedHost"]=map[string]any{
@@ -285,6 +294,64 @@ func (a *Application) Status() map[string]any {
 		status["pairing"]=&pairingCopy
 	}
 	return status
+}
+
+// resetHeartbeatLocked prevents a previous host's live status from leaking
+// into a newly selected, disconnected or revoked session.
+func (a *Application) resetHeartbeatLocked() {
+	a.connected = false
+	a.heartbeatFailures = 0
+	a.lastHeartbeatAt = time.Time{}
+}
+
+// Heartbeat checks the selected host over its pinned HTTPS client. The local
+// controller service calls this independently of the browser dashboard.
+func (a *Application) Heartbeat(ctx context.Context) error {
+	a.mu.Lock()
+	client := a.selected
+	paired := a.selectedPaired
+	selectedID := a.selectedAd.ID
+	a.mu.Unlock()
+	if client == nil || !paired {
+		return errors.New("select and pair a FartClock host first")
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	requestCtx, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+
+	response, err := client.Request(requestCtx, http.MethodPost, "/api/heartbeat", "", nil)
+	if response != nil {
+		body, readErr := io.ReadAll(response.Body)
+		_ = response.Body.Close()
+		if err == nil {
+			if readErr != nil {
+				err = readErr
+			} else if response.StatusCode != http.StatusOK {
+				err = remoteError(response.StatusCode, body)
+			}
+		}
+		if response.StatusCode == http.StatusUnauthorized {
+			a.clearSelectedCredential(client, selectedID)
+		}
+	}
+
+	a.mu.Lock()
+	if a.selected == client {
+		if err == nil {
+			a.connected = true
+			a.heartbeatFailures = 0
+			a.lastHeartbeatAt = time.Now().UTC()
+		} else {
+			a.connected = false
+			if a.heartbeatFailures < 1000 {
+				a.heartbeatFailures++
+			}
+		}
+	}
+	a.mu.Unlock()
+	return err
 }
 
 func (a *Application) Request(ctx context.Context,method,route,contentType string,body io.Reader)(*http.Response,error){
@@ -319,6 +386,7 @@ func (a *Application) Logout(ctx context.Context)error{
 		a.selected=nil
 		a.selectedAd=discovery.Advertisement{}
 		a.selectedPaired=false
+		a.resetHeartbeatLocked()
 		a.pairing=nil
 	}
 	if saveErr != nil {
@@ -334,6 +402,7 @@ func (a *Application) Disconnect(){
 	a.selected=nil
 	a.selectedAd=discovery.Advertisement{}
 	a.selectedPaired=false
+	a.resetHeartbeatLocked()
 	a.pairing=nil
 }
 
@@ -351,6 +420,7 @@ func (a *Application) clearSelectedCredential(client *HostClient, hostID string)
 		a.selected=nil
 		a.selectedAd=discovery.Advertisement{}
 		a.selectedPaired=false
+		a.resetHeartbeatLocked()
 		a.pairing=nil
 	}
 }

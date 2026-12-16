@@ -221,12 +221,12 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 ### Device management
 - [x] Add a Devices page or equivalent clearly labelled section. Host-only navigation exposes pending pairing requests, approved devices and trust-store controls.
 - [x] List paired controllers with friendly name and last-seen time. Each row shows its friendly name, relative recent-activity time (or an absolute older timestamp), expiry and device ID.
-- [ ] Show the device currently connected. The host currently records the most recent authenticated request, not a dedicated heartbeat; the UI deliberately does not misrepresent a recent timestamp as proof of a live connection.
+- [x] Show the device currently connected. Villain sends an authenticated heartbeat over the pinned HTTPS connection every 10 seconds. The host keeps live timestamps in memory only, marks a controller connected for 30 seconds after its last heartbeat, and keeps historical last-seen activity separate.
 - [x] Allow revoking one device. The host-only endpoint removes that credential transactionally; the dashboard asks for confirmation and refreshes the list. Server tests verify revoked credentials fail authentication.
 - [x] Allow revoking all devices. The host-only endpoint invalidates every controller and pending approval; server tests verify the existing controller credentials immediately fail authentication.
 - [x] Allow renaming a paired device. The host-only API validates the name, persists the change with rollback on failure and preserves the controller ID/token; server and browser regression tests cover it.
 - [x] Show a confirmation before revoking all access. Cancelling the confirmation sends no request; Chromium now verifies both cancel and confirm paths.
-- [ ] Show a visible connection/reconnection state. The Devices page refreshes pending requests and last-seen metadata while open, but no dedicated connected/disconnected heartbeat indicator is implemented yet.
+- [x] Show a visible connection/reconnection state. Villain's process-level heartbeat continues while its browser dashboard is closed; the controller UI displays Connecting, Connected, Reconnecting or Offline, and the host Devices list displays Connected/Offline. Requests are bounded to four seconds and use the existing authenticated, TLS-pinned API.
 
 ### Triggers and scheduling
 - [ ] Group triggers by category: input, Windows session, application and system state.

@@ -53,6 +53,12 @@ The published `0.1.0-alpha.1` remains host-only and does not gain remote control
 - Keep controller credentials exclusively in the app process and protected vault. The browser receives neither the host token nor the certificate private key.
 - The app must show which host is selected and provide an obvious sign-out/disconnect action. A connection failure must not fall back to insecure HTTP.
 
+## Authenticated live connection state
+
+The standalone Villain process sends a dedicated authenticated heartbeat to the host over its already pinned HTTPS connection every 10 seconds. The host accepts heartbeats only for an unexpired trusted controller while remote control is enabled. Live timestamps are held in memory and expire after 30 seconds; they are not written to the persistent last-seen activity field. The host Devices page therefore distinguishes a live controller from a device that merely made a recent request.
+
+The Villain's local service owns the heartbeat worker, so the connection indicator continues updating when the local browser tab is closed. A four-second request timeout prevents a stalled network from holding up the worker. The UI distinguishes connecting/reconnecting from offline, and credential rejection returns the controller to its pairing gate. These source-level protections still require physical two-PC Windows/network QA, including sleep/resume and firewall changes.
+
 ## Packaging and release
 
 - Replace the discovery-only Finder product identity with the standalone Villain controller identity.
