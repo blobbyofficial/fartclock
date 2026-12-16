@@ -46,6 +46,13 @@
 
 - Canonical dashboard HTML, CSS and JavaScript under `web/` are byte-identical to the copies embedded under `internal/server/web/`.
 
+## 16 December implementation batch — Villain connection recovery UX
+
+- Added a host-unreachable notice to the standalone Villain UI with checks for the host process, host remote-control setting and same trusted network.
+- Added a Retry now button that invokes an immediate authenticated HTTPS heartbeat through the loopback-only Villain service. The recurring process-owned heartbeat continues as before.
+- Added one-time toast notifications when an established connection is lost and when it returns; repeated failed heartbeats do not create repeated notifications.
+- Added a mutex to prevent an immediate user retry and the background heartbeat from concurrently probing the same HostClient session.
+
 ## 16 December implementation batch — first-run welcome panel
 
 - Added a non-modal Overview welcome panel explaining the local host/dashboard, system tray, optional default-off triggers, the Sound Library preview, startup preferences and secure Villain pairing.

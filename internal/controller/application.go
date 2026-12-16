@@ -31,6 +31,7 @@ type PublicSavedHost struct {
 }
 
 type Application struct {
+	heartbeatMu sync.Mutex
 	mu sync.Mutex
 	vaultPath string
 	vault *Vault
@@ -307,6 +308,8 @@ func (a *Application) resetHeartbeatLocked() {
 // Heartbeat checks the selected host over its pinned HTTPS client. The local
 // controller service calls this independently of the browser dashboard.
 func (a *Application) Heartbeat(ctx context.Context) error {
+	a.heartbeatMu.Lock()
+	defer a.heartbeatMu.Unlock()
 	a.mu.Lock()
 	client := a.selected
 	paired := a.selectedPaired

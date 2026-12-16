@@ -220,6 +220,14 @@ func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
 		if r.Method!=http.MethodGet{localMethodNotAllowed(w);return}
 		writeLocalJSON(w,http.StatusOK,s.app.Status())
 		return
+	case "/api/local/heartbeat":
+		if r.Method!=http.MethodPost{localMethodNotAllowed(w);return}
+		if err:=s.app.Heartbeat(r.Context());err!=nil {
+			writeLocalError(w,http.StatusBadGateway,err.Error())
+			return
+		}
+		writeLocalJSON(w,http.StatusOK,s.app.Status()["connection"])
+		return
 	case "/api/local/scan":
 		if r.Method!=http.MethodPost{localMethodNotAllowed(w);return}
 		hosts,err:=s.app.Scan(1600*time.Millisecond)

@@ -89,6 +89,10 @@
       </header>
 
       <section class="view active" id="view-overview">
+        <div class="controller-connection-notice" id="controllerConnectionNotice" role="status" aria-live="polite" hidden>
+          <div><b id="controllerConnectionNoticeTitle">Reconnecting to host</b><p id="controllerConnectionNoticeText">FartClock is retrying the secure connection automatically.</p></div>
+          <button class="button button-outline" id="retryControllerConnection" type="button">Retry now</button>
+        </div>
         <div class="hero-panel">
           <div class="hero-copy"><div class="eyebrow">THE IMPORTANT BUTTON</div><h2>Ready when<br>you are.</h2><p>One click. Immediate regret. Your system stays quietly in the tray until it is needed.</p>
             <div class="hero-actions"><button class="button button-primary button-large" id="playButton"><span aria-hidden="true">▶</span> <span id="playButtonLabel">PLAY FART</span></button><button class="button button-quiet" id="toggleButton">Disable farting</button></div>

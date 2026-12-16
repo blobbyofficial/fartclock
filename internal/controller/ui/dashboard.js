@@ -14,6 +14,8 @@
   let deviceRefreshTimer = null;
   let controllerStatusRefreshTimer = null;
   let controllerConnectionState = 'connecting';
+  let controllerHasConnectedOnce = false;
+  let controllerRetryPending = false;
   let savedRemoteControlEnabled = false;
   let hostDeviceRefreshSequence = 0;
   let startupEnabled = null;
@@ -234,6 +236,13 @@
   }
 
   function renderControllerConnection(status) {
+    const previous = controllerConnectionState;
+    if (controllerHasConnectedOnce && previous === 'connected' && status !== 'connected') {
+      toast('Connection to the host was lost. Villain is trying to reconnect.', true);
+    } else if (controllerHasConnectedOnce && previous !== 'connected' && status === 'connected') {
+      toast('Connection to the host has been restored.');
+    }
+    if (status === 'connected') controllerHasConnectedOnce = true;
     controllerConnectionState = status;
     const labels = {
       connected: 'Host connected',
@@ -246,6 +255,38 @@
     pill.classList.toggle('reconnecting', status === 'connecting' || status === 'reconnecting');
     pill.classList.toggle('connected', status === 'connected');
     pill.innerHTML = `<i aria-hidden="true"></i>${labels[status] || labels.reconnecting}`;
+
+    const notice = $('controllerConnectionNotice');
+    if (notice) {
+      notice.hidden = !isControllerApp || (status !== 'reconnecting' && status !== 'offline');
+      $('controllerConnectionNoticeTitle').textContent = status === 'offline' ? 'Host is unreachable' : 'Reconnecting to host';
+      $('controllerConnectionNoticeText').textContent = status === 'offline'
+        ? 'Check that the host is running, remote control is enabled and both devices can reach each other on the same trusted network.'
+        : 'The secure connection is temporarily unavailable. Villain will keep retrying automatically.';
+      const retry = $('retryControllerConnection');
+      if (retry) {
+        retry.disabled = controllerRetryPending;
+        retry.textContent = controllerRetryPending ? 'Retrying…' : 'Retry now';
+      }
+    }
+  }
+
+  async function retryControllerConnection() {
+    if (!isControllerApp || controllerRetryPending || $('appShell').hidden) return;
+    controllerRetryPending = true;
+    const retry = $('retryControllerConnection');
+    if (retry) { retry.disabled = true; retry.textContent = 'Retrying…'; }
+    try {
+      await api('/api/local/heartbeat', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      await refresh();
+      await refreshControllerConnection();
+    } catch (error) {
+      renderControllerConnection('offline');
+      $('controllerConnectionNoticeText').textContent = error.message + ' Villain will continue automatic retries.';
+    } finally {
+      controllerRetryPending = false;
+      if (retry) { retry.disabled = false; retry.textContent = 'Retry now'; }
+    }
   }
   function stopControllerStatusRefresh() {
     if (controllerStatusRefreshTimer !== null) {
@@ -733,6 +774,7 @@
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
+  if ($('retryControllerConnection')) $('retryControllerConnection').addEventListener('click',retryControllerConnection);
   $('startupEnabled').addEventListener('change',changeStartup);
   window.addEventListener('focus', () => { if (isHostBrowser) refreshStartup(); });
   $('pairButton').addEventListener('click',requestPairing);

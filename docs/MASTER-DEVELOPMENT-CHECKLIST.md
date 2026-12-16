@@ -117,8 +117,8 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Show trusted devices with last-seen time, expiry, device ID, rename and revoke controls.
 - [x] Show live Connected/Offline status separately from historical last-seen.
 - [x] Show controller Connecting, Connected, Reconnecting and Offline states.
-- [ ] Add a clear user-facing explanation and retry action when the selected host is unreachable.
-- [ ] Surface a restrained notification when a controller connection is lost and when it reconnects; avoid repeated notification spam.
+- [x] Add a clear user-facing explanation and retry action when the selected host is unreachable. Villain shows an accessible connection notice with checks for the host, remote-control setting and trusted network, plus an immediate authenticated heartbeat retry; automatic retries continue independently.
+- [x] Surface a restrained notification when a controller connection is lost and when it reconnects; notifications fire only on state transitions and do not repeat on each failed heartbeat.
 - [ ] Keep device renaming, revocation and trust-store actions explicit and understandable.
 
 ### Mobile/accessibility/responsive
