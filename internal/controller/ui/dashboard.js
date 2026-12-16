@@ -367,6 +367,7 @@
         $('sessionRole').textContent = 'Villain controller';
         switchView('overview');
         await refresh();
+        startControllerStatusRefresh();
         return;
       }
       $('controllerSelected').hidden = false;
@@ -428,6 +429,7 @@
         switchView('overview');
         toast('The host approved the pairing before cancellation completed.');
         await refresh();
+        startControllerStatusRefresh();
         return;
       }
       $('controllerPairVerify').hidden = true;
