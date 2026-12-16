@@ -150,7 +150,7 @@ The scheduler should not have arbitrary product limits such as a one-minute mini
 
 The existing keyboard and mouse triggers are a starting point. The following eight ideas would make the trigger system much more interesting. They must all be optional, visible and controlled by the host.
 
-1. [ ] **The Grand Entrance — FartClock/Windows startup.** Trigger once when FartClock starts with Windows. Include a separate setting for whether this should happen on every app restart.
+1. [x] **The Grand Entrance — FartClock/Windows startup.** Implemented using the existing Windows Run `--background` argument. It is disabled by default; a separate opt-in controls manual app launches. Both paths use normal playback overrides/rate limits and produce distinct Activity attribution. Automated Go/Windows tests were added; CI and physical sign-in QA remain pending.
 2. [ ] **The Main Character Arrives — user sign-in.** Trigger when the Windows user signs in. Avoid duplicating the startup trigger unless the user enables both.
 3. [ ] **The Return From Exile — session unlock.** Trigger when the user unlocks the computer after it has been locked.
 4. [ ] **Do Not Disturb — session lock.** Trigger when the user locks Windows. Default off, because a sound from a locked device may be unwelcome.
