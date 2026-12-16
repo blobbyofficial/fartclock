@@ -32,6 +32,10 @@ func TestAuthenticatedHeartbeatDrivesLiveDeviceState(t *testing.T) {
 		request.RemoteAddr = "192.0.2.20:45678"
 		if secure {
 			request.TLS = &tls.ConnectionState{}
+		} else {
+			// httptest.NewRequest sets TLS automatically for an https:// URL.
+			// Clear it explicitly for the negative plain-HTTP middleware case.
+			request.TLS = nil
 		}
 		if includeCookie {
 			request.AddCookie(&http.Cookie{Name: controllerCookieName, Value: token})
