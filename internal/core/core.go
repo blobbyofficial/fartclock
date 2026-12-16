@@ -136,6 +136,10 @@ func (m *Manager) UpdateSettings(next config.Settings) error {
 }
 
 func (m *Manager) writeSettings(next config.Settings, event string) error {
+	// Older open dashboard tabs may POST a settings object without the newer
+	// eventTriggers map. Refill disabled defaults and migrate legacy fields so
+	// a routine settings save cannot erase event-trigger configuration.
+	next.MigrateEventTriggers()
 	if err := next.Validate(); err != nil {
 		return err
 	}
