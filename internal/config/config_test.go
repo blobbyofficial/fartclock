@@ -486,3 +486,20 @@ func TestIdleEventTriggerRejectsUnsafeThresholds(t *testing.T) {
 		}
 	}
 }
+
+
+func TestApplicationTriggerNameValidation(t *testing.T) {
+	settings:=Defaults()
+	settings.ApplicationTriggerApps=[]string{"notepad.exe"}
+	settings.ApplicationTriggerExcludedApps=[]string{"obs64.exe"}
+	if err:=settings.Validate();err!=nil { t.Fatalf("valid executable lists rejected: %v",err) }
+	for _, name := range []string{"", "C:\\Windows\\notepad.exe", "../app.exe", "notepad.txt", "notepad.exe "} {
+		settings:=Defaults()
+		settings.ApplicationTriggerApps=[]string{name}
+		if err:=settings.Validate();err==nil { t.Errorf("unsafe executable name %q was accepted",name) }
+	}
+	settings=Defaults()
+	settings.ApplicationTriggerApps=make([]string,65)
+	for i:=range settings.ApplicationTriggerApps { settings.ApplicationTriggerApps[i]="app.exe" }
+	if err:=settings.Validate();err==nil { t.Fatal("more than 64 monitored app names was accepted") }
+}

@@ -67,10 +67,10 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ### Application activity
 
-- [ ] **Entering/Leaving the Chat — selected application start/exit:** monitor only explicitly selected executable basenames, with an exclusion list.
-- [ ] Support choosing whether the selected application trigger fires on start, exit or both.
-- [ ] Do not collect window titles, document names, command-line arguments, file paths or application content.
-- [ ] Ensure process polling/event handling is bounded, low-resource, and does not create a high-CPU loop.
+- [x] **Entering/Leaving the Chat — selected application start/exit:** implemented using Windows process snapshots every two seconds, only while enabled and an explicit watch list exists. Only selected executable basenames are counted; exclusions override the watch list.
+- [x] Support choosing whether the selected application trigger fires on start, exit or both with independent default-off switches.
+- [x] Do not collect window titles, document names, command-line arguments, file paths or application content. The monitor stores only in-memory counts for selected executable names.
+- [x] Ensure process polling/event handling is bounded, low-resource, and does not create a high-CPU loop. Polling is capped at one process snapshot every two seconds and is skipped entirely when the relevant triggers or watch list are absent.
 
 ### Shared acceptance requirements
 
@@ -283,4 +283,4 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 
 ## Current execution pointer
 
-The Grand Entrance, user sign-in, session lock/unlock and session-ending events are implemented. Idle/resume transitions are implemented on `development`; their CI and physical Windows/session QA remain outstanding. Continue with selected-application start/exit triggers, then remaining shared trigger settings and onboarding. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
+The planned Windows-session, idle/resume and selected-application start/exit trigger sources are implemented on `development`. Their CI and physical Windows QA remain outstanding. Continue with the remaining shared trigger settings, per-trigger sound/cooldown controls, and onboarding. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.

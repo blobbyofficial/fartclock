@@ -78,6 +78,8 @@ type Settings struct {
 	StartupTriggerOnManualLaunch bool `json:"startupTriggerOnManualLaunch,omitempty"`
 	TriggerScope       string   `json:"triggerScope"` // global or foreground
 	AllowedApps        []string `json:"allowedApps"`
+	ApplicationTriggerApps []string `json:"applicationTriggerApps"`
+	ApplicationTriggerExcludedApps []string `json:"applicationTriggerExcludedApps"`
 	MaxPerHour         int      `json:"maxPerHour"`
 	CooldownSeconds    int      `json:"cooldownSeconds"`
 	QuietHoursEnabled  bool     `json:"quietHoursEnabled"`
@@ -103,7 +105,7 @@ func Defaults() Settings {
 		Enabled: true, HourlyEnabled: true, IntervalMilliseconds: 3_600_000,
 		IntervalMinMilliseconds: 1_200_000, IntervalMaxMilliseconds: 3_600_000,
 		KeyboardEnabled: false, KeyboardKey: "F8",
-		MouseEnabled: false, MouseButton: "left", EventTriggers: defaultEventTriggerSettings(), TriggerScope: "global", AllowedApps: []string{},
+		MouseEnabled: false, MouseButton: "left", EventTriggers: defaultEventTriggerSettings(), TriggerScope: "global", AllowedApps: []string{}, ApplicationTriggerApps: []string{}, ApplicationTriggerExcludedApps: []string{},
 		MaxPerHour: 8, CooldownSeconds: 30,
 		QuietStart: "22:00", QuietEnd: "08:00",
 		ExcludedApps: []string{}, CurrentSound: "default.wav",
@@ -112,6 +114,21 @@ func Defaults() Settings {
 		TintFadeInMS: 100, TintFadeOutMS: 1200, TintMonitor: "all",
 		UpdateMode: "manual", UpdateChannel: "stable", HTTPPort: DefaultHTTPPort,
 	}
+}
+
+func validateExecutableNameList(names []string, field string) error {
+	if len(names) > 64 {
+		return fmt.Errorf("%s must contain no more than 64 executable names", field)
+	}
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" || name != raw || len(name) > 128 ||
+			strings.ContainsAny(name, `/\\:`) || strings.Contains(name, "..") ||
+			!strings.EqualFold(filepath.Ext(name), ".exe") {
+			return fmt.Errorf("%s entries must be simple executable basenames ending in .exe", field)
+		}
+	}
+	return nil
 }
 
 func (s Settings) Validate() error {
@@ -147,6 +164,12 @@ func (s Settings) Validate() error {
 			!strings.EqualFold(filepath.Ext(trigger.Sound), ".wav")) {
 			return fmt.Errorf("event trigger %q sound must be a simple WAV filename or empty to inherit the global sound", id)
 		}
+	}
+	if err := validateExecutableNameList(s.ApplicationTriggerApps, "applicationTriggerApps"); err != nil {
+		return err
+	}
+	if err := validateExecutableNameList(s.ApplicationTriggerExcludedApps, "applicationTriggerExcludedApps"); err != nil {
+		return err
 	}
 	if s.TriggerScope != "global" && s.TriggerScope != "foreground" {
 		return errors.New("triggerScope must be global or foreground")
@@ -200,6 +223,8 @@ func (s Settings) Validate() error {
 // values always take precedence.
 // MigrateEventTriggers fills in newly introduced disabled defaults and
 // migrates transitional startup booleans from earlier development builds.
+	if s.ApplicationTriggerApps == nil { s.ApplicationTriggerApps = []string{} }
+	if s.ApplicationTriggerExcludedApps == nil { s.ApplicationTriggerExcludedApps = []string{} }
 func (s *Settings) MigrateEventTriggers() {
 	if s.EventTriggers == nil {
 		s.EventTriggers = defaultEventTriggerSettings()

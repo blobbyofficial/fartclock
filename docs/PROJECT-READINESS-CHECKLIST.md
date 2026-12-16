@@ -157,7 +157,7 @@ The existing keyboard and mouse triggers are a starting point. The following eig
 5. [x] **The Final Fartwell — logoff/shutdown/restart.** Implemented from confirmed `WM_ENDSESSION` in the Victim tray window. A cancelled session end is ignored; the trigger is opt-in and explicitly best-effort. Physical shutdown/logoff timing remains pending QA.
 6. [x] **The Abandoned Throne — idle detection.** Implemented using Windows' aggregate last-input timestamp, with a configurable threshold (default 300 seconds; 30–86400 seconds). No actual keystrokes, text, mouse coordinates or input history are collected. Physical idle/sleep/resume QA remains pending.
 7. [x] **The Great Return — activity resumes.** Implemented as one idle-to-active transition using the same configurable threshold. Repeated input does not produce duplicate events; physical Windows QA remains pending.
-8. [ ] **Entering/Leaving the Chat — selected application start/exit.** Trigger when an explicitly selected application starts or exits. Use process names only, allow an exclusion list and avoid collecting window titles or document contents.
+8. [x] **Entering/Leaving the Chat — selected application start/exit.** Implemented with independent start/exit switches and a selected .exe basename watch list plus exclusions. The Windows process monitor polls every two seconds only when configured, establishes a baseline before emitting events, and retains only counts for watched names. No window titles, command lines, document contents or file paths are collected. Physical Windows app lifecycle QA remains pending.
 
 ### Trigger engine requirements
 - [ ] Give each trigger an independent enable/disable switch.

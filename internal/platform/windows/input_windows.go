@@ -86,6 +86,7 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 	inputEventsMu.Unlock()
 	inputSettings.Store(initial)
 	go runIdleActivityMonitor(ctx)
+	go runApplicationMonitor(ctx)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()

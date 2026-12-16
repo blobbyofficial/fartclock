@@ -46,6 +46,13 @@
 
 - Canonical dashboard HTML, CSS and JavaScript under `web/` are byte-identical to the copies embedded under `internal/server/web/`.
 
+## 16 December implementation batch — selected application start/exit triggers
+
+- Added independent default-off application-start and application-exit event triggers with an explicit .exe basename allow-list and a separate exclusion list.
+- Added a Windows Toolhelp process-snapshot monitor that runs every two seconds only while one of the triggers is enabled and the allow-list is non-empty. The first snapshot establishes a baseline; later count transitions emit one event per application name, preventing startup false positives and bursts from multiple copies.
+- The monitor keeps only in-memory counts for selected application basenames. It does not inspect window titles, command lines, document names, file paths or application content. Process-listing failures leave the previous baseline intact rather than creating false exit events.
+- Added executable-name validation and focused transition/filtering tests. Physical app start/exit, multi-instance and process restart QA remain pending.
+
 ## 16 December implementation batch — idle and activity-resumed triggers
 
 - Added a Windows monitor that samples `GetLastInputInfo` and `GetTickCount` once per second only while at least one idle-related trigger is enabled. It stores only the current idle/active state and uses unsigned tick subtraction to handle the Windows counter wrap.
