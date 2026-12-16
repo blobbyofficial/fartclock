@@ -55,7 +55,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 - [x] **The Grand Entrance — Windows startup:** implemented using the existing per-user Windows Run `--background` argument. The trigger is off by default, and its manual application-launch option is a separate opt-in. It uses the core playback policy and records distinct Activity attribution.
 - [x] Add a separate option controlling whether the startup sound also plays on every manual application launch/restart. The option remains disabled unless the Windows startup trigger is enabled, and both options default off.
-- [ ] **The Main Character Arrives — user sign-in:** trigger on Windows user sign-in, without duplicating the Windows-startup trigger unless both are explicitly enabled.
+- [x] **The Main Character Arrives — user sign-in:** implemented as a distinct opt-in event when Windows launches this user's FartClock instance with the per-user startup argument. It has its own Activity label and setting; manual launches do not emit it. Enabling it together with The Grand Entrance intentionally allows both sounds.
 - [ ] **The Return From Exile — session unlock:** trigger when the user unlocks the Windows session.
 - [ ] **Do Not Disturb — session lock:** trigger when the user locks Windows; default off.
 - [ ] **The Final Fartwell — logoff/shutdown/restart:** make one best-effort attempt when Windows begins ending the session; explicitly warn that Windows may stop the process/audio before completion.
@@ -283,4 +283,4 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 
 ## Current execution pointer
 
-The Grand Entrance startup trigger is implemented on `development` (commit `0a353217`). Its Linux/Windows CI is running; physical Windows sign-in behaviour remains for later QA. Continue with the shared trigger-system foundation and the next event source, user sign-in. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
+The Grand Entrance startup trigger is implemented on `development` (commit `0a353217`). Its Linux/Windows CI is running; physical Windows sign-in behaviour remains for later QA. Continue with the shared trigger-system foundation and the next event source, session unlock. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.

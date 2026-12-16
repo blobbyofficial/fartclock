@@ -119,6 +119,11 @@ func run() error {
 	if err := manager.HandleStartupTrigger(isWindowsStartupLaunch(os.Args[1:])); err != nil {
 		log.Printf("startup trigger was not played: %v", err)
 	}
+	if isWindowsStartupLaunch(os.Args[1:]) {
+		if err := manager.HandleEventTrigger(config.EventTriggerUserSignIn); err != nil {
+			log.Printf("user sign-in trigger was not played: %v", err)
+		}
+	}
 	windows.UpdateTintSettings(settings)
 	for _, warning := range startupWarnings {
 		manager.RecordEvent("warning", warning)

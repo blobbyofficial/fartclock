@@ -46,6 +46,12 @@
 
 - Canonical dashboard HTML, CSS and JavaScript under `web/` are byte-identical to the copies embedded under `internal/server/web/`.
 
+## 16 December implementation batch — user sign-in event
+
+- Added an independently configurable user sign-in event. The existing per-user Windows Run launch emits it only when FartClock is started automatically with the `--background` argument; manual launches do not emit a sign-in event.
+- The user-sign-in trigger has its own Activity label and disabled-by-default typed configuration. The user can enable it alongside The Grand Entrance to request both sounds.
+- Physical Windows sign-in/Fast User Switching checks remain in the later QA phase.
+
 ## 16 December implementation batch — authenticated controller heartbeat
 
 - Added a dedicated POST /api/heartbeat endpoint. It is available only after the existing HTTPS middleware validates the paired controller credential; the handler rechecks the trust store when recording the heartbeat so concurrent revocation fails closed.
