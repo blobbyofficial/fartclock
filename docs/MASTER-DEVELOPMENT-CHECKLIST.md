@@ -58,7 +58,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] **The Main Character Arrives — user sign-in:** implemented as a distinct opt-in event when Windows launches this user's FartClock instance with the per-user startup argument. It has its own Activity label and setting; manual launches do not emit it. Enabling it together with The Grand Entrance intentionally allows both sounds.
 - [x] **The Return From Exile — session unlock:** implemented through `WTSRegisterSessionNotification` on the Victim tray window for the current Windows session. The event is non-polling, default-off, independently configurable and routed through the shared event trigger policy.
 - [x] **Do Not Disturb — session lock:** implemented through the same event-driven Windows session notification path; default-off and independently configurable.
-- [ ] **The Final Fartwell — logoff/shutdown/restart:** make one best-effort attempt when Windows begins ending the session; explicitly warn that Windows may stop the process/audio before completion.
+- [x] **The Final Fartwell — logoff/shutdown/restart:** implemented from confirmed `WM_ENDSESSION` on the Victim tray window. Cancelled shutdown requests do not trigger it; playback is best-effort and never delays Windows. The UI warns that Windows may terminate audio before completion.
 
 ### System activity
 
@@ -283,4 +283,4 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 
 ## Current execution pointer
 
-The Grand Entrance, user sign-in, session lock and session unlock events are implemented on `development` (latest feature commit `1520382c`). Their CI and physical Windows/session QA remain outstanding. Continue with the session-ending/logoff trigger, then idle/resume and selected-application events. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
+The Grand Entrance, user sign-in, session lock and session unlock events are implemented on `development` (latest feature commit `1520382c`). Their CI and physical Windows/session QA remain outstanding. Continue with idle/resume detection, then selected-application start/exit triggers. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.

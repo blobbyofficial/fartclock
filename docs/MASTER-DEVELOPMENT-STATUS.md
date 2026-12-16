@@ -46,6 +46,12 @@
 
 - Canonical dashboard HTML, CSS and JavaScript under `web/` are byte-identical to the copies embedded under `internal/server/web/`.
 
+## 16 December implementation batch — Windows session-ending trigger
+
+- The Victim tray window now handles confirmed `WM_ENDSESSION` and forwards a single best-effort session-ending event. A cancelled session-ending message (`wParam == FALSE`) is ignored. The callback never blocks or vetoes Windows shutdown.
+- The event uses the typed `sessionEnding` trigger setting, with a separate default-off switch, Overview summary and Activity attribution.
+- Added a pure decision helper test for confirmed versus cancelled session endings. Physical logoff/shutdown/restart timing remains in the later Windows QA phase.
+
 ## 16 December implementation batch — Windows session lock/unlock
 
 - The Victim's hidden tray window now registers with `WTSRegisterSessionNotification` for the current Windows session and receives `WM_WTSSESSION_CHANGE` messages without a polling loop.

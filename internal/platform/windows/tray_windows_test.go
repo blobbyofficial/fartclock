@@ -155,3 +155,13 @@ func TestSessionEventForWTSCode(t *testing.T) {
 		})
 	}
 }
+
+
+func TestShouldTriggerSessionEndingOnlyWhenWindowsConfirmsEnd(t *testing.T) {
+	if shouldTriggerSessionEnding(false) {
+		t.Fatal("cancelled session end must not trigger playback")
+	}
+	if !shouldTriggerSessionEnding(true) {
+		t.Fatal("confirmed session end should trigger best-effort playback")
+	}
+}

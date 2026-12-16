@@ -17,6 +17,7 @@ const (
 	wtsSessionLock = 0x7
 	wtsSessionUnlock = 0x8
 	wmClose         = 0x0010
+	wmEndSession    = 0x0016
 	wmCommand       = 0x0111
 	wmUser          = 0x0400
 	wmTray          = wmUser + 17
@@ -261,6 +262,8 @@ func (t *Tray) run(iconPath string, ready chan error) {
 	}
 }
 
+func shouldTriggerSessionEnding(endSession bool) bool { return endSession }
+
 func sessionEventForWTSCode(code uintptr) string {
 	switch uint32(code) {
 	case wtsSessionLock:
@@ -319,6 +322,12 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 				sendTray(action)
 			}
 		}
+		return 0
+	case wmEndSession:
+		if !activeTrayVillain && shouldTriggerSessionEnding(wparam != 0) {
+			sendTray("session_ending")
+		}
+		// Never veto or delay Windows shutdown for a best-effort sound.
 		return 0
 	case wmClose:
 		// Restart Manager and an orderly installer shutdown send WM_CLOSE.

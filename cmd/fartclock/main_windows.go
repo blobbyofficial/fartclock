@@ -287,6 +287,10 @@ func run() error {
 				if err := manager.HandleEventTrigger(config.EventTriggerSessionUnlock); err != nil {
 					log.Printf("session-unlock trigger: %v", err)
 				}
+			case "session_ending":
+				if err := manager.HandleEventTrigger(config.EventTriggerSessionEnding); err != nil {
+					log.Printf("session-ending trigger (best effort): %v", err)
+				}
 			case "play":
 				if err := manager.Play("tray double-click"); err != nil {
 					log.Printf("tray playback: %v", err)
