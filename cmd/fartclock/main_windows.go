@@ -155,7 +155,7 @@ func run() error {
 			}
 			cfg := manager.Settings()
 			foreground := ""
-			if cfg.TriggerScope == "foreground" {
+			if (event.Kind == "keyboard" || event.Kind == "mouse") && cfg.TriggerScope == "foreground" {
 				foreground = windows.ForegroundExecutable()
 			}
 			manager.HandleInput(event.Kind, event.Key, foreground)

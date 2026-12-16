@@ -46,6 +46,13 @@
 
 - Canonical dashboard HTML, CSS and JavaScript under `web/` are byte-identical to the copies embedded under `internal/server/web/`.
 
+## 16 December implementation batch — idle and activity-resumed triggers
+
+- Added a Windows monitor that samples `GetLastInputInfo` and `GetTickCount` once per second only while at least one idle-related trigger is enabled. It stores only the current idle/active state and uses unsigned tick subtraction to handle the Windows counter wrap.
+- Added a configurable idle threshold with a 300-second default and a validated range of 30–86400 seconds. Idle and activity-resumed triggers have independent default-off switches.
+- Each idle-period entry and each return to active emits at most one event. No actual keystrokes, text, cursor coordinates, window titles or application data are collected.
+- Added transition and config validation tests. Physical Windows idle/return, sleep/resume and multi-session QA remain for the later verification phase.
+
 ## 16 December implementation batch — Windows session-ending trigger
 
 - The Victim tray window now handles confirmed `WM_ENDSESSION` and forwards a single best-effort session-ending event. A cancelled session-ending message (`wParam == FALSE`) is ignored. The callback never blocks or vetoes Windows shutdown.

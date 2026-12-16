@@ -62,8 +62,8 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ### System activity
 
-- [ ] **The Abandoned Throne — idle detection:** trigger after a user-configured period without input. Use an OS idle-time API; do not collect actual key presses, typed text, mouse coordinates or input history.
-- [ ] **The Great Return — activity resumes:** trigger once when activity resumes after the configured idle period; debounce the transition to avoid bursts.
+- [x] **The Abandoned Throne — idle detection:** implemented with Windows `GetLastInputInfo` and a one-second monitor active only while idle-related triggers are enabled. The threshold defaults to five minutes and is configurable from 30 seconds to 24 hours. No input content, keys, coordinates or history are collected.
+- [x] **The Great Return — activity resumes:** implemented as a single idle-to-active state transition using the same threshold. Repeated input does not create duplicate events.
 
 ### Application activity
 
@@ -283,4 +283,4 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 
 ## Current execution pointer
 
-The Grand Entrance, user sign-in, session lock and session unlock events are implemented on `development` (latest feature commit `1520382c`). Their CI and physical Windows/session QA remain outstanding. Continue with idle/resume detection, then selected-application start/exit triggers. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
+The Grand Entrance, user sign-in, session lock/unlock and session-ending events are implemented. Idle/resume transitions are implemented on `development`; their CI and physical Windows/session QA remain outstanding. Continue with selected-application start/exit triggers, then remaining shared trigger settings and onboarding. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.

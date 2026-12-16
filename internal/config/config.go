@@ -42,6 +42,7 @@ type EventTriggerSettings struct {
 	Enabled bool `json:"enabled"`
 	Sound string `json:"sound,omitempty"`
 	CooldownSeconds int `json:"cooldownSeconds,omitempty"`
+	ThresholdSeconds int `json:"thresholdSeconds,omitempty"`
 }
 
 func defaultEventTriggerSettings() map[string]EventTriggerSettings {
@@ -50,7 +51,7 @@ func defaultEventTriggerSettings() map[string]EventTriggerSettings {
 		EventTriggerWindowsStartup: {}, EventTriggerManualLaunch: {},
 		EventTriggerUserSignIn: {}, EventTriggerSessionUnlock: {},
 		EventTriggerSessionLock: {}, EventTriggerSessionEnding: {},
-		EventTriggerIdle: {}, EventTriggerActivityResumed: {},
+		EventTriggerIdle: {ThresholdSeconds: 300}, EventTriggerActivityResumed: {},
 		EventTriggerApplicationStart: {}, EventTriggerApplicationExit: {},
 	}
 }
@@ -131,6 +132,13 @@ func (s Settings) Validate() error {
 		if _, ok := defaultEventTriggerSettings()[id]; !ok {
 			return fmt.Errorf("unsupported event trigger %q", id)
 		}
+		if id == EventTriggerIdle {
+			if trigger.ThresholdSeconds < 30 || trigger.ThresholdSeconds > 86400 {
+				return errors.New("idle thresholdSeconds must be between 30 and 86400")
+			}
+		} else if trigger.ThresholdSeconds != 0 {
+			return fmt.Errorf("thresholdSeconds is supported only by the idle event trigger")
+		}
 		if trigger.CooldownSeconds < 0 || trigger.CooldownSeconds > 3600 {
 			return fmt.Errorf("event trigger %q cooldownSeconds must be between 0 and 3600", id)
 		}
@@ -200,6 +208,10 @@ func (s *Settings) MigrateEventTriggers() {
 		if _, exists := s.EventTriggers[id]; !exists {
 			s.EventTriggers[id] = value
 		}
+	}
+	if idle := s.EventTriggers[EventTriggerIdle]; idle.ThresholdSeconds == 0 {
+		idle.ThresholdSeconds = 300
+		s.EventTriggers[EventTriggerIdle] = idle
 	}
 	if s.StartupTriggerEnabled {
 		value := s.EventTriggers[EventTriggerWindowsStartup]

@@ -461,3 +461,28 @@ func TestEventTriggerValidationRejectsUnknownIDsAndUnsafeSound(t *testing.T) {
 		if err := settings.Validate(); err == nil { t.Fatalf("invalid event trigger settings were accepted: %#v", settings.EventTriggers) }
 	}
 }
+
+
+func TestIdleEventTriggerUsesSafeDefaultThreshold(t *testing.T) {
+	settings := Defaults()
+	idle := settings.EventTriggers[EventTriggerIdle]
+	if idle.ThresholdSeconds != 300 || idle.Enabled {
+		t.Fatalf("idle trigger default=%#v, want disabled with a 300-second threshold", idle)
+	}
+	settings.MigrateEventTriggers()
+	if settings.EventTriggers[EventTriggerIdle].ThresholdSeconds != 300 {
+		t.Fatal("event trigger migration did not restore the default idle threshold")
+	}
+}
+
+func TestIdleEventTriggerRejectsUnsafeThresholds(t *testing.T) {
+	for _, threshold := range []int{0,29,86401} {
+		settings:=Defaults()
+		idle:=settings.EventTriggers[EventTriggerIdle]
+		idle.ThresholdSeconds=threshold
+		settings.EventTriggers[EventTriggerIdle]=idle
+		if err:=settings.Validate();err==nil {
+			t.Errorf("idle threshold %d was accepted",threshold)
+		}
+	}
+}
