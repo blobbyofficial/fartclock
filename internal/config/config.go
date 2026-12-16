@@ -40,6 +40,8 @@ type Settings struct {
 	KeyboardKey        string   `json:"keyboardKey"`
 	MouseEnabled       bool     `json:"mouseEnabled"`
 	MouseButton        string   `json:"mouseButton"`
+	StartupTriggerEnabled bool `json:"startupTriggerEnabled"`
+	StartupTriggerOnManualLaunch bool `json:"startupTriggerOnManualLaunch"`
 	TriggerScope       string   `json:"triggerScope"` // global or foreground
 	AllowedApps        []string `json:"allowedApps"`
 	MaxPerHour         int      `json:"maxPerHour"`

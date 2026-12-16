@@ -30,6 +30,15 @@ import (
 
 var version = "0.0.0-dev"
 
+func isWindowsStartupLaunch(args []string) bool {
+	for _, argument := range args {
+		if strings.EqualFold(strings.TrimSpace(argument), "--background") {
+			return true
+		}
+	}
+	return false
+}
+
 func main() {
 	release, instanceErr := windows.AcquireSingleInstance()
 	if errors.Is(instanceErr, windows.ErrAlreadyRunning) {
@@ -107,6 +116,9 @@ func run() error {
 		return err
 	}
 	defer manager.Close()
+	if err := manager.HandleStartupTrigger(isWindowsStartupLaunch(os.Args[1:])); err != nil {
+		log.Printf("startup trigger was not played: %v", err)
+	}
 	windows.UpdateTintSettings(settings)
 	for _, warning := range startupWarnings {
 		manager.RecordEvent("warning", warning)

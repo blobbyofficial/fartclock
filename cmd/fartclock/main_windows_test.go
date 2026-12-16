@@ -97,3 +97,23 @@ func TestLoadOrCreateIDReplacesInvalidStoredValue(t *testing.T) {
 		})
 	}
 }
+
+
+func TestIsWindowsStartupLaunch(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{name: "Windows Run background launch", args: []string{"--background"}, want: true},
+		{name: "background flag after other args", args: []string{"--safe-mode", "--background"}, want: true},
+		{name: "normal manual launch", args: nil, want: false},
+		{name: "unrelated flag", args: []string{"--version"}, want: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := isWindowsStartupLaunch(test.args); got != test.want {
+				t.Fatalf("isWindowsStartupLaunch(%v)=%t, want %t", test.args, got, test.want)
+			}
+		})
+	}
+}

@@ -1587,3 +1587,104 @@ func TestLocalPlaybackAttributionCannotIncludeRemoteControllerName(t *testing.T)
 	}
 	t.Fatal("local playback start event was not recorded")
 }
+
+
+func TestStartupTriggerRequiresOptInAndManualLaunchSetting(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	var playerCalls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		playerCalls.Add(1)
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if err := manager.HandleStartupTrigger(true); err != nil {
+		t.Fatal(err)
+	}
+	if playerCalls.Load() != 0 {
+		t.Fatal("startup trigger played while disabled by default")
+	}
+	settings.StartupTriggerEnabled = true
+	if err := manager.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.HandleStartupTrigger(false); err != nil {
+		t.Fatal(err)
+	}
+	if playerCalls.Load() != 0 {
+		t.Fatal("manual launch played without its separate opt-in")
+	}
+	if err := manager.HandleStartupTrigger(true); err != nil {
+		t.Fatal(err)
+	}
+	waitForStartupPlayback := func(want uint64) {
+		t.Helper()
+		deadline := time.Now().Add(time.Second)
+		for manager.State().TotalFarts < want && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if got := manager.State().TotalFarts; got != want {
+			t.Fatalf("completed playback count=%d, want %d", got, want)
+		}
+	}
+	waitForStartupPlayback(1)
+	settings.StartupTriggerOnManualLaunch = true
+	if err := manager.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.HandleStartupTrigger(false); err != nil {
+		t.Fatal(err)
+	}
+	waitForStartupPlayback(2)
+	var windowsStartupEvent, manualStartupEvent bool
+	for _, event := range manager.State().Events {
+		if event.Result != "completed" || event.Source != "system" {
+			continue
+		}
+		switch event.Trigger {
+		case "Windows startup":
+			windowsStartupEvent = true
+		case "Manual application launch":
+			manualStartupEvent = true
+		}
+	}
+	if !windowsStartupEvent || !manualStartupEvent {
+		t.Fatalf("startup events missing distinct attribution: windows=%t manual=%t",
+			windowsStartupEvent, manualStartupEvent)
+	}
+}
+
+func TestStartupTriggerEligibilityUsesCurrentSettings(t *testing.T) {
+	settings := config.Defaults()
+	if inputTriggerEnabled(settings, "startup", "windows") ||
+		inputTriggerEnabled(settings, "startup", "manual") {
+		t.Fatal("startup event trigger must be disabled by default")
+	}
+	settings.StartupTriggerEnabled = true
+	if !inputTriggerEnabled(settings, "startup", "windows") {
+		t.Fatal("enabled Windows startup trigger was not eligible")
+	}
+	if inputTriggerEnabled(settings, "startup", "manual") {
+		t.Fatal("manual launches should remain disabled until explicitly opted in")
+	}
+	settings.StartupTriggerOnManualLaunch = true
+	if !inputTriggerEnabled(settings, "startup", "manual") {
+		t.Fatal("explicitly enabled manual-launch trigger was not eligible")
+	}
+	settings.Enabled = false
+	if inputTriggerEnabled(settings, "startup", "windows") {
+		t.Fatal("master disable must override the startup trigger")
+	}
+}

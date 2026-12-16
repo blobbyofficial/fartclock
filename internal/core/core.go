@@ -254,7 +254,7 @@ type inputTrigger struct {
 func normalizePlaybackAttribution(attribution PlaybackAttribution) PlaybackAttribution {
 	source := strings.ToLower(strings.TrimSpace(attribution.Source))
 	switch source {
-	case "dashboard", "tray", "schedule", "keyboard", "mouse", "remote", "manual":
+	case "dashboard", "tray", "schedule", "keyboard", "mouse", "system", "remote", "manual":
 	default:
 		source = "manual"
 	}
@@ -358,38 +358,51 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 	// event already queued by Windows to slip through after its trigger was
 	// disabled.
 	if trigger != nil {
-		if !inputTriggerEnabled(m.settings, trigger.kind, trigger.key) {
+		kind := strings.ToLower(strings.TrimSpace(trigger.kind))
+		if !inputTriggerEnabled(m.settings, kind, trigger.key) {
 			m.mu.Unlock()
 			return nil
 		}
-		switch m.settings.TriggerScope {
-		case "global":
-		case "foreground":
-			if !inputForegroundAllowed(m.settings, trigger.foregroundApp) {
+		switch kind {
+		case "keyboard", "mouse":
+			switch m.settings.TriggerScope {
+			case "global":
+			case "foreground":
+				if !inputForegroundAllowed(m.settings, trigger.foregroundApp) {
+					m.mu.Unlock()
+					return nil
+				}
+			default:
 				m.mu.Unlock()
 				return nil
+			}
+			if !m.lastInput.IsZero() && now.Sub(m.lastInput) < 700*time.Millisecond {
+				m.mu.Unlock()
+				return nil
+			}
+			m.lastInput = now
+			attribution.Source = kind
+			if kind == "keyboard" {
+				attribution.Trigger = "Keyboard"
+				if key := cleanActivityLabel(trigger.key, 24); key != "" {
+					attribution.Trigger += " · " + key
+				}
+			} else {
+				attribution.Trigger = "Mouse"
+				if button := cleanActivityLabel(trigger.key, 24); button != "" {
+					attribution.Trigger += " · " + button
+				}
+			}
+		case "startup":
+			attribution.Source = "system"
+			if trigger.key == "windows" {
+				attribution.Trigger = "Windows startup"
+			} else {
+				attribution.Trigger = "Manual application launch"
 			}
 		default:
 			m.mu.Unlock()
 			return nil
-		}
-		if !m.lastInput.IsZero() && now.Sub(m.lastInput) < 700*time.Millisecond {
-			m.mu.Unlock()
-			return nil
-		}
-		m.lastInput = now
-		attribution.Source = strings.ToLower(trigger.kind)
-		switch strings.ToLower(trigger.kind) {
-		case "keyboard":
-			attribution.Trigger = "Keyboard"
-			if key := cleanActivityLabel(trigger.key, 24); key != "" {
-				attribution.Trigger += " · " + key
-			}
-		case "mouse":
-			attribution.Trigger = "Mouse"
-			if button := cleanActivityLabel(trigger.key, 24); button != "" {
-				attribution.Trigger += " · " + button
-			}
 		}
 		attribution = normalizePlaybackAttribution(attribution)
 	}
@@ -594,6 +607,8 @@ func inputTriggerEnabled(s config.Settings, kind, key string) bool {
 		return s.KeyboardEnabled && (s.KeyboardKey == "" || strings.EqualFold(s.KeyboardKey, key))
 	case "mouse":
 		return s.MouseEnabled && (s.MouseButton == "" || strings.EqualFold(s.MouseButton, key))
+	case "startup":
+		return s.StartupTriggerEnabled && (key != "manual" || s.StartupTriggerOnManualLaunch)
 	default:
 		return false
 	}
@@ -629,6 +644,20 @@ func (m *Manager) InputMatches(kind, key string) bool {
 func (m *Manager) HandleInput(kind, key, foregroundApp string) {
 	_ = m.playWithPolicy(PlaybackAttribution{Source: kind}, false, false, false, &inputTrigger{
 		kind: kind, key: key, foregroundApp: foregroundApp,
+	})
+}
+
+// HandleStartupTrigger attempts the optional startup sound. A Windows Run
+// launch is distinct from a manual launch so users can opt into the former
+// without making every ordinary app restart noisy.
+func (m *Manager) HandleStartupTrigger(windowsStartupLaunch bool) error {
+	launchKind := "manual"
+	if windowsStartupLaunch {
+		launchKind = "windows"
+	}
+	return m.playWithPolicy(PlaybackAttribution{Source: "system"}, false, false, false, &inputTrigger{
+		kind: "startup",
+		key:  launchKind,
 	})
 }
 
