@@ -23,6 +23,38 @@ const (
 	maxSettingsBytes = 1 << 20
 )
 
+const (
+	EventTriggerKeyboard = "keyboard"
+	EventTriggerMouse = "mouse"
+	EventTriggerWindowsStartup = "windowsStartup"
+	EventTriggerManualLaunch = "manualLaunch"
+	EventTriggerUserSignIn = "userSignIn"
+	EventTriggerSessionUnlock = "sessionUnlock"
+	EventTriggerSessionLock = "sessionLock"
+	EventTriggerSessionEnding = "sessionEnding"
+	EventTriggerIdle = "idle"
+	EventTriggerActivityResumed = "activityResumed"
+	EventTriggerApplicationStart = "applicationStart"
+	EventTriggerApplicationExit = "applicationExit"
+)
+
+type EventTriggerSettings struct {
+	Enabled bool `json:"enabled"`
+	Sound string `json:"sound,omitempty"`
+	CooldownSeconds int `json:"cooldownSeconds,omitempty"`
+}
+
+func defaultEventTriggerSettings() map[string]EventTriggerSettings {
+	return map[string]EventTriggerSettings{
+		EventTriggerKeyboard: {}, EventTriggerMouse: {},
+		EventTriggerWindowsStartup: {}, EventTriggerManualLaunch: {},
+		EventTriggerUserSignIn: {}, EventTriggerSessionUnlock: {},
+		EventTriggerSessionLock: {}, EventTriggerSessionEnding: {},
+		EventTriggerIdle: {}, EventTriggerActivityResumed: {},
+		EventTriggerApplicationStart: {}, EventTriggerApplicationExit: {},
+	}
+}
+
 type Settings struct {
 	Enabled            bool     `json:"enabled"`
 	HourlyEnabled      bool     `json:"hourlyEnabled"`
@@ -40,8 +72,9 @@ type Settings struct {
 	KeyboardKey        string   `json:"keyboardKey"`
 	MouseEnabled       bool     `json:"mouseEnabled"`
 	MouseButton        string   `json:"mouseButton"`
-	StartupTriggerEnabled bool `json:"startupTriggerEnabled"`
-	StartupTriggerOnManualLaunch bool `json:"startupTriggerOnManualLaunch"`
+	EventTriggers map[string]EventTriggerSettings `json:"eventTriggers"`
+	StartupTriggerEnabled bool `json:"startupTriggerEnabled,omitempty"`
+	StartupTriggerOnManualLaunch bool `json:"startupTriggerOnManualLaunch,omitempty"`
 	TriggerScope       string   `json:"triggerScope"` // global or foreground
 	AllowedApps        []string `json:"allowedApps"`
 	MaxPerHour         int      `json:"maxPerHour"`
@@ -69,7 +102,7 @@ func Defaults() Settings {
 		Enabled: true, HourlyEnabled: true, IntervalMilliseconds: 3_600_000,
 		IntervalMinMilliseconds: 1_200_000, IntervalMaxMilliseconds: 3_600_000,
 		KeyboardEnabled: false, KeyboardKey: "F8",
-		MouseEnabled: false, MouseButton: "left", TriggerScope: "global", AllowedApps: []string{},
+		MouseEnabled: false, MouseButton: "left", EventTriggers: defaultEventTriggerSettings(), TriggerScope: "global", AllowedApps: []string{},
 		MaxPerHour: 8, CooldownSeconds: 30,
 		QuietStart: "22:00", QuietEnd: "08:00",
 		ExcludedApps: []string{}, CurrentSound: "default.wav",
@@ -93,6 +126,19 @@ func (s Settings) Validate() error {
 	}
 	if s.MouseButton != "left" && s.MouseButton != "right" && s.MouseButton != "middle" {
 		return errors.New("mouseButton must be left, right or middle")
+	}
+	for id, trigger := range s.EventTriggers {
+		if _, ok := defaultEventTriggerSettings()[id]; !ok {
+			return fmt.Errorf("unsupported event trigger %q", id)
+		}
+		if trigger.CooldownSeconds < 0 || trigger.CooldownSeconds > 3600 {
+			return fmt.Errorf("event trigger %q cooldownSeconds must be between 0 and 3600", id)
+		}
+		if trigger.Sound != "" && (trigger.Sound == "." || trigger.Sound == ".." ||
+			strings.ContainsAny(trigger.Sound, `/\\:`) || strings.Contains(trigger.Sound, "..") ||
+			!strings.EqualFold(filepath.Ext(trigger.Sound), ".wav")) {
+			return fmt.Errorf("event trigger %q sound must be a simple WAV filename or empty to inherit the global sound", id)
+		}
 	}
 	if s.TriggerScope != "global" && s.TriggerScope != "foreground" {
 		return errors.New("triggerScope must be global or foreground")
@@ -144,6 +190,31 @@ func (s Settings) Validate() error {
 // documents or older dashboard clients into the current millisecond fields.
 // It is safe to call for current settings; already-populated millisecond
 // values always take precedence.
+// MigrateEventTriggers fills in newly introduced disabled defaults and
+// migrates transitional startup booleans from earlier development builds.
+func (s *Settings) MigrateEventTriggers() {
+	if s.EventTriggers == nil {
+		s.EventTriggers = defaultEventTriggerSettings()
+	}
+	for id, value := range defaultEventTriggerSettings() {
+		if _, exists := s.EventTriggers[id]; !exists {
+			s.EventTriggers[id] = value
+		}
+	}
+	if s.StartupTriggerEnabled {
+		value := s.EventTriggers[EventTriggerWindowsStartup]
+		value.Enabled = true
+		s.EventTriggers[EventTriggerWindowsStartup] = value
+	}
+	if s.StartupTriggerOnManualLaunch {
+		value := s.EventTriggers[EventTriggerManualLaunch]
+		value.Enabled = true
+		s.EventTriggers[EventTriggerManualLaunch] = value
+	}
+	s.StartupTriggerEnabled = false
+	s.StartupTriggerOnManualLaunch = false
+}
+
 func (s *Settings) MigrateLegacyIntervals() {
 	if s.IntervalMilliseconds == 0 && s.IntervalMinutes > 0 {
 		s.IntervalMilliseconds = int64(s.IntervalMinutes) * 60_000
@@ -286,6 +357,7 @@ func loadFile(path string) (Settings, error) {
 		s.IntervalMaxMilliseconds = int64(s.IntervalMaxMinutes) * 60_000
 	}
 	s.MigrateLegacyIntervals()
+	s.MigrateEventTriggers()
 	// Migrate older configurations that used ordinary keys such as A or
 	// Space. Do not discard the user's other settings because of this change.
 	if !validKeyboardKey(s.KeyboardKey) {

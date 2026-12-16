@@ -418,3 +418,46 @@ func TestLoadWithRecoveryPreservesPrimaryAndBackupWhenBothAreCorrupt(t *testing.
 		t.Fatalf("backup diagnostic copy = %q, %v; want %q", gotBackup, err, backup)
 	}
 }
+
+
+func TestEventTriggerDefaultsAreTypedAndDisabled(t *testing.T) {
+	settings := Defaults()
+	for _, id := range []string{
+		EventTriggerKeyboard, EventTriggerMouse, EventTriggerWindowsStartup,
+		EventTriggerManualLaunch, EventTriggerUserSignIn, EventTriggerSessionUnlock,
+		EventTriggerSessionLock, EventTriggerSessionEnding, EventTriggerIdle,
+		EventTriggerActivityResumed, EventTriggerApplicationStart, EventTriggerApplicationExit,
+	} {
+		trigger, ok := settings.EventTriggers[id]
+		if !ok { t.Errorf("default event trigger %q was not registered", id); continue }
+		if trigger.Enabled || trigger.Sound != "" || trigger.CooldownSeconds != 0 {
+			t.Errorf("event trigger %q should be disabled and inherit sound by default: %#v", id, trigger)
+		}
+	}
+}
+
+func TestLegacyStartupTriggerSettingsMigrateToTypedEventTriggers(t *testing.T) {
+	settings := Defaults()
+	settings.StartupTriggerEnabled = true
+	settings.StartupTriggerOnManualLaunch = true
+	settings.MigrateEventTriggers()
+	if !settings.EventTriggers[EventTriggerWindowsStartup].Enabled ||
+		!settings.EventTriggers[EventTriggerManualLaunch].Enabled {
+		t.Fatalf("legacy startup flags were not migrated: %#v", settings.EventTriggers)
+	}
+	if settings.StartupTriggerEnabled || settings.StartupTriggerOnManualLaunch {
+		t.Fatal("legacy fields were not cleared after migration")
+	}
+}
+
+func TestEventTriggerValidationRejectsUnknownIDsAndUnsafeSound(t *testing.T) {
+	for _, mutate := range []func(*Settings){
+		func(s *Settings) { s.EventTriggers["surprise"] = EventTriggerSettings{Enabled:true} },
+		func(s *Settings) { v:=s.EventTriggers[EventTriggerWindowsStartup]; v.Sound="../outside.wav"; s.EventTriggers[EventTriggerWindowsStartup]=v },
+		func(s *Settings) { v:=s.EventTriggers[EventTriggerWindowsStartup]; v.CooldownSeconds=3601; s.EventTriggers[EventTriggerWindowsStartup]=v },
+	} {
+		settings := Defaults()
+		mutate(&settings)
+		if err := settings.Validate(); err == nil { t.Fatalf("invalid event trigger settings were accepted: %#v", settings.EventTriggers) }
+	}
+}

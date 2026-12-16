@@ -245,7 +245,7 @@
   function applySettings(s) {
     $('keyboardEnabled').checked=s.keyboardEnabled; $('keyboardKey').value=s.keyboardKey;
     $('mouseEnabled').checked=s.mouseEnabled; $('mouseButton').value=s.mouseButton; $('triggerScope').value=s.triggerScope || 'global';
-    $('startupTriggerEnabled').checked=!!s.startupTriggerEnabled; $('startupTriggerOnManualLaunch').checked=!!s.startupTriggerOnManualLaunch;
+    const eventTriggers=s.eventTriggers||{}; $('startupTriggerEnabled').checked=!!eventTriggers.windowsStartup?.enabled; $('startupTriggerOnManualLaunch').checked=!!eventTriggers.manualLaunch?.enabled;
     $('allowedApps').value=(s.allowedApps||[]).join('\n'); $('excludedApps').value=(s.excludedApps||[]).join('\n');
     updateTriggerControlAvailability();
     $('hourlyEnabled').checked=s.hourlyEnabled;
@@ -322,8 +322,9 @@
     $('summarySchedule').textContent=state.settings.hourlyEnabled?(state.settings.randomInterval?`${formatDuration(state.settings.intervalMinMilliseconds)}–${formatDuration(state.settings.intervalMaxMilliseconds)}, random`:`Every ${formatDuration(state.settings.intervalMilliseconds)}`):'Off';
     $('summaryKeyboard').textContent=state.settings.keyboardEnabled?`Key ${state.settings.keyboardKey}`:'Off';
     $('summaryMouse').textContent=state.settings.mouseEnabled?`${state.settings.mouseButton} click`:'Off';
-    $('summaryStartupTrigger').textContent=state.settings.startupTriggerEnabled
-      ? (state.settings.startupTriggerOnManualLaunch ? 'Windows + manual launch' : 'Windows sign-in only')
+    const eventTriggers=state.settings.eventTriggers||{};
+    $('summaryStartupTrigger').textContent=eventTriggers.windowsStartup?.enabled
+      ? (eventTriggers.manualLaunch?.enabled ? 'Windows + manual launch' : 'Windows sign-in only')
       : 'Off';
     $('summaryQuiet').textContent=state.settings.quietHoursEnabled?`${state.settings.quietStart}–${state.settings.quietEnd}`:'Off';
     applySettings(state.settings); renderSounds(state.sounds); renderEvents('recentEvents',state.events);
@@ -600,7 +601,7 @@
   }
   function collectSettings(section) {
     const s={...state.settings};
-    if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.startupTriggerEnabled=$('startupTriggerEnabled').checked; s.startupTriggerOnManualLaunch=$('startupTriggerOnManualLaunch').checked; s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
+    if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.eventTriggers={...(s.eventTriggers||{}),windowsStartup:{...(s.eventTriggers?.windowsStartup||{}),enabled:$('startupTriggerEnabled').checked},manualLaunch:{...(s.eventTriggers?.manualLaunch||{}),enabled:$('startupTriggerOnManualLaunch').checked}}; s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
     if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
     if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
     if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }

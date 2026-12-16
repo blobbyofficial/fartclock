@@ -91,6 +91,7 @@ type Manager struct {
 	played          []time.Time
 	events          []Event
 	lastInput       time.Time
+	lastTriggerPlayback map[string]time.Time
 	wake            chan struct{}
 	stop            chan struct{}
 	stopped         chan struct{}
@@ -107,7 +108,7 @@ func New(settingsPath, soundDir, version string, initial config.Settings, player
 	if player == nil {
 		player = func(string, bool) error { return errors.New("audio playback is unavailable on this platform") }
 	}
-	m := &Manager{settings: initial, settingsPath: settingsPath, soundDir: soundDir, version: version,
+	m := &Manager{settings: initial, lastTriggerPlayback: make(map[string]time.Time), settingsPath: settingsPath, soundDir: soundDir, version: version,
 		player: player, effect: effect, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{}), playbackDone: make(chan struct{}, 1)}
 	m.addEventLocked("system", "FartClock started")
 	go m.scheduler()
@@ -251,6 +252,32 @@ type inputTrigger struct {
 	foregroundApp string
 }
 
+func triggerSettingsID(trigger *inputTrigger) string {
+	if trigger == nil { return "" }
+	switch strings.ToLower(trigger.kind) {
+	case "keyboard": return config.EventTriggerKeyboard
+	case "mouse": return config.EventTriggerMouse
+	case "event": return strings.TrimSpace(trigger.key)
+	default: return ""
+	}
+}
+
+func eventTriggerActivityLabel(id string) string {
+	switch id {
+	case config.EventTriggerWindowsStartup: return "Windows startup"
+	case config.EventTriggerManualLaunch: return "Manual application launch"
+	case config.EventTriggerUserSignIn: return "Windows user sign-in"
+	case config.EventTriggerSessionUnlock: return "Windows session unlock"
+	case config.EventTriggerSessionLock: return "Windows session lock"
+	case config.EventTriggerSessionEnding: return "Windows session ending"
+	case config.EventTriggerIdle: return "Computer idle"
+	case config.EventTriggerActivityResumed: return "Activity resumed"
+	case config.EventTriggerApplicationStart: return "Selected application started"
+	case config.EventTriggerApplicationExit: return "Selected application exited"
+	default: return "System event"
+	}
+}
+
 func normalizePlaybackAttribution(attribution PlaybackAttribution) PlaybackAttribution {
 	source := strings.ToLower(strings.TrimSpace(attribution.Source))
 	switch source {
@@ -357,6 +384,7 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 	// settings in HandleInput and then calling Play separately allowed an input
 	// event already queued by Windows to slip through after its trigger was
 	// disabled.
+	triggerID := triggerSettingsID(trigger)
 	if trigger != nil {
 		kind := strings.ToLower(strings.TrimSpace(trigger.kind))
 		if !inputTriggerEnabled(m.settings, kind, trigger.key) {
@@ -393,13 +421,9 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 					attribution.Trigger += " · " + button
 				}
 			}
-		case "startup":
+		case "event":
 			attribution.Source = "system"
-			if trigger.key == "windows" {
-				attribution.Trigger = "Windows startup"
-			} else {
-				attribution.Trigger = "Manual application launch"
-			}
+			attribution.Trigger = eventTriggerActivityLabel(trigger.key)
 		default:
 			m.mu.Unlock()
 			return nil
@@ -408,6 +432,8 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 	}
 
 	name := m.settings.CurrentSound
+	triggerSettings := m.settings.EventTriggers[triggerID]
+	if triggerSettings.Sound != "" { name = triggerSettings.Sound }
 	if scheduled {
 		// A timer can expire while a settings writer holds m.mu. The writer
 		// queues wake before releasing this lock, but the scheduler may already
@@ -479,12 +505,22 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 		}
 	}
 
+	if triggerID != "" && triggerSettings.CooldownSeconds > 0 {
+		last := m.lastTriggerPlayback[triggerID]
+		if !last.IsZero() && now.Sub(last) < time.Duration(triggerSettings.CooldownSeconds)*time.Second {
+			m.addPlaybackEventLocked("blocked", "Trigger cooldown active", attribution, name, "blocked", "This trigger's cooldown is active")
+			m.mu.Unlock()
+			return errors.New("trigger cooldown is active")
+		}
+	}
+
 	path := filepath.Join(m.soundDir, name)
 	if _, err := os.Stat(path); err != nil {
 		m.addPlaybackEventLocked("blocked", "Playback blocked", attribution, name, "blocked", "The selected WAV sound is unavailable")
 		m.mu.Unlock()
 		return fmt.Errorf("sound %q is unavailable; upload a WAV sound in the dashboard", name)
 	}
+	if triggerID != "" { m.lastTriggerPlayback[triggerID] = now }
 	m.playing = true
 	m.playingSound = name
 	m.scheduledSkipLoggedForCurrentPlayback = false
@@ -607,8 +643,9 @@ func inputTriggerEnabled(s config.Settings, kind, key string) bool {
 		return s.KeyboardEnabled && (s.KeyboardKey == "" || strings.EqualFold(s.KeyboardKey, key))
 	case "mouse":
 		return s.MouseEnabled && (s.MouseButton == "" || strings.EqualFold(s.MouseButton, key))
-	case "startup":
-		return s.StartupTriggerEnabled && (key != "manual" || s.StartupTriggerOnManualLaunch)
+	case "event":
+		trigger, ok := s.EventTriggers[strings.TrimSpace(key)]
+		return ok && trigger.Enabled
 	default:
 		return false
 	}
@@ -647,18 +684,21 @@ func (m *Manager) HandleInput(kind, key, foregroundApp string) {
 	})
 }
 
-// HandleStartupTrigger attempts the optional startup sound. A Windows Run
-// launch is distinct from a manual launch so users can opt into the former
-// without making every ordinary app restart noisy.
-func (m *Manager) HandleStartupTrigger(windowsStartupLaunch bool) error {
-	launchKind := "manual"
-	if windowsStartupLaunch {
-		launchKind = "windows"
-	}
+// HandleEventTrigger dispatches a configured OS/application event through
+// the same locked playback policy used by keyboard and mouse input.
+func (m *Manager) HandleEventTrigger(triggerID string) error {
 	return m.playWithPolicy(PlaybackAttribution{Source: "system"}, false, false, false, &inputTrigger{
-		kind: "startup",
-		key:  launchKind,
+		kind: "event",
+		key: strings.TrimSpace(triggerID),
 	})
+}
+
+// HandleStartupTrigger distinguishes Windows Run launches from ordinary
+// manual launches; each has its own independent opt-in setting.
+func (m *Manager) HandleStartupTrigger(windowsStartupLaunch bool) error {
+	triggerID := config.EventTriggerManualLaunch
+	if windowsStartupLaunch { triggerID = config.EventTriggerWindowsStartup }
+	return m.HandleEventTrigger(triggerID)
 }
 
 // wavDurationMilliseconds reads only the RIFF/WAVE chunk headers. It returns

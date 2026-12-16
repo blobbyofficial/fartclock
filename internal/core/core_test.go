@@ -1616,7 +1616,7 @@ func TestStartupTriggerRequiresOptInAndManualLaunchSetting(t *testing.T) {
 	if playerCalls.Load() != 0 {
 		t.Fatal("startup trigger played while disabled by default")
 	}
-	settings.StartupTriggerEnabled = true
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled:true}
 	if err := manager.UpdateSettings(settings); err != nil {
 		t.Fatal(err)
 	}
@@ -1640,7 +1640,9 @@ func TestStartupTriggerRequiresOptInAndManualLaunchSetting(t *testing.T) {
 		}
 	}
 	waitForStartupPlayback(1)
-	settings.StartupTriggerOnManualLaunch = true
+	manual := settings.EventTriggers[config.EventTriggerManualLaunch]
+	manual.Enabled = true
+	settings.EventTriggers[config.EventTriggerManualLaunch] = manual
 	if err := manager.UpdateSettings(settings); err != nil {
 		t.Fatal(err)
 	}
@@ -1668,23 +1670,60 @@ func TestStartupTriggerRequiresOptInAndManualLaunchSetting(t *testing.T) {
 
 func TestStartupTriggerEligibilityUsesCurrentSettings(t *testing.T) {
 	settings := config.Defaults()
-	if inputTriggerEnabled(settings, "startup", "windows") ||
-		inputTriggerEnabled(settings, "startup", "manual") {
+	if inputTriggerEnabled(settings, "event", config.EventTriggerWindowsStartup) ||
+		inputTriggerEnabled(settings, "event", config.EventTriggerManualLaunch) {
 		t.Fatal("startup event trigger must be disabled by default")
 	}
-	settings.StartupTriggerEnabled = true
-	if !inputTriggerEnabled(settings, "startup", "windows") {
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled:true}
+	if !inputTriggerEnabled(settings, "event", config.EventTriggerWindowsStartup) {
 		t.Fatal("enabled Windows startup trigger was not eligible")
 	}
-	if inputTriggerEnabled(settings, "startup", "manual") {
+	if inputTriggerEnabled(settings, "event", config.EventTriggerManualLaunch) {
 		t.Fatal("manual launches should remain disabled until explicitly opted in")
 	}
-	settings.StartupTriggerOnManualLaunch = true
-	if !inputTriggerEnabled(settings, "startup", "manual") {
+	settings.EventTriggers[config.EventTriggerManualLaunch] = config.EventTriggerSettings{Enabled:true}
+	if !inputTriggerEnabled(settings, "event", config.EventTriggerManualLaunch) {
 		t.Fatal("explicitly enabled manual-launch trigger was not eligible")
 	}
 	settings.Enabled = false
-	if inputTriggerEnabled(settings, "startup", "windows") {
+	if inputTriggerEnabled(settings, "event", config.EventTriggerWindowsStartup) {
 		t.Fatal("master disable must override the startup trigger")
 	}
+}
+
+
+func TestEventTriggerUsesPerTriggerSoundAndCooldown(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil { t.Fatal(err) }
+	for _, name := range []string{"default.wav", "startup.wav"} {
+		if err := os.WriteFile(filepath.Join(sounds, name), []byte("test"), 0o600); err != nil { t.Fatal(err) }
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{
+		Enabled:true, Sound:"startup.wav", CooldownSeconds:120,
+	}
+	calls := make(chan string, 4)
+	manager, err := New(filepath.Join(dir,"settings.json"),sounds,"test",settings,func(path string,_ bool) error {
+		calls <- filepath.Base(path)
+		return nil
+	},nil)
+	if err != nil { t.Fatal(err) }
+	defer manager.Close()
+	if err := manager.HandleEventTrigger(config.EventTriggerWindowsStartup); err != nil { t.Fatal(err) }
+	select {
+	case name := <-calls:
+		if name != "startup.wav" { t.Fatalf("trigger sound=%q, want startup.wav",name) }
+	case <-time.After(time.Second):
+		t.Fatal("startup trigger did not reach the player")
+	}
+	deadline:=time.Now().Add(time.Second)
+	for manager.State().TotalFarts==0 && time.Now().Before(deadline) { time.Sleep(time.Millisecond) }
+	if manager.State().TotalFarts!=1 { t.Fatal("startup trigger did not complete") }
+	if err:=manager.HandleEventTrigger(config.EventTriggerWindowsStartup); err==nil || err.Error()!="trigger cooldown is active" {
+		t.Fatalf("second startup trigger error=%v; want per-trigger cooldown",err)
+	}
+	if manager.State().TotalFarts!=1 { t.Fatal("per-trigger cooldown did not block the second playback") }
 }
