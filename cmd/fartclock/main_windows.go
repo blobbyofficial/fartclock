@@ -279,6 +279,14 @@ func run() error {
 		select {
 		case action := <-tray.Events:
 			switch action {
+			case "session_lock":
+				if err := manager.HandleEventTrigger(config.EventTriggerSessionLock); err != nil {
+					log.Printf("session-lock trigger: %v", err)
+				}
+			case "session_unlock":
+				if err := manager.HandleEventTrigger(config.EventTriggerSessionUnlock); err != nil {
+					log.Printf("session-unlock trigger: %v", err)
+				}
 			case "play":
 				if err := manager.Play("tray double-click"); err != nil {
 					log.Printf("tray playback: %v", err)

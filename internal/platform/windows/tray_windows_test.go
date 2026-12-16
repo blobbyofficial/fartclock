@@ -134,3 +134,24 @@ func TestVillainTrayActionForCommandMapsControllerActionsOnly(t *testing.T) {
 	}
 }
 
+
+
+func TestSessionEventForWTSCode(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		code uintptr
+		want string
+	}{
+		{name:"session locked",code:wtsSessionLock,want:"session_lock"},
+		{name:"session unlocked",code:wtsSessionUnlock,want:"session_unlock"},
+		{name:"logon is handled by startup launch",code:0x5,want:""},
+		{name:"logoff is handled by session-ending trigger",code:0x6,want:""},
+		{name:"unrelated session event",code:0x9,want:""},
+	} {
+		t.Run(test.name,func(t *testing.T){
+			if got:=sessionEventForWTSCode(test.code);got!=test.want {
+				t.Fatalf("sessionEventForWTSCode(%d)=%q, want %q",test.code,got,test.want)
+			}
+		})
+	}
+}

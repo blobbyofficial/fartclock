@@ -12,6 +12,10 @@ import (
 
 const (
 	wmDestroy       = 0x0002
+	wmWtsSessionChange = 0x02B1
+	notifyForThisSession = 0
+	wtsSessionLock = 0x7
+	wtsSessionUnlock = 0x8
 	wmClose         = 0x0010
 	wmCommand       = 0x0111
 	wmUser          = 0x0400
@@ -102,6 +106,9 @@ type Tray struct {
 }
 
 var (
+	wtsapi32                = syscall.NewLazyDLL("wtsapi32.dll")
+	procWTSRegisterSessionNotification = wtsapi32.NewProc("WTSRegisterSessionNotification")
+	procWTSUnRegisterSessionNotification = wtsapi32.NewProc("WTSUnRegisterSessionNotification")
 	user32                  = syscall.NewLazyDLL("user32.dll")
 	shell32                 = syscall.NewLazyDLL("shell32.dll")
 	procRegisterClassEx     = user32.NewProc("RegisterClassExW")
@@ -130,6 +137,7 @@ var activeTrayEvents chan string
 var activeTrayVillain bool
 var activeNotify notifyIconData
 var taskbarCreatedMessage uint32
+var activeSessionNotificationsRegistered bool
 
 func StartTray(iconPath string) (*Tray, error) {
 	return startTray(iconPath, false)
@@ -182,6 +190,13 @@ func (t *Tray) run(iconPath string, ready chan error) {
 	}
 	runtime.KeepAlive(className)
 	runtime.KeepAlive(windowName)
+	if !t.villain {
+		if ok, _, callErr := procWTSRegisterSessionNotification.Call(hwnd, notifyForThisSession); ok != 0 {
+			activeSessionNotificationsRegistered = true
+		} else {
+			log.Printf("Windows session notifications are unavailable; lock/unlock triggers will not fire (%v)", callErr)
+		}
+	}
 	var icon uintptr
 	if iconPath != "" {
 		p, _ := syscall.UTF16PtrFromString(filepath.Clean(iconPath))
@@ -212,6 +227,10 @@ func (t *Tray) run(iconPath string, ready chan error) {
 		// LoadImageW returned a process-owned icon handle because LR_SHARED
 		// was not requested. Release it even when Explorer rejects NIM_ADD.
 		activeTrayEvents = nil
+		if activeSessionNotificationsRegistered {
+			procWTSUnRegisterSessionNotification.Call(hwnd)
+			activeSessionNotificationsRegistered = false
+		}
 		activeNotify = notifyIconData{}
 		taskbarCreatedMessage = 0
 		if icon != 0 {
@@ -230,9 +249,26 @@ func (t *Tray) run(iconPath string, ready chan error) {
 		procTranslateMessage.Call(uintptr(unsafe.Pointer(&msg)))
 		procDispatchMessage.Call(uintptr(unsafe.Pointer(&msg)))
 	}
+	if activeSessionNotificationsRegistered {
+		if ok, _, callErr := procWTSUnRegisterSessionNotification.Call(hwnd); ok == 0 {
+			log.Printf("could not unregister Windows session notifications: %v", callErr)
+		}
+		activeSessionNotificationsRegistered = false
+	}
 	procShellNotifyIcon.Call(nimDelete, uintptr(unsafe.Pointer(&activeNotify)))
 	if icon != 0 {
 		procDestroyIcon.Call(icon)
+	}
+}
+
+func sessionEventForWTSCode(code uintptr) string {
+	switch uint32(code) {
+	case wtsSessionLock:
+		return "session_lock"
+	case wtsSessionUnlock:
+		return "session_unlock"
+	default:
+		return ""
 	}
 }
 
@@ -275,6 +311,13 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 	case wmCommand:
 		if action := trayActionForCommand(wparam); action != "" {
 			sendTray(action)
+		}
+		return 0
+	case wmWtsSessionChange:
+		if !activeTrayVillain {
+			if action := sessionEventForWTSCode(wparam); action != "" {
+				sendTray(action)
+			}
 		}
 		return 0
 	case wmClose:
