@@ -161,8 +161,8 @@ The existing keyboard and mouse triggers are a starting point. The following eig
 
 ### Trigger engine requirements
 - [ ] Give each trigger an independent enable/disable switch.
-- [ ] Let each trigger select a sound, or inherit the global sound.
-- [ ] Let each trigger have its own optional cooldown/debounce.
+- [x] Let each trigger select a sound, or inherit the global sound. The dashboard exposes a sound dropdown for every typed trigger; a blank selection inherits the current global sound.
+- [x] Let each trigger have its own optional cooldown/debounce, bounded to 0–3600 seconds and applied centrally by the core.
 - [ ] Keep the global disable, quiet hours and pause as universal overrides.
 - [ ] Show which trigger caused each playback in activity history.
 - [ ] Ensure one OS event cannot accidentally trigger twice.

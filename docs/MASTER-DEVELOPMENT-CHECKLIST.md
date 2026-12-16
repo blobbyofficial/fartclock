@@ -39,8 +39,8 @@ The current feature set is primarily keyboard, mouse and timed scheduling. Build
 
 - [ ] Define a typed configuration for all supported event triggers, with every new trigger disabled by default.
 - [ ] Give each trigger its own enable/disable control and preserve its settings across upgrades.
-- [ ] Add optional per-trigger sound selection, with an empty selection inheriting the global sound.
-- [ ] Add optional per-trigger cooldown and event debounce; validate bounds and prevent one OS event from causing duplicate playback.
+- [x] Add optional per-trigger sound selection, with an empty selection inheriting the global sound. The trigger settings panel exposes a sound selector for every typed event.
+- [x] Add optional per-trigger cooldown and event debounce; validate bounds and prevent one OS event from causing duplicate playback. Cooldowns are bounded to 0–3600 seconds and applied in the core; OS state monitors emit one event per transition.
 - [ ] Route every trigger through the same core playback policy: master disable, pause, quiet hours, single-instance playback, global limits, per-trigger cooldown and sound availability.
 - [ ] Ensure queued events are rechecked against the latest saved settings at the point playback is reserved.
 - [ ] Record clear Activity source/trigger labels and outcomes without storing typed text, mouse coordinates, window titles, document contents, controller secrets or unnecessary process details.
@@ -103,8 +103,8 @@ All of these are proposals already recorded in the project readiness checklist. 
 ### Triggers and schedule
 
 - [ ] Group trigger settings by Input, Windows session, Application and System state.
-- [ ] Add per-trigger sound selection where appropriate.
-- [ ] Add per-trigger cooldown/debounce where appropriate.
+- [x] Add per-trigger sound selection where appropriate; every typed trigger can inherit the global WAV or select its own library sound.
+- [x] Add per-trigger cooldown/debounce where appropriate; each trigger accepts its own optional 0–3600 second cooldown.
 - [ ] Make interval unit/value visible in the Overview.
 - [ ] Explain schedule interval versus manual/input rate limits.
 - [ ] Make random minimum/maximum values easy to compare.
@@ -147,7 +147,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ## 6. Sound, playback and system-effect improvements
 
-- [ ] Finish per-trigger sound inheritance and per-trigger sound choice through the shared trigger engine.
+- [x] Finish per-trigger sound inheritance and per-trigger sound choice through the shared trigger engine; core validation blocks unsafe names, and a missing stored sound remains visible until changed.
 - [ ] Keep default-sound restoration obvious and prevent deleting built-in/currently playing sounds.
 - [ ] Make playback state distinguish accepted, started, completed, skipped, blocked and failed.
 - [ ] Keep preview separate from real playback totals and scheduling.
@@ -283,4 +283,4 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 
 ## Current execution pointer
 
-The planned Windows-session, idle/resume and selected-application start/exit trigger sources are implemented on `development`. Their CI and physical Windows QA remain outstanding. Continue with the remaining shared trigger settings, per-trigger sound/cooldown controls, and onboarding. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
+The event-trigger sources and shared per-trigger sound/cooldown controls are implemented on `development`. Their CI and physical Windows QA remain outstanding. Continue with first-run onboarding and the remaining dashboard, website, installer and documentation backlog. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.

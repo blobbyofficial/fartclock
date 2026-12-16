@@ -139,6 +139,14 @@
             <div class="hint">Uses the idle period above. It fires once per idle-to-active transition and does not react to individual input events.</div>
           </article>
           </article>
+          <article class="panel setting-card wide">
+            <div class="panel-heading"><div><span class="eyebrow">SOUND & COOLDOWN OVERRIDES</span><h3>Per-trigger preferences</h3></div></div>
+            <p class="hint">Choose a sound for each trigger, or inherit the global sound. A cooldown of 0 means no additional per-trigger cooldown; the global playback limits still apply.</p>
+            <details class="trigger-overrides-details">
+              <summary>Configure individual trigger sounds and cooldowns</summary>
+              <div id="triggerOverrides" class="trigger-overrides"></div>
+            </details>
+          </article>
         </div>
         <div class="form-footer"><span>Changes are saved to this computer.</span><button class="button button-primary" id="saveTriggers">Save trigger settings</button></div>
       </section>

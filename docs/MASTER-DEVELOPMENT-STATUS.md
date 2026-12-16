@@ -46,6 +46,13 @@
 
 - Canonical dashboard HTML, CSS and JavaScript under `web/` are byte-identical to the copies embedded under `internal/server/web/`.
 
+## 16 December implementation batch — per-trigger sound and cooldown controls
+
+- Added a compact, expandable dashboard panel for per-trigger settings across keyboard, mouse and all system/application event IDs.
+- Each trigger can inherit the current global WAV or select a sound-library WAV. A previously stored sound that is no longer in the library remains visible as a missing selection instead of silently changing.
+- Each trigger can define a cooldown from 0–3600 seconds; 0 means no additional per-trigger cooldown. Core playback still applies the universal master-disable, pause, quiet-hours, single-playback and global rate-limit rules.
+- Added the controls to the normal settings load/save flow. Validation remains server-side in the shared configuration layer.
+
 ## 16 December implementation batch — selected application start/exit triggers
 
 - Added independent default-off application-start and application-exit event triggers with an explicit .exe basename allow-list and a separate exclusion list.

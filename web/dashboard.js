@@ -246,11 +246,40 @@
     $('applicationTriggerExcludedApps').disabled = !applicationTriggersEnabled;
   }
 
+  function renderTriggerOverrides(settings) {
+    const definitions = [
+      ['keyboard','Keyboard'],['mouse','Mouse'],
+      ['windowsStartup','Windows startup'],['manualLaunch','Manual application launch'],
+      ['userSignIn','Windows user sign-in'],['sessionLock','Windows session lock'],
+      ['sessionUnlock','Windows session unlock'],['sessionEnding','Windows session ending'],
+      ['idle','Computer idle'],['activityResumed','Activity resumed'],
+      ['applicationStart','Selected application started'],['applicationExit','Selected application exited']
+    ];
+    const sounds = Array.isArray(state?.sounds) ? state.sounds : [];
+    const currentSound = settings.currentSound || 'default.wav';
+    $('triggerOverrides').innerHTML = definitions.map(([id,label]) => {
+      const trigger = settings.eventTriggers?.[id] || {};
+      const selectedSound = trigger.sound || '';
+      const hasStoredSound = !selectedSound || sounds.some(sound => sound.name === selectedSound);
+      const missingOption = selectedSound && !hasStoredSound
+        ? `<option value="${esc(selectedSound)}" selected>${esc(selectedSound)} (not in library)</option>`
+        : '';
+      const soundOptions = `<option value="" ${selectedSound ? '' : 'selected'}>Inherit global (${esc(currentSound)})</option>` +
+        missingOption + sounds.map(sound => `<option value="${esc(sound.name)}" ${selectedSound === sound.name ? 'selected' : ''}>${esc(sound.name)}</option>`).join('');
+      return `<div class="trigger-override-row" data-trigger-override="${id}">
+        <strong>${label}</strong>
+        <label>Sound<select class="select-input" data-trigger-sound aria-label="${label} sound">${soundOptions}</select></label>
+        <label>Cooldown (seconds)<input class="text-input" data-trigger-cooldown type="number" min="0" max="3600" step="1" value="${Number(trigger.cooldownSeconds || 0)}" aria-label="${label} cooldown in seconds"></label>
+      </div>`;
+    }).join('');
+  }
+
   function applySettings(s) {
     $('keyboardEnabled').checked=s.keyboardEnabled; $('keyboardKey').value=s.keyboardKey;
     $('mouseEnabled').checked=s.mouseEnabled; $('mouseButton').value=s.mouseButton; $('triggerScope').value=s.triggerScope || 'global';
     const eventTriggers=s.eventTriggers||{}; $('startupTriggerEnabled').checked=!!eventTriggers.windowsStartup?.enabled; $('startupTriggerOnManualLaunch').checked=!!eventTriggers.manualLaunch?.enabled; $('userSignInTriggerEnabled').checked=!!eventTriggers.userSignIn?.enabled; $('sessionLockTriggerEnabled').checked=!!eventTriggers.sessionLock?.enabled; $('sessionUnlockTriggerEnabled').checked=!!eventTriggers.sessionUnlock?.enabled; $('sessionEndingTriggerEnabled').checked=!!eventTriggers.sessionEnding?.enabled; $('idleTriggerEnabled').checked=!!eventTriggers.idle?.enabled; $('activityResumedTriggerEnabled').checked=!!eventTriggers.activityResumed?.enabled; $('applicationStartTriggerEnabled').checked=!!eventTriggers.applicationStart?.enabled; $('applicationExitTriggerEnabled').checked=!!eventTriggers.applicationExit?.enabled; $('idleAfterSeconds').value=eventTriggers.idle?.thresholdSeconds||300; $('applicationTriggerApps').value=(s.applicationTriggerApps||[]).join('\n'); $('applicationTriggerExcludedApps').value=(s.applicationTriggerExcludedApps||[]).join('\n');
     $('allowedApps').value=(s.allowedApps||[]).join('\n'); $('excludedApps').value=(s.excludedApps||[]).join('\n');
+    renderTriggerOverrides(s);
     updateTriggerControlAvailability();
     $('hourlyEnabled').checked=s.hourlyEnabled;
     setDurationInputs(s.intervalMilliseconds, 'intervalValue', 'intervalUnit');
@@ -612,7 +641,7 @@
   }
   function collectSettings(section) {
     const s={...state.settings};
-    if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.eventTriggers={...(s.eventTriggers||{}),windowsStartup:{...(s.eventTriggers?.windowsStartup||{}),enabled:$('startupTriggerEnabled').checked},manualLaunch:{...(s.eventTriggers?.manualLaunch||{}),enabled:$('startupTriggerOnManualLaunch').checked},userSignIn:{...(s.eventTriggers?.userSignIn||{}),enabled:$('userSignInTriggerEnabled').checked},sessionLock:{...(s.eventTriggers?.sessionLock||{}),enabled:$('sessionLockTriggerEnabled').checked},sessionUnlock:{...(s.eventTriggers?.sessionUnlock||{}),enabled:$('sessionUnlockTriggerEnabled').checked},sessionEnding:{...(s.eventTriggers?.sessionEnding||{}),enabled:$('sessionEndingTriggerEnabled').checked},idle:{...(s.eventTriggers?.idle||{}),enabled:$('idleTriggerEnabled').checked,thresholdSeconds:Number($('idleAfterSeconds').value)},activityResumed:{...(s.eventTriggers?.activityResumed||{}),enabled:$('activityResumedTriggerEnabled').checked},applicationStart:{...(s.eventTriggers?.applicationStart||{}),enabled:$('applicationStartTriggerEnabled').checked},applicationExit:{...(s.eventTriggers?.applicationExit||{}),enabled:$('applicationExitTriggerEnabled').checked}}; s.applicationTriggerApps=$('applicationTriggerApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.applicationTriggerExcludedApps=$('applicationTriggerExcludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
+    if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.eventTriggers={...(s.eventTriggers||{}),windowsStartup:{...(s.eventTriggers?.windowsStartup||{}),enabled:$('startupTriggerEnabled').checked},manualLaunch:{...(s.eventTriggers?.manualLaunch||{}),enabled:$('startupTriggerOnManualLaunch').checked},userSignIn:{...(s.eventTriggers?.userSignIn||{}),enabled:$('userSignInTriggerEnabled').checked},sessionLock:{...(s.eventTriggers?.sessionLock||{}),enabled:$('sessionLockTriggerEnabled').checked},sessionUnlock:{...(s.eventTriggers?.sessionUnlock||{}),enabled:$('sessionUnlockTriggerEnabled').checked},sessionEnding:{...(s.eventTriggers?.sessionEnding||{}),enabled:$('sessionEndingTriggerEnabled').checked},idle:{...(s.eventTriggers?.idle||{}),enabled:$('idleTriggerEnabled').checked,thresholdSeconds:Number($('idleAfterSeconds').value)},activityResumed:{...(s.eventTriggers?.activityResumed||{}),enabled:$('activityResumedTriggerEnabled').checked},applicationStart:{...(s.eventTriggers?.applicationStart||{}),enabled:$('applicationStartTriggerEnabled').checked},applicationExit:{...(s.eventTriggers?.applicationExit||{}),enabled:$('applicationExitTriggerEnabled').checked}}; s.applicationTriggerApps=$('applicationTriggerApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.applicationTriggerExcludedApps=$('applicationTriggerExcludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); document.querySelectorAll('[data-trigger-override]').forEach(row => { const id=row.dataset.triggerOverride; const trigger={...(s.eventTriggers[id]||{})}; trigger.sound=row.querySelector('[data-trigger-sound]').value; trigger.cooldownSeconds=Number(row.querySelector('[data-trigger-cooldown]').value); s.eventTriggers[id]=trigger; }); s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
     if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
     if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
     if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }
