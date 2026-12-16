@@ -56,6 +56,17 @@
       </header>
 
       <section class="view active" id="view-overview">
+         <article class="panel onboarding-card" id="onboardingCard" hidden aria-labelledby="onboardingTitle">
+           <div class="panel-heading"><div><span class="eyebrow">FIRST-RUN GUIDE</span><h3 id="onboardingTitle">Welcome to FartClock</h3></div></div>
+           <p class="onboarding-intro">FartClock runs quietly on this Windows computer. The dashboard is hosted locally by the same computer, and the tray icon is the quickest way to reopen it.</p>
+           <div class="onboarding-grid">
+             <div><b>1. Keep control</b><p>Use the tray icon to reopen the dashboard. The Overview's Disable control remains available whenever you need to stop scheduled and event playback.</p></div>
+             <div><b>2. Choose your triggers</b><p>Optional keyboard, mouse, Windows and application triggers start off. Configure them in Triggers; quiet hours and global playback limits still apply.</p></div>
+             <div><b>3. Test a sound</b><p>Open the Sound Library and use Preview. Preview does not change your selected sound, schedule or completed-playback totals.</p></div>
+             <div><b>4. Connect another device</b><p>For remote control, enable it on the host in Trusted Devices, then pair the separate Villain app over secure HTTPS and approve the matching verification code on the host. No cloud account or public internet exposure is required.</p></div>
+           </div>
+           <div class="onboarding-actions"><button class="button button-outline" id="openOnboardingSoundLibrary" type="button">Open Sound Library</button><span class="hint">Startup-at-sign-in is optional and can be changed in Startup settings.</span><button class="button button-outline" id="skipOnboarding" type="button">Skip introduction</button><button class="button button-primary" id="finishOnboarding" type="button">Finish setup</button></div>
+         </article>
         <div class="hero-panel">
           <div class="hero-copy"><div class="eyebrow">THE IMPORTANT BUTTON</div><h2>Ready when<br>you are.</h2><p>One click. Immediate regret. Your system stays quietly in the tray until it is needed.</p>
             <div class="hero-actions"><button class="button button-primary button-large" id="playButton"><span aria-hidden="true">▶</span> <span id="playButtonLabel">PLAY FART</span></button><button class="button button-quiet" id="toggleButton">Disable farting</button></div>

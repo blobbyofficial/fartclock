@@ -86,17 +86,17 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ## 3. First-run and Windows application experience
 
-- [ ] Add a concise first-run introduction explaining what FartClock does.
-- [ ] Explain the system-tray model and how to reopen the dashboard.
-- [ ] Explain which triggers are enabled by default (currently the new event triggers must all be off).
+- [x] Add a concise first-run introduction explaining what FartClock does. Overview shows a non-blocking welcome panel on first run.
+- [x] Explain the system-tray model and how to reopen the dashboard in the welcome panel.
+- [x] Explain that optional keyboard, mouse, Windows and application triggers start off in the welcome panel.
 - [ ] Make first-run configuration explicit rather than surprising.
-- [ ] Explain that the dashboard is hosted by the Windows computer.
-- [ ] Explain how to pair another controller and that host approval is required.
-- [ ] Include a prominent, immediately available master disable control.
-- [ ] Include a user-initiated sound test with a clear explanation that preview does not change the selected sound, schedule or completed-playback totals.
-- [ ] Make startup behaviour clear and configurable.
-- [ ] Keep the onboarding dismissible and make its completion state persist reliably across app/browser restarts.
-- [ ] Ensure onboarding never blocks emergency disable, tray access or dashboard controls.
+- [x] Explain that the dashboard is hosted locally by the Windows computer.
+- [x] Explain secure Villain pairing, verification-code matching and host approval.
+- [x] Keep the master Disable control on the normal Overview; the welcome panel is non-blocking and never covers it.
+- [x] Include a Sound Library link and explain that Preview does not change the selected sound, schedule or completed-playback totals.
+- [x] Explain that startup-at-sign-in is optional and configurable in Startup settings.
+- [x] Make the welcome panel dismissible or completable; `onboardingCompleted` is persisted in the normal settings file and survives app/browser restarts.
+- [x] Keep onboarding as a non-modal Overview panel so emergency disable, tray access and dashboard controls remain accessible.
 
 ## 4. Dashboard and interaction improvements
 

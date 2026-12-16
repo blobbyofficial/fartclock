@@ -57,6 +57,7 @@ func defaultEventTriggerSettings() map[string]EventTriggerSettings {
 }
 
 type Settings struct {
+	OnboardingCompleted bool `json:"onboardingCompleted"`
 	Enabled            bool     `json:"enabled"`
 	HourlyEnabled      bool     `json:"hourlyEnabled"`
 	IntervalMilliseconds    int64 `json:"intervalMilliseconds"`

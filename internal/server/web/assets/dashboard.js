@@ -342,8 +342,28 @@
     }
   }
 
+  async function completeOnboarding() {
+    const buttons = [$('skipOnboarding'), $('finishOnboarding')];
+    buttons.forEach(button => { button.disabled = true; });
+    const nextSettings = {...state.settings, onboardingCompleted:true};
+    try {
+      const result = await api('/api/settings', {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({settings:nextSettings})
+      });
+      state.settings = result.settings;
+      render();
+      toast('Welcome guide completed. You can keep using FartClock from the tray.');
+    } catch (error) {
+      buttons.forEach(button => { button.disabled = false; });
+      toast('Could not save the welcome guide state: ' + error.message, true);
+    }
+  }
+
   function render() {
     if (!state) return;
+    $('onboardingCard').hidden = state.settings.onboardingCompleted === true;
     updatePlaybackControls();
     $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
     $('statusPill').classList.toggle('off',!state.enabled);
@@ -654,6 +674,9 @@
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
+  $('openOnboardingSoundLibrary').addEventListener('click',()=>switchView('sounds'));
+  $('skipOnboarding').addEventListener('click',completeOnboarding);
+  $('finishOnboarding').addEventListener('click',completeOnboarding);
   $('startupEnabled').addEventListener('change',changeStartup);
   window.addEventListener('focus', () => { if (isHostBrowser) refreshStartup(); });
   $('pairButton').addEventListener('click',requestPairing);

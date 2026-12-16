@@ -46,6 +46,13 @@
 
 - Canonical dashboard HTML, CSS and JavaScript under `web/` are byte-identical to the copies embedded under `internal/server/web/`.
 
+## 16 December implementation batch — first-run welcome panel
+
+- Added a non-modal Overview welcome panel explaining the local host/dashboard, system tray, optional default-off triggers, the Sound Library preview, startup preferences and secure Villain pairing.
+- The Sound Library link opens the existing preview flow and explains that preview does not change selection, schedule or completed-playback totals.
+- Added a persisted `onboardingCompleted` settings field. The panel can be skipped or completed; either action saves through the normal settings API and persists after restart.
+- The panel does not cover or disable the master Disable control, tray access or normal dashboard navigation.
+
 ## 16 December implementation batch — per-trigger sound and cooldown controls
 
 - Added a compact, expandable dashboard panel for per-trigger settings across keyboard, mouse and all system/application event IDs.

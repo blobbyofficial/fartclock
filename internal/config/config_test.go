@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -502,4 +503,18 @@ func TestApplicationTriggerNameValidation(t *testing.T) {
 	settings.ApplicationTriggerApps=make([]string,65)
 	for i:=range settings.ApplicationTriggerApps { settings.ApplicationTriggerApps[i]="app.exe" }
 	if err:=settings.Validate();err==nil { t.Fatal("more than 64 monitored app names was accepted") }
+}
+
+
+func TestOnboardingCompletionDefaultsFalseAndPersists(t *testing.T) {
+	settings := Defaults()
+	if settings.OnboardingCompleted {
+		t.Fatal("first-run onboarding should be shown by default")
+	}
+	settings.OnboardingCompleted = true
+	encoded, err := json.Marshal(settings)
+	if err != nil { t.Fatal(err) }
+	var restored Settings
+	if err := json.Unmarshal(encoded, &restored); err != nil { t.Fatal(err) }
+	if !restored.OnboardingCompleted { t.Fatal("onboarding completion did not persist") }
 }
