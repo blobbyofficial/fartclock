@@ -277,7 +277,8 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 - [ ] Review PR #16 and obtain explicit owner approval before any merge to `main`.
 - [ ] Reconcile README, security/privacy/FAQ/support copy and release notes with the actual shipped product.
 - [ ] Build the exact stable candidate from the approved `main` commit; verify Victim/Villain binaries, installer, ZIP, hashes, manifests and links.
-- [ ] Verify update and rollback behaviour against the previous public version.
+- [x] Verify an automated in-place upgrade from the exact published `v0.1.0-alpha.1` Setup asset. Windows CI downloads the release file, checks its pinned SHA-256, installs it and upgrades it with the current Setup while checking host replacement, startup preference and user-data preservation.
+- [ ] Physically verify update/rollback from the previous public version on a clean Windows 11 standard-user installation and test the real update-feed launch path.
 - [ ] Assess a legitimate Authenticode code-signing certificate; clearly disclose signature/publisher status if unsigned.
 - [ ] Obtain explicit owner approval before release publication or website deployment.
 - [ ] After publication, verify a fresh user can download, install, launch, use, update and uninstall using only the public instructions.

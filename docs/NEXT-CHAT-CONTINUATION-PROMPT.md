@@ -19,15 +19,17 @@ Continue development of **FartClock** in the GitHub repository:
 
 ### Immediate next task
 
-Continue **physical Windows installer/update lifecycle verification**. The automated rollback work is now implemented and passing hosted CI; do not repeat it as if it were untested source work.
+Continue **physical Windows installer/update lifecycle verification**. Automated failed-upgrade rollback, interrupted-update recovery, uninstall cleanup and upgrade from the actual published alpha.1 installer are now covered by passing hosted CI; do not repeat these as untested implementation work.
 
-Verified development head: `72d7a019d02918e3dc0913a5645dc7761e09b8d0`. Current PR checks passed:
-- Linux/Chromium/Go/static analysis/race/Windows cross-build: [run 50171993996](https://github.com/blobbyofficial/fartclock/actions/runs/50171993996).
-- Windows package, Inno Setup validation and installer lifecycle smoke: [run 50171993746](https://github.com/blobbyofficial/fartclock/actions/runs/50171993746).
+Verified source-code head: `85cf306648b673a42428771ee1dbff2540128c8c`. All four push/PR workflows passed:
+- Linux/Chromium/Go/static analysis/race/Windows cross-build PR: [run 50173789818](https://github.com/blobbyofficial/fartclock/actions/runs/50173789818).
+- Windows package/installer PR: [run 50173789821](https://github.com/blobbyofficial/fartclock/actions/runs/50173789821).
+- Linux push: [run 50173780328](https://github.com/blobbyofficial/fartclock/actions/runs/50173780328).
+- Windows package push: [run 50173780270](https://github.com/blobbyofficial/fartclock/actions/runs/50173780270).
 
-The installer now backs up the existing `FartClock.exe` before replacement, restores it and the exact previous Windows startup command if Setup fails, recovers a leftover backup at the next Setup, clears the copy after a successful upgrade and removes the known backup on ordinary uninstall. Hosted tests inject failure after replacement, assert preservation of the host EXE/icon/uninstaller/shortcut/settings/sounds/startup state, simulate an interrupted-update backup, verify correct-version recovery, and check uninstall cleanup. The static installer validator restricts uninstall cleanup to the stale `.old` files and this one known backup path.
+The Windows workflow verifies the public alpha.1 installer SHA-256, installs the exact release asset into an isolated directory and performs an in-place current-version upgrade. It checks host replacement, startup preference, settings and sound preservation, then uninstalls and confirms user data remains. The general smoke test injects failure after host replacement, checks rollback of the executable and Windows startup state, simulates a leftover backup after interruption, verifies the next Setup recovers the correct host, and tests cleanup of the installer-owned backup. The static validator restricts uninstall deletion to the known `.old` files and this one rollback backup path.
 
-Next, perform and document real Windows 11 standard-user QA: clean install; upgrade over the previously published alpha.1 install; cancelled/failed update; close/reopen or restart after an interrupted update; confirm host launch, icon, shortcut, uninstaller, startup preference, settings and sounds; normal uninstall while stopped and while the host is running; Defender/SmartScreen prompts; update from the public feed. Verify the previous public installer upgrade separately. Physical QA remains outstanding until actually performed; hosted CI and the simulated interruption are not substitutes.
+Next, perform and document real Windows 11 standard-user QA: clean install; upgrade on a real machine from the published alpha.1; restart after forcibly interrupted Setup; run the real update-feed flow; confirm host launch, icon, shortcut, uninstaller, startup preference, settings and sounds; normal uninstall with host stopped and running; Defender/SmartScreen prompts; audio/tray behaviour. Physical QA remains outstanding until actually performed; hosted CI and the simulated interruption are not substitutes.
 
 Do not merge PR #16, change `main`, deploy Pages or prepare/publish another release.
 

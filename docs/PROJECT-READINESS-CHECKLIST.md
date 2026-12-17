@@ -537,7 +537,8 @@ The first preview, `v0.1.0-alpha.1`, was published on 13 December 2026 under the
 - [ ] Monitor issue reports and false-positive antivirus reports.
 - [ ] Prioritise security and data-loss reports immediately.
 - [ ] Reproduce bugs before assigning them a fix.
-- [ ] Test every update against the previous public version.
+- [x] Test an automated in-place upgrade from published `v0.1.0-alpha.1`: Windows CI downloads the exact public installer, verifies its pinned SHA-256, installs it and upgrades to the current build, then checks version replacement, startup/settings/sound preservation and uninstall data retention.
+- [ ] Physically test the public update-feed flow and previous-version upgrade/rollback on a clean Windows 11 standard-user account.
 - [ ] Keep release notes and the website current.
 - [ ] Do not call an alpha “stable” until the stability and support requirements have genuinely been met.
 
