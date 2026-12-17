@@ -98,18 +98,45 @@ const state = {
   nextFart: null,
   pauseUntil: null,
   settings,
-  sounds: [{ name: 'default.wav', size: 46 }],
+  sounds: [{ name: 'default.wav', size: 46, durationMs: 2500 }],
   events: []
 };
 
 let playRequests = 0;
+let startupEnabled = true;
+let diagnosticsExportRequests = 0;
+let activityClearRequests = 0;
+  let hostDeviceRequests = 0;
+let revokeAllRequests = 0;
+let revokeSingleRequests = 0;
+let soundUploadRequests = 0;
+let controllerRenameRequests = 0;
+let mockControllerName = 'Office laptop';
+let mockControllers = [
+  { id: '0123456789abcdef0123456789abcdef', createdAt: '2026-12-01T10:00:00.000Z', lastSeenAt: new Date(Date.now() - 30_000).toISOString(), expiresAt: '2027-01-01T10:00:00.000Z' },
+  { id: 'abcdef0123456789abcdef0123456789', createdAt: '2026-12-02T10:00:00.000Z', lastSeenAt: new Date(Date.now() - 4 * 60_000).toISOString(), expiresAt: '2027-01-02T10:00:00.000Z', name: 'Office desktop' }
+];
+const mockControllerId = '0123456789abcdef0123456789abcdef';
+const secondMockControllerId = 'abcdef0123456789abcdef0123456789';
 let rejectNextPlay = false;
+let mockUpdateStatus = { checked: false, checking: false, installing: false, launched: false, error: '' };
+let mockUpdateInstallMode = 'cancel';
+let mockUpdateInstallStarted = false;
+let releaseMockUpdateInstall = null;
 let playbackCompletionTimer = null;
 const diagnostics = [];
 const networkTrace = [];
 let expectingSimulatedPlayFailure = false;
 let expectedPlayFailureResponses = 0;
 let expectedPlayFailureConsoleErrors = 0;
+let expectingInvalidSoundUpload = false;
+let expectedInvalidSoundResponses = 0;
+let expectedInvalidSoundConsoleErrors = 0;
+let expectingSimulatedUpdateFailure = false;
+let expectedUpdateFailureResponses = 0;
+let expectedUpdateFailureConsoleErrors = 0;
+let expectingUpdateRequestAbort = false;
+let expectedUpdateRequestAborts = 0;
 let browser;
 
 async function main() {
@@ -121,7 +148,7 @@ async function main() {
   if (!address || typeof address === 'string') throw new Error('Dashboard test server did not bind.');
 
   const baseUrl = 'http://127.0.0.1:' + address.port + '/';
-  browser = await chromium.launch({ headless: true });
+  browser = await chromium.launch({ headless: true, args: ['--host-resolver-rules=MAP fartclock-remote.test 127.0.0.1'] });
   const context = await browser.newContext();
   const page = await context.newPage();
   page.on('pageerror', error => diagnostics.push('pageerror: ' + error.message));
@@ -134,23 +161,47 @@ async function main() {
       expectedPlayFailureConsoleErrors += 1;
       return;
     }
+    if (expectingInvalidSoundUpload && text.includes('status of 400 (Bad Request)')) {
+      expectedInvalidSoundConsoleErrors += 1;
+      return;
+    }
+    if (expectingSimulatedUpdateFailure && text.includes('status of 500 (Internal Server Error)')) {
+      expectedUpdateFailureConsoleErrors += 1;
+      return;
+    }
     diagnostics.push('console.error: ' + text);
   });
-  page.on('requestfailed', request => diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
+  page.on('requestfailed', request => {
+    const url = new URL(request.url());
+    if (expectingUpdateRequestAbort && request.method() === 'POST' &&
+        url.pathname === '/api/update/install') {
+      expectedUpdateRequestAborts += 1;
+      return;
+    }
+    diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown'));
+  });
   page.on('response', response => {
     if (response.url().includes('/api/')) networkTrace.push('api: ' + response.status() + ' ' + response.url());
     const url = new URL(response.url());
+    if (expectingInvalidSoundUpload && response.status() === 400 &&
+        url.pathname === '/api/sounds' && response.request().method() === 'POST') {
+      expectedInvalidSoundResponses += 1;
+      return;
+    }
     if (response.status() >= 500) {
       if (expectingSimulatedPlayFailure && response.status() === 500 &&
           url.pathname === '/api/command' && response.request().method() === 'POST') {
         expectedPlayFailureResponses += 1;
+      } else if (expectingSimulatedUpdateFailure && response.status() === 500 &&
+          url.pathname === '/api/update/install' && response.request().method() === 'POST') {
+        expectedUpdateFailureResponses += 1;
       } else {
         diagnostics.push('unexpected HTTP ' + response.status() + ' ' + response.url());
       }
     }
   });
 
-  await page.route('**/api/**', async route => {
+  await context.route('**/api/**', async route => {
     const request = route.request();
     const pathname = new URL(request.url()).pathname;
     const method = request.method();
@@ -160,18 +211,111 @@ async function main() {
     if (method === 'GET' && pathname === '/api/state') {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
-      payload = { hostname: 'FartClock-Test', url: baseUrl };
+      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: new URL(request.url()).hostname === '127.0.0.1', url: baseUrl };
+    } else if (method === 'GET' && pathname === '/api/host/startup') {
+      payload = { enabled: startupEnabled };
+    } else if (method === 'POST' && pathname === '/api/host/startup') {
+      const body = request.postDataJSON();
+      if (typeof body.enabled !== 'boolean') {
+        status = 400;
+        payload = { error: 'enabled must be true or false' };
+      } else {
+        startupEnabled = body.enabled;
+        payload = { ok: true, enabled: startupEnabled };
+      }
     } else if (method === 'GET' && pathname === '/api/host/devices') {
+      hostDeviceRequests += 1;
       payload = {
         remoteControlAvailable: false,
         remoteControlEnabled: false,
         pending: [],
-        controllers: [],
+        controllers: mockControllers.map(item => ({ ...item, name: item.id === mockControllerId ? mockControllerName : item.name })),
         storageError: '',
         storageWarning: ''
       };
+    } else if (method === 'POST' && pathname === '/api/host/devices/revoke') {
+      revokeSingleRequests += 1;
+      const body = request.postDataJSON();
+      const originalCount = mockControllers.length;
+      mockControllers = mockControllers.filter(item => item.id !== body.controllerId);
+      if (mockControllers.length === originalCount) {
+        status = 404;
+        payload = { error: 'Controller not found.' };
+      } else {
+        payload = { ok: true };
+      }
+    } else if (method === 'POST' && pathname === '/api/host/devices/revoke-all') {
+      revokeAllRequests += 1;
+      mockControllers = [];
+      payload = { ok: true };
+    } else if (method === 'POST' && pathname === '/api/host/devices/rename') {
+      controllerRenameRequests += 1;
+      const body = request.postDataJSON();
+      if (body.controllerId !== mockControllerId || typeof body.name !== 'string' || !body.name.trim()) {
+        status = 400;
+        payload = { error: 'Invalid controller rename.' };
+      } else {
+        mockControllerName = body.name;
+        payload = { ok: true, name: mockControllerName };
+      }
+    } else if (method === 'POST' && pathname === '/api/sounds') {
+      soundUploadRequests += 1;
+      const multipartBody = request.postDataBuffer()?.toString('latin1') || '';
+      await new Promise(resolve => setTimeout(resolve, 150));
+      if (multipartBody.includes('invalid-format.wav')) {
+        status = 400;
+        payload = { error: 'Only uncompressed PCM WAV files are supported.' };
+      } else {
+        status = 201;
+        payload = { name: 'progress-test.wav' };
+      }
+    } else if (method === 'POST' && pathname === '/api/host/activity/clear') {
+      activityClearRequests += 1;
+      state.events = [];
+      payload = { ok: true };
+    } else if (method === 'GET' && pathname === '/api/host/diagnostics') {
+      diagnosticsExportRequests += 1;
+      payload = {
+        schemaVersion: 1,
+        application: { version: state.version, enabled: state.enabled, playing: state.playing },
+        platform: { os: 'test', architecture: 'test' },
+        host: { hostname: 'FartClock-Test', remoteControlEnabled: false, trustedDeviceCount: 0 },
+        configuration: { scheduleEnabled: false, keyboardTriggerEnabled: false, mouseTriggerEnabled: false },
+        activity: { retainedEventCount: 0, warningCount: 0, errorCount: 0 }
+      };
     } else if (method === 'GET' && pathname === '/api/update/status') {
-      payload = { checking: false, installing: false, checked: false, error: '' };
+      payload = mockUpdateStatus;
+    } else if (method === 'POST' && pathname === '/api/update/check') {
+      mockUpdateStatus = {
+        checked: true, checking: false, installing: false, launched: false,
+        result: { available: true, current: '0.1.0', latest: '0.1.1', notes: 'Updater cancellation test' },
+        error: ''
+      };
+      payload = mockUpdateStatus.result;
+    } else if (method === 'POST' && pathname === '/api/update/install') {
+      if (mockUpdateInstallMode === 'cancel') {
+        mockUpdateStatus = { checked: true, checking: false, installing: true, launched: false, error: '' };
+        mockUpdateInstallStarted = true;
+        await new Promise(resolve => { releaseMockUpdateInstall = resolve; });
+        mockUpdateStatus = {
+          checked: true, checking: false, installing: false, launched: false,
+          error: 'Update download was cancelled. The installer was not launched; your current installation was left unchanged.'
+        };
+        releaseMockUpdateInstall = null;
+        try { await route.abort('aborted'); } catch { /* the page may already have aborted its fetch */ }
+        return;
+      }
+      if (mockUpdateInstallMode === 'fail') {
+        mockUpdateStatus = {
+          checked: true, checking: false, installing: false, launched: false,
+          error: 'The verified update installer could not be prepared or started. The current installation was left unchanged. Details: launch verified installer: access is denied'
+        };
+        status = 500;
+        payload = { error: mockUpdateStatus.error };
+      } else {
+        mockUpdateStatus = { checked: true, checking: false, installing: true, launched: true, error: '' };
+        payload = { ok: true, message: 'Verified installer launched. FartClock will close for the upgrade.' };
+      }
     } else if (method === 'POST' && pathname === '/api/command') {
       const body = request.postDataJSON();
       if (body.action !== 'play') {
@@ -208,6 +352,47 @@ async function main() {
   });
 
   await page.goto(baseUrl, { waitUntil: 'load' });
+
+  const triggerGrouping = await page.evaluate(() => {
+    const section = document.querySelector('#view-triggers');
+    const labels = [...section.querySelectorAll('.trigger-category-heading')]
+      .map(element => element.textContent.trim());
+    const sessionEndingCard = document.querySelector('#sessionEndingTriggerEnabled')?.closest('article');
+    const systemHeading = [...section.querySelectorAll('.trigger-category-heading')]
+      .find(element => element.textContent.includes('SYSTEM STATE'));
+    const idleCard = document.querySelector('#idleTriggerEnabled')?.closest('article');
+    const resumedCard = document.querySelector('#activityResumedTriggerEnabled')?.closest('article');
+    return {
+      labels,
+      headingsAreSemantic: [...section.querySelectorAll('.trigger-category-heading')]
+        .every(element => element.getAttribute('role') === 'heading' && element.getAttribute('aria-level') === '3'),
+      sessionEndingCardContainsSystemHeading: Boolean(sessionEndingCard?.contains(systemHeading)),
+      idleCardIsDirectGridItem: idleCard?.parentElement?.classList.contains('settings-grid') ?? false,
+      resumedCardIsDirectGridItem: resumedCard?.parentElement?.classList.contains('settings-grid') ?? false,
+      globalRateLimitHelp: document.querySelector('#maxPerHour')?.closest('article')?.querySelector('.hint')?.textContent.trim() ?? ''
+    };
+  });
+  assert.deepEqual(triggerGrouping.labels, [
+    'INPUT EVENTS',
+    'APPLICATION EVENTS & FILTERS',
+    'WINDOWS SESSION',
+    'SYSTEM STATE'
+  ], 'trigger controls should be grouped by their purpose');
+  assert.equal(triggerGrouping.headingsAreSemantic, true,
+    'trigger category labels should be exposed as accessible headings');
+  assert.equal(triggerGrouping.sessionEndingCardContainsSystemHeading, false,
+    'the Windows session-ending card must end before the System State heading');
+  assert.equal(triggerGrouping.idleCardIsDirectGridItem, true,
+    'the idle trigger card must be a direct child of the trigger grid');
+  assert.equal(triggerGrouping.resumedCardIsDirectGridItem, true,
+    'the activity-resumed card must be a direct child of the trigger grid');
+  assert.ok(triggerGrouping.globalRateLimitHelp.includes('manual, keyboard/mouse, Windows and application event triggers'),
+    'global cooldown and hourly cap scope should include OS/application trigger events');
+  assert.ok(triggerGrouping.globalRateLimitHelp.includes('do not clamp timed playback'),
+    'global manual/event limits must be clearly distinguished from the timed scheduler');
+  assert.ok(triggerGrouping.globalRateLimitHelp.includes('Per-trigger cooldowns can add extra spacing'),
+    'the UI should explain that per-trigger cooldowns are additional to global limits');
+
   await page.locator('.nav-item[data-view="overview"]').click();
   try {
     await page.waitForFunction(() => {
@@ -235,6 +420,126 @@ async function main() {
       '\\nDashboard directory: ' + dashboardDirectory + '\\nStatic failures: ' + JSON.stringify(staticFailures) +
       '\\nBrowser diagnostics: ' + diagnostics.join(' | ') + '\\nNetwork trace: ' + networkTrace.join(' | ') + '\\n' + error.message);
   }
+
+  await page.waitForFunction(() =>
+    document.querySelector('#overviewTrustedDevices')?.textContent === '2'
+  );
+  assert.equal(await page.locator('#sessionRole').textContent(), 'Local host session',
+    'the dashboard should explicitly identify a local host session');
+  assert.equal(await page.locator('#overviewHostName').textContent(), 'Office desktop',
+    'the Overview should show the Windows computer name rather than only the mDNS host');
+  assert.equal(await page.locator('#overviewRemoteControl').textContent(), 'Disabled',
+    'the Overview should show the actual remote-control setting');
+  assert.equal(await page.locator('#overviewTrustedDevices').textContent(), '2',
+    'the Overview should show the number of approved controllers');
+
+  await page.locator('.nav-item[data-view="updates"]').click();
+  await page.locator('#checkUpdates').click();
+  await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#installUpdate').click();
+  await page.waitForFunction(() => document.querySelector('#cancelUpdateInstall')?.hidden === false);
+  for (let attempt = 0; attempt < 40 && !mockUpdateInstallStarted; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(mockUpdateInstallStarted, true, 'the install request should reach the mock host');
+  expectingUpdateRequestAbort = true;
+  await page.locator('#cancelUpdateInstall').click();
+  assert.equal(await page.locator('#cancelUpdateInstall').textContent(), 'Cancelling…',
+    'the cancel control should acknowledge the request immediately');
+  if (releaseMockUpdateInstall) releaseMockUpdateInstall();
+  await page.waitForFunction(() =>
+    document.querySelector('#updateStatus')?.textContent.includes('installer was not launched'),
+    null, { timeout: 10000 }
+  );
+  for (let attempt = 0; attempt < 120 && expectedUpdateRequestAborts === 0; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  expectingUpdateRequestAbort = false;
+  assert.equal(expectedUpdateRequestAborts, 1,
+    'only the one deliberately aborted update request should be ignored by the request-failure diagnostics');
+  assert.equal(await page.locator('#cancelUpdateInstall').isHidden(), true,
+    'the cancel control should disappear after cancellation is confirmed');
+  assert.equal(await page.locator('#checkUpdates').isDisabled(), false,
+    'a confirmed cancellation should allow another update check');
+  assert.equal(mockUpdateStatus.launched, false,
+    'a cancelled download must never be represented as a launched installer');
+
+  expectingSimulatedUpdateFailure = true;
+  mockUpdateInstallMode = 'fail';
+  await page.locator('#checkUpdates').click();
+  await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#installUpdate').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#updateStatus')?.textContent.includes('current installation was left unchanged'),
+    null, { timeout: 5000 }
+  );
+  assert.equal(mockUpdateStatus.launched, false,
+    'a failed installer start must never be reported as launched');
+  assert.equal(await page.locator('#checkUpdates').isDisabled(), false,
+    'the user should be able to re-check after a failed installer start');
+  assert.equal(await page.locator('#cancelUpdateInstall').isHidden(), true,
+    'the cancel control should be hidden after the failed attempt');
+  expectingSimulatedUpdateFailure = false;
+  assert.equal(expectedUpdateFailureResponses, 1,
+    'the simulated installer launch failure should be the only expected update HTTP 500');
+  assert.ok(expectedUpdateFailureConsoleErrors <= 1,
+    'the simulated update failure may produce at most one expected Chromium console message');
+
+  mockUpdateInstallMode = 'launch';
+  await page.locator('#checkUpdates').click();
+  await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#installUpdate').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#updateStatus')?.textContent.includes('Verified installer launched'),
+    null, { timeout: 5000 }
+  );
+  assert.equal(mockUpdateStatus.launched, true,
+    'successful installation request should only be shown as launched after host confirmation');
+  assert.equal(await page.locator('#cancelUpdateInstall').isHidden(), true,
+    'cancellation must not be offered after Setup has launched');
+
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  const keyboardToggle = page.locator('label.switch:has(#keyboardEnabled)');
+  const mouseToggle = page.locator('label.switch:has(#mouseEnabled)');
+  const keyboardKey = page.locator('#keyboardKey');
+  const mouseButton = page.locator('#mouseButton');
+  assert.equal(await keyboardKey.isDisabled(), true,
+    'the keyboard key selector should be disabled while the keyboard trigger is off');
+  assert.equal(await mouseButton.isDisabled(), true,
+    'the mouse button selector should be disabled while the mouse trigger is off');
+  await keyboardToggle.click();
+  assert.equal(await keyboardKey.isDisabled(), false,
+    'enabling the keyboard trigger should enable its key selector immediately');
+  assert.equal(await mouseButton.isDisabled(), true,
+    'enabling the keyboard trigger must not enable the separate mouse selector');
+  await mouseToggle.click();
+  assert.equal(await mouseButton.isDisabled(), false,
+    'enabling the mouse trigger should enable its button selector immediately');
+  await keyboardToggle.click();
+  await mouseToggle.click();
+  assert.equal(await keyboardKey.isDisabled(), true,
+    'disabling the keyboard trigger should disable its key selector again');
+  assert.equal(await mouseButton.isDisabled(), true,
+    'disabling the mouse trigger should disable its button selector again');
+
+  await page.locator('.nav-item[data-view="startup"]').click();
+  const startupToggle = page.locator('#startupEnabled');
+  const startupSwitch = page.locator('label.switch:has(#startupEnabled)');
+  await page.waitForFunction(() => document.querySelector('#startupStatus')?.textContent.includes('Enabled'));
+  await startupSwitch.waitFor({ state: 'visible' });
+  assert.equal(await startupToggle.isChecked(), true, 'startup page must show the initial Windows preference');
+  await startupSwitch.click();
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
+    document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
+  assert.equal(startupEnabled, false, 'dashboard must persist disabling automatic startup');
+  await startupSwitch.click();
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
+    document.querySelector('#startupStatus')?.textContent.includes('Enabled'));
+  assert.equal(startupEnabled, true, 'dashboard must persist enabling automatic startup');
+  await page.locator('.nav-item[data-view="overview"]').click();
 
   const playButton = page.locator('#playButton');
   const playLabel = page.locator('#playButtonLabel');
@@ -317,7 +622,8 @@ async function main() {
   state.settings.hourlyEnabled = true;
   state.settings.intervalMilliseconds = 292 * 365 * 24 * 60 * 60 * 1000;
   state.nextFart = '2318-12-12T15:30:00.000Z';
-  state.sounds = [{ name: longSoundName, size: 46 }];
+  state.sounds = [{ name: longSoundName, size: 46, durationMs: 2500 }];
+  state.settings.currentSound = longSoundName;
   state.events = [{ at: '2318-12-12T15:30:00.000Z', kind: 'scheduled', message: longActivityMessage }];
   await page.locator('#refreshBtn').click();
   await page.waitForFunction(() => document.querySelector('#summarySchedule')?.textContent === 'Every 292 years');
@@ -375,6 +681,373 @@ async function main() {
     'long sound filenames must wrap within their grid column');
   assert.ok(soundLayout.right <= soundLayout.viewport + 1,
     'long sound filename must stay inside the mobile viewport');
+
+  // Exercise every dashboard section at the three documented phone widths.
+  // A horizontally scrollable navigation strip is acceptable; the page itself
+  // must not gain horizontal overflow.
+  const availableViews = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
+    items.map(item => item.dataset.view)
+  );
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 820 });
+    for (const view of availableViews) {
+      await page.locator('.nav-item[data-view="' + view + '"]').click();
+      await page.waitForFunction(name =>
+        document.querySelector('#view-' + name)?.classList.contains('active') &&
+        document.querySelector('.nav-item[data-view="' + name + '"]')?.getAttribute('aria-current') === 'page',
+      view);
+      const layout = await page.evaluate(() => ({
+        viewport: innerWidth,
+        documentWidth: document.documentElement.scrollWidth,
+        bodyWidth: document.body.scrollWidth,
+        activeView: document.querySelector('.view.active')?.id,
+        pageTitle: document.querySelector('#pageTitle')?.textContent
+      }));
+      assert.ok(layout.documentWidth <= width,
+        view + ' view overflows the ' + width + 'px viewport: ' + JSON.stringify(layout));
+      assert.ok(layout.bodyWidth <= width,
+        view + ' view makes the body wider than ' + width + 'px: ' + JSON.stringify(layout));
+    }
+
+    const touchTargets = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
+      items.map(item => ({
+        view: item.dataset.view,
+        height: item.getBoundingClientRect().height
+      }))
+    );
+    for (const target of touchTargets) {
+      assert.ok(target.height >= 44,
+        target.view + ' navigation target is only ' + target.height + 'px high at ' + width + 'px');
+    }
+  }
+
+  // Keyboard navigation must move through the sidebar in document order,
+  // expose the focus ring and activate the selected view with Enter.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.locator('.nav-item[data-view="overview"]').focus();
+  await page.keyboard.press('Tab');
+  const keyboardFocus = await page.evaluate(() => ({
+    view: document.activeElement?.dataset?.view || '',
+    outlineStyle: getComputedStyle(document.activeElement).outlineStyle,
+    outlineWidth: getComputedStyle(document.activeElement).outlineWidth
+  }));
+  assert.equal(keyboardFocus.view, 'triggers',
+    'Tab from Overview should move to the next dashboard section');
+  assert.equal(keyboardFocus.outlineStyle, 'solid',
+    'keyboard-focused navigation must show a visible outline');
+  assert.ok(parseFloat(keyboardFocus.outlineWidth) >= 2,
+    'keyboard focus outline must be at least 2px wide');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() =>
+    document.querySelector('#view-triggers')?.classList.contains('active') &&
+    document.querySelector('.nav-item[data-view="triggers"]')?.getAttribute('aria-current') === 'page'
+  );
+  assert.equal(await page.locator('#pageTitle').textContent(), 'Triggers',
+    'keyboard activation must update the page title');
+
+  // Every control in the active views must expose a programmatic name, and
+  // form fields must have a label association or explicit accessible name.
+  for (const view of availableViews) {
+    await page.locator('.nav-item[data-view="' + view + '"]').click();
+    const audit = await page.evaluate(() => {
+      const active = document.querySelector('.view.active');
+      const visible = element => {
+        const style = getComputedStyle(element);
+        return style.display !== 'none' && style.visibility !== 'hidden' &&
+          !element.closest('[hidden]');
+      };
+      const text = value => (value || '').replace(/\s+/g, ' ').trim();
+      const labelledBy = element => {
+        const ids = (element.getAttribute('aria-labelledby') || '').split(/\s+/).filter(Boolean);
+        return ids.map(id => document.getElementById(id)?.textContent || '').join(' ');
+      };
+      const controls = [...(active?.querySelectorAll('button,a,input,select,textarea') || [])]
+        .filter(visible)
+        .map(element => {
+          const labels = [...(element.labels || [])].map(label => label.textContent).join(' ');
+          const name = text(element.getAttribute('aria-label') || labelledBy(element) ||
+            labels || element.getAttribute('title') || element.innerText ||
+            (element.tagName === 'IMG' ? element.alt : ''));
+          return {
+            tag: element.tagName.toLowerCase(),
+            id: element.id,
+            type: element.getAttribute('type') || '',
+            name
+          };
+        });
+      return {
+        unnamedButtons: controls.filter(item => item.tag === 'button' && !item.name),
+        unnamedLinks: controls.filter(item => item.tag === 'a' && !item.name),
+        unnamedFields: controls.filter(item =>
+          ['input', 'select', 'textarea'].includes(item.tag) &&
+          item.type !== 'hidden' && !item.name
+        )
+      };
+    });
+    assert.deepEqual(audit.unnamedButtons, [],
+      view + ' view has buttons without accessible names: ' + JSON.stringify(audit.unnamedButtons));
+    assert.deepEqual(audit.unnamedLinks, [],
+      view + ' view has links without accessible names: ' + JSON.stringify(audit.unnamedLinks));
+    assert.deepEqual(audit.unnamedFields, [],
+      view + ' view has form fields without accessible names: ' + JSON.stringify(audit.unnamedFields));
+  }
+
+  // Host device management supports renaming without revoking or re-pairing.
+  await page.locator('.nav-item[data-view="devices"]').click();
+  const renameDeviceButton = page.locator('[data-rename-controller="' + mockControllerId + '"]');
+  assert.equal(await renameDeviceButton.count(), 1,
+    'host Devices page should provide a rename action for each trusted controller');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'prompt');
+    dialog.accept('Kitchen tablet');
+  });
+  await renameDeviceButton.click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerList')?.textContent.includes('Kitchen tablet')
+  );
+  assert.equal(controllerRenameRequests, 1,
+    'renaming a trusted device should send exactly one host-only request');
+  assert.match(await page.locator('#controllerList').textContent(), /Seen \d+ seconds ago|Seen just now/,
+    'device presence should be described as recent authenticated activity, not a guaranteed live connection');
+  const revokeSingleButton = page.locator('[data-revoke-controller="' + secondMockControllerId + '"]');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await revokeSingleButton.click();
+  await page.waitForFunction(() =>
+    !document.querySelector('#controllerList')?.textContent.includes('Office desktop')
+  );
+  assert.equal(revokeSingleRequests, 1,
+    'revoking one device should send exactly one host-only request');
+  assert.equal(await page.locator('#controllerList [data-revoke-controller]').count(), 1,
+    'revoking one controller should retain the other trusted device');
+
+
+  const revokeAllButton = page.locator('#revokeAllDevices');
+  assert.equal(await revokeAllButton.isEnabled(), true,
+    'Revoke all should be available while a trusted device exists');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.dismiss();
+  });
+  await revokeAllButton.click();
+  assert.equal(revokeAllRequests, 0,
+    'cancelling the revoke-all confirmation must not send a request');
+  assert.equal(await revokeAllButton.isEnabled(), true,
+    'cancelling revoke-all must leave the trusted devices unchanged');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await revokeAllButton.click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerList')?.textContent.includes('No paired devices.')
+  );
+  assert.equal(revokeAllRequests, 1,
+    'confirming revoke-all should send exactly one host-only request');
+  assert.equal(await revokeAllButton.isEnabled(), false,
+    'Revoke all must be disabled once there are no trusted devices');
+
+  // Sound uploads use the progress-aware request path and retain a useful
+  // completion message after the library refresh has finished.
+  await page.locator('.nav-item[data-view="sounds"]').click();
+  state.sounds.push({ name: 'default.wav', size: 85070, durationMs: 2500 });
+  await page.locator('#refreshBtn').click();
+  const uploadLimits = await page.locator('.upload-panel > p').textContent();
+  assert.ok(uploadLimits.includes('10 MB per sound') && uploadLimits.includes('64 sounds') && uploadLimits.includes('100 MB total'),
+    'the Sound Library should explain the per-file, file-count and total-storage limits');
+  const previewExplanation = await page.locator('.sound-preview-help').textContent();
+  assert.ok(previewExplanation.includes('once') &&
+    previewExplanation.includes('selected sound') &&
+    previewExplanation.includes('playback totals'),
+    'sound library should explain that previews are one-off and do not affect the selected sound or playback totals');
+  assert.equal(
+    await page.locator('[data-preview-sound="' + longSoundName + '"]').textContent(),
+    'Preview',
+    'sound preview control should use an explicit action label rather than a play glyph'
+  );
+  const displayedSoundMetadata = await page.locator('#soundList').textContent();
+  assert.equal(await page.locator('[data-select-sound="default.wav"]').textContent(), 'Restore default',
+    'the built-in sound must provide a clear restore-default action');
+  assert.ok(displayedSoundMetadata.includes('WAV') && displayedSoundMetadata.includes('00:02'),
+    'sound library should display the WAV format and parsed duration when available; rendered text: ' + JSON.stringify(displayedSoundMetadata));
+  assert.equal(await page.locator('#uploadProgress').isHidden(), true,
+    'upload progress should be hidden before a file is selected');
+  await page.locator('#soundUpload').setInputFiles({
+    name: 'progress-test.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.from('RIFF0000WAVEfmt ')
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('#uploadStatus')?.textContent.includes('Select the new sound in the library.') &&
+    document.querySelector('#uploadProgress')?.hidden === true
+  );
+  assert.equal(soundUploadRequests, 1,
+    'selecting a WAV should submit exactly one upload request');
+  assert.equal(await page.locator('#uploadProgress').isHidden(), true,
+    'upload progress should be hidden once the request completes');
+
+  expectingInvalidSoundUpload = true;
+  await page.locator('#soundUpload').setInputFiles({
+    name: 'invalid-format.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.from('not a supported WAV')
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('#uploadStatus')?.textContent.includes('Only uncompressed PCM WAV files are supported.') &&
+    document.querySelector('#uploadProgress')?.hidden === true
+  );
+  expectingInvalidSoundUpload = false;
+  assert.equal(soundUploadRequests, 2,
+    'server-side WAV validation should be displayed after the second upload request');
+  assert.equal(expectedInvalidSoundResponses, 1,
+    'the intentionally rejected WAV upload should be the only expected HTTP 400');
+  assert.ok(expectedInvalidSoundConsoleErrors <= 1,
+    'the intentionally rejected WAV upload may produce at most one expected Chromium console message');
+  assert.equal(await page.locator('#uploadProgress').isHidden(), true,
+    'upload progress should be hidden after a rejected upload');
+
+  await page.locator('#soundUpload').setInputFiles({
+    name: 'oversized.wav',
+    mimeType: 'audio/wav',
+    buffer: Buffer.alloc(10 * 1024 * 1024 + 1)
+  });
+  await page.waitForFunction(() =>
+    document.querySelector('#uploadStatus')?.textContent.includes('larger than the 10 MB per-sound limit.')
+  );
+  assert.equal(soundUploadRequests, 2,
+    'oversized files must be rejected before an upload request is sent');
+  assert.equal(await page.locator('#uploadProgress').isHidden(), true,
+    'oversized files must not display an active upload progress bar');
+
+  // Structured Activity entries show the source, trigger, sound, controller
+  // and outcome while legacy free-text system events remain readable.
+  state.events = [
+    {
+      at: '2026-12-14T12:30:00.000Z',
+      kind: 'play',
+      message: 'Playback completed',
+      source: 'remote',
+      trigger: 'Remote play',
+      sound: 'default.wav',
+      result: 'completed',
+      controllerName: 'Kitchen tablet'
+    },
+    {
+      at: '2026-12-14T12:29:00.000Z',
+      kind: 'blocked',
+      message: 'Playback blocked',
+      source: 'keyboard',
+      trigger: 'Keyboard · F8',
+      sound: 'default.wav',
+      result: 'blocked',
+      reason: 'Quiet hours are active'
+    },
+    {
+      at: '2026-12-14T12:28:00.000Z',
+      kind: 'system',
+      message: 'FartClock started'
+    }
+  ];
+  await page.locator('.nav-item[data-view="activity"]').click();
+  await page.locator('#refreshActivity').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#allEvents')?.textContent.includes('Kitchen tablet')
+  );
+  const activityText = await page.locator('#allEvents').textContent();
+  for (const expected of [
+    'Remote controller', 'Remote play', 'Sound · default.wav',
+    'Device · Kitchen tablet', 'Completed', 'Keyboard', 'Keyboard · F8',
+    'Blocked', 'Quiet hours are active', 'FartClock started'
+  ]) {
+    assert.ok(activityText.includes(expected),
+      'Activity view should display structured or legacy detail: missing ' + expected +
+      '; rendered Activity text: ' + JSON.stringify(activityText));
+  }
+  assert.equal(await page.locator('#clearActivity').isVisible(), true,
+    'host dashboard should show the clear Activity action');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('#clearActivity').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#allEvents')?.textContent.includes('Nothing has happened yet.')
+  );
+  assert.equal(activityClearRequests, 1,
+    'clearing Activity should send exactly one host-only request');
+  assert.equal(state.events.length, 0,
+    'clearing Activity should empty only the in-memory event list');
+
+  assert.equal(await page.locator('#exportDiagnostics').isVisible(), true,
+    'host dashboard should show the diagnostics export action');
+  const diagnosticsDownloadPromise = page.waitForEvent('download');
+  await page.locator('#exportDiagnostics').click();
+  const diagnosticsDownload = await diagnosticsDownloadPromise;
+  assert.equal(diagnosticsDownload.suggestedFilename(), 'fartclock-diagnostics.json');
+  assert.equal(diagnosticsExportRequests, 1,
+    'export action should request the host diagnostics endpoint exactly once');
+
+  // The dashboard's documented reduced-motion mode must suppress meaningful
+  // animation/transition timing, while small helper text keeps its contrast.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const accessibilityStyles = await page.evaluate(() => {
+    const seconds = value => {
+      const number = parseFloat(value) || 0;
+      return value.trim().endsWith('ms') ? number / 1000 : number;
+    };
+    const motion = getComputedStyle(document.querySelector('.switch span'));
+    const luminance = value => {
+      const [r, g, b] = value.match(/[\d.]+/g).slice(0, 3).map(Number).map(c => {
+        c /= 255;
+        return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a, b) => {
+      const first = luminance(a);
+      const second = luminance(b);
+      return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+    };
+    const dim = getComputedStyle(document.querySelector('.hint')).color;
+    const panel = getComputedStyle(document.querySelector('.panel')).backgroundColor;
+    const background = getComputedStyle(document.body).backgroundColor;
+    return {
+      transition: seconds(motion.transitionDuration),
+      animation: seconds(motion.animationDuration),
+      dimOnPanel: ratio(dim, panel),
+      dimOnBackground: ratio(dim, background)
+    };
+  });
+  assert.ok(accessibilityStyles.transition <= 0.001,
+    'reduced-motion mode must suppress control transitions: ' + JSON.stringify(accessibilityStyles));
+  assert.ok(accessibilityStyles.animation <= 0.001,
+    'reduced-motion mode must suppress control animations: ' + JSON.stringify(accessibilityStyles));
+  assert.ok(accessibilityStyles.dimOnPanel >= 4.5,
+    'helper text must meet normal-text contrast on dashboard panels: ' + JSON.stringify(accessibilityStyles));
+  assert.ok(accessibilityStyles.dimOnBackground >= 4.5,
+    'muted text token must meet normal-text contrast on the page: ' + JSON.stringify(accessibilityStyles));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // A paired controller uses a different hostname and must never call the
+  // host-only device-management API, even though the host metadata is visible.
+  const hostDeviceRequestsBeforeRemote = hostDeviceRequests;
+  const remotePage = await context.newPage();
+  remotePage.on('pageerror', error => diagnostics.push('remote pageerror: ' + error.message));
+  await remotePage.goto('http://fartclock-remote.test:' + address.port + '/', { waitUntil: 'load' });
+  await remotePage.waitForFunction(() =>
+    document.querySelector('#sessionRole')?.textContent === 'Paired remote controller' &&
+    document.querySelector('#overviewRemoteControl')?.textContent === 'Enabled'
+  );
+  assert.equal(await remotePage.locator('#overviewHostName').textContent(), 'Office desktop',
+    'paired controllers should see the name of the host computer they control');
+  assert.equal(await remotePage.locator('#overviewTrustedDevices').textContent(), 'Host only',
+    'trusted-device inventory must remain host-only');
+  assert.equal(hostDeviceRequests, hostDeviceRequestsBeforeRemote,
+    'a paired remote controller must not request the host-only device-management endpoint');
+  await remotePage.close();
 
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 

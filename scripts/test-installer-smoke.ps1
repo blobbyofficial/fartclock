@@ -11,10 +11,20 @@ $appDataPath = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolde
 $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $testId = [guid]::NewGuid().ToString('N')
 $testRoot = Join-Path $tempRoot ('FartClock-Installer-Smoke-' + $testId)
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$buildDir = Join-Path $repoRoot 'build'
+$installerDir = Join-Path $repoRoot 'installer'
+$programFilesX86 = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)
+$rollbackProbeScript = Join-Path $installerDir ('.FartClock-Rollback-' + $testId + '.iss')
+$rollbackProbePayload = Join-Path $buildDir ('FartClock-Rollback-Missing-' + $testId + '.dat')
+$rollbackProbeOutputDir = Join-Path $buildDir ('installer-rollback-' + $testId)
+$rollbackProbeExe = Join-Path $rollbackProbeOutputDir 'FartClock-Rollback-Probe.exe'
+$rollbackProbeLog = Join-Path $tempRoot ('FartClock-Rollback-' + $testId + '.log')
 $installDir = Join-Path $testRoot 'InstalledHost'
 $groupName = 'FartClock'
 $groupDir = Join-Path $programsPath $groupName
 $hostExe = Join-Path $installDir 'FartClock.exe'
+$rollbackBackup = Join-Path $installDir 'FartClock.exe.rollback'
 $iconPath = Join-Path $installDir 'assets\icon.ico'
 $finderExe = Join-Path $installDir 'FartClock-Finder.exe'
 $hostShortcut = Join-Path $groupDir 'FartClock.lnk'
@@ -129,11 +139,119 @@ try {
     [IO.File]::WriteAllText($settingsSentinel, 'Installer must preserve this user-data file.')
     [IO.File]::WriteAllBytes($soundSentinel, [byte[]]@(0x52, 0x49, 0x46, 0x46))
 
-    # Seed the files created by the previous combined installer, then run Setup
-    # again over the same AppId, install directory and default Start Menu group.
+    # Seed legacy files before a deliberately failed upgrade. The test checks
+    # whether Inno Setup restores InstallDelete targets during its rollback.
     Set-Content -LiteralPath $finderExe -Value 'legacy Finder executable placeholder'
     Set-Content -LiteralPath $legacyFinderShortcut -Value 'legacy Finder shortcut placeholder'
 
+    # Compile an isolated probe from a temporary copy of the production script.
+    # It replaces the host executable, then fails on a missing external file.
+    # This adds no test-only switch or behaviour to the real release installer.
+    $isccPath = Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'
+    if (-not (Test-Path -LiteralPath $isccPath -PathType Leaf)) {
+        throw "Inno Setup compiler was not found at '$isccPath'."
+    }
+    $villainExe = Join-Path $buildDir 'FartClock-Villain.exe'
+    if (-not (Test-Path -LiteralPath $villainExe -PathType Leaf)) {
+        throw "Rollback probe requires the separately built Villain binary at '$villainExe'."
+    }
+    [IO.File]::WriteAllBytes($rollbackProbePayload, [byte[]](1..32))
+    $probeSource = [IO.File]::ReadAllText((Join-Path $installerDir 'FartClock.iss'))
+    $originalHostEntry = 'Source: "..\build\FartClock.exe"; DestDir: "{app}"; Flags: ignoreversion'
+    $probeHostEntry = 'Source: "..\build\FartClock-Villain.exe"; DestDir: "{app}"; DestName: "FartClock.exe"; Flags: ignoreversion'
+    $missingExternalEntry = 'Source: "' + $rollbackProbePayload + '"; DestDir: "{app}"; ExternalSize: 32; Flags: external ignoreversion'
+    $replacements = @(
+        @{ Old = $originalHostEntry; New = $probeHostEntry + [Environment]::NewLine + $missingExternalEntry },
+        @{ Old = 'OutputDir=..\build\installer'; New = 'OutputDir=..\build\installer-rollback-' + $testId },
+        @{ Old = 'OutputBaseFilename=FartClock-Setup'; New = 'OutputBaseFilename=FartClock-Rollback-Probe' }
+    )
+    foreach ($replacement in $replacements) {
+        if (($probeSource.Split([string]$replacement.Old).Length - 1) -ne 1) {
+            throw "Could not uniquely prepare rollback probe setting: $($replacement.Old)"
+        }
+        $probeSource = $probeSource.Replace([string]$replacement.Old, [string]$replacement.New)
+    }
+    [IO.File]::WriteAllText($rollbackProbeScript, $probeSource, [Text.UTF8Encoding]::new($false))
+    & $isccPath '/DMyAppVersion=0.0.0-dev' $rollbackProbeScript
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $rollbackProbeExe -PathType Leaf)) {
+        throw "Could not compile the isolated rollback probe installer (exit code $LASTEXITCODE)."
+    }
+
+    # Keep the payload present while compiling, then remove it so Setup fails
+    # only after the preceding host executable replacement has started.
+    Remove-Item -LiteralPath $rollbackProbePayload -Force
+    $hostHashBeforeRollback = (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash
+    $iconHashBeforeRollback = (Get-FileHash -LiteralPath $iconPath -Algorithm SHA256).Hash
+    $settingsTextBeforeRollback = [IO.File]::ReadAllText($settingsSentinel)
+    $soundSentinelHashBeforeRollback = (Get-FileHash -LiteralPath $soundSentinel -Algorithm SHA256).Hash
+    $startupBeforeRollback = [string](Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop).$runValueName
+    $customisedSoundHashBeforeRollback = $null
+    $customSoundHashBeforeRollback = $null
+    if ($soundLibraryOwned) {
+        $customisedSoundHashBeforeRollback = (Get-FileHash -LiteralPath (Join-Path $soundsDir 'Fart 1.wav') -Algorithm SHA256).Hash
+        $customSoundHashBeforeRollback = (Get-FileHash -LiteralPath $customSoundSentinel -Algorithm SHA256).Hash
+    }
+
+    $rollbackArgs = @(
+        '/VERYSILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/SP-',
+        "/DIR=$installDir",
+        "/LOG=`"$rollbackProbeLog`""
+    )
+    $rollbackProcess = Start-Process -FilePath $rollbackProbeExe -ArgumentList ($rollbackArgs -join ' ') -PassThru -WindowStyle Hidden
+    if (-not $rollbackProcess.WaitForExit(60000)) {
+        Stop-Process -Id $rollbackProcess.Id -Force -ErrorAction SilentlyContinue
+        throw 'The deliberately failing rollback probe did not finish within 60 seconds.'
+    }
+    $rollbackProcess.Refresh()
+    if ($rollbackProcess.ExitCode -eq 0) {
+        throw 'The rollback probe unexpectedly succeeded although its external payload was missing.'
+    }
+    if (-not (Test-Path -LiteralPath $hostExe -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash -ne $hostHashBeforeRollback) {
+        throw "A failed upgrade did not restore the previous FartClock.exe (Setup exit code $($rollbackProcess.ExitCode))."
+    }
+    if ((Get-FileHash -LiteralPath $iconPath -Algorithm SHA256).Hash -ne $iconHashBeforeRollback) {
+        throw 'A failed upgrade changed the installed FartClock icon.'
+    }
+    # These are the working installation's required files. Obsolete Finder
+    # files are intentionally removed by InstallDelete and are checked after
+    # the subsequent successful upgrade below, not treated as user data.
+    foreach ($requiredPath in @($hostExe, $iconPath, $uninstaller, $hostShortcut)) {
+        if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+            throw "A failed upgrade left a required FartClock installation file missing: $requiredPath"
+        }
+    }
+    if ([IO.File]::ReadAllText($settingsSentinel) -ne $settingsTextBeforeRollback -or
+        (Get-FileHash -LiteralPath $soundSentinel -Algorithm SHA256).Hash -ne $soundSentinelHashBeforeRollback) {
+        throw 'A failed upgrade changed the settings or uploaded-sound preservation sentinels.'
+    }
+    if ($soundLibraryOwned) {
+        if ((Get-FileHash -LiteralPath (Join-Path $soundsDir 'Fart 1.wav') -Algorithm SHA256).Hash -ne $customisedSoundHashBeforeRollback -or
+            (Get-FileHash -LiteralPath $customSoundSentinel -Algorithm SHA256).Hash -ne $customSoundHashBeforeRollback) {
+            throw 'A failed upgrade changed a user-edited bundled sound or removed a user-added sound.'
+        }
+    }
+    $startupAfterRollback = [string](Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop).$runValueName
+    if ($startupAfterRollback -ne $startupBeforeRollback) {
+        throw 'A failed upgrade changed the existing Windows startup preference.'
+    }
+    if (Test-Path -LiteralPath $rollbackBackup) {
+        throw 'A failed upgrade restored the host but left its temporary rollback backup behind.'
+    }
+    Write-Host 'Rollback probe passed: failed upgrade restored the previous host, legacy files, startup preference and user data.' -ForegroundColor Green
+
+    # Simulate a hard interruption after an executable swap: leave the
+    # previous host in the recovery slot and a different binary at FartClock.exe.
+    # The next successful Setup must recover the known-good host before replacing it.
+    Copy-Item -LiteralPath $hostExe -Destination $rollbackBackup -Force
+    Copy-Item -LiteralPath $villainExe -Destination $hostExe -Force
+
+    # Simulate the user disabling startup from the dashboard/tray. An upgrade
+    # must read that current Run-key state and leave it disabled.
+    Remove-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop
     # Pass 2: upgrade/repair existing installation. Do not pass /UPDATE here:
     # this test validates replacement/cleanup without starting a host process.
     $upgradeProcess = Start-Process -FilePath $resolvedSetup -ArgumentList ($setupArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
@@ -145,6 +263,14 @@ try {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
             throw "Upgrade did not preserve/recreate required host file: $path"
         }
+    }
+    if (Test-Path -LiteralPath $rollbackBackup) {
+        throw 'A successful upgrade left its temporary rollback backup behind.'
+    }
+    $expectedHostHash = (Get-FileHash -LiteralPath (Join-Path $buildDir 'FartClock.exe') -Algorithm SHA256).Hash
+    $actualHostHash = (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash
+    if ($actualHostHash -ne $expectedHostHash) {
+        throw 'A successful upgrade did not replace a recovered interrupted host with the current FartClock executable.'
     }
     if (Test-Path -LiteralPath $finderExe) {
         throw 'Upgrade did not remove the legacy bundled Finder executable.'
@@ -158,10 +284,9 @@ try {
         throw "Upgrade must leave exactly one FartClock Start Menu shortcut. Found: $($shortcutFiles.Name -join ', ')."
     }
 
-    $runEntryAfterUpgrade = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop
-    $runCommandAfterUpgrade = [string]$runEntryAfterUpgrade.$runValueName
-    if ($runCommandAfterUpgrade -notlike "*$hostExe*" -or $runCommandAfterUpgrade -notlike '*--background*') {
-        throw "Upgrade changed the per-user startup entry unexpectedly: $runCommandAfterUpgrade"
+    $runEntryAfterUpgrade = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
+    if ($null -ne $runEntryAfterUpgrade) {
+        throw 'Upgrade re-enabled Windows startup after the user had disabled it.'
     }
 
     if (-not (Test-Path -LiteralPath $settingsSentinel -PathType Leaf) -or
@@ -179,6 +304,11 @@ try {
             throw 'Upgrade removed a user-added sound from the per-user library.'
         }
     }
+
+    # Re-enable startup to verify the uninstaller refuses to remove the Run
+    # entry while FartClock is running, then cleans it on ordinary uninstall.
+    $startupCommand = '"' + $hostExe + '" --background'
+    New-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -Value $startupCommand -PropertyType String -Force | Out-Null
 
     # Hold the exact named mutex used by the real host process, then prove the
     # Inno Setup uninstaller refuses to remove the installation while it exists.
@@ -219,8 +349,8 @@ finally {
         throw 'Uninstall removed program files while FartClock.SingleInstance was held.'
     }
     $guardRunEntry = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
-    if ($null -eq $guardRunEntry) {
-        throw 'Uninstall removed the per-user startup entry while FartClock.SingleInstance was held.'
+    if ($null -eq $guardRunEntry -or ([string]$guardRunEntry.$runValueName) -ne $startupCommand) {
+        throw 'Uninstall removed or altered the per-user startup entry while FartClock.SingleInstance was held.'
     }
     Write-Host 'Uninstall guard passed: installation and startup registration survived while FartClock.SingleInstance was held.' -ForegroundColor Green
 
@@ -228,6 +358,9 @@ finally {
     Wait-Process -Id $mutexProcess.Id -Timeout 10 -ErrorAction SilentlyContinue
     $mutexProcess = $null
 
+    # Seed only the installer-owned recovery filename so ordinary uninstall
+    # proves it removes this backup without touching user settings or sounds.
+    Set-Content -LiteralPath $rollbackBackup -Value 'installer smoke stale rollback backup'
     $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
     if ($uninstallProcess.ExitCode -ne 0) {
         throw "Silent uninstaller returned exit code $($uninstallProcess.ExitCode)."
@@ -238,6 +371,9 @@ finally {
         if (Test-Path -LiteralPath $path) {
             throw "Uninstall did not remove installed file/shortcut: $path"
         }
+    }
+    if (Test-Path -LiteralPath $rollbackBackup) {
+        throw 'Uninstall did not remove the installer-owned rollback executable backup.'
     }
 
     $remainingRun = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
@@ -287,7 +423,7 @@ finally {
         $customRemoval = Start-Process -FilePath $customUninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
         if ($customRemoval.ExitCode -ne 0) { throw 'Custom-type installer cleanup failed.' }
     }
-    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, default sound-library selection, upgrade preservation, deselected custom installation, legacy cleanup, uninstall and user-data preservation.' -ForegroundColor Green
+    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, failed-upgrade rollback, upgrade preservation, deselected custom installation, legacy cleanup, uninstall and user-data preservation.' -ForegroundColor Green
 }
 finally {
     # Best-effort cleanup is confined to this uniquely named CI smoke-test installation.
@@ -318,6 +454,10 @@ finally {
         Remove-Item -LiteralPath $groupDir -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rollbackProbeScript -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rollbackProbePayload -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rollbackProbeOutputDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rollbackProbeLog -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $settingsSentinel -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $soundSentinel -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $customSoundSentinel -Force -ErrorAction SilentlyContinue

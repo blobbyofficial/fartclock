@@ -236,18 +236,14 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Go tests failed.' }
           go vet -unsafeptr=false ./...
           if ($LASTEXITCODE -ne 0) { throw 'Windows-aware go vet failed.' }
-      - name: Build application and Finder
+      - name: Build application and Villain with canonical native icons
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          New-Item -ItemType Directory -Force build | Out-Null
           New-Item -ItemType Directory -Force build/installer | Out-Null
-          # Keep normal PE/debug metadata; do not pack or obfuscate the apps.
-          go build -trimpath -ldflags="-H=windowsgui -X main.version=$env:RELEASE_VERSION" -o build/FartClock.exe ./cmd/fartclock
-          if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
-          go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
-          if ($LASTEXITCODE -ne 0) { throw 'FartClock Finder build failed.' }
+          # The shared builder embeds and extracts the canonical icon in both PE executables.
+          ./scripts/build-windows-apps.ps1 -OutputDirectory build -Version $env:RELEASE_VERSION
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -278,19 +274,19 @@ jobs:
         env:
           RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          New-Item -ItemType Directory -Force build/release,build/finder-package/assets | Out-Null
+          New-Item -ItemType Directory -Force build/release,build/villain-package/assets | Out-Null
           Copy-Item build/installer/FartClock-Setup.exe build/release/FartClock-Setup.exe
-          Copy-Item build/FartClock-Finder.exe build/finder-package/FartClock-Finder.exe
-          Copy-Item assets/icon.ico build/finder-package/assets/icon.ico
-          $env:RELEASE_VERSION | Set-Content build/finder-package/VERSION.txt -NoNewline -Encoding ascii
-          Compress-Archive -Path build/finder-package/* -DestinationPath build/release/FartClock-Finder.zip -Force
-          $files = @('build/release/FartClock-Setup.exe','build/release/FartClock-Finder.zip')
+          Copy-Item build/FartClock-Villain.exe build/villain-package/FartClock-Villain.exe
+          Copy-Item assets/icon.ico build/villain-package/assets/icon.ico
+          $env:RELEASE_VERSION | Set-Content build/villain-package/VERSION.txt -NoNewline -Encoding ascii
+          Compress-Archive -Path build/villain-package/* -DestinationPath build/release/FartClock-Villain.zip -Force
+          $files = @('build/release/FartClock-Setup.exe','build/release/FartClock-Villain.zip')
           $lines = foreach ($file in $files) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $file -Leaf)"
           }
           $lines | Set-Content build/release/SHA256SUMS.txt -Encoding ascii
-          ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -FinderPackagePath 'build/release/FartClock-Finder.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt' -Version $env:RELEASE_VERSION
+          ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -VillainPackagePath 'build/release/FartClock-Villain.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt' -Version $env:RELEASE_VERSION
       - name: Generate and validate updater manifest candidate (no publication)
         shell: pwsh
         env:
@@ -330,7 +326,7 @@ jobs:
             workflowRunId = [long]$env:GITHUB_RUN_ID
             workflowRunAttempt = [int]$env:GITHUB_RUN_ATTEMPT
             setupSha256 = (Get-FileHash 'build/release/FartClock-Setup.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
-            finderSha256 = (Get-FileHash 'build/release/FartClock-Finder.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
+            villainSha256 = (Get-FileHash 'build/release/FartClock-Villain.zip' -Algorithm SHA256).Hash.ToLowerInvariant()
             checksumsSha256 = (Get-FileHash 'build/release/SHA256SUMS.txt' -Algorithm SHA256).Hash.ToLowerInvariant()
             manifestSha256 = (Get-FileHash 'build/release/updater-manifest.json' -Algorithm SHA256).Hash.ToLowerInvariant()
             releaseNotesSha256 = (Get-FileHash 'build/release/RELEASE-NOTES.md' -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -357,7 +353,7 @@ jobs:
           - Channel: $($candidate.channel)
           - Source commit: $($candidate.sourceSha)
           - Installer SHA-256: $($candidate.setupSha256)
-          - Finder ZIP SHA-256: $($candidate.finderSha256)
+          - Villain ZIP SHA-256: $($candidate.villainSha256)
           - Checksums file SHA-256: $($candidate.checksumsSha256)
           - Manifest SHA-256: $($candidate.manifestSha256)
           - Release notes SHA-256: $($candidate.releaseNotesSha256)
@@ -400,7 +396,7 @@ jobs:
           CANDIDATE_ARTIFACT_DIGEST: ${{ needs.preflight.outputs.candidate_artifact_digest }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $expectedFiles = @('FartClock-Setup.exe','FartClock-Finder.zip','SHA256SUMS.txt','updater-manifest.json','RELEASE-NOTES.md','candidate.json') | Sort-Object
+          $expectedFiles = @('FartClock-Setup.exe','FartClock-Villain.zip','SHA256SUMS.txt','updater-manifest.json','RELEASE-NOTES.md','candidate.json') | Sort-Object
           $actualFiles = @(Get-ChildItem -LiteralPath 'build/release' -File | Select-Object -ExpandProperty Name | Sort-Object)
           if ($actualFiles.Count -ne $expectedFiles.Count) { throw "Candidate file count mismatch. Found: $($actualFiles -join ', ')" }
           for ($index = 0; $index -lt $expectedFiles.Count; $index++) {
@@ -424,7 +420,7 @@ jobs:
           }
           $hashes = @{
             'FartClock-Setup.exe' = $candidate.setupSha256
-            'FartClock-Finder.zip' = $candidate.finderSha256
+            'FartClock-Villain.zip' = $candidate.villainSha256
             'SHA256SUMS.txt' = $candidate.checksumsSha256
             'updater-manifest.json' = $candidate.manifestSha256
             'RELEASE-NOTES.md' = $candidate.releaseNotesSha256
@@ -434,7 +430,7 @@ jobs:
             if ($actual -ne $hashes[$name]) { throw "Candidate file digest mismatch: $name" }
           }
           ./scripts/check-assets.ps1 -RequireSoundLibrary
-          ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -FinderPackagePath 'build/release/FartClock-Finder.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt' -Version $env:RELEASE_VERSION
+          ./scripts/check-release-packages.ps1 -SetupPath 'build/release/FartClock-Setup.exe' -VillainPackagePath 'build/release/FartClock-Villain.zip' -ChecksumsPath 'build/release/SHA256SUMS.txt' -Version $env:RELEASE_VERSION
           node scripts/release-manifest.cjs validate-candidate --manifest 'build/release/updater-manifest.json' --repository "$env:GITHUB_REPOSITORY" --channel "$env:RELEASE_CHANNEL"
           if ($LASTEXITCODE -ne 0) { throw 'Downloaded manifest candidate validation failed.' }
           $manifest = Get-Content -LiteralPath 'build/release/updater-manifest.json' -Raw | ConvertFrom-Json
@@ -461,7 +457,7 @@ jobs:
           generate_release_notes: true
           files: |
             build/release/FartClock-Setup.exe
-            build/release/FartClock-Finder.zip
+            build/release/FartClock-Villain.zip
             build/release/SHA256SUMS.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -503,7 +499,7 @@ jobs:
               installerSha256: sha256,
               assetSizes: {
                 installer: fs.statSync(installerPath).size,
-                finder: fs.statSync('build/release/FartClock-Finder.zip').size,
+                villain: fs.statSync('build/release/FartClock-Villain.zip').size,
                 checksums: fs.statSync('build/release/SHA256SUMS.txt').size
               }
             });

@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#11110f">
   <title>FartClock Dashboard</title>
-  <link rel="icon" href="/assets/favicon.ico?v=20261212-10" type="image/x-icon">
+  <link rel="icon" href="/assets/favicon.ico?v=20261213-1" type="image/x-icon">
   <link rel="stylesheet" href="/assets/dashboard.css">
   <script defer src="/assets/dashboard.js"></script>
 </head>
 <body>
   <div id="pairingGate" class="pairing-gate" hidden>
   <main class="pairing-card" aria-labelledby="pairingTitle">
-    <img src="/assets/icon.svg" alt="" width="54" height="54">
+    <img src="/assets/icon.svg?v=20261213-1" alt="" width="54" height="54">
     <div class="eyebrow">PRIVATE CONTROLLER ACCESS</div>
     <h1 id="pairingTitle">Request access</h1>
     <p>This computer has not approved this browser yet. Discovering FartClock does not grant permission to control it.</p>
@@ -28,7 +28,7 @@
 <div class="app-shell" id="appShell">
     <aside class="sidebar">
       <a class="brand" href="/" aria-label="FartClock home">
-        <img src="/assets/icon.svg" alt="" width="42" height="42">
+        <img src="/assets/icon.svg?v=20261213-1" alt="" width="42" height="42">
         <span><b>FartClock</b><small>LOCAL CONTROL</small></span>
       </a>
       <div class="nav-label">CONTROL ROOM</div>
@@ -38,6 +38,7 @@
         <button class="nav-item" data-view="schedule"><span class="nav-icon">◷</span>Schedule</button>
         <button class="nav-item" data-view="sounds"><span class="nav-icon">♫</span>Sound library</button>
         <button class="nav-item" data-view="effects"><span class="nav-icon">✳</span>Screen & audio</button>
+        <button class="nav-item" data-view="startup" id="startupNav" hidden><span class="nav-icon">↗</span>Startup</button>
         <button class="nav-item" data-view="updates"><span class="nav-icon">↻</span>Updates</button>
         <button class="nav-item" data-view="activity"><span class="nav-icon">≋</span>Activity</button>
         <button class="nav-item" data-view="devices" id="devicesNav" hidden><span class="nav-icon">⌑</span>Devices</button>
@@ -55,11 +56,22 @@
       </header>
 
       <section class="view active" id="view-overview">
+         <article class="panel onboarding-card" id="onboardingCard" hidden aria-labelledby="onboardingTitle">
+           <div class="panel-heading"><div><span class="eyebrow">FIRST-RUN GUIDE</span><h3 id="onboardingTitle">Welcome to FartClock</h3></div></div>
+           <p class="onboarding-intro">FartClock runs quietly on this Windows computer. The dashboard is hosted locally by the same computer, and the tray icon is the quickest way to reopen it.</p>
+           <div class="onboarding-grid">
+             <div><b>1. Keep control</b><p>Use the tray icon to reopen the dashboard. The Overview's Disable control remains available whenever you need to stop scheduled and event playback.</p></div>
+             <div><b>2. Choose your triggers</b><p>Optional keyboard, mouse, Windows and application triggers start off. Configure them in Triggers; quiet hours and global playback limits still apply.</p></div>
+             <div><b>3. Test a sound</b><p>Open the Sound Library and use Preview. Preview does not change your selected sound, schedule or completed-playback totals.</p></div>
+             <div><b>4. Connect another device</b><p>For remote control, enable it on the host in Trusted Devices, then pair the separate Villain app over secure HTTPS and approve the matching verification code on the host. No cloud account or public internet exposure is required.</p></div>
+           </div>
+           <div class="onboarding-actions"><button class="button button-outline" id="openOnboardingSoundLibrary" type="button">Open Sound Library</button><span class="hint">Startup-at-sign-in is optional and can be changed in Startup settings.</span><button class="button button-outline" id="skipOnboarding" type="button">Skip introduction</button><button class="button button-primary" id="finishOnboarding" type="button">Finish setup</button></div>
+         </article>
         <div class="hero-panel">
           <div class="hero-copy"><div class="eyebrow">THE IMPORTANT BUTTON</div><h2>Ready when<br>you are.</h2><p>One click. Immediate regret. Your system stays quietly in the tray until it is needed.</p>
             <div class="hero-actions"><button class="button button-primary button-large" id="playButton"><span aria-hidden="true">▶</span> <span id="playButtonLabel">PLAY FART</span></button><button class="button button-quiet" id="toggleButton">Disable farting</button></div>
           </div>
-          <div class="hero-art"><img src="/assets/icon.svg" alt="FartClock mascot"></div>
+          <div class="hero-art"><img src="/assets/icon.svg?v=20261213-1" alt="FartClock mascot"></div>
           <div class="hero-status"><span id="heroStatus">Farting enabled</span><span id="nextFart">Next scheduled sound —</span></div>
         </div>
         <div class="stat-grid">
@@ -68,11 +80,16 @@
           <article class="stat-card"><span class="stat-label">SOUND SELECTED</span><b id="statSound" class="stat-sound">default.wav</b><small>Current playback sound</small></article>
           <article class="stat-card"><span class="stat-label">REMOTE ADDRESS</span><b id="statAddress" class="stat-address">Discovering…</b><small>Stable address for this computer</small><button class="text-button" id="copyAddress" type="button">Copy dashboard address</button></article>
         </div>
+        <div class="host-overview panel" aria-label="Host and session status">
+          <div class="host-overview-item"><span>HOST COMPUTER</span><b id="overviewHostName">Connecting…</b><small>Computer running FartClock</small></div>
+          <div class="host-overview-item"><span>REMOTE ACCESS</span><b id="overviewRemoteControl">Checking…</b><small id="overviewRemoteControlDetail">Checking secure controller service</small></div>
+          <div class="host-overview-item"><span>TRUSTED DEVICES</span><b id="overviewTrustedDevices">Checking…</b><small id="overviewTrustedDevicesDetail">Approved controllers</small></div>
+        </div>
         <div class="content-grid">
           <article class="panel"><div class="panel-heading"><div><span class="eyebrow">QUICK CONTROLS</span><h3>Make some noise</h3></div><span class="panel-mark">01</span></div>
             <div class="quick-grid"><button class="quick-tile" data-action="pause15"><span>Ⅱ</span><b>Pause 15 min</b><small>Temporary silence</small></button><button class="quick-tile" data-action="pause60"><span>◷</span><b>Pause 1 hour</b><small>Take a breather</small></button><button class="quick-tile" data-action="resume"><span>↻</span><b>Resume</b><small>End the pause</small></button><button class="quick-tile" data-view-link="sounds"><span>♫</span><b>Change sound</b><small>Pick your weapon</small></button></div>
           </article>
-          <article class="panel"><div class="panel-heading"><div><span class="eyebrow">UP NEXT</span><h3>Trigger summary</h3></div><span class="panel-mark">02</span></div><div class="summary-list"><div><span>Timed schedule</span><b id="summarySchedule">Every 60 minutes</b></div><div><span>Keyboard</span><b id="summaryKeyboard">Off</b></div><div><span>Mouse</span><b id="summaryMouse">Off</b></div><div><span>Quiet hours</span><b id="summaryQuiet">22:00–08:00</b></div></div></article>
+          <article class="panel"><div class="panel-heading"><div><span class="eyebrow">UP NEXT</span><h3>Trigger summary</h3></div><span class="panel-mark">02</span></div><div class="summary-list"><div><span>Timed schedule</span><b id="summarySchedule">Every 60 minutes</b></div><div><span>Keyboard</span><b id="summaryKeyboard">Off</b></div><div><span>Mouse</span><b id="summaryMouse">Off</b></div><div><span>Windows startup</span><b id="summaryStartupTrigger">Off</b></div><div><span>User sign-in</span><b id="summaryUserSignIn">Off</b></div><div><span>Session lock</span><b id="summarySessionLock">Off</b></div><div><span>Session unlock</span><b id="summarySessionUnlock">Off</b></div><div><span>Session ending</span><b id="summarySessionEnding">Off</b></div><div><span>Idle trigger</span><b id="summaryIdleTrigger">Off</b></div><div><span>Activity resumed</span><b id="summaryActivityResumed">Off</b></div><div><span>App start / exit</span><b id="summaryApplicationTriggers">Off</b></div><div><span>Quiet hours</span><b id="summaryQuiet">22:00–08:00</b></div></div></article>
         </div>
         <article class="panel activity-panel"><div class="panel-heading"><div><span class="eyebrow">LATEST EVENTS</span><h3>Recent activity</h3></div><button class="text-button" data-view-link="activity">View all ↗</button></div><div id="recentEvents" class="event-list"><div class="empty-state">Nothing has happened yet. Suspiciously peaceful.</div></div></article>
       </section>
@@ -80,9 +97,67 @@
       <section class="view" id="view-triggers">
         <div class="section-intro"><div class="eyebrow">AUTOMATION</div><h2>What sets it off?</h2><p>Choose which events can trigger playback. Input detection does not record typed text or mouse coordinates.</p></div>
         <div class="settings-grid">
+          <div role="heading" aria-level="3" class="trigger-category-heading"><span class="eyebrow">INPUT EVENTS</span></div>
           <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⌨</div><div><h3>Keyboard trigger</h3><p>Play when a selected key is pressed.</p></div><label class="switch"><input id="keyboardEnabled" aria-label="Enable keyboard trigger" type="checkbox"><span></span></label></div><div class="form-row"><label for="keyboardKey">Trigger key</label><select id="keyboardKey" class="select-input"><option value="F1">F1</option><option value="F2">F2</option><option value="F3">F3</option><option value="F4">F4</option><option value="F5">F5</option><option value="F6">F6</option><option value="F7">F7</option><option value="F8" selected>F8</option><option value="F9">F9</option><option value="F10">F10</option><option value="F11">F11</option><option value="F13">F13</option><option value="F14">F14</option><option value="F15">F15</option><option value="F16">F16</option><option value="F17">F17</option><option value="F18">F18</option><option value="F19">F19</option><option value="F20">F20</option><option value="F21">F21</option><option value="F22">F22</option><option value="F23">F23</option><option value="F24">F24</option></select></div><div class="hint">Only F1–F11 and F13–F24 are accepted. Windows reserves the selected function key while enabled; F12 is reserved by Windows. FartClock never records typed text.</div></article>
           <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⌁</div><div><h3>Mouse trigger</h3><p>Play when a mouse button is clicked.</p></div><label class="switch"><input id="mouseEnabled" aria-label="Enable mouse trigger" type="checkbox"><span></span></label></div><div class="form-row"><label for="mouseButton">Mouse button</label><select id="mouseButton" class="select-input"><option value="left">Left click</option><option value="right">Right click</option><option value="middle">Middle click</option></select></div><div class="hint">Avoid enabling this with a very short cooldown. Your desktop may become unbearable.</div></article>
+          <div role="heading" aria-level="3" class="trigger-category-heading"><span class="eyebrow">APPLICATION EVENTS &amp; FILTERS</span></div>
           <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">◎</div><div><h3>Trigger scope</h3><p>Choose whether input triggers work everywhere or only in selected foreground apps.</p></div></div><div class="form-row"><label for="triggerScope">Where input triggers are active</label><select id="triggerScope" class="select-input"><option value="global">Everywhere</option><option value="foreground">Only selected applications</option></select></div><div class="hint">Foreground process detection only runs after a selected key or mouse button is pressed.</div></article><article class="panel setting-card wide"><div class="setting-title"><div class="setting-icon">▣</div><div><h3>Allowed applications</h3><p>When using selected-application mode, only these applications can trigger sounds.</p></div></div><label class="field-label" for="allowedApps">Executable names, one per line</label><textarea id="allowedApps" class="textarea-input" rows="3" placeholder="chrome.exe&#10;notepad.exe"></textarea><div class="hint">Leave empty in selected-application mode to disable input triggers safely.</div></article><article class="panel setting-card wide"><div class="setting-title"><div class="setting-icon">⊘</div><div><h3>Application exclusions</h3><p>These applications are blocked even when listed as allowed.</p></div></div><label class="field-label" for="excludedApps">Executable names, one per line</label><textarea id="excludedApps" class="textarea-input" rows="4" placeholder="resolve.exe&#10;obs64.exe&#10;game.exe"></textarea><div class="hint">Only executable basenames are stored. Foreground-app checks run only after an eligible input event.</div></article>
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">↗</div><div><h3>Entering / Leaving the Chat</h3><p>Trigger when a selected application starts or exits.</p></div></div>
+            <div class="form-row two-fields"><div><label class="checkbox-row"><input id="applicationStartTriggerEnabled" type="checkbox"> Application started</label></div><div><label class="checkbox-row"><input id="applicationExitTriggerEnabled" type="checkbox"> Application exited</label></div></div>
+            <div class="hint">Both events are off by default. Monitoring uses process names only; it does not inspect window titles, command lines, document names or application contents.</div>
+          </article>
+          <article class="panel setting-card wide">
+            <div class="setting-title"><div class="setting-icon">▣</div><div><h3>Applications to watch</h3><p>Only these explicitly selected executable names will be monitored.</p></div></div>
+            <label class="field-label" for="applicationTriggerApps">Executable basenames, one per line</label>
+            <textarea id="applicationTriggerApps" class="textarea-input" rows="3" placeholder="notepad.exe&#10;chrome.exe"></textarea>
+            <div class="hint">Enter simple .exe names only. An empty list safely disables application monitoring.</div>
+          </article>
+          <article class="panel setting-card wide">
+            <div class="setting-title"><div class="setting-icon">⊘</div><div><h3>Application monitoring exclusions</h3><p>These names are ignored even if they appear in the watch list.</p></div></div>
+            <label class="field-label" for="applicationTriggerExcludedApps">Executable basenames, one per line</label>
+            <textarea id="applicationTriggerExcludedApps" class="textarea-input" rows="3" placeholder="game.exe&#10;obs64.exe"></textarea>
+          </article>
+          <div role="heading" aria-level="3" class="trigger-category-heading"><span class="eyebrow">WINDOWS SESSION</span></div>
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">↗</div><div><h3>The Grand Entrance</h3><p>Play when FartClock is started automatically at Windows sign-in.</p></div><label class="switch"><input id="startupTriggerEnabled" aria-label="Enable Windows startup trigger" type="checkbox"><span></span></label></div>
+            <div class="form-row"><label class="checkbox-row"><input id="startupTriggerOnManualLaunch" type="checkbox"> Also play when I open or restart FartClock manually</label></div>
+            <div class="hint">Off by default. The sound still respects master disable, pause, quiet hours, the playback cooldown and hourly limit.</div>
+          </article>
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">↟</div><div><h3>The Main Character Arrives</h3><p>Play when Windows launches FartClock for this user at sign-in.</p></div><label class="switch"><input id="userSignInTriggerEnabled" aria-label="Enable user sign-in trigger" type="checkbox"><span></span></label></div>
+            <div class="hint">Separate from The Grand Entrance. Enabling both allows both sounds to play at sign-in; opening FartClock manually does not count as a new sign-in.</div>
+          </article>
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">⌑</div><div><h3>Do Not Disturb</h3><p>Play when you lock your Windows session.</p></div><label class="switch"><input id="sessionLockTriggerEnabled" aria-label="Enable session lock trigger" type="checkbox"><span></span></label></div>
+            <div class="hint">Off by default. Uses Windows session notifications and respects master disable, pause, quiet hours and playback limits.</div>
+          </article>
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">↻</div><div><h3>The Return From Exile</h3><p>Play when you unlock your Windows session.</p></div><label class="switch"><input id="sessionUnlockTriggerEnabled" aria-label="Enable session unlock trigger" type="checkbox"><span></span></label></div>
+            <div class="hint">Off by default. The Victim app listens for lock/unlock events in the current Windows session without polling.</div>
+          </article>
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">⇥</div><div><h3>The Final Fartwell</h3><p>Make one best-effort attempt when Windows confirms that the session is ending.</p></div><label class="switch"><input id="sessionEndingTriggerEnabled" aria-label="Enable session-ending trigger" type="checkbox"><span></span></label></div>
+            <div class="hint">Windows may terminate FartClock or its audio output before the sound finishes. This is best-effort only and never delays sign-out or shutdown.</div>
+          </article>
+          <div role="heading" aria-level="3" class="trigger-category-heading"><span class="eyebrow">SYSTEM STATE</span></div>
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">◷</div><div><h3>The Abandoned Throne</h3><p>Play once after Windows reports no user input for the chosen period.</p></div><label class="switch"><input id="idleTriggerEnabled" aria-label="Enable idle trigger" type="checkbox"><span></span></label></div>
+            <div class="form-row"><label for="idleAfterSeconds">Idle period before triggering</label><div class="unit-input"><input id="idleAfterSeconds" type="number" class="text-input" min="30" max="86400" step="1"><span>seconds</span></div></div>
+            <div class="hint">Uses Windows' aggregate last-input time only. FartClock does not record keystrokes, typed text, mouse coordinates or input history.</div>
+          </article>
+          <article class="panel setting-card">
+            <div class="setting-title"><div class="setting-icon">↻</div><div><h3>The Great Return</h3><p>Play once when activity resumes after the same idle period.</p></div><label class="switch"><input id="activityResumedTriggerEnabled" aria-label="Enable activity resumed trigger" type="checkbox"><span></span></label></div>
+            <div class="hint">Uses the idle period above. It fires once per idle-to-active transition and does not react to individual input events.</div>
+          </article>
+          <article class="panel setting-card wide">
+            <div class="panel-heading"><div><span class="eyebrow">SOUND & COOLDOWN OVERRIDES</span><h3>Per-trigger preferences</h3></div></div>
+            <p class="hint">Choose a sound for each trigger, or inherit the global sound. A cooldown of 0 means no additional per-trigger cooldown; the global playback limits still apply.</p>
+            <details class="trigger-overrides-details">
+              <summary>Configure individual trigger sounds and cooldowns</summary>
+              <div id="triggerOverrides" class="trigger-overrides"></div>
+            </details>
+          </article>
         </div>
         <div class="form-footer"><span>Changes are saved to this computer.</span><button class="button button-primary" id="saveTriggers">Save trigger settings</button></div>
       </section>
@@ -92,7 +167,7 @@
         <div class="settings-grid">
           <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">◷</div><div><h3>Timed playback</h3><p>Automatically play at a regular interval.</p></div><label class="switch"><input id="hourlyEnabled" aria-label="Enable timed playback" type="checkbox"><span></span></label></div><div class="form-row"><label for="intervalValue">Repeat every</label><div class="unit-input duration-input"><input id="intervalValue" type="number" class="text-input" min="1" step="any"><select id="intervalUnit" class="select-input" aria-label="Interval unit"><option value="ms">Milliseconds</option><option value="seconds">Seconds</option><option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option><option value="years">Years</option></select></div></div><div class="hint">The first sound is not immediate. The supported range is 1 millisecond up to the maximum duration representable by the system timer (about 292 years). A year is treated as 365 days.</div></article>
           <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⤨</div><div><h3>Random intervals</h3><p>Choose a random duration between these two values.</p></div><label class="switch"><input id="randomInterval" aria-label="Use random intervals" type="checkbox"><span></span></label></div><div class="form-row two-fields"><div><label for="intervalMinValue">Minimum</label><div class="unit-input duration-input"><input id="intervalMinValue" type="number" class="text-input" min="1" step="any"><select id="intervalMinUnit" class="select-input" aria-label="Minimum interval unit"><option value="ms">Milliseconds</option><option value="seconds">Seconds</option><option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option><option value="years">Years</option></select></div></div><div><label for="intervalMaxValue">Maximum</label><div class="unit-input duration-input"><input id="intervalMaxValue" type="number" class="text-input" min="1" step="any"><select id="intervalMaxUnit" class="select-input" aria-label="Maximum interval unit"><option value="ms">Milliseconds</option><option value="seconds">Seconds</option><option value="minutes">Minutes</option><option value="hours">Hours</option><option value="days">Days</option><option value="weeks">Weeks</option><option value="years">Years</option></select></div></div></div></article>
-          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⏱</div><div><h3>Manual & input limits</h3><p>Optional protection for button and keyboard/mouse triggers.</p></div></div><div class="form-row"><label for="maxPerHour">Maximum per hour (0 = unlimited)</label><input id="maxPerHour" type="number" class="text-input" min="0" max="120"></div><div class="form-row"><label for="cooldownSeconds">Cooldown between manual/input sounds</label><div class="unit-input"><input id="cooldownSeconds" type="number" class="text-input" min="0" max="3600"><span>seconds</span></div></div><div class="hint">These two limits do not clamp the timed scheduler. The app currently plays one WAV at a time; a scheduled tick that arrives during an existing sound is skipped rather than cutting off or overlapping that sound.</div></article>
+          <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⏱</div><div><h3>Manual &amp; trigger limits</h3><p>Optional protection for the Play button, keyboard/mouse, Windows and application events.</p></div></div><div class="form-row"><label for="maxPerHour">Maximum per hour (0 = unlimited)</label><input id="maxPerHour" type="number" class="text-input" min="0" max="120"></div><div class="form-row"><label for="cooldownSeconds">Global cooldown between manual and event-triggered sounds</label><div class="unit-input"><input id="cooldownSeconds" type="number" class="text-input" min="0" max="3600"><span>seconds</span></div></div><div class="hint">These global limits apply to manual, keyboard/mouse, Windows and application event triggers, but do not clamp timed playback. Per-trigger cooldowns can add extra spacing. A scheduled tick that arrives during playback is skipped rather than cutting off or overlapping that sound.</div></article>
           <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">☾</div><div><h3>Quiet hours</h3><p>Keep the computer civil overnight.</p></div><label class="switch"><input id="quietHoursEnabled" aria-label="Enable quiet hours" type="checkbox"><span></span></label></div><div class="form-row two-fields"><div><label for="quietStart">Starts</label><input id="quietStart" type="time" class="text-input"></div><div><label for="quietEnd">Ends</label><input id="quietEnd" type="time" class="text-input"></div></div></article>
         </div>
         <div class="form-footer"><span>Global disable, quiet hours and temporary pauses still override every trigger.</span><button class="button button-primary" id="saveSchedule">Save schedule</button></div>
@@ -101,8 +176,8 @@
       <section class="view" id="view-sounds">
         <div class="section-intro"><div class="eyebrow">AUDIO COLLECTION</div><h2>Choose your noise.</h2><p>Store your own sound effects locally on the host computer. Uploads never leave your network.</p></div>
         <div class="sound-layout">
-          <article class="panel upload-panel"><div class="upload-symbol">♫</div><h3>Add a sound</h3><p>Upload an uncompressed PCM WAV file. Maximum 10 MB per sound.</p><input id="soundUpload" type="file" accept=".wav,audio/wav"><label class="button button-primary upload-button" for="soundUpload">Choose WAV file</label><div id="uploadStatus" class="hint" role="status" aria-live="polite" aria-atomic="true">MP3 and OGG conversion is not included in this lightweight build.</div></article>
-          <article class="panel library-panel"><div class="panel-heading"><div><span class="eyebrow">ON THIS COMPUTER</span><h3>Your sound library</h3></div><span class="count-pill" id="soundCount">0 sounds</span></div><div id="soundList" class="sound-list"><div class="empty-state">No sounds found.</div></div></article>
+          <article class="panel upload-panel"><div class="upload-symbol">♫</div><h3>Add a sound</h3><p>Upload an uncompressed PCM WAV file. Maximum 10 MB per sound, 64 sounds and 100 MB total.</p><input id="soundUpload" type="file" accept=".wav,audio/wav"><label class="button button-primary upload-button" for="soundUpload">Choose WAV file</label><progress id="uploadProgress" class="upload-progress" max="100" value="0" hidden aria-label="WAV upload progress"></progress><div id="uploadStatus" class="hint" role="status" aria-live="polite" aria-atomic="true">MP3 and OGG conversion is not included in this lightweight build.</div></article>
+          <article class="panel library-panel"><div class="panel-heading"><div><span class="eyebrow">ON THIS COMPUTER</span><h3>Your sound library</h3></div><span class="count-pill" id="soundCount">0 sounds</span></div><p class="hint sound-preview-help">Preview plays a sound once without changing your selected sound, schedule or playback totals. Previews still respect pause, quiet hours and single-playback protection.</p><div id="soundList" class="sound-list"><div class="empty-state">No sounds found.</div></div></article>
         </div>
       </section>
 
@@ -115,16 +190,25 @@
         <div class="form-footer"><span>Effects are local to the computer playing the sound.</span><button class="button button-primary" id="saveEffects">Save effects</button></div>
       </section>
 
+      <section class="view" id="view-startup">
+        <div class="section-intro"><div class="eyebrow">WINDOWS PREFERENCE</div><h2>Startup behaviour</h2><p>Choose whether FartClock launches automatically after you sign in to this Windows account.</p></div>
+        <article class="panel setting-card">
+          <div class="setting-title"><div class="setting-icon">↗</div><div><h3>Start with Windows</h3><p>Launch FartClock quietly in the notification area after sign-in.</p></div><label class="switch"><input id="startupEnabled" aria-label="Start FartClock when I sign in to Windows" type="checkbox" disabled><span></span></label></div>
+          <div id="startupStatus" class="info-note" role="status" aria-live="polite" aria-atomic="true">Loading startup preference…</div>
+          <div class="hint">Turning this off does not close FartClock now. It only prevents automatic launch at your next sign-in.</div>
+        </article>
+      </section>
+
       <section class="view" id="view-updates">
         <div class="section-intro"><div class="eyebrow">MAINTENANCE</div><h2>Keep FartClock fresh.</h2><p>Updates are downloaded from the project release feed and verified with SHA-256 before installation.</p></div>
-        <article class="panel update-card"><div class="update-icon">↻</div><div class="update-copy"><span class="eyebrow">INSTALLED VERSION</span><h3 id="installedVersion">Checking…</h3><p id="updateStatus" role="status" aria-live="polite" aria-atomic="true">Check the release feed for a newer version.</p><div class="update-actions"><button class="button button-primary" id="checkUpdates">Check for updates</button><button class="button button-outline" id="installUpdate" disabled>Download & install</button></div></div></article>
+        <article class="panel update-card"><div class="update-icon">↻</div><div class="update-copy"><span class="eyebrow">INSTALLED VERSION</span><h3 id="installedVersion">Checking…</h3><p id="updateStatus" role="status" aria-live="polite" aria-atomic="true">Check the release feed for a newer version.</p><div class="update-actions"><button class="button button-primary" id="checkUpdates">Check for updates</button><button class="button button-outline" id="installUpdate" disabled>Download & install</button><button class="button button-outline" id="cancelUpdateInstall" type="button" hidden>Cancel download</button></div></div></article>
         <div class="settings-grid update-settings"><article class="panel setting-card"><h3>Update checks</h3><p>Choose manual checks, startup checks with confirmation, or automatic verified installation at startup. Automatic installation is optional and should only be enabled if you are comfortable with silent app restarts.</p><div class="form-row"><label for="updateMode">Update behaviour</label><select id="updateMode" class="select-input"><option value="manual">Manual only</option><option value="startup">Check at startup · ask before installing</option><option value="auto">Check and automatically install at startup</option></select></div></article><article class="panel setting-card"><h3>Release channel</h3><p>Preview builds can be less stable than normal releases.</p><div class="form-row"><label for="updateChannel">Channel</label><select id="updateChannel" class="select-input"><option value="stable">Stable</option><option value="preview">Preview</option></select></div></article></div>
         <div class="form-footer"><span>Every installer is checked against its published SHA-256 digest before launch. Automatic installation only runs when you explicitly select it above.</span><button class="button button-primary" id="saveUpdates">Save update preferences</button></div>
       </section>
 
       <section class="view" id="view-activity">
         <div class="section-intro"><div class="eyebrow">LOCAL EVENT LOG</div><h2>What happened?</h2><p>A short rolling history stored in memory. It is cleared when FartClock exits.</p></div>
-        <article class="panel"><div class="panel-heading"><div><span class="eyebrow">RECENT EVENTS</span><h3>Last 60 events</h3></div><button class="button button-outline" id="refreshActivity">Refresh</button></div><div id="allEvents" class="event-list full-events"><div class="empty-state">Nothing to report.</div></div></article>
+        <article class="panel"><div class="panel-heading"><div><span class="eyebrow">RECENT EVENTS</span><h3>Last 60 events</h3></div><div class="panel-actions"><button class="button button-outline" id="clearActivity" type="button" hidden>Clear history</button><button class="button button-outline" id="exportDiagnostics" type="button">Export diagnostics</button><button class="button button-outline" id="refreshActivity" type="button">Refresh</button></div></div><div id="allEvents" class="event-list full-events"><div class="empty-state">Nothing to report.</div></div></article>
       </section>
 
       <section class="view" id="view-devices">
@@ -132,7 +216,8 @@
         <div class="settings-grid">
           <article class="panel setting-card">
             <div class="setting-title"><div class="setting-icon">⌑</div><div><h3>Remote control</h3><p>New installations start with remote access disabled.</p></div><label class="switch"><input id="remoteControlEnabled" aria-label="Enable remote controller access" type="checkbox" disabled><span></span></label></div>
-            <p class="security-note" id="remoteControlUnavailable" role="status">Remote controller access is disabled because this build serves plain HTTP. Pairing, credential delivery and remote API requests are rejected over HTTP. HTTPS support is required before remote control can be enabled.</p>
+            <p class="security-note" id="remoteControlUnavailable" role="status">The host's dedicated HTTPS controller service (TCP 47823) is unavailable. The local dashboard remains on HTTP; remote pairing and commands stay disabled until the secure service starts.</p>
+            <p class="security-note" id="tlsIdentityFingerprint" hidden></p>
             <div id="trustStoreWarning" class="info-note" role="status" aria-live="polite" aria-atomic="true" hidden><b>Trust store needs attention.</b> Remote control is disabled until the local trust data is reset.</div>
             <div class="form-footer"><span>Turning this off immediately blocks all remote sessions. Paired devices remain listed until revoked.</span><button class="button button-primary" id="saveRemoteControl" disabled>Save setting</button></div>
             <button class="button button-outline" id="resetTrustStore" hidden>Reset trust store</button>
@@ -143,7 +228,8 @@
             <div id="pendingPairings" class="device-list"><div class="empty-state">No pending requests.</div></div>
           </article>
           <article class="panel setting-card wide">
-            <div class="panel-heading"><div><span class="eyebrow">APPROVED CONTROLLERS</span><h3>Paired devices</h3></div><button class="button button-outline" id="revokeAllDevices">Revoke all</button></div>
+            <div class="panel-heading"><div><span class="eyebrow">APPROVED CONTROLLERS</span><h3>Paired devices</h3></div><button class="button button-outline" id="revokeAllDevices" type="button" disabled title="There are no paired devices to revoke.">Revoke all</button></div>
+            <p class="device-presence-note">Last-seen times show the most recent authenticated request. They are not a live connection indicator.</p>
             <div id="controllerList" class="device-list"><div class="empty-state">No paired devices.</div></div>
           </article>
         </div>

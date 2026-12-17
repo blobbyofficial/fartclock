@@ -20,7 +20,6 @@ $setup = Remove-InnoComments (Get-InnoSection 'Setup')
 $files = Remove-InnoComments (Get-InnoSection 'Files')
 $components = Remove-InnoComments (Get-InnoSection 'Components')
 $icons = Remove-InnoComments (Get-InnoSection 'Icons')
-$registry = Remove-InnoComments (Get-InnoSection 'Registry')
 $run = Remove-InnoComments (Get-InnoSection 'Run')
 $installDelete = Remove-InnoComments (Get-InnoSection 'InstallDelete')
 $uninstallDelete = Remove-InnoComments (Get-InnoSection 'UninstallDelete')
@@ -77,10 +76,19 @@ if ($iconEntries.Count -ne 1 -or $iconEntries[0] -ne '{group}\FartClock') {
     throw 'Victim Setup must create only the FartClock Start Menu shortcut; Finder must remain separate.'
 }
 
-if ($registry -notmatch 'Software\\Microsoft\\Windows\\CurrentVersion\\Run' -or
-    $registry -notmatch 'ValueName:\s*"FartClock"' -or
-    $registry -notmatch 'uninsdeletevalue') {
-    throw 'Installer must register the per-user Run entry and remove it on uninstall.'
+if ($code -notmatch 'CreateInputOptionPage\(wpSelectComponents' -or
+    $code -notmatch 'StartupOptionsPage\.Add\(''Start FartClock automatically when I sign in to Windows''\)' -or
+    $code -notmatch 'RegKeyExists\(HKCU,\s*PreviousInstallKey\)' -or
+    $code -notmatch 'RegValueExists\(HKCU,\s*StartupRunKey,\s*''FartClock''\)') {
+    throw 'Installer must provide a startup options page that preserves the existing per-user preference on upgrades.'
+}
+if ($code -notmatch 'StartupOptionsPage\.Values\[0\]\s*:=\s*True' -or
+    $code -notmatch 'RegWriteStringValue\(HKCU,\s*StartupRunKey,\s*''FartClock''') {
+    throw 'New installations must default to startup enabled and save the selected Run entry.'
+}
+if ($code -notmatch 'RegDeleteValue\(HKCU,\s*StartupRunKey,\s*''FartClock''\)' -or
+    $code -notmatch 'CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\)') {
+    throw 'Installer must remove only FartClock''s startup value when disabled or uninstalled.'
 }
 if ($run -notmatch 'Parameters:\s*"--background"') {
     throw 'Installer must launch the host in the tray.'
@@ -101,13 +109,29 @@ if ($installDelete -notmatch 'FartClock-Finder\.exe' -or
 }
 
 $uninstallDeleteNames = @([regex]::Matches($uninstallDelete, '(?i)\bName:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
-if ($uninstallDeleteNames.Count -ne 1 -or $uninstallDeleteNames[0] -ne '{app}\*.old') {
-    throw 'Ordinary uninstall may only remove stale .old update backups; user settings and uploaded sounds must be preserved.'
+$expectedUninstallDeleteNames = @('{app}\*.old', '{app}\FartClock.exe.rollback')
+if ($uninstallDeleteNames.Count -ne $expectedUninstallDeleteNames.Count -or
+    @($expectedUninstallDeleteNames | Where-Object { $uninstallDeleteNames -notcontains $_ }).Count -ne 0) {
+    throw 'Ordinary uninstall may only remove stale .old files and the known FartClock rollback executable; user settings and uploaded sounds must be preserved.'
 }
 if ($code -notmatch 'function InitializeUninstall\(\): Boolean;' -or
     $code -notmatch 'CheckForMutexes\(''FartClock\.SingleInstance''\)' -or
     $code -notmatch 'SuppressibleMsgBox\(') {
     throw 'Uninstall must refuse to remove files while the host process is running and suppress the warning safely in silent mode.'
+}
+if ($code -notmatch 'function IsPurgeUserDataRequested\(\): Boolean;' -or
+    $code -notmatch 'CompareText\(ParamStr\(I\),\s*''/PURGEUSERDATA''\)\s*=\s*0' -or
+    $code -notmatch 'MB_YESNO or MB_DEFBUTTON2, IDNO' -or
+    $code -notmatch 'RemoveUserData := RemoveUserDataResponse = IDYES') {
+    throw 'Interactive uninstall must offer optional user-data cleanup with No as the safe default; silent uninstall must preserve data.'
+}
+if ($code -notmatch "UserDataPath := ExpandConstant\('\{userappdata\}\\FartClock'\)" -or
+    $code -notmatch 'DelTree\(UserDataPath, True, True, True\)' -or
+    $code -notmatch 'CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\)[\s\S]*?CurUninstallStep = usPostUninstall\) and RemoveUserData') {
+    throw 'Optional data cleanup must be restricted to the exact per-user %APPDATA%\FartClock directory.'
+}
+if ([regex]::Matches($code, 'DelTree\(').Count -ne 1) {
+    throw 'Installer must not add any additional recursive deletion target.'
 }
 
 $hostInstance = Get-Content 'internal/platform/windows/instance_windows.go' -Raw

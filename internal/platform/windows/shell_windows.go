@@ -80,3 +80,11 @@ func CopyText(value string) error {
 	// Windows owns the HGLOBAL after SetClipboardData succeeds.
 	return nil
 }
+
+func ShowMessage(message, title string) {
+	text, _ := syscall.UTF16PtrFromString(message)
+	caption, _ := syscall.UTF16PtrFromString(title)
+	clipUser32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(caption)), 0x10)
+	runtime.KeepAlive(text)
+	runtime.KeepAlive(caption)
+}

@@ -1,6 +1,8 @@
 package core
 
 import (
+	"bytes"
+	"encoding/binary"
 	"errors"
 	"os"
 	"path/filepath"
@@ -164,9 +166,15 @@ func TestPreviewDoesNotConsumeScheduleQuota(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("preview player was not called")
 	}
-	deadline := time.Now().Add(time.Second)
-	for m.State().Playing && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
+	done := make(chan struct{})
+	go func() {
+		m.playbackWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("preview worker did not finish after the backend panic")
 	}
 	state := m.State()
 	if state.TotalFarts != 0 || state.FartsThisHour != 0 {
@@ -1296,4 +1304,426 @@ func TestInputTriggerDebouncesDuplicateHookEvents(t *testing.T) {
 	if got := calls.Load(); got != 2 {
 		t.Fatalf("input after debounce window called player %d times, want 2", got)
 	}
+}
+
+
+func makeWAVDurationFixture(format uint16, data []byte, dataFirst, includeOddChunk bool) []byte {
+	var chunks bytes.Buffer
+	writeChunk := func(name string, contents []byte) {
+		chunks.WriteString(name)
+		_ = binary.Write(&chunks, binary.LittleEndian, uint32(len(contents)))
+		_, _ = chunks.Write(contents)
+		if len(contents)%2 != 0 {
+			_ = chunks.WriteByte(0)
+		}
+	}
+	formatChunk := make([]byte, 16)
+	binary.LittleEndian.PutUint16(formatChunk[0:2], format)
+	binary.LittleEndian.PutUint16(formatChunk[2:4], 1)
+	binary.LittleEndian.PutUint32(formatChunk[4:8], 8000)
+	binary.LittleEndian.PutUint32(formatChunk[8:12], 16000)
+	binary.LittleEndian.PutUint16(formatChunk[12:14], 2)
+	binary.LittleEndian.PutUint16(formatChunk[14:16], 16)
+
+	if includeOddChunk {
+		writeChunk("JUNK", []byte{1, 2, 3})
+	}
+	if dataFirst {
+		writeChunk("data", data)
+		writeChunk("fmt ", formatChunk)
+	} else {
+		writeChunk("fmt ", formatChunk)
+		writeChunk("data", data)
+	}
+
+	var wav bytes.Buffer
+	wav.WriteString("RIFF")
+	_ = binary.Write(&wav, binary.LittleEndian, uint32(4+chunks.Len()))
+	wav.WriteString("WAVE")
+	_, _ = wav.Write(chunks.Bytes())
+	return wav.Bytes()
+}
+
+func TestWAVDurationReadsPCMMetadataAndHandlesChunkOrder(t *testing.T) {
+	cases := []struct {
+		name string
+		dataFirst bool
+		oddChunk bool
+	}{
+		{name: "format before data"},
+		{name: "data before format", dataFirst: true},
+		{name: "odd-sized metadata chunk", oddChunk: true},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			filename := filepath.Join(t.TempDir(), "sound.wav")
+			fixture := makeWAVDurationFixture(1, make([]byte, 16000), test.dataFirst, test.oddChunk)
+			if err := os.WriteFile(filename, fixture, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := wavDurationMilliseconds(filename); got != 1000 {
+				t.Fatalf("WAV duration=%d ms, want 1000 ms", got)
+			}
+		})
+	}
+}
+
+func TestWAVDurationOmitsUnsupportedOrMalformedAudio(t *testing.T) {
+	cases := []struct {
+		name string
+		data []byte
+	}{
+		{name: "compressed format", data: makeWAVDurationFixture(3, make([]byte, 16000), false, false)},
+		{name: "truncated data", data: makeWAVDurationFixture(1, make([]byte, 16000), false, false)[:50]},
+		{name: "not RIFF", data: []byte("not a wave file")},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			filename := filepath.Join(t.TempDir(), "sound.wav")
+			if err := os.WriteFile(filename, test.data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if got := wavDurationMilliseconds(filename); got != 0 {
+				t.Fatalf("unsupported/malformed WAV returned %d ms, want 0", got)
+			}
+		})
+	}
+}
+
+func TestStateIncludesWAVDurationWhenAvailable(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	filename := filepath.Join(sounds, "known-duration.wav")
+	if err := os.WriteFile(filename, makeWAVDurationFixture(1, make([]byte, 16000), false, false), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	for _, sound := range manager.State().Sounds {
+		if sound.Name == "known-duration.wav" {
+			if sound.DurationMS != 1000 {
+				t.Fatalf("state duration=%d ms, want 1000 ms", sound.DurationMS)
+			}
+			return
+		}
+	}
+	t.Fatal("sound with a valid WAV duration was not included in state")
+}
+
+
+
+func TestPlaybackActivityIncludesSourceSoundOutcomeAndController(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finish := func() { releaseOnce.Do(func() { close(release) }) }
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		close(started)
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		finish()
+		m.Close()
+	})
+
+	original := PlaybackAttribution{
+		Source: "remote", Trigger: "Remote play", ControllerName: "Kitchen tablet",
+	}
+	if err := m.PlayWithAttribution(original); err != nil {
+		t.Fatalf("remote playback rejected: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("remote playback did not reach the audio player")
+	}
+
+	other := PlaybackAttribution{
+		Source: "remote", Trigger: "Remote play", ControllerName: "Office laptop",
+	}
+	if err := m.PlayWithAttribution(other); !errors.Is(err, ErrPlaybackBusy) {
+		t.Fatalf("second remote request returned %v, want ErrPlaybackBusy", err)
+	}
+
+	state := m.State()
+	var sawStarted, sawBlocked bool
+	for _, event := range state.Events {
+		if event.Result == "started" && event.Source == "remote" {
+			sawStarted = true
+			if event.Trigger != "Remote play" || event.Sound != "default.wav" ||
+				event.ControllerName != "Kitchen tablet" {
+				t.Fatalf("started playback attribution is incomplete: %#v", event)
+			}
+		}
+		if event.Result == "blocked" && event.Source == "remote" {
+			sawBlocked = true
+			if event.ControllerName != "Office laptop" || event.Sound != "default.wav" ||
+				event.Reason != "Another sound was already playing" {
+				t.Fatalf("blocked playback attribution is incomplete: %#v", event)
+			}
+		}
+	}
+	if !sawStarted || !sawBlocked {
+		t.Fatalf("activity log missing start or blocked outcome: started=%v blocked=%v events=%#v", sawStarted, sawBlocked, state.Events)
+	}
+
+	finish()
+	deadline := time.Now().Add(time.Second)
+	for m.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if m.State().Playing {
+		t.Fatal("playback did not finish after the player was released")
+	}
+	for _, event := range m.State().Events {
+		if event.Result == "completed" && event.Source == "remote" {
+			if event.Trigger != "Remote play" || event.Sound != "default.wav" ||
+				event.ControllerName != "Kitchen tablet" {
+				t.Fatalf("completed playback attribution is incomplete: %#v", event)
+			}
+			return
+		}
+	}
+	t.Fatal("completed remote playback event was not recorded")
+}
+
+func TestInputPlaybackActivityRecordsTriggerWithoutForegroundApp(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.KeyboardEnabled = true
+	settings.KeyboardKey = "F8"
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	m.HandleInput("keyboard", "F8", "private-browser.exe")
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, event := range m.State().Events {
+			if event.Result == "completed" && event.Source == "keyboard" {
+				if event.Trigger != "Keyboard · F8" || event.Sound != "default.wav" {
+					t.Fatalf("keyboard activity metadata is incomplete: %#v", event)
+				}
+				if strings.Contains(event.Message, "private-browser.exe") ||
+					strings.Contains(event.Reason, "private-browser.exe") {
+					t.Fatalf("foreground application leaked into activity history: %#v", event)
+				}
+				return
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("keyboard playback activity was not completed")
+}
+
+func TestLocalPlaybackAttributionCannotIncludeRemoteControllerName(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m, err := New(filepath.Join(dir, "settings.json"), sounds, "test", config.Defaults(), func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+
+	if err := m.PlayWithAttribution(PlaybackAttribution{
+		Source: "dashboard", Trigger: "Dashboard play", ControllerName: "Spoofed controller",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, event := range m.State().Events {
+			if event.Result == "started" && event.Source == "dashboard" {
+				if event.ControllerName != "" {
+					t.Fatalf("local dashboard event accepted a remote controller name: %#v", event)
+				}
+				return
+			}
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("local playback start event was not recorded")
+}
+
+
+func TestStartupTriggerRequiresOptInAndManualLaunchSetting(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	var playerCalls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		playerCalls.Add(1)
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	if err := manager.HandleStartupTrigger(true); err != nil {
+		t.Fatal(err)
+	}
+	if playerCalls.Load() != 0 {
+		t.Fatal("startup trigger played while disabled by default")
+	}
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled:true}
+	if err := manager.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.HandleStartupTrigger(false); err != nil {
+		t.Fatal(err)
+	}
+	if playerCalls.Load() != 0 {
+		t.Fatal("manual launch played without its separate opt-in")
+	}
+	if err := manager.HandleStartupTrigger(true); err != nil {
+		t.Fatal(err)
+	}
+	waitForStartupPlayback := func(want uint64) {
+		t.Helper()
+		deadline := time.Now().Add(time.Second)
+		for manager.State().TotalFarts < want && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if got := manager.State().TotalFarts; got != want {
+			t.Fatalf("completed playback count=%d, want %d", got, want)
+		}
+	}
+	waitForStartupPlayback(1)
+	manual := settings.EventTriggers[config.EventTriggerManualLaunch]
+	manual.Enabled = true
+	settings.EventTriggers[config.EventTriggerManualLaunch] = manual
+	if err := manager.UpdateSettings(settings); err != nil {
+		t.Fatal(err)
+	}
+	if err := manager.HandleStartupTrigger(false); err != nil {
+		t.Fatal(err)
+	}
+	waitForStartupPlayback(2)
+	var windowsStartupEvent, manualStartupEvent bool
+	for _, event := range manager.State().Events {
+		if event.Result != "completed" || event.Source != "system" {
+			continue
+		}
+		switch event.Trigger {
+		case "Windows startup":
+			windowsStartupEvent = true
+		case "Manual application launch":
+			manualStartupEvent = true
+		}
+	}
+	if !windowsStartupEvent || !manualStartupEvent {
+		t.Fatalf("startup events missing distinct attribution: windows=%t manual=%t",
+			windowsStartupEvent, manualStartupEvent)
+	}
+}
+
+func TestStartupTriggerEligibilityUsesCurrentSettings(t *testing.T) {
+	settings := config.Defaults()
+	if inputTriggerEnabled(settings, "event", config.EventTriggerWindowsStartup) ||
+		inputTriggerEnabled(settings, "event", config.EventTriggerManualLaunch) {
+		t.Fatal("startup event trigger must be disabled by default")
+	}
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled:true}
+	if !inputTriggerEnabled(settings, "event", config.EventTriggerWindowsStartup) {
+		t.Fatal("enabled Windows startup trigger was not eligible")
+	}
+	if inputTriggerEnabled(settings, "event", config.EventTriggerManualLaunch) {
+		t.Fatal("manual launches should remain disabled until explicitly opted in")
+	}
+	settings.EventTriggers[config.EventTriggerManualLaunch] = config.EventTriggerSettings{Enabled:true}
+	if !inputTriggerEnabled(settings, "event", config.EventTriggerManualLaunch) {
+		t.Fatal("explicitly enabled manual-launch trigger was not eligible")
+	}
+	settings.Enabled = false
+	if inputTriggerEnabled(settings, "event", config.EventTriggerWindowsStartup) {
+		t.Fatal("master disable must override the startup trigger")
+	}
+}
+
+
+func TestEventTriggerUsesPerTriggerSoundAndCooldown(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil { t.Fatal(err) }
+	for _, name := range []string{"default.wav", "startup.wav"} {
+		if err := os.WriteFile(filepath.Join(sounds, name), []byte("test"), 0o600); err != nil { t.Fatal(err) }
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{
+		Enabled:true, Sound:"startup.wav", CooldownSeconds:120,
+	}
+	calls := make(chan string, 4)
+	manager, err := New(filepath.Join(dir,"settings.json"),sounds,"test",settings,func(path string,_ bool) error {
+		calls <- filepath.Base(path)
+		return nil
+	},nil)
+	if err != nil { t.Fatal(err) }
+	defer manager.Close()
+	if err := manager.HandleEventTrigger(config.EventTriggerWindowsStartup); err != nil { t.Fatal(err) }
+	select {
+	case name := <-calls:
+		if name != "startup.wav" { t.Fatalf("trigger sound=%q, want startup.wav",name) }
+	case <-time.After(time.Second):
+		t.Fatal("startup trigger did not reach the player")
+	}
+	deadline:=time.Now().Add(time.Second)
+	for manager.State().TotalFarts==0 && time.Now().Before(deadline) { time.Sleep(time.Millisecond) }
+	if manager.State().TotalFarts!=1 { t.Fatal("startup trigger did not complete") }
+	if err:=manager.HandleEventTrigger(config.EventTriggerWindowsStartup); err==nil || err.Error()!="trigger cooldown is active" {
+		t.Fatalf("second startup trigger error=%v; want per-trigger cooldown",err)
+	}
+	if manager.State().TotalFarts!=1 { t.Fatal("per-trigger cooldown did not block the second playback") }
 }

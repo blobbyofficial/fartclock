@@ -1,28 +1,47 @@
 package core
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 	"time"
 
 	"github.com/blobbyofficial/fartclock/internal/config"
 )
 
 type Event struct {
-	At      time.Time `json:"at"`
-	Kind    string    `json:"kind"`
-	Message string    `json:"message"`
+	At             time.Time `json:"at"`
+	Kind           string    `json:"kind"`
+	Message        string    `json:"message"`
+	Source         string    `json:"source,omitempty"`
+	Trigger        string    `json:"trigger,omitempty"`
+	Sound          string    `json:"sound,omitempty"`
+	Result         string    `json:"result,omitempty"`
+	Reason         string    `json:"reason,omitempty"`
+	ControllerName string    `json:"controllerName,omitempty"`
+}
+
+// PlaybackAttribution contains only the user-facing origin of a playback
+// request. It deliberately excludes controller IDs, credentials, IP addresses
+// and foreground application names.
+type PlaybackAttribution struct {
+	Source         string
+	Trigger        string
+	ControllerName string
 }
 
 type Sound struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	Name       string `json:"name"`
+	Size       int64  `json:"size"`
+	DurationMS int64  `json:"durationMs,omitempty"`
 }
 
 type State struct {
@@ -72,6 +91,7 @@ type Manager struct {
 	played          []time.Time
 	events          []Event
 	lastInput       time.Time
+	lastTriggerPlayback map[string]time.Time
 	wake            chan struct{}
 	stop            chan struct{}
 	stopped         chan struct{}
@@ -88,7 +108,7 @@ func New(settingsPath, soundDir, version string, initial config.Settings, player
 	if player == nil {
 		player = func(string, bool) error { return errors.New("audio playback is unavailable on this platform") }
 	}
-	m := &Manager{settings: initial, settingsPath: settingsPath, soundDir: soundDir, version: version,
+	m := &Manager{settings: initial, lastTriggerPlayback: make(map[string]time.Time), settingsPath: settingsPath, soundDir: soundDir, version: version,
 		player: player, effect: effect, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{}), playbackDone: make(chan struct{}, 1)}
 	m.addEventLocked("system", "FartClock started")
 	go m.scheduler()
@@ -116,6 +136,10 @@ func (m *Manager) UpdateSettings(next config.Settings) error {
 }
 
 func (m *Manager) writeSettings(next config.Settings, event string) error {
+	// Older open dashboard tabs may POST a settings object without the newer
+	// eventTriggers map. Refill disabled defaults and migrate legacy fields so
+	// a routine settings save cannot erase event-trigger configuration.
+	next.MigrateEventTriggers()
 	if err := next.Validate(); err != nil {
 		return err
 	}
@@ -194,20 +218,130 @@ func pauseMessage(d time.Duration) string {
 	return "Farts paused for " + d.Round(time.Minute).String()
 }
 
-func (m *Manager) Play(reason string) error { return m.play(reason, false, false) }
-
 func (m *Manager) play(reason string, bypassMaster, bypassRateLimits bool) error {
-	return m.playWithPolicy(reason, bypassMaster, bypassRateLimits, false, nil)
+	return m.playWithPolicy(PlaybackAttribution{Source: "manual", Trigger: reason}, bypassMaster, bypassRateLimits, false, nil)
+}
+
+func (m *Manager) Play(reason string) error {
+	source := "manual"
+	trigger := cleanActivityLabel(reason, 64)
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "dashboard":
+		source = "dashboard"
+		trigger = "Dashboard play"
+	case "tray double-click":
+		source = "tray"
+		trigger = "Tray double-click"
+	case "scheduled":
+		source = "schedule"
+		trigger = "Schedule"
+	}
+	return m.PlayWithAttribution(PlaybackAttribution{Source: source, Trigger: trigger})
+}
+
+// PlayWithAttribution starts a normal playback and records its trusted origin.
+// Remote callers must receive attribution from the server's authenticated
+// request context; callers must never copy it from request JSON or headers.
+func (m *Manager) PlayWithAttribution(attribution PlaybackAttribution) error {
+	return m.playWithPolicy(normalizePlaybackAttribution(attribution), false, false, false, nil)
 }
 
 func (m *Manager) playScheduled() error {
-	return m.playWithPolicy("scheduled", false, true, true, nil)
+	return m.playWithPolicy(PlaybackAttribution{Source: "schedule", Trigger: "Schedule"}, false, true, true, nil)
 }
 
 type inputTrigger struct {
 	kind          string
 	key           string
 	foregroundApp string
+}
+
+func triggerSettingsID(trigger *inputTrigger) string {
+	if trigger == nil { return "" }
+	switch strings.ToLower(trigger.kind) {
+	case "keyboard": return config.EventTriggerKeyboard
+	case "mouse": return config.EventTriggerMouse
+	case "event": return strings.TrimSpace(trigger.key)
+	default: return ""
+	}
+}
+
+func eventTriggerActivityLabel(id string) string {
+	switch id {
+	case config.EventTriggerWindowsStartup: return "Windows startup"
+	case config.EventTriggerManualLaunch: return "Manual application launch"
+	case config.EventTriggerUserSignIn: return "Windows user sign-in"
+	case config.EventTriggerSessionUnlock: return "Windows session unlock"
+	case config.EventTriggerSessionLock: return "Windows session lock"
+	case config.EventTriggerSessionEnding: return "Windows session ending"
+	case config.EventTriggerIdle: return "Computer idle"
+	case config.EventTriggerActivityResumed: return "Activity resumed"
+	case config.EventTriggerApplicationStart: return "Selected application started"
+	case config.EventTriggerApplicationExit: return "Selected application exited"
+	default: return "System event"
+	}
+}
+
+func normalizePlaybackAttribution(attribution PlaybackAttribution) PlaybackAttribution {
+	source := strings.ToLower(strings.TrimSpace(attribution.Source))
+	switch source {
+	case "dashboard", "tray", "schedule", "keyboard", "mouse", "system", "remote", "manual":
+	default:
+		source = "manual"
+	}
+	attribution.Source = source
+	attribution.Trigger = cleanActivityLabel(attribution.Trigger, 64)
+	if attribution.Trigger == "" {
+		switch source {
+		case "dashboard":
+			attribution.Trigger = "Dashboard play"
+		case "tray":
+			attribution.Trigger = "Tray play"
+		case "schedule":
+			attribution.Trigger = "Schedule"
+		case "keyboard":
+			attribution.Trigger = "Keyboard"
+		case "mouse":
+			attribution.Trigger = "Mouse"
+		case "remote":
+			attribution.Trigger = "Remote play"
+		default:
+			attribution.Trigger = "Manual play"
+		}
+	}
+	if source == "remote" {
+		attribution.ControllerName = cleanActivityLabel(attribution.ControllerName, 48)
+		if attribution.ControllerName == "" {
+			attribution.ControllerName = "Unnamed paired device"
+		}
+	} else {
+		attribution.ControllerName = ""
+	}
+	return attribution
+}
+
+func cleanActivityLabel(value string, maxRunes int) string {
+	value = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, value))
+	runes := []rune(value)
+	if len(runes) > maxRunes {
+		value = string(runes[:maxRunes])
+	}
+	return strings.TrimSpace(value)
+}
+
+func (m *Manager) addPlaybackEventLocked(kind, message string, attribution PlaybackAttribution, sound, result, reason string) {
+	attribution = normalizePlaybackAttribution(attribution)
+	m.addStructuredEventLocked(Event{
+		At: time.Now(), Kind: kind, Message: message,
+		Source: attribution.Source, Trigger: attribution.Trigger,
+		Sound: cleanActivityLabel(sound, 96), Result: result,
+		Reason: cleanActivityLabel(reason, 160), ControllerName: attribution.ControllerName,
+	})
 }
 
 // runVisualEffect isolates optional desktop effects from the audio lifecycle.
@@ -241,39 +375,69 @@ func (m *Manager) runVisualEffect(settings config.Settings) {
 	m.effect(settings)
 }
 
-func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, scheduled bool, trigger *inputTrigger) error {
+func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, bypassRateLimits, scheduled bool, trigger *inputTrigger) error {
+	attribution = normalizePlaybackAttribution(attribution)
 	now := time.Now()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return errors.New("FartClock is shutting down")
 	}
+
 	// Input eligibility and the playback reservation share this lock. Checking
 	// settings in HandleInput and then calling Play separately allowed an input
 	// event already queued by Windows to slip through after its trigger was
 	// disabled.
+	triggerID := triggerSettingsID(trigger)
 	if trigger != nil {
-		if !inputTriggerEnabled(m.settings, trigger.kind, trigger.key) {
+		kind := strings.ToLower(strings.TrimSpace(trigger.kind))
+		if !inputTriggerEnabled(m.settings, kind, trigger.key) {
 			m.mu.Unlock()
 			return nil
 		}
-		switch m.settings.TriggerScope {
-		case "global":
-		case "foreground":
-			if !inputForegroundAllowed(m.settings, trigger.foregroundApp) {
+		switch kind {
+		case "keyboard", "mouse":
+			switch m.settings.TriggerScope {
+			case "global":
+			case "foreground":
+				if !inputForegroundAllowed(m.settings, trigger.foregroundApp) {
+					m.mu.Unlock()
+					return nil
+				}
+			default:
 				m.mu.Unlock()
 				return nil
 			}
+			if !m.lastInput.IsZero() && now.Sub(m.lastInput) < 700*time.Millisecond {
+				m.mu.Unlock()
+				return nil
+			}
+			m.lastInput = now
+			attribution.Source = kind
+			if kind == "keyboard" {
+				attribution.Trigger = "Keyboard"
+				if key := cleanActivityLabel(trigger.key, 24); key != "" {
+					attribution.Trigger += " · " + key
+				}
+			} else {
+				attribution.Trigger = "Mouse"
+				if button := cleanActivityLabel(trigger.key, 24); button != "" {
+					attribution.Trigger += " · " + button
+				}
+			}
+		case "event":
+			attribution.Source = "system"
+			attribution.Trigger = eventTriggerActivityLabel(trigger.key)
 		default:
 			m.mu.Unlock()
 			return nil
 		}
-		if !m.lastInput.IsZero() && now.Sub(m.lastInput) < 700*time.Millisecond {
-			m.mu.Unlock()
-			return nil
-		}
-		m.lastInput = now
+		attribution = normalizePlaybackAttribution(attribution)
 	}
+
+	name := m.settings.CurrentSound
+	triggerSettings := m.settings.EventTriggers[triggerID]
+	if triggerSettings.Sound != "" { name = triggerSettings.Sound }
 	if scheduled {
 		// A timer can expire while a settings writer holds m.mu. The writer
 		// queues wake before releasing this lock, but the scheduler may already
@@ -287,18 +451,19 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 			return nil
 		default:
 		}
-		// A scheduled tick is a one-shot opportunity. Skip it while the
-		// scheduler, master switch, pause or quiet hours block playback.
+		// A scheduled tick is a one-shot opportunity. Settings, pause and
+		// quiet-hours overrides are intentionally silent; only an overlap with
+		// an already-playing sound creates the bounded "skipped" Activity entry.
 		if !m.settings.HourlyEnabled || !m.settings.Enabled ||
 			(!m.pauseUntil.IsZero() && now.Before(m.pauseUntil)) || m.isQuietLocked(now) {
 			m.mu.Unlock()
 			return nil
 		}
 		if m.playing {
-			// Retain a useful activity record without generating one event for
-			// every tick when the configured interval is very short.
+			// Retain one useful activity record rather than generating one event
+			// for every tick while the current sound is playing.
 			if !m.scheduledSkipLoggedForCurrentPlayback {
-				m.addEventLocked("blocked", "Scheduled playback skipped because a sound is already playing")
+				m.addPlaybackEventLocked("blocked", "Scheduled playback skipped because a sound is already playing", attribution, name, "skipped", "Another sound was already playing")
 				m.scheduledSkipLoggedForCurrentPlayback = true
 			}
 			m.mu.Unlock()
@@ -306,51 +471,65 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 		}
 	} else {
 		if !m.settings.Enabled && !bypassMaster {
-			m.addEventLocked("blocked", "Playback blocked: farting is disabled")
+			m.addPlaybackEventLocked("blocked", "Playback blocked", attribution, name, "blocked", "FartClock is disabled")
 			m.mu.Unlock()
 			return errors.New("farting is disabled")
 		}
 		if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
+			m.addPlaybackEventLocked("blocked", "Playback blocked", attribution, name, "blocked", "Playback is paused")
 			m.mu.Unlock()
 			return errors.New("farting is temporarily paused")
 		}
 		if m.isQuietLocked(now) {
-			m.addEventLocked("blocked", "Playback blocked by quiet hours")
+			m.addPlaybackEventLocked("blocked", "Playback blocked", attribution, name, "blocked", "Quiet hours are active")
 			m.mu.Unlock()
 			return errors.New("quiet hours are active")
 		}
 		if m.playing {
-			m.addEventLocked("blocked", "Playback request rejected: a sound is already playing")
+			m.addPlaybackEventLocked("blocked", "Playback request rejected", attribution, name, "blocked", "Another sound was already playing")
 			m.mu.Unlock()
 			return ErrPlaybackBusy
 		}
 	}
+
 	m.trimPlayedLocked(now)
 	// These two controls intentionally govern manual and input-triggered
 	// playback only. The schedule interval is the user's chosen timing and
 	// must not be silently overridden by a separate cooldown or hourly cap.
 	if !bypassRateLimits {
 		if !m.lastPlayed.IsZero() && now.Sub(m.lastPlayed) < time.Duration(m.settings.CooldownSeconds)*time.Second {
+			m.addPlaybackEventLocked("blocked", "Playback blocked", attribution, name, "blocked", "The manual playback cooldown is active")
 			m.mu.Unlock()
 			return errors.New("playback cooldown is active")
 		}
 		if m.settings.MaxPerHour > 0 && len(m.played) >= m.settings.MaxPerHour {
-			m.addEventLocked("blocked", "Hourly fart limit reached")
+			m.addPlaybackEventLocked("blocked", "Playback blocked", attribution, name, "blocked", "The hourly playback limit has been reached")
 			m.mu.Unlock()
 			return errors.New("hourly limit reached")
 		}
 	}
-	name := m.settings.CurrentSound
+
+	if triggerID != "" && triggerSettings.CooldownSeconds > 0 {
+		last := m.lastTriggerPlayback[triggerID]
+		if !last.IsZero() && now.Sub(last) < time.Duration(triggerSettings.CooldownSeconds)*time.Second {
+			m.addPlaybackEventLocked("blocked", "Trigger cooldown active", attribution, name, "blocked", "This trigger's cooldown is active")
+			m.mu.Unlock()
+			return errors.New("trigger cooldown is active")
+		}
+	}
+
 	path := filepath.Join(m.soundDir, name)
 	if _, err := os.Stat(path); err != nil {
+		m.addPlaybackEventLocked("blocked", "Playback blocked", attribution, name, "blocked", "The selected WAV sound is unavailable")
 		m.mu.Unlock()
 		return fmt.Errorf("sound %q is unavailable; upload a WAV sound in the dashboard", name)
 	}
+	if triggerID != "" { m.lastTriggerPlayback[triggerID] = now }
 	m.playing = true
 	m.playingSound = name
 	m.scheduledSkipLoggedForCurrentPlayback = false
 	m.playbackWG.Add(1)
-	m.addEventLocked("play", "Fart playback started: "+reason)
+	m.addPlaybackEventLocked("play", "Playback started", attribution, name, "started", "")
 	settings := m.settings
 	m.mu.Unlock()
 
@@ -362,7 +541,7 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 		m.playing = false
 		m.playingSound = ""
 		if err != nil {
-			m.addEventLocked("error", "Audio playback failed: "+err.Error())
+			m.addPlaybackEventLocked("error", "Audio playback failed: "+err.Error(), attribution, name, "failed", err.Error())
 		} else {
 			// Count only completed playback. A failed or muted/unavailable output
 			// must not consume the hourly allowance or start the cooldown.
@@ -370,7 +549,7 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 			m.lastPlayed = completedAt
 			m.played = append(m.played, completedAt)
 			m.total++
-			m.addEventLocked("play", "Fart played: "+reason)
+			m.addPlaybackEventLocked("play", "Playback completed", attribution, name, "completed", "")
 		}
 		m.mu.Unlock()
 		m.notifyPlaybackDone()
@@ -382,6 +561,16 @@ func (m *Manager) playWithPolicy(reason string, bypassMaster, bypassRateLimits, 
 // total-fart count or rolling hourly quota. It still respects global disable,
 // quiet hours, pause state and overlap protection.
 func (m *Manager) PreviewSound(name string) error {
+	return m.PreviewSoundWithAttribution(name, PlaybackAttribution{Source: "dashboard", Trigger: "Sound preview"})
+}
+
+// PreviewSoundWithAttribution records the origin of a preview request without
+// counting it as a completed scheduled/manual playback.
+func (m *Manager) PreviewSoundWithAttribution(name string, attribution PlaybackAttribution) error {
+	attribution = normalizePlaybackAttribution(attribution)
+	if attribution.Trigger == "Dashboard play" || attribution.Trigger == "Manual play" {
+		attribution.Trigger = "Sound preview"
+	}
 	if name == "" || filepath.Base(name) != name || strings.Contains(name, "..") ||
 		!strings.EqualFold(filepath.Ext(name), ".wav") {
 		return errors.New("invalid sound filename")
@@ -394,27 +583,32 @@ func (m *Manager) PreviewSound(name string) error {
 		return errors.New("FartClock is shutting down")
 	}
 	if _, err := os.Stat(path); err != nil {
+		m.addPlaybackEventLocked("blocked", "Sound preview blocked", attribution, name, "blocked", "The selected WAV sound is unavailable")
 		m.mu.Unlock()
 		return errors.New("sound does not exist")
 	}
 	if !m.settings.Enabled {
+		m.addPlaybackEventLocked("blocked", "Sound preview blocked", attribution, name, "blocked", "FartClock is disabled")
 		m.mu.Unlock()
 		return errors.New("farting is disabled")
 	}
 	if !m.pauseUntil.IsZero() && now.Before(m.pauseUntil) {
+		m.addPlaybackEventLocked("blocked", "Sound preview blocked", attribution, name, "blocked", "Playback is paused")
 		m.mu.Unlock()
 		return errors.New("farting is temporarily paused")
 	}
 	if m.isQuietLocked(now) {
+		m.addPlaybackEventLocked("blocked", "Sound preview blocked", attribution, name, "blocked", "Quiet hours are active")
 		m.mu.Unlock()
 		return errors.New("quiet hours are active")
 	}
 	if m.playing {
-		m.addEventLocked("blocked", "Sound preview rejected: a sound is already playing")
+		m.addPlaybackEventLocked("blocked", "Sound preview rejected", attribution, name, "blocked", "Another sound was already playing")
 		m.mu.Unlock()
 		return ErrPlaybackBusy
 	}
 	if !m.lastPreview.IsZero() && now.Sub(m.lastPreview) < 2*time.Second {
+		m.addPlaybackEventLocked("blocked", "Sound preview blocked", attribution, name, "blocked", "The preview cooldown is active")
 		m.mu.Unlock()
 		return errors.New("preview cooldown is active")
 	}
@@ -424,7 +618,7 @@ func (m *Manager) PreviewSound(name string) error {
 	m.scheduledSkipLoggedForCurrentPlayback = false
 	m.playbackWG.Add(1)
 	settings := m.settings
-	m.addEventLocked("preview", "Sound preview: "+name)
+	m.addPlaybackEventLocked("preview", "Sound preview started", attribution, name, "started", "")
 	m.mu.Unlock()
 	m.runVisualEffect(settings)
 	go func() {
@@ -434,7 +628,9 @@ func (m *Manager) PreviewSound(name string) error {
 		m.playing = false
 		m.playingSound = ""
 		if err != nil {
-			m.addEventLocked("error", "Audio preview failed: "+err.Error())
+			m.addPlaybackEventLocked("error", "Audio preview failed: "+err.Error(), attribution, name, "failed", err.Error())
+		} else {
+			m.addPlaybackEventLocked("preview", "Sound preview completed", attribution, name, "completed", "")
 		}
 		m.mu.Unlock()
 		m.notifyPlaybackDone()
@@ -451,6 +647,9 @@ func inputTriggerEnabled(s config.Settings, kind, key string) bool {
 		return s.KeyboardEnabled && (s.KeyboardKey == "" || strings.EqualFold(s.KeyboardKey, key))
 	case "mouse":
 		return s.MouseEnabled && (s.MouseButton == "" || strings.EqualFold(s.MouseButton, key))
+	case "event":
+		trigger, ok := s.EventTriggers[strings.TrimSpace(key)]
+		return ok && trigger.Enabled
 	default:
 		return false
 	}
@@ -484,9 +683,121 @@ func (m *Manager) InputMatches(kind, key string) bool {
 }
 
 func (m *Manager) HandleInput(kind, key, foregroundApp string) {
-	_ = m.playWithPolicy("input: "+kind, false, false, false, &inputTrigger{
+	_ = m.playWithPolicy(PlaybackAttribution{Source: kind}, false, false, false, &inputTrigger{
 		kind: kind, key: key, foregroundApp: foregroundApp,
 	})
+}
+
+// HandleEventTrigger dispatches a configured OS/application event through
+// the same locked playback policy used by keyboard and mouse input.
+func (m *Manager) HandleEventTrigger(triggerID string) error {
+	return m.playWithPolicy(PlaybackAttribution{Source: "system"}, false, false, false, &inputTrigger{
+		kind: "event",
+		key: strings.TrimSpace(triggerID),
+	})
+}
+
+// HandleStartupTrigger distinguishes Windows Run launches from ordinary
+// manual launches; each has its own independent opt-in setting.
+func (m *Manager) HandleStartupTrigger(windowsStartupLaunch bool) error {
+	triggerID := config.EventTriggerManualLaunch
+	if windowsStartupLaunch { triggerID = config.EventTriggerWindowsStartup }
+	return m.HandleEventTrigger(triggerID)
+}
+
+// wavDurationMilliseconds reads only the RIFF/WAVE chunk headers. It returns
+// zero for unsupported, malformed or incomplete audio so callers can omit
+// duration rather than show a misleading value. Audio payloads are skipped
+// with seeks; loading a large sound is not necessary to display its duration.
+func wavDurationMilliseconds(filename string) int64 {
+	file, err := os.Open(filename)
+	if err != nil {
+		return 0
+	}
+	defer file.Close()
+
+	info, err := file.Stat()
+	if err != nil || info.Size() < 12 {
+		return 0
+	}
+	var header [12]byte
+	if _, err := io.ReadFull(file, header[:]); err != nil ||
+		string(header[0:4]) != "RIFF" || string(header[8:12]) != "WAVE" {
+		return 0
+	}
+
+	var audioFormat uint16
+	var blockAlign uint16
+	var sampleRate uint32
+	var byteRate uint32
+	var dataSize uint64
+	haveFormat := false
+	haveData := false
+
+	for {
+		position, err := file.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return 0
+		}
+		if position == info.Size() {
+			break
+		}
+		if position > info.Size() || info.Size()-position < 8 {
+			return 0
+		}
+		var chunkHeader [8]byte
+		if _, err := io.ReadFull(file, chunkHeader[:]); err != nil {
+			return 0
+		}
+		chunkSize := binary.LittleEndian.Uint32(chunkHeader[4:8])
+		remaining, err := file.Seek(0, io.SeekCurrent)
+		if err != nil {
+			return 0
+		}
+		paddedSize := int64(chunkSize) + int64(chunkSize%2)
+		if paddedSize > info.Size()-remaining {
+			return 0
+		}
+
+		switch string(chunkHeader[0:4]) {
+		case "fmt ":
+			if chunkSize < 16 || chunkSize > 64<<10 {
+				return 0
+			}
+			var format [16]byte
+			if _, err := io.ReadFull(file, format[:]); err != nil {
+				return 0
+			}
+			audioFormat = binary.LittleEndian.Uint16(format[0:2])
+			blockAlign = binary.LittleEndian.Uint16(format[12:14])
+			sampleRate = binary.LittleEndian.Uint32(format[4:8])
+			byteRate = binary.LittleEndian.Uint32(format[8:12])
+			haveFormat = true
+			if _, err := file.Seek(int64(chunkSize)-16+int64(chunkSize%2), io.SeekCurrent); err != nil {
+				return 0
+			}
+		case "data":
+			dataSize = uint64(chunkSize)
+			haveData = true
+			if _, err := file.Seek(paddedSize, io.SeekCurrent); err != nil {
+				return 0
+			}
+		default:
+			if _, err := file.Seek(paddedSize, io.SeekCurrent); err != nil {
+				return 0
+			}
+		}
+	}
+
+	if !haveFormat || !haveData || audioFormat != 1 ||
+		blockAlign == 0 || sampleRate == 0 || byteRate == 0 || dataSize == 0 {
+		return 0
+	}
+	if uint64(byteRate) != uint64(sampleRate)*uint64(blockAlign) ||
+		dataSize%uint64(blockAlign) != 0 {
+		return 0
+	}
+	return int64(dataSize * 1000 / uint64(byteRate))
 }
 
 func (m *Manager) State() State {
@@ -502,7 +813,10 @@ func (m *Manager) State() State {
 		}
 		info, err := entry.Info()
 		if err == nil {
-			sounds = append(sounds, Sound{Name: entry.Name(), Size: info.Size()})
+			sounds = append(sounds, Sound{
+				Name: entry.Name(), Size: info.Size(),
+				DurationMS: wavDurationMilliseconds(filepath.Join(m.soundDir, entry.Name())),
+			})
 		}
 	}
 	sort.Slice(sounds, func(i, j int) bool { return strings.ToLower(sounds[i].Name) < strings.ToLower(sounds[j].Name) })
@@ -587,9 +901,26 @@ func (m *Manager) RecordEvent(kind, msg string) {
 	m.mu.Unlock()
 }
 
+// ClearEvents removes only the in-memory Activity history. It deliberately does
+// not record its own action, persist the log or change playback counters/settings.
+func (m *Manager) ClearEvents() {
+	m.mu.Lock()
+	if !m.closed {
+		m.events = []Event{}
+	}
+	m.mu.Unlock()
+}
+
 func (m *Manager) addEvent(kind, msg string) { m.mu.Lock(); m.addEventLocked(kind, msg); m.mu.Unlock() }
 func (m *Manager) addEventLocked(kind, msg string) {
-	m.events = append(m.events, Event{At: time.Now(), Kind: kind, Message: msg})
+	m.addStructuredEventLocked(Event{At: time.Now(), Kind: kind, Message: msg})
+}
+
+func (m *Manager) addStructuredEventLocked(event Event) {
+	if event.At.IsZero() {
+		event.At = time.Now()
+	}
+	m.events = append(m.events, event)
 	if len(m.events) > 60 {
 		m.events = append([]Event(nil), m.events[len(m.events)-60:]...)
 	}

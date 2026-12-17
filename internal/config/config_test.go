@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -417,4 +418,118 @@ func TestLoadWithRecoveryPreservesPrimaryAndBackupWhenBothAreCorrupt(t *testing.
 	if err != nil || string(gotBackup) != string(backup) {
 		t.Fatalf("backup diagnostic copy = %q, %v; want %q", gotBackup, err, backup)
 	}
+}
+
+
+func TestEventTriggerDefaultsAreTypedAndDisabled(t *testing.T) {
+	settings := Defaults()
+	for _, id := range []string{
+		EventTriggerKeyboard, EventTriggerMouse, EventTriggerWindowsStartup,
+		EventTriggerManualLaunch, EventTriggerUserSignIn, EventTriggerSessionUnlock,
+		EventTriggerSessionLock, EventTriggerSessionEnding, EventTriggerIdle,
+		EventTriggerActivityResumed, EventTriggerApplicationStart, EventTriggerApplicationExit,
+	} {
+		trigger, ok := settings.EventTriggers[id]
+		if !ok { t.Errorf("default event trigger %q was not registered", id); continue }
+		if trigger.Enabled || trigger.Sound != "" || trigger.CooldownSeconds != 0 {
+			t.Errorf("event trigger %q should be disabled and inherit sound by default: %#v", id, trigger)
+		}
+	}
+}
+
+func TestLegacyStartupTriggerSettingsMigrateToTypedEventTriggers(t *testing.T) {
+	settings := Defaults()
+	settings.StartupTriggerEnabled = true
+	settings.StartupTriggerOnManualLaunch = true
+	settings.MigrateEventTriggers()
+	if !settings.EventTriggers[EventTriggerWindowsStartup].Enabled ||
+		!settings.EventTriggers[EventTriggerManualLaunch].Enabled {
+		t.Fatalf("legacy startup flags were not migrated: %#v", settings.EventTriggers)
+	}
+	if settings.StartupTriggerEnabled || settings.StartupTriggerOnManualLaunch {
+		t.Fatal("legacy fields were not cleared after migration")
+	}
+}
+
+func TestMigrateEventTriggersInitializesApplicationLists(t *testing.T) {
+	settings := Defaults()
+	settings.ApplicationTriggerApps = nil
+	settings.ApplicationTriggerExcludedApps = nil
+
+	settings.MigrateEventTriggers()
+
+	if settings.ApplicationTriggerApps == nil {
+		t.Fatal("application trigger allow-list should be an empty slice after migration")
+	}
+	if settings.ApplicationTriggerExcludedApps == nil {
+		t.Fatal("application trigger exclusion list should be an empty slice after migration")
+	}
+}
+
+func TestEventTriggerValidationRejectsUnknownIDsAndUnsafeSound(t *testing.T) {
+	for _, mutate := range []func(*Settings){
+		func(s *Settings) { s.EventTriggers["surprise"] = EventTriggerSettings{Enabled:true} },
+		func(s *Settings) { v:=s.EventTriggers[EventTriggerWindowsStartup]; v.Sound="../outside.wav"; s.EventTriggers[EventTriggerWindowsStartup]=v },
+		func(s *Settings) { v:=s.EventTriggers[EventTriggerWindowsStartup]; v.CooldownSeconds=3601; s.EventTriggers[EventTriggerWindowsStartup]=v },
+	} {
+		settings := Defaults()
+		mutate(&settings)
+		if err := settings.Validate(); err == nil { t.Fatalf("invalid event trigger settings were accepted: %#v", settings.EventTriggers) }
+	}
+}
+
+
+func TestIdleEventTriggerUsesSafeDefaultThreshold(t *testing.T) {
+	settings := Defaults()
+	idle := settings.EventTriggers[EventTriggerIdle]
+	if idle.ThresholdSeconds != 300 || idle.Enabled {
+		t.Fatalf("idle trigger default=%#v, want disabled with a 300-second threshold", idle)
+	}
+	settings.MigrateEventTriggers()
+	if settings.EventTriggers[EventTriggerIdle].ThresholdSeconds != 300 {
+		t.Fatal("event trigger migration did not restore the default idle threshold")
+	}
+}
+
+func TestIdleEventTriggerRejectsUnsafeThresholds(t *testing.T) {
+	for _, threshold := range []int{0,29,86401} {
+		settings:=Defaults()
+		idle:=settings.EventTriggers[EventTriggerIdle]
+		idle.ThresholdSeconds=threshold
+		settings.EventTriggers[EventTriggerIdle]=idle
+		if err:=settings.Validate();err==nil {
+			t.Errorf("idle threshold %d was accepted",threshold)
+		}
+	}
+}
+
+
+func TestApplicationTriggerNameValidation(t *testing.T) {
+	settings:=Defaults()
+	settings.ApplicationTriggerApps=[]string{"notepad.exe"}
+	settings.ApplicationTriggerExcludedApps=[]string{"obs64.exe"}
+	if err:=settings.Validate();err!=nil { t.Fatalf("valid executable lists rejected: %v",err) }
+	for _, name := range []string{"", "C:\\Windows\\notepad.exe", "../app.exe", "notepad.txt", "notepad.exe "} {
+		settings:=Defaults()
+		settings.ApplicationTriggerApps=[]string{name}
+		if err:=settings.Validate();err==nil { t.Errorf("unsafe executable name %q was accepted",name) }
+	}
+	settings=Defaults()
+	settings.ApplicationTriggerApps=make([]string,65)
+	for i:=range settings.ApplicationTriggerApps { settings.ApplicationTriggerApps[i]="app.exe" }
+	if err:=settings.Validate();err==nil { t.Fatal("more than 64 monitored app names was accepted") }
+}
+
+
+func TestOnboardingCompletionDefaultsFalseAndPersists(t *testing.T) {
+	settings := Defaults()
+	if settings.OnboardingCompleted {
+		t.Fatal("first-run onboarding should be shown by default")
+	}
+	settings.OnboardingCompleted = true
+	encoded, err := json.Marshal(settings)
+	if err != nil { t.Fatal(err) }
+	var restored Settings
+	if err := json.Unmarshal(encoded, &restored); err != nil { t.Fatal(err) }
+	if !restored.OnboardingCompleted { t.Fatal("onboarding completion did not persist") }
 }

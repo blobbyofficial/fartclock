@@ -10,12 +10,18 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/blobbyofficial/fartclock/internal/config"
 )
 
 type InputEvent struct{ Kind, Key string }
+
+type lastInputInfo struct {
+	Size uint32
+	Time uint32
+}
 
 type keyboardHookData struct {
 	VKCode    uint32
@@ -47,6 +53,8 @@ var (
 	procCloseProcessHandle        = syscall.NewLazyDLL("kernel32.dll").NewProc("CloseHandle")
 	procInputPostThreadMessage    = inputUser32.NewProc("PostThreadMessageW")
 	procInputPeekMessage          = inputUser32.NewProc("PeekMessageW")
+	procGetLastInputInfo = inputUser32.NewProc("GetLastInputInfo")
+	procGetTickCount = syscall.NewLazyDLL("kernel32.dll").NewProc("GetTickCount")
 )
 
 const (
@@ -77,6 +85,8 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 	inputEvents = ch
 	inputEventsMu.Unlock()
 	inputSettings.Store(initial)
+	go runIdleActivityMonitor(ctx)
+	go runApplicationMonitor(ctx)
 	go func() {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
@@ -174,6 +184,60 @@ func RunInputHooks(ctx context.Context, initial config.Settings) <-chan InputEve
 		inputThreadID.Store(0)
 	}()
 	return ch
+}
+
+// idleStateTransition returns an event only when the aggregate Windows idle
+// state crosses the configured threshold. It stores no input history.
+func idleStateTransition(wasIdle bool, idleFor, threshold time.Duration) (bool, string) {
+	isIdle := threshold > 0 && idleFor >= threshold
+	if isIdle && !wasIdle {
+		return true, config.EventTriggerIdle
+	}
+	if !isIdle && wasIdle {
+		return false, config.EventTriggerActivityResumed
+	}
+	return isIdle, ""
+}
+
+// runIdleActivityMonitor samples Windows' aggregate last-input timestamp once
+// per second, only while at least one idle-related trigger is enabled.
+func runIdleActivityMonitor(ctx context.Context) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	wasIdle := false
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		settings, ok := inputSettings.Load().(config.Settings)
+		if !ok || !settings.Enabled {
+			wasIdle = false
+			continue
+		}
+		idleTrigger := settings.EventTriggers[config.EventTriggerIdle]
+		resumeTrigger := settings.EventTriggers[config.EventTriggerActivityResumed]
+		if !idleTrigger.Enabled && !resumeTrigger.Enabled {
+			wasIdle = false
+			continue
+		}
+		info := lastInputInfo{Size: uint32(unsafe.Sizeof(lastInputInfo{}))}
+		if ok, _, _ := procGetLastInputInfo.Call(uintptr(unsafe.Pointer(&info))); ok == 0 {
+			continue
+		}
+		tickCount, _, _ := procGetTickCount.Call()
+		// Unsigned subtraction handles GetTickCount's 32-bit wrap.
+		idleMilliseconds := uint32(uint32(tickCount) - info.Time)
+		threshold := time.Duration(idleTrigger.ThresholdSeconds) * time.Second
+		nextIdle, eventID := idleStateTransition(wasIdle, time.Duration(idleMilliseconds)*time.Millisecond, threshold)
+		wasIdle = nextIdle
+		if eventID == config.EventTriggerIdle && idleTrigger.Enabled {
+			emitInputEvent(InputEvent{Kind: "event", Key: eventID})
+		} else if eventID == config.EventTriggerActivityResumed && resumeTrigger.Enabled {
+			emitInputEvent(InputEvent{Kind: "event", Key: eventID})
+		}
+	}
 }
 
 // UpdateInputSettings reconfigures registrations on the input thread without polling.

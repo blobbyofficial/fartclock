@@ -2,19 +2,15 @@
 
 ## Current development status
 
-FartClock is still in active development and has no public alpha release. Do not treat source code or CI workflow artifacts as validated public downloads.
+The experimental preview `0.1.0-alpha.1` has been published. It is explicitly unvalidated and **host-only**: its dashboard is for use on the Victim computer, and its legacy Finder package only discovers hosts. The published alpha uses the original HTTP-only host and does not support remote pairing or control.
 
-The current Windows host listens on all IPv4 interfaces so it can participate in local-network discovery and support a future trusted transport. The listener is HTTP-only. Dashboard HTML/assets and host-management routes are restricted to the host computer: loopback requests must use `localhost` or a loopback address; non-loopback access is considered host-local only when the TCP peer IP exactly matches the accepted socket's local interface IP and Host matches the configured mDNS hostname or that same local IP. This supports the tray's own mDNS dashboard URL without admitting LAN peers whose source address differs from the host's interface. Remote controller API requests and pairing remain fail-closed over plain HTTP. Host, Origin and subnet checks are defence in depth, not a substitute for authenticating a remote device. Remote dashboard control and pairing are unavailable in this build.
+The current `development` branch contains a separate Villain Windows application and a dedicated HTTPS API listener on TCP `47823`. The Victim dashboard stays local on TCP `47821`; local-network discovery uses UDP `47822`. Villain uses the source IP from validated discovery while checking the host's mDNS identity and pinned certificate fingerprint. Its pairing code is derived from the TLS session and must match the code shown on the host before the host owner can approve the controller. Remote control defaults off. Saved credentials are protected with Windows DPAPI.
 
-**Do not expose development builds to an untrusted network.** Do not forward TCP `47821`, UDP `47822` or mDNS UDP `5353` to the internet, and do not assume that discovering a host with Finder grants access or control.
+These development changes remain experimental until the complete CI/package checks and physical two-computer Windows/network tests pass. Do not treat source or CI artifacts as validated public downloads. Do not expose development builds to untrusted networks, forward FartClock ports to the internet, or assume discovery grants access.
 
-### First alpha transport boundary
+The host dashboard and host-management endpoints remain host-only over both HTTP and HTTPS. Only the explicit, allow-listed controller API is available remotely, and only over the separate TLS listener with a valid approved controller credential. Plain HTTP never carries remote controller credentials or commands. Host, Origin and subnet checks are defence in depth, not substitutes for TLS certificate pinning and explicit pairing approval.
 
-The intended first alpha is host-only: the dashboard is for use on the Windows host computer. Remote LAN dashboard control, remote pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only and discovery must not grant control.
-
-The current Windows build serves plain HTTP only. Remote-controller API requests and both pairing endpoints remain unavailable over HTTP, and attempts to enable remote control over HTTP are rejected. Host-management APIs are host-only: in addition to loopback access, a request through the advertised mDNS hostname or the host's interface IP is accepted only when its peer IP equals the actual local socket address. A LAN peer with a different source IP is still rejected. These source-level gates have automated regression coverage, but they do not provide a secure transport for future remote sessions. Do not infer that remote control is available or safe until HTTPS, certificate trust and physical-device validation are complete.
-
-Do not defer security vulnerabilities, unauthorised access, credential exposure or data-loss defects.
+**Do not expose development builds to an untrusted network.** Do not forward TCP `47821`, TCP `47823`, UDP `47822` or mDNS UDP `5353` to the internet. Discovery never grants access or control.
 
 ## Reporting issues
 

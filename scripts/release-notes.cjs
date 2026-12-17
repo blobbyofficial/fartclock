@@ -43,7 +43,7 @@ function buildReleaseNotes({ version, channel, validation }) {
 
   const packageList = [
     '- **FartClock-Setup.exe** — Windows host installer.',
-    '- **FartClock-Finder.zip** — separate discovery-only Finder application.',
+    '- **FartClock-Villain.zip** — standalone Windows controller application.',
     '- **SHA256SUMS.txt** — SHA-256 checksums for both downloads.'
   ].join('\n');
 
@@ -72,8 +72,8 @@ function buildReleaseNotes({ version, channel, validation }) {
       '## Supported scope',
       '',
       '- Windows host application with a local dashboard on the same computer.',
-      '- Finder is discovery-only; discovering a host does not grant access or control.',
-      '- Remote LAN dashboard access, remote pairing and phone-as-controller are unavailable in this release.',
+      '- Villain is a separate controller app. It connects only through certificate-pinned HTTPS after matching the pairing code and explicit host approval.',
+      '- The host dashboard remains local to the host computer. Remote control is available only through the standalone Villain app after the host owner enables it, verifies the pairing code and approves the device.',
       '',
       '## Validation status',
       '',
@@ -92,7 +92,7 @@ function buildReleaseNotes({ version, channel, validation }) {
     '',
     'This is a stable-channel release. The release workflow requires the owner to provide the WINDOWS-TESTED acknowledgement before publication.',
     '',
-    'Remote LAN dashboard access, remote pairing and phone-as-controller remain unavailable unless a later release explicitly documents a tested HTTPS/certificate-trust implementation.',
+    'The host dashboard remains local to the host computer. Remote control is available only through the standalone Villain app after verified HTTPS pairing and explicit host approval.',
     '',
     '## Included downloads',
     '',

@@ -26,9 +26,9 @@ function finalizePublishedManifest(options) {
       url: 'https://github.com/' + repository + '/releases/download/' + tag + '/FartClock-Setup.exe',
       size: sizes.installer
     }],
-    ['FartClock-Finder.zip', {
-      url: 'https://github.com/' + repository + '/releases/download/' + tag + '/FartClock-Finder.zip',
-      size: sizes.finder
+    ['FartClock-Villain.zip', {
+      url: 'https://github.com/' + repository + '/releases/download/' + tag + '/FartClock-Villain.zip',
+      size: sizes.villain
     }],
     ['SHA256SUMS.txt', {
       url: 'https://github.com/' + repository + '/releases/download/' + tag + '/SHA256SUMS.txt',
@@ -42,7 +42,7 @@ function finalizePublishedManifest(options) {
 
   const uploadedAssets = Array.isArray(release.assets) ? release.assets : [];
   assert(uploadedAssets.length === expectedAssets.size,
-    'The GitHub release must contain exactly Setup.exe, Finder.zip and SHA256SUMS.txt.');
+    'The GitHub release must contain exactly Setup.exe, Villain.zip and SHA256SUMS.txt.');
   for (const [name, expected] of expectedAssets) {
     const matches = uploadedAssets.filter((asset) => asset && asset.name === name);
     assert(matches.length === 1 && matches[0].state === 'uploaded' &&

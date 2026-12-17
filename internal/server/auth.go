@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -19,6 +20,8 @@ import (
 	"sync"
 	"time"
 	"unicode"
+
+	"github.com/blobbyofficial/fartclock/internal/pairingcode"
 )
 
 const (
@@ -31,6 +34,7 @@ const (
 	maxPendingPairings = 32
 	maxTrustedControllers = 24
 	maxTrustStoreBytes = 1 << 20
+	controllerHeartbeatTimeout = 30 * time.Second
 )
 
 type controllerStore struct {
@@ -49,24 +53,26 @@ type storedController struct {
 }
 
 type pendingPairing struct {
-	ID         string
-	Name       string
-	RemoteIP   string
-	CreatedAt  time.Time
-	ExpiresAt  time.Time
-	Status     string
-	Token      string
-	ControllerID string
+	ID               string
+	Name             string
+	RemoteIP         string
+	CreatedAt        time.Time
+	ExpiresAt        time.Time
+	Status           string
+	Token            string
+	ControllerID     string
+	VerificationCode string
 }
 
 type controllerAuth struct {
-	mu       sync.Mutex
-	path     string
-	store    controllerStore
-	pending  map[string]*pendingPairing
-	attempts map[string][]time.Time
-	pollAttempts map[string][]time.Time
-	loadErr  error
+	mu            sync.Mutex
+	path          string
+	store         controllerStore
+	pending       map[string]*pendingPairing
+	attempts      map[string][]time.Time
+	pollAttempts  map[string][]time.Time
+	heartbeats    map[string]time.Time
+	loadErr       error
 }
 
 type pairingRequestBody struct {
@@ -85,8 +91,25 @@ type revokeControllerBody struct {
 	ControllerID string `json:"controllerId"`
 }
 
+type renameControllerBody struct {
+	ControllerID string `json:"controllerId"`
+	Name         string `json:"name"`
+}
+
 type remoteControlBody struct {
 	Enabled *bool `json:"enabled"`
+}
+
+type authenticatedControllerContextKey struct{}
+
+type authenticatedControllerIdentity struct {
+	ID   string
+	Name string
+}
+
+func authenticatedControllerFromContext(ctx context.Context) (authenticatedControllerIdentity, bool) {
+	identity, ok := ctx.Value(authenticatedControllerContextKey{}).(authenticatedControllerIdentity)
+	return identity, ok && strings.TrimSpace(identity.Name) != ""
 }
 
 type publicController struct {
@@ -95,15 +118,17 @@ type publicController struct {
 	CreatedAt  time.Time `json:"createdAt"`
 	LastSeenAt time.Time `json:"lastSeenAt,omitempty"`
 	ExpiresAt  time.Time `json:"expiresAt"`
+	Connected  bool      `json:"connected"`
 }
 
 type publicPairing struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	RemoteIP  string    `json:"remoteIP"`
-	Status    string    `json:"status"`
-	CreatedAt time.Time `json:"createdAt"`
-	ExpiresAt time.Time `json:"expiresAt"`
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	RemoteIP         string    `json:"remoteIP"`
+	Status           string    `json:"status"`
+	CreatedAt        time.Time `json:"createdAt"`
+	ExpiresAt        time.Time `json:"expiresAt"`
+	VerificationCode string    `json:"verificationCode"`
 }
 
 func newControllerAuth(path string) *controllerAuth {
@@ -113,6 +138,7 @@ func newControllerAuth(path string) *controllerAuth {
 		pending: make(map[string]*pendingPairing),
 		attempts: make(map[string][]time.Time),
 		pollAttempts: make(map[string][]time.Time),
+		heartbeats: make(map[string]time.Time),
 	}
 	file, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -399,14 +425,12 @@ func (s *Server) isHostLocalRequest(r *http.Request) bool {
 
 func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The first alpha is host-only. The listener remains bound to the network
-		// interfaces for discovery/future HTTPS support, but the current HTTP-only
-		// build must not expose the dashboard document or assets to LAN peers.
-		// Once a trusted TLS transport exists, the normal controller/API gates
-		// below determine which remote clients can use the dashboard.
+		// The Victim dashboard remains local to the host on both listeners.
+		// Remote Villain clients may use only the explicit, authenticated API
+		// routes over the separate TLS listener; they never receive this UI.
 		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") {
-			if r.TLS == nil && !s.isHostLocalRequest(r) {
-				writeError(w, http.StatusForbidden, "the HTTP dashboard is available only on the host computer")
+			if !s.isHostLocalRequest(r) {
+				writeError(w, http.StatusForbidden, "the FartClock dashboard is available only on the host computer")
 				return
 			}
 			next.ServeHTTP(w, r)
@@ -421,7 +445,7 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			return
 		}
 		switch r.URL.Path {
-		case "/", "/api/connect", "/api/pair/request", "/api/pair/complete", "/api/logout":
+		case "/", "/api/connect", "/api/pair/request", "/api/pair/complete", "/api/pair/cancel":
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -434,10 +458,11 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			return
 		}
 		// Never accept remote controller credentials over unencrypted HTTP.
-		// The current host listener is HTTP-only, so this keeps remote control
-		// unavailable until a trusted HTTPS transport is implemented.
+		// The local dashboard's HTTP listener does not carry remote commands;
+		// only the separate, certificate-pinned HTTPS listener reaches this
+		// authenticated controller/API path.
 		if r.TLS == nil {
-			writeError(w, http.StatusForbidden, "remote control requires HTTPS; this host currently serves plain HTTP")
+			writeError(w, http.StatusForbidden, "remote controller requests must use the dedicated HTTPS endpoint on TCP 47823")
 			return
 		}
 		if !s.auth.remoteEnabled() {
@@ -445,24 +470,43 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			return
 		}
 		cookie, err := r.Cookie(controllerCookieName)
-		if err != nil || !s.validControllerCredential(cookie.Value) {
+		if err != nil {
 			writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
 			return
 		}
-		next.ServeHTTP(w, r)
+		identity, ok := s.controllerIdentityForCredential(cookie.Value)
+		if !ok {
+			writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
+			return
+		}
+		ctx := context.WithValue(r.Context(), authenticatedControllerContextKey{}, identity)
+		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
 func (s *Server) validControllerCredential(token string) bool {
+	_, ok := s.controllerNameForCredential(token)
+	return ok
+}
+
+// controllerNameForCredential is retained for older internal callers. The
+// middleware uses controllerIdentityForCredential to bind heartbeat updates
+// to the exact trusted device without trusting caller-controlled headers.
+func (s *Server) controllerNameForCredential(token string) (string, bool) {
+	identity, ok := s.controllerIdentityForCredential(token)
+	return identity.Name, ok
+}
+
+func (s *Server) controllerIdentityForCredential(token string) (authenticatedControllerIdentity, bool) {
 	if token == "" || len(token) > 128 {
-		return false
+		return authenticatedControllerIdentity{}, false
 	}
 	hash := hashCredential(token)
 	now := time.Now()
 	s.auth.mu.Lock()
 	defer s.auth.mu.Unlock()
 	if !s.auth.store.RemoteControlEnabled || s.auth.loadErr != nil {
-		return false
+		return authenticatedControllerIdentity{}, false
 	}
 	for i := range s.auth.store.Controllers {
 		controller := &s.auth.store.Controllers[i]
@@ -470,7 +514,7 @@ func (s *Server) validControllerCredential(token string) bool {
 			continue
 		}
 		if !controller.ExpiresAt.After(now) {
-			return false
+			return authenticatedControllerIdentity{}, false
 		}
 		if now.Sub(controller.LastSeenAt) >= time.Minute || controller.LastSeenAt.IsZero() {
 			previousLastSeen := controller.LastSeenAt
@@ -481,9 +525,42 @@ func (s *Server) validControllerCredential(token string) bool {
 				controller.LastSeenAt = previousLastSeen
 			}
 		}
+		return authenticatedControllerIdentity{ID: controller.ID, Name: controller.Name}, true
+	}
+	return authenticatedControllerIdentity{}, false
+}
+
+// recordHeartbeat updates ephemeral live-session state only for a trusted,
+// unexpired controller while remote access remains enabled.
+func (a *controllerAuth) recordHeartbeat(controllerID string, at time.Time) bool {
+	if controllerID == "" {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if !a.store.RemoteControlEnabled || a.loadErr != nil {
+		delete(a.heartbeats, controllerID)
+		return false
+	}
+	for _, controller := range a.store.Controllers {
+		if controller.ID != controllerID || !controller.ExpiresAt.After(at) {
+			continue
+		}
+		if a.heartbeats == nil {
+			a.heartbeats = make(map[string]time.Time)
+		}
+		a.heartbeats[controllerID] = at.UTC()
 		return true
 	}
+	delete(a.heartbeats, controllerID)
 	return false
+}
+
+func controllerHeartbeatIsFresh(lastHeartbeat, now time.Time) bool {
+	if lastHeartbeat.IsZero() || lastHeartbeat.After(now.Add(time.Second)) {
+		return false
+	}
+	return now.Sub(lastHeartbeat) <= controllerHeartbeatTimeout
 }
 
 func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
@@ -492,7 +569,7 @@ func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.TLS == nil {
-		writeError(w, http.StatusForbidden, "remote pairing requires HTTPS; this host currently serves plain HTTP")
+		writeError(w, http.StatusForbidden, "remote pairing must use the host's dedicated HTTPS endpoint on TCP 47823")
 		return
 	}
 	if !s.auth.remoteEnabled() {
@@ -515,9 +592,15 @@ func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not create a pairing request")
 		return
 	}
+	verificationCode, err := pairingcode.FromTLSState(r.TLS, id)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not derive the pairing verification code")
+		return
+	}
 	pending := &pendingPairing{
 		ID: id, Name: sanitiseControllerName(req.Name), RemoteIP: remoteIP,
 		CreatedAt: now, ExpiresAt: now.Add(pairingRequestTTL), Status: "pending",
+		VerificationCode: verificationCode,
 	}
 	s.auth.mu.Lock()
 	s.prunePendingPairingsLocked(now)
@@ -539,13 +622,52 @@ func (s *Server) pairRequest(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) pairCancel(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if r.TLS == nil {
+		writeError(w, http.StatusForbidden, "remote pairing cancellation requires HTTPS")
+		return
+	}
+	var req pairingCompletionBody
+	if err := decodeJSON(w, r, &req, 4<<10); err != nil || req.RequestID == "" {
+		writeError(w, http.StatusBadRequest, "invalid pairing cancellation request")
+		return
+	}
+	remoteIP := remoteAddressIP(r)
+	if !s.auth.allowPairingPoll(remoteIP, time.Now()) {
+		writeError(w, http.StatusTooManyRequests, "too many pairing status requests; try again shortly")
+		return
+	}
+	s.auth.mu.Lock()
+	pending := s.auth.pending[req.RequestID]
+	if pending == nil {
+		// Idempotent cancellation: a host approval may already have timed out
+		// or been completed. No other device can discover a request by ID.
+		s.auth.mu.Unlock()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		return
+	}
+	if pending.RemoteIP != remoteIP {
+		// Do not reveal whether a request ID belongs to another device.
+		s.auth.mu.Unlock()
+		writeError(w, http.StatusGone, "pairing request expired or already used")
+		return
+	}
+	delete(s.auth.pending, req.RequestID)
+	s.auth.mu.Unlock()
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 func (s *Server) pairComplete(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w)
 		return
 	}
 	if r.TLS == nil {
-		writeError(w, http.StatusForbidden, "remote pairing requires HTTPS; this host currently serves plain HTTP")
+		writeError(w, http.StatusForbidden, "remote pairing must use the host's dedicated HTTPS endpoint on TCP 47823")
 		return
 	}
 	var req pairingCompletionBody
@@ -660,14 +782,21 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 		methodNotAllowed(w)
 		return
 	}
+	tlsAvailable, _, tlsFingerprint := s.TLSIdentity()
 	now := time.Now()
 	s.auth.mu.Lock()
 	s.prunePendingPairingsLocked(now)
 	pruneErr := s.pruneExpiredControllersLocked(now)
+	for id, lastHeartbeat := range s.auth.heartbeats {
+		if !controllerHeartbeatIsFresh(lastHeartbeat, now) {
+			delete(s.auth.heartbeats, id)
+		}
+	}
 	controllers := make([]publicController, 0, len(s.auth.store.Controllers))
 	for _, c := range s.auth.store.Controllers {
 		controllers = append(controllers, publicController{
-			ID: c.ID, Name: c.Name, CreatedAt: c.CreatedAt, LastSeenAt: c.LastSeenAt, ExpiresAt: c.ExpiresAt,
+			ID: c.ID, Name: c.Name, CreatedAt: c.CreatedAt, LastSeenAt: c.LastSeenAt,
+			ExpiresAt: c.ExpiresAt, Connected: controllerHeartbeatIsFresh(s.auth.heartbeats[c.ID], now),
 		})
 	}
 	pending := make([]publicPairing, 0, len(s.auth.pending))
@@ -675,7 +804,7 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 		if p.Status != "pending" && p.Status != "approved" {
 			continue
 		}
-		pending = append(pending, publicPairing{ID: p.ID, Name: p.Name, RemoteIP: p.RemoteIP, Status: p.Status, CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt})
+		pending = append(pending, publicPairing{ID: p.ID, Name: p.Name, RemoteIP: p.RemoteIP, Status: p.Status, CreatedAt: p.CreatedAt, ExpiresAt: p.ExpiresAt, VerificationCode: p.VerificationCode})
 	}
 	sort.Slice(controllers, func(i, j int) bool {
 		left, right := strings.ToLower(controllers[i].Name), strings.ToLower(controllers[j].Name)
@@ -691,10 +820,13 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 		return pending[i].CreatedAt.Before(pending[j].CreatedAt)
 	})
 	response := map[string]any{
-		"remoteControlAvailable": r.TLS != nil,
-		"remoteControlEnabled": s.auth.store.RemoteControlEnabled && r.TLS != nil,
+		"remoteControlAvailable": tlsAvailable,
+		"remoteControlEnabled": s.auth.store.RemoteControlEnabled && tlsAvailable,
 		"controllers": controllers,
 		"pending": pending,
+	}
+	if tlsFingerprint != "" {
+		response["tlsFingerprint"] = tlsFingerprint
 	}
 	if s.auth.loadErr != nil {
 		response["storageError"] = "controller trust data could not be read; reset it locally before enabling remote control"
@@ -716,8 +848,9 @@ func (s *Server) hostRemoteControl(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "enabled must be true or false")
 		return
 	}
-	if *req.Enabled && r.TLS == nil {
-		writeError(w, http.StatusConflict, "remote control cannot be enabled until HTTPS is available")
+	tlsAvailable, _, _ := s.TLSIdentity()
+	if *req.Enabled && !tlsAvailable {
+		writeError(w, http.StatusConflict, "remote control cannot be enabled until the HTTPS listener is available")
 		return
 	}
 	s.auth.mu.Lock()
@@ -829,6 +962,49 @@ func (s *Server) hostDenyPairing(w http.ResponseWriter, r *http.Request) {
 	pending.Token = ""
 	s.auth.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (s *Server) hostRenameController(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	var req renameControllerBody
+	if err := decodeJSON(w, r, &req, 4<<10); err != nil || req.ControllerID == "" || strings.TrimSpace(req.Name) == "" {
+		writeError(w, http.StatusBadRequest, "enter a valid controller name")
+		return
+	}
+	if len([]rune(strings.TrimSpace(req.Name))) > 48 {
+		writeError(w, http.StatusBadRequest, "controller names must be 48 characters or fewer")
+		return
+	}
+	name := sanitiseControllerName(req.Name)
+	if name == "Unnamed device" && strings.TrimSpace(req.Name) != "Unnamed device" {
+		writeError(w, http.StatusBadRequest, "controller name must contain a visible character")
+		return
+	}
+
+	s.auth.mu.Lock()
+	defer s.auth.mu.Unlock()
+	for index := range s.auth.store.Controllers {
+		if s.auth.store.Controllers[index].ID != req.ControllerID {
+			continue
+		}
+		previousName := s.auth.store.Controllers[index].Name
+		if previousName == name {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": name})
+			return
+		}
+		s.auth.store.Controllers[index].Name = name
+		if err := s.auth.saveLocked(); err != nil {
+			s.auth.store.Controllers[index].Name = previousName
+			writeError(w, http.StatusInternalServerError, "could not save the trusted-device name")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "name": name})
+		return
+	}
+	writeError(w, http.StatusNotFound, "controller not found")
 }
 
 func (s *Server) hostRevokeController(w http.ResponseWriter, r *http.Request) {

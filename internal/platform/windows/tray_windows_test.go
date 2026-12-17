@@ -68,6 +68,7 @@ func TestTrayActionForCommandMapsEveryMenuCommand(t *testing.T) {
 		{name: "open dashboard", command: cmdOpen, want: "open"},
 		{name: "copy dashboard address", command: cmdCopy, want: "copy"},
 		{name: "manage devices", command: cmdManageDevices, want: "manage_devices"},
+		{name: "toggle startup", command: cmdStartup, want: "toggle_startup"},
 		{name: "exit", command: cmdExit, want: "exit"},
 		{name: "unknown command", command: 0xffff, want: ""},
 	}
@@ -105,5 +106,62 @@ func TestSendTrayDeliversManageDevicesEvent(t *testing.T) {
 		}
 	default:
 		t.Fatal("Manage devices event was not delivered")
+	}
+}
+
+func TestVillainTrayActionForCommandMapsControllerActionsOnly(t *testing.T) {
+	previous := activeTrayVillain
+	activeTrayVillain = true
+	t.Cleanup(func() { activeTrayVillain = previous })
+	tests := []struct {
+		name string
+		command uintptr
+		want string
+	}{
+		{name: "open Villain", command: cmdVillainOpen, want: "open"},
+		{name: "scan for hosts", command: cmdVillainScan, want: "scan"},
+		{name: "exit Villain", command: cmdVillainExit, want: "exit"},
+		{name: "host playback action is not in the Villain menu", command: cmdPlay, want: ""},
+		{name: "host startup action is not in the Villain menu", command: cmdStartup, want: ""},
+		{name: "unknown controller action", command: 0xffff, want: ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := trayActionForCommand(test.command); got != test.want {
+				t.Fatalf("trayActionForCommand(%d) = %q, want %q", test.command, got, test.want)
+			}
+		})
+	}
+}
+
+
+
+func TestSessionEventForWTSCode(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		code uintptr
+		want string
+	}{
+		{name:"session locked",code:wtsSessionLock,want:"session_lock"},
+		{name:"session unlocked",code:wtsSessionUnlock,want:"session_unlock"},
+		{name:"logon is handled by startup launch",code:0x5,want:""},
+		{name:"logoff is handled by session-ending trigger",code:0x6,want:""},
+		{name:"unrelated session event",code:0x9,want:""},
+	} {
+		t.Run(test.name,func(t *testing.T){
+			if got:=sessionEventForWTSCode(test.code);got!=test.want {
+				t.Fatalf("sessionEventForWTSCode(%d)=%q, want %q",test.code,got,test.want)
+			}
+		})
+	}
+}
+
+
+func TestShouldTriggerSessionEndingOnlyWhenWindowsConfirmsEnd(t *testing.T) {
+	if shouldTriggerSessionEnding(false) {
+		t.Fatal("cancelled session end must not trigger playback")
+	}
+	if !shouldTriggerSessionEnding(true) {
+		t.Fatal("confirmed session end should trigger best-effort playback")
 	}
 }

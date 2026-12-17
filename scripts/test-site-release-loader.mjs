@@ -60,11 +60,10 @@ function assertHostOnlyAlphaCopy(elements, label) {
     elements.releaseFaqAnswer.textContent,
     elements.footerReleaseState.textContent
   ].join(' ');
-  assert.match(copy, /host-only/i, label + ' copy must retain the host-only alpha scope');
-  assert.match(copy, /Finder is discovery-only|Finder discovery-only/i,
-    label + ' copy must explain Finder is discovery-only');
-  assert.match(copy, /remote (?:dashboard )?control (?:is )?(?:unavailable|not available|not part|does not include)/i,
-    label + ' copy must say remote control is unavailable');
+  assert.match(copy, /host dashboard (?:stays|remains) local/i, label + ' copy must keep the host dashboard local');
+  assert.match(copy, /Villain is a standalone Windows controller/i,
+    label + ' copy must identify Villain as a standalone controller');
+  assert.match(copy, /host owner must enable remote control|explicit (?:host )?approval|host approval/i, label + ' copy must explain that host approval is required');
 }
 
 function makeRelease(overrides = {}) {
@@ -72,7 +71,7 @@ function makeRelease(overrides = {}) {
   const base = 'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/';
   const defaultAssets = [
     { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: 1024 * 2 },
-    { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: 1024 },
+    { name: 'FartClock-Villain.zip', browser_download_url: base + 'FartClock-Villain.zip', size: 1024 },
     { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: 160 }
   ];
   return {
@@ -109,7 +108,7 @@ test('keeps all downloads disabled when there is no public release', async () =>
 test('enables only the two separate packages and checksum file from the selected release', async () => {
   const elements = await runSite([makeRelease()]);
   assert.equal(elements.installerDownload.href, 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/FartClock-Setup.exe');
-  assert.equal(elements.finderDownload.href, 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/FartClock-Finder.zip');
+  assert.equal(elements.finderDownload.href, 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/FartClock-Villain.zip');
   assert.equal(elements.checksumsDownload.href, 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/SHA256SUMS.txt');
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'false');
   assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'false');
@@ -168,7 +167,7 @@ test('fails closed when one required release asset is missing', async () => {
 
 test('rejects assets served from another repository', async () => {
   const release = makeRelease();
-  release.assets[1].browser_download_url = 'https://github.com/other/repo/releases/download/v0.1.0-alpha.1/FartClock-Finder.zip';
+  release.assets[1].browser_download_url = 'https://github.com/other/repo/releases/download/v0.1.0-alpha.1/FartClock-Villain.zip';
   const elements = await runSite([release]);
   assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
@@ -176,7 +175,7 @@ test('rejects assets served from another repository', async () => {
 
 test('rejects assets served from another release tag', async () => {
   const release = makeRelease();
-  release.assets[1].browser_download_url = 'https://github.com/blobbyofficial/fartclock/releases/download/v0.2.0-alpha.1/FartClock-Finder.zip';
+  release.assets[1].browser_download_url = 'https://github.com/blobbyofficial/fartclock/releases/download/v0.2.0-alpha.1/FartClock-Villain.zip';
   const elements = await runSite([release]);
   assert.equal(elements.finderDownload.getAttribute('aria-disabled'), 'true');
   assert.equal(elements.installerDownload.getAttribute('aria-disabled'), 'true');
