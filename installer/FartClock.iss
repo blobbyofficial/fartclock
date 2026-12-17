@@ -89,6 +89,7 @@ var
   StartupStateCaptured: Boolean;
   StartupWasEnabled: Boolean;
   StartupPreviousCommand: string;
+  RemoveUserData: Boolean;
 
 procedure InitializeWizard;
 begin
@@ -213,10 +214,24 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  UserDataPath: string;
 begin
   if (CurUninstallStep = usPostUninstall) and
      RegValueExists(HKCU, StartupRunKey, 'FartClock') then
     RegDeleteValue(HKCU, StartupRunKey, 'FartClock');
+
+  if (CurUninstallStep = usPostUninstall) and RemoveUserData then
+  begin
+    { DataDir() resolves to {userappdata}\FartClock on Windows. Only
+      remove this exact application-owned directory after an explicit choice. }
+    UserDataPath := ExpandConstant('{userappdata}\FartClock');
+    if DirExists(UserDataPath) and not DelTree(UserDataPath, True, True, True) then
+    begin
+      Log('ERROR: could not remove all FartClock user data from: ' + UserDataPath);
+      SuppressibleMsgBox('FartClock could not remove all user data. Remaining files may be deleted manually from:' + #13#10 + UserDataPath, mbError, MB_OK, IDOK);
+    end;
+  end;
 end;
 function IsUpdateInstall(): Boolean;
 var
@@ -233,11 +248,43 @@ begin
   end;
 end;
 
+function IsPurgeUserDataRequested(): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), '/PURGEUSERDATA') = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
 function InitializeUninstall(): Boolean;
+var
+  RemoveUserDataResponse: Integer;
 begin
   { Setup uses Windows Restart Manager to close the app during upgrades.
     For uninstall, stop rather than deleting files while the tray app is open. }
   Result := not CheckForMutexes('FartClock.SingleInstance');
   if not Result then
+  begin
     SuppressibleMsgBox('FartClock is still running. Exit it from the notification area, then run the uninstaller again.', mbError, MB_OK, IDOK);
+    Exit;
+  end;
+
+  RemoveUserData := IsPurgeUserDataRequested();
+  if not RemoveUserData then
+  begin
+    { Silent/default uninstall preserves user data. In interactive mode the
+      second button (No) is the default to avoid accidental data loss. }
+    RemoveUserDataResponse := SuppressibleMsgBox(
+      'Do you also want to permanently delete your FartClock settings, uploaded sounds, paired-device data, local identity and logs?' + #13#10 + #13#10 +
+      'Choose No to keep this data for a future reinstall. This action cannot be undone.',
+      mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO);
+    RemoveUserData := RemoveUserDataResponse = IDYES;
+  end;
 end;

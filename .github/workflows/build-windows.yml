@@ -92,6 +92,9 @@ jobs:
       - name: Smoke-test fresh install, legacy cleanup and uninstall
         shell: pwsh
         run: ./scripts/test-installer-smoke.ps1 -SetupPath 'build/installer/FartClock-Setup.exe'
+      - name: Test explicit per-user data removal on uninstall
+        shell: pwsh
+        run: ./scripts/test-installer-userdata-purge.ps1 -SetupPath 'build/installer/FartClock-Setup.exe'
       - name: Download and verify the published alpha.1 installer for upgrade testing
         shell: pwsh
         run: |

@@ -119,6 +119,20 @@ if ($code -notmatch 'function InitializeUninstall\(\): Boolean;' -or
     $code -notmatch 'SuppressibleMsgBox\(') {
     throw 'Uninstall must refuse to remove files while the host process is running and suppress the warning safely in silent mode.'
 }
+if ($code -notmatch 'function IsPurgeUserDataRequested\(\): Boolean;' -or
+    $code -notmatch 'CompareText\(ParamStr\(I\),\s*''/PURGEUSERDATA''\)\s*=\s*0' -or
+    $code -notmatch 'MB_YESNO or MB_DEFBUTTON2, IDNO' -or
+    $code -notmatch 'RemoveUserData := RemoveUserDataResponse = IDYES') {
+    throw 'Interactive uninstall must offer optional user-data cleanup with No as the safe default; silent uninstall must preserve data.'
+}
+if ($code -notmatch "UserDataPath := ExpandConstant\('\{userappdata\}\\FartClock'\)" -or
+    $code -notmatch 'DelTree\(UserDataPath, True, True, True\)' -or
+    $code -notmatch 'CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\)[\s\S]*?CurUninstallStep = usPostUninstall\) and RemoveUserData') {
+    throw 'Optional data cleanup must be restricted to the exact per-user %APPDATA%\FartClock directory.'
+}
+if ([regex]::Matches($code, 'DelTree\(').Count -ne 1) {
+    throw 'Installer must not add any additional recursive deletion target.'
+}
 
 $hostInstance = Get-Content 'internal/platform/windows/instance_windows.go' -Raw
 $smokeTest = Get-Content 'scripts/test-installer-smoke.ps1' -Raw
