@@ -451,6 +451,21 @@ func TestLegacyStartupTriggerSettingsMigrateToTypedEventTriggers(t *testing.T) {
 	}
 }
 
+func TestMigrateEventTriggersInitializesApplicationLists(t *testing.T) {
+	settings := Defaults()
+	settings.ApplicationTriggerApps = nil
+	settings.ApplicationTriggerExcludedApps = nil
+
+	settings.MigrateEventTriggers()
+
+	if settings.ApplicationTriggerApps == nil {
+		t.Fatal("application trigger allow-list should be an empty slice after migration")
+	}
+	if settings.ApplicationTriggerExcludedApps == nil {
+		t.Fatal("application trigger exclusion list should be an empty slice after migration")
+	}
+}
+
 func TestEventTriggerValidationRejectsUnknownIDsAndUnsafeSound(t *testing.T) {
 	for _, mutate := range []func(*Settings){
 		func(s *Settings) { s.EventTriggers["surprise"] = EventTriggerSettings{Enabled:true} },
