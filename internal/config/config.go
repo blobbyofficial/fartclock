@@ -218,15 +218,16 @@ func (s Settings) Validate() error {
 	return nil
 }
 
-// MigrateLegacyIntervals converts minute-based fields from older settings
-// documents or older dashboard clients into the current millisecond fields.
-// It is safe to call for current settings; already-populated millisecond
-// values always take precedence.
 // MigrateEventTriggers fills in newly introduced disabled defaults and
 // migrates transitional startup booleans from earlier development builds.
-	if s.ApplicationTriggerApps == nil { s.ApplicationTriggerApps = []string{} }
-	if s.ApplicationTriggerExcludedApps == nil { s.ApplicationTriggerExcludedApps = []string{} }
+// It also normalizes optional application-trigger lists for older settings.
 func (s *Settings) MigrateEventTriggers() {
+	if s.ApplicationTriggerApps == nil {
+		s.ApplicationTriggerApps = []string{}
+	}
+	if s.ApplicationTriggerExcludedApps == nil {
+		s.ApplicationTriggerExcludedApps = []string{}
+	}
 	if s.EventTriggers == nil {
 		s.EventTriggers = defaultEventTriggerSettings()
 	}
@@ -253,6 +254,10 @@ func (s *Settings) MigrateEventTriggers() {
 	s.StartupTriggerOnManualLaunch = false
 }
 
+// MigrateLegacyIntervals converts minute-based fields from older settings
+// documents or older dashboard clients into the current millisecond fields.
+// It is safe to call for current settings; already-populated millisecond
+// values always take precedence.
 func (s *Settings) MigrateLegacyIntervals() {
 	if s.IntervalMilliseconds == 0 && s.IntervalMinutes > 0 {
 		s.IntervalMilliseconds = int64(s.IntervalMinutes) * 60_000
