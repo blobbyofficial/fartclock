@@ -62,8 +62,8 @@
 - The Updates page now exposes a Cancel download control only while the local install request is active and Setup has not been launched. Cancelling aborts the HTTP request, propagating cancellation into the server request context.
 - After an interrupted install request, the dashboard re-reads host status. It reports confirmed cancellation, already-launched Setup, or an uncertain connection state separately; it never assumes aborting the browser request killed an installer that already started.
 - A failed Setup process launch is also reported as a pre-launch failure: the UI says the current installation was left unchanged and retains the underlying platform error for diagnosis.
-- Added server tests for cancelled downloads and successful-launch status, plus Chromium coverage for cancellation, retry availability and the launched state. Source and embedded dashboard files are byte-identical.
-- Linux CI and Windows package CI for this commit must pass before this UX is called verified. Physical Windows install/upgrade/rollback and standard-user validation remain outstanding.
+- Added server tests for cancelled downloads and successful-launch status, including an HTTP-handler integration test that cancels a real loopback POST and verifies the downloader context and status endpoint. Chromium covers cancellation, retry availability, failed Setup launch and confirmed launch. Source and embedded dashboard files are byte-identical.
+- Linux CI passed on `671d18f` ([run 50142052290](https://github.com/blobbyofficial/fartclock/actions/runs/50142052290)); Windows package CI and installer smoke passed ([run 50142052386](https://github.com/blobbyofficial/fartclock/actions/runs/50142052386)). Current `development` head `c7eb814` only reorders the new test import block. Physical Windows install/upgrade/rollback and standard-user validation remain outstanding.
 
 ## 17 December updater staging and cancellation hardening
 
