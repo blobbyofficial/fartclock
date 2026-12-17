@@ -73,6 +73,10 @@ func run() error {
 		defer logFile.Close()
 		log.SetOutput(logFile)
 	}
+	updateDir := filepath.Join(dataDir, "updates")
+	if err := update.CleanupStaleDownloads(updateDir); err != nil {
+		log.Printf("stale updater downloads could not all be cleaned up: %v", err)
+	}
 	settingsPath := filepath.Join(dataDir, "settings.json")
 	startupFailurePath := filepath.Join(dataDir, "startup-error.txt")
 	previousStartupFailure, startupFailureReadErr := diagnostics.ReadStartupFailure(startupFailurePath)
@@ -173,14 +177,24 @@ func run() error {
 
 	shutdown := make(chan struct{}, 1)
 	installUpdate := func(ctx context.Context, m update.Manifest) error {
-		path, err := update.DownloadVerified(ctx, m, filepath.Join(dataDir, "updates"))
+		path, err := update.DownloadVerified(ctx, m, updateDir)
 		if err != nil {
 			return err
+		}
+		removeStagedInstaller := func() {
+			if removeErr := os.Remove(path); removeErr != nil && !errors.Is(removeErr, os.ErrNotExist) {
+				log.Printf("could not remove unused staged installer %q: %v", path, removeErr)
+			}
+		}
+		if err := ctx.Err(); err != nil {
+			removeStagedInstaller()
+			return fmt.Errorf("update installation cancelled before launch: %w", err)
 		}
 		cmd := exec.Command(path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/UPDATE")
 		cmd.Dir = dataDir
 		if err := cmd.Start(); err != nil {
-			return err
+			removeStagedInstaller()
+			return fmt.Errorf("launch verified installer: %w", err)
 		}
 		// Give net/http a moment to return the accepted response. The installer
 		// uses Windows Restart Manager (not AppMutex) to close the old process

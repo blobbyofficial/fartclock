@@ -244,7 +244,7 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 - [ ] Exercise repeated start/stop, enable/disable, rapid settings changes and concurrent dashboard operations.
 - [ ] Verify shutdown waits for required audio-state restoration and safe cleanup.
 - [ ] Verify optional tint failure never prevents audio playback.
-- [ ] Verify temporary files and stale installer downloads are safely cleaned up.
+- [x] Verify temporary files and stale installer downloads are safely cleaned up. Cleanup is age-gated, confined to the updater's exact staging filename pattern, and rejects symlink/non-directory staging paths.
 - [ ] Reconcile bug reports against real current source before changing code; do not "fix" already-resolved issues or weaken passing assertions.
 
 ## 13. Later phase — full verification and physical QA
@@ -261,7 +261,7 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 - [ ] Test same Wi-Fi, Ethernet/Wi-Fi combinations, multiple hosts, mDNS blocked, DHCP/IP changes, client isolation, guest Wi-Fi, firewall profiles, stale discovery and interrupted requests.
 - [ ] Test certificate mismatch/change, wrong verification code, pending pairing cancel, approval, revocation, revoked-token rejection, reconnect and stale-heartbeat expiry using two Windows PCs.
 - [ ] Test Android Chrome/Samsung Internet and iOS Safari; record compatibility rather than assuming it.
-- [ ] Test clean Windows 11 standard-user installation, upgrade, interrupted upgrade/rollback, update, uninstall and preservation.
+- [ ] Test clean Windows 11 standard-user installation, upgrade, interrupted upgrade/rollback, update, uninstall and preservation. Automated updater tests cover cancellation, interrupted streams and stale staging-file cleanup; physical installer/update/rollback QA remains outstanding.
 - [ ] Review Defender/SmartScreen and submit any genuine false positive to the vendor; never ask users to disable protection.
 - [ ] Review high-DPI product/tray/taskbar/icon rendering and physical audio loudness/clipping.
 - [ ] Record Windows build, hardware, network layout, exact test and result for every physical check.

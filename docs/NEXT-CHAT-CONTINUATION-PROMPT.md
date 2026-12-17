@@ -19,16 +19,13 @@ Continue development of **FartClock** in the GitHub repository:
 
 ### Immediate next task
 
-Continue with the **Victim/Villain public website and onboarding presentation** from Section 7 of `docs/MASTER-DEVELOPMENT-CHECKLIST.md`. The standalone Villain app, authenticated heartbeat and core dashboard trigger grouping are already implemented on `development`; do not reimplement them.
+Continue the **Windows installer/update lifecycle verification and recovery UX**.
 
-Start by inspecting the live website, its release loader, the current published alpha.1 assets and its Chromium tests. Then:
-- Replace the generic download introduction with clear Victim/Villain role selection and two equally understandable download choices.
-- Explain that Victim installs the local Windows host and Villain is a separate paired controller that needs explicit host approval over secure HTTPS.
-- Show truthful release channel, version, compatibility and file-size information from the real release metadata. Never invent file sizes or activate a link for a missing asset.
-- Preserve the existing alpha.1 release and download links. Do not prepare or publish alpha.2, deploy the website or change `main`.
-- Add responsive/accessibility/browser regression coverage and keep the website fast and restrained.
+The source now has automated coverage for updater cancellation, interrupted response streams and age-gated cleanup of abandoned `FartClock-update-*.exe` staging files. Do not reimplement those paths. Review the latest Linux/Windows Actions results for the live branch head first.
 
-Before coding, re-read the current checklist and status, verify the latest branch head and confirm the latest Linux/Windows CI outcomes. After this website work, continue with installer/startup UX, end-user troubleshooting and documentation. Physical Windows, audio, installer and two-PC QA must remain marked outstanding until actually performed.
+Next inspect the installer smoke-test scripts, Inno Setup lifecycle and dashboard update UI. Improve user-facing handling for a cancelled/failed update without implying that an update succeeded when it did not. Verify that a failed installer launch leaves the current app intact, and that an interrupted/rolled-back upgrade does not remove user settings or uploaded sounds. Add automation for all behaviours that can be reliably tested without a physical Windows machine.
+
+Keep physical Windows 11 standard-user install/upgrade/uninstall, update rollback, Defender/SmartScreen and audio/tray checks explicitly outstanding until actual evidence exists. Do not merge PR #16, change `main`, deploy Pages or prepare/publish another release.
 
 ### Important existing work — do not redo or regress
 

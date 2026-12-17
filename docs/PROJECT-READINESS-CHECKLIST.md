@@ -109,7 +109,7 @@ Record the reproduction steps, expected behaviour, actual behaviour, affected Wi
 - [ ] Verify app shutdown waits for any required audio-state restoration and file cleanup.
 - [x] Verify the app remains responsive when network discovery or an update server is unavailable. Failure-injection tests hold discovery open while checking the Villain status UI, and simulate a failed update feed while checking dashboard state and update status; Linux unit/race CI passes.
 - [ ] Verify that failure of the optional visual tint effect does not prevent sound playback.
-- [ ] Verify temporary files and stale installer downloads are cleaned up safely.
+- [x] Verify temporary files and stale installer downloads are cleaned up safely. Startup cleanup is restricted to old regular `FartClock-update-*.exe` files in the app-owned updates directory; recent files, symlinks, folders, settings, sounds and unrelated files are excluded.
 
 ---
 
@@ -412,7 +412,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Reject unexpected installer hosts and unsafe redirects.
 - [ ] Reject incorrect SHA-256 digests.
 - [ ] Reject malformed, oversized and incomplete downloads.
-- [ ] Test update cancellation and interrupted downloads.
+- [x] Test update cancellation and interrupted downloads. Cancellation and mid-stream read failure both verify that the partial staged installer is removed.
 - [ ] Test an installer that fails to launch.
 - [ ] Test recovery after an interrupted upgrade.
 - [ ] Test startup update mode and manual update mode separately.

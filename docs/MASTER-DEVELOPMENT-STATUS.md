@@ -55,6 +55,15 @@
 - Expanded the Chromium dashboard suite to verify trigger category labels, heading semantics, grid structure and rate-limit wording. Canonical and embedded dashboard HTML are kept byte-identical.
 - Hosted Linux CI and Windows package CI are triggered from the updated `development` head. Record their final conclusions from GitHub Actions before describing this batch as CI-verified. Physical Windows and two-PC QA remain outstanding.
 
+## 17 December updater staging and cancellation hardening
+
+- Added age-gated cleanup for abandoned `FartClock-update-*.exe` staging files. Cleanup runs at host startup and removes only regular matching installer files older than 24 hours from the dedicated updates directory.
+- Cleanup does not create or recursively walk directories and does not remove settings, uploaded sounds, other executables, backups, folders, symlinks, or recent staged downloads. Symlink/non-directory staging paths are rejected.
+- The download path now rejects a symlink or non-directory staging target before creating its temporary installer.
+- The host checks the request context once more after a verified download and before launching Setup. If cancellation occurred in that gap, the unused file is removed. A failed process start also triggers immediate cleanup; successful launches remain eligible for age-gated cleanup on a later host start.
+- Added tests for cancelled response bodies, interrupted response streams, stale-versus-recent file handling, unrelated files/directories, missing directories, and unsafe staging paths. The existing checksum and size-bound tests remain in place.
+- Hosted Linux/Windows CI and physical Windows update/rollback checks must still be recorded separately; the latter are not replaced by unit tests.
+
 ## 17 December website correction — original alpha.1 host-only package set
 
 - Verified the actual public `v0.1.0-alpha.1` release: `FartClock-Setup.exe` (7,966,651 bytes), legacy `FartClock-Finder.zip` (2,688,808 bytes) and `SHA256SUMS.txt` (175 bytes). No standalone `FartClock-Villain.zip` is published in alpha.1.
