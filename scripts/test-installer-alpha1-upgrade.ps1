@@ -137,7 +137,7 @@ try {
     if (Test-Path -LiteralPath $rollbackBackup) {
         throw 'Upgrade from published alpha.1 left its temporary rollback backup behind.'
     }
-    if (Test-Path -LiteralPath $legacyFinderExe -or Test-Path -LiteralPath $legacyFinderShortcut) {
+    if ((Test-Path -LiteralPath $legacyFinderExe) -or (Test-Path -LiteralPath $legacyFinderShortcut)) {
         throw 'Upgrade from published alpha.1 did not remove obsolete Finder files.'
     }
 
