@@ -74,10 +74,10 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ### Shared acceptance requirements
 
-- [ ] Group the trigger UI into **Input**, **Windows session**, **Application**, and **System state** categories.
-- [ ] Let each trigger use its own sound or inherit the global sound.
-- [ ] Let each trigger use its own optional cooldown/debounce.
-- [ ] Keep global disable, pause and quiet hours as universal overrides.
+- [x] Group the trigger UI into **Input**, **Windows session**, **Application**, and **System state** categories. The dashboard uses accessible category headings and Chromium verifies that the trigger cards remain in their intended grid groups.
+- [x] Let each trigger use its own sound or inherit the global sound.
+- [x] Let each trigger use its own optional cooldown/debounce.
+- [x] Keep global disable, pause and quiet hours as universal overrides.
 - [ ] Include the trigger identity and result in Activity.
 - [ ] Ensure one OS event cannot trigger twice, including Fast User Switching and sleep/resume transitions.
 - [ ] Explain startup, login, lock/unlock, idle and shutdown behaviour in onboarding and help.
@@ -102,12 +102,12 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ### Triggers and schedule
 
-- [ ] Group trigger settings by Input, Windows session, Application and System state.
+- [x] Group trigger settings by Input, Windows session, Application and System state.
 - [x] Add per-trigger sound selection where appropriate; every typed trigger can inherit the global WAV or select its own library sound.
 - [x] Add per-trigger cooldown/debounce where appropriate; each trigger accepts its own optional 0–3600 second cooldown.
-- [ ] Make interval unit/value visible in the Overview.
-- [ ] Explain schedule interval versus manual/input rate limits.
-- [ ] Make random minimum/maximum values easy to compare.
+- [x] Make interval unit/value visible in the Overview; the summary shows steady or random durations using human-readable units.
+- [x] Explain schedule interval versus manual/input rate limits; global cooldown/hourly limits cover manual and event-triggered playback, while timed playback uses its own interval.
+- [x] Make random minimum/maximum values easy to compare using adjacent Minimum and Maximum controls.
 - [ ] Keep disabled controls visibly disabled and retain their saved selections.
 - [ ] Explain which trigger caused a playback and why a trigger was blocked.
 
@@ -283,4 +283,4 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 
 ## Current execution pointer
 
-The event-trigger sources and shared per-trigger sound/cooldown controls are implemented on `development`. Their CI and physical Windows QA remain outstanding. Continue with first-run onboarding and the remaining dashboard, website, installer and documentation backlog. The authenticated heartbeat is also implemented; its CI and real-network verification remain separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
+The authenticated Villain heartbeat, first-run welcome panel, typed Windows/application event triggers, per-trigger sound/cooldown controls and grouped trigger settings are implemented on `development`. On 17 December, the settings migration parse failure was corrected and covered by a focused regression test; the Triggers page card nesting and heading semantics were repaired and covered by Chromium checks. Global rate-limit copy now distinguishes manual/event-triggered playback from the independent timed scheduler. Check the latest GitHub Actions runs for the current branch head before treating this batch as verified. Continue with the Victim/Villain website presentation, installer experience, troubleshooting and documentation backlog. Physical Windows/audio/two-PC QA remains separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.

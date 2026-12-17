@@ -301,7 +301,7 @@ async function main() {
   const triggerGrouping = await page.evaluate(() => {
     const section = document.querySelector('#view-triggers');
     const labels = [...section.querySelectorAll('.trigger-category-heading')]
-      .map(element => element.textContent.trim().replace(/\\s+/g, ' '));
+      .map(element => element.textContent.trim());
     const sessionEndingCard = document.querySelector('#sessionEndingTriggerEnabled')?.closest('article');
     const systemHeading = [...section.querySelectorAll('.trigger-category-heading')]
       .find(element => element.textContent.includes('SYSTEM STATE'));
@@ -313,7 +313,8 @@ async function main() {
         .every(element => element.getAttribute('role') === 'heading' && element.getAttribute('aria-level') === '3'),
       sessionEndingCardContainsSystemHeading: Boolean(sessionEndingCard?.contains(systemHeading)),
       idleCardIsDirectGridItem: idleCard?.parentElement?.classList.contains('settings-grid') ?? false,
-      resumedCardIsDirectGridItem: resumedCard?.parentElement?.classList.contains('settings-grid') ?? false
+      resumedCardIsDirectGridItem: resumedCard?.parentElement?.classList.contains('settings-grid') ?? false,
+      globalRateLimitHelp: document.querySelector('#maxPerHour')?.closest('article')?.querySelector('.hint')?.textContent.trim() ?? ''
     };
   });
   assert.deepEqual(triggerGrouping.labels, [
@@ -330,6 +331,12 @@ async function main() {
     'the idle trigger card must be a direct child of the trigger grid');
   assert.equal(triggerGrouping.resumedCardIsDirectGridItem, true,
     'the activity-resumed card must be a direct child of the trigger grid');
+  assert.ok(triggerGrouping.globalRateLimitHelp.includes('manual, keyboard/mouse, Windows and application event triggers'),
+    'global cooldown and hourly cap scope should include OS/application trigger events');
+  assert.ok(triggerGrouping.globalRateLimitHelp.includes('do not clamp timed playback'),
+    'global manual/event limits must be clearly distinguished from the timed scheduler');
+  assert.ok(triggerGrouping.globalRateLimitHelp.includes('Per-trigger cooldowns can add extra spacing'),
+    'the UI should explain that per-trigger cooldowns are additional to global limits');
 
   await page.locator('.nav-item[data-view="overview"]').click();
   try {

@@ -10,7 +10,7 @@ Continue development of **FartClock** in the GitHub repository:
 
 - Repository: https://github.com/blobbyofficial/fartclock
 - Active branch: `development`
-- Current branch head when this handoff was written: `dfdec7053755294009004f97817ef9297c5267d6`
+- Do not rely on a pinned branch SHA in this handoff. Inspect the live `development` ref before every write and use the latest file/blob SHA.
 - Active pull request: [#16](https://github.com/blobbyofficial/fartclock/pull/16), targeting `main`
 - `main` remains at `a08bf39c83d345eb110ff6e1e09af7125dac27fc`
 - Published release: `v0.1.0-alpha.1`
@@ -19,15 +19,16 @@ Continue development of **FartClock** in the GitHub repository:
 
 ### Immediate next task
 
-Implement a **real authenticated heartbeat and clear connection/reconnection status for paired Villain controllers**. This is explicitly unfinished in the latest readiness checklist and master status:
+Continue with the **Victim/Villain public website and onboarding presentation** from Section 7 of `docs/MASTER-DEVELOPMENT-CHECKLIST.md`. The standalone Villain app, authenticated heartbeat and core dashboard trigger grouping are already implemented on `development`; do not reimplement them.
 
-- Do not use “last seen” / last authenticated action as proof that a device is currently connected.
-- Add a dedicated heartbeat path with authentication, bounded request rate and clear expiry/timeout semantics.
-- Have Villain send heartbeats while paired, handle host unavailability, and recover cleanly after reconnect.
-- Show truthful Connected / Disconnected / Reconnecting state in the relevant host and Villain UI. Do not imply a live connection when only a recent timestamp is known.
-- Keep connection metadata separate from playback Activity; do not pollute Activity with heartbeat events or expose controller tokens, IDs, IP addresses or other secrets.
-- Add focused Go, race/concurrency and Chromium/browser tests for successful heartbeat, missed heartbeat/expiry, reconnect, revoked credentials, shutdown and stale responses.
-- Update the readiness checklist and master status only after the implementation and automated evidence exist. Keep physical two-PC validation explicitly outstanding until actually performed.
+Start by inspecting the live website, its release loader, the current published alpha.1 assets and its Chromium tests. Then:
+- Replace the generic download introduction with clear Victim/Villain role selection and two equally understandable download choices.
+- Explain that Victim installs the local Windows host and Villain is a separate paired controller that needs explicit host approval over secure HTTPS.
+- Show truthful release channel, version, compatibility and file-size information from the real release metadata. Never invent file sizes or activate a link for a missing asset.
+- Preserve the existing alpha.1 release and download links. Do not prepare or publish alpha.2, deploy the website or change `main`.
+- Add responsive/accessibility/browser regression coverage and keep the website fast and restrained.
+
+Before coding, re-read the current checklist and status, verify the latest branch head and confirm the latest Linux/Windows CI outcomes. After this website work, continue with installer/startup UX, end-user troubleshooting and documentation. Physical Windows, audio, installer and two-PC QA must remain marked outstanding until actually performed.
 
 ### Important existing work — do not redo or regress
 

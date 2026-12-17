@@ -22,7 +22,7 @@
 **PR #11:** [merged](https://github.com/blobbyofficial/fartclock/pull/11); host-only security, runtime and preview-release hardening integrated at `208695a`. Post-merge Linux CI [run 49006400295](https://github.com/blobbyofficial/fartclock/actions/runs/49006400295) and Windows package CI [run 49006400275](https://github.com/blobbyofficial/fartclock/actions/runs/49006400275) passed.  
 **PR #13:** [merged](https://github.com/blobbyofficial/fartclock/pull/13); established `development` as the active branch, added push CI on both branches, and fixed the stale scheduled-timer/settings-wake race. Its Linux and Windows checks passed on the PR head, and main-branch post-merge Linux CI [run 49011760371](https://github.com/blobbyofficial/fartclock/actions/runs/49011760371) and Windows package CI [run 49011760372](https://github.com/blobbyofficial/fartclock/actions/runs/49011760372) passed at `120132a`.  
 **Initial creator-audio integration verification:** Linux CI [run 49114801983](https://github.com/blobbyofficial/fartclock/actions/runs/49114801983) and Windows package CI [run 49114801982](https://github.com/blobbyofficial/fartclock/actions/runs/49114801982) passed on `d94c698`. Linux passed website/link and release-manifest checks, the release-workflow guard, release-note tests, both Chromium suites, updater tests, Go tests, static analysis, race detector and Windows cross-build/static analysis. Windows passed the strict four-file creator-WAV/Fart 1 parity gate, importer regression tests, Go tests/vet, native host/Finder builds, Inno Setup, actual creator-WAV installer lifecycle smoke, package/checksum validation and unpublished preview-manifest candidate validation. The Windows log confirms per-user sound copy/byte parity, upgrade user-edit/user-added preservation, uninstall preservation and component opt-out. The refreshed paired source/package verification on `909da0f` is recorded above; all artifacts remain CI artifacts, not releases.
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-17
 
 > Historical status note (superseded by the current summary at the top): PR #15 has since been merged and `v0.1.0-alpha.1` has been published. The standalone Villain application is now in PR #16 on `development`; it is not merged or released. The `github-pages` required-reviewer configuration remains an external owner task. Hosted CI does not replace physical two-computer QA.
 
@@ -45,6 +45,15 @@
 - Clarified sound preview as a one-off test: the Sound Library explains it does not change the selected sound, schedule or completed-playback totals, and the row action is labelled `Preview` rather than a play glyph. Browser coverage verifies the explanation and label; core tests cover quota/counter separation.
 
 - Canonical dashboard HTML, CSS and JavaScript under `web/` are byte-identical to the copies embedded under `internal/server/web/`.
+
+## 17 December implementation batch — settings migration, trigger grouping and rate-limit clarity
+
+- Fixed a Go syntax error in `internal/config/config.go`: application-trigger list normalization had been placed outside a function. The normalization now lives in `MigrateEventTriggers`, and a regression test covers older settings with nil application lists.
+- Repaired malformed dashboard markup that nested the System State heading and idle/activity-resumed cards inside the Windows session-ending card. The session-ending card now closes before the next category, and the idle/activity-resumed cards are direct items in the trigger grid.
+- Exposed Input, Application Events & Filters, Windows Session and System State as accessible level-three category headings.
+- Corrected schedule-page copy to match the core playback policy: global cooldown/hourly limits apply to manual and event-triggered playback but do not clamp timed playback; each trigger's own cooldown is additional.
+- Expanded the Chromium dashboard suite to verify trigger category labels, heading semantics, grid structure and rate-limit wording. Canonical and embedded dashboard HTML are kept byte-identical.
+- Hosted Linux CI and Windows package CI are triggered from the updated `development` head. Record their final conclusions from GitHub Actions before describing this batch as CI-verified. Physical Windows and two-PC QA remain outstanding.
 
 ## 16 December implementation batch — Villain connection recovery UX
 
