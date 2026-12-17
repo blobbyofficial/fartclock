@@ -284,7 +284,6 @@ async function main() {
           checked: true, checking: false, installing: false, launched: false,
           error: 'Update download was cancelled. The installer was not launched; your current installation was left unchanged.'
         };
-        const release = releaseMockUpdateInstall;
         releaseMockUpdateInstall = null;
         try { await route.abort('aborted'); } catch { /* the page may already have aborted its fetch */ }
         return;
