@@ -56,6 +56,9 @@ Name: "soundlibrary"; Description: "Additional sound effects (4 WAV files)"; Typ
 [Files]
 ; Victim package: host executable and its installer icon only.
 ; Finder is distributed separately as FartClock-Finder.zip.
+; Preserve the previous host executable across an interrupted or failed upgrade.
+; This file is deliberately excluded from uninstall rollback so DeinitializeSetup can restore it.
+Source: "{app}\{#MyAppExeName}"; DestDir: "{app}"; DestName: "{#MyAppExeName}.rollback"; Flags: external skipifsourcedoesntexist ignoreversion uninsneveruninstall
 Source: "..\build\FartClock.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\assets\icon.ico"; DestDir: "{app}\assets"; Flags: ignoreversion
 ; User sounds live beside uploads in %APPDATA%\FartClock\sounds.
@@ -77,9 +80,14 @@ Type: files; Name: "{app}\*.old"
 const
   StartupRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
   PreviousInstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{C4E83F23-9A7B-4C19-9E34-5E7F7F3AE231}_is1';
+  RollbackBackupName = 'FartClock.exe.rollback';
 
 var
   StartupOptionsPage: TInputOptionWizardPage;
+  InstallSucceeded: Boolean;
+  StartupStateCaptured: Boolean;
+  StartupWasEnabled: Boolean;
+  StartupPreviousCommand: string;
 
 procedure InitializeWizard;
 begin
@@ -101,8 +109,32 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   StartupCommand: string;
+  RollbackBackupPath: string;
+  HostExePath: string;
 begin
-  if CurStep = ssPostInstall then
+  if CurStep = ssInstall then
+  begin
+    { Capture the exact existing startup command so a failed upgrade can put
+      it back even if Setup's internal rollback runs the previous uninstaller. }
+    StartupWasEnabled := RegValueExists(HKCU, StartupRunKey, 'FartClock');
+    StartupPreviousCommand := '';
+    if StartupWasEnabled and not RegQueryStringValue(HKCU, StartupRunKey, 'FartClock', StartupPreviousCommand) then
+      RaiseException('Could not preserve the existing Windows startup preference before updating.');
+    StartupStateCaptured := True;
+
+    { Recover a backup left by a previous abruptly terminated Setup before
+      making a fresh backup of the executable that is currently installed. }
+    RollbackBackupPath := ExpandConstant('{app}\' + RollbackBackupName);
+    HostExePath := ExpandConstant('{app}\{#MyAppExeName}');
+    if FileExists(RollbackBackupPath) then
+    begin
+      if not CopyFile(RollbackBackupPath, HostExePath, False) then
+        RaiseException('Could not recover the previous FartClock executable. The backup remains at: ' + RollbackBackupPath);
+      if not DeleteFile(RollbackBackupPath) then
+        RaiseException('Could not clear the recovered FartClock executable backup: ' + RollbackBackupPath);
+    end;
+  end
+  else if CurStep = ssPostInstall then
   begin
     if StartupOptionsPage.Values[0] then
     begin
@@ -115,6 +147,58 @@ begin
       if not RegDeleteValue(HKCU, StartupRunKey, 'FartClock') then
         RaiseException('Could not remove the Windows startup preference.');
     end;
+  end
+  else if CurStep = ssDone then
+  begin
+    { ssDone is only reached after a successful install. Keep the backup until
+      this point so DeinitializeSetup can restore it after any earlier failure. }
+    InstallSucceeded := True;
+    RollbackBackupPath := ExpandConstant('{app}\' + RollbackBackupName);
+    if FileExists(RollbackBackupPath) and not DeleteFile(RollbackBackupPath) then
+      Log('WARNING: could not remove the successful-update rollback backup: ' + RollbackBackupPath);
+  end;
+end;
+
+procedure DeinitializeSetup;
+var
+  RollbackBackupPath: string;
+  HostExePath: string;
+  ErrorMessage: string;
+begin
+  if InstallSucceeded then
+    Exit;
+
+  RollbackBackupPath := ExpandConstant('{app}\' + RollbackBackupName);
+  HostExePath := ExpandConstant('{app}\{#MyAppExeName}');
+  if FileExists(RollbackBackupPath) then
+  begin
+    if CopyFile(RollbackBackupPath, HostExePath, False) then
+    begin
+      if DeleteFile(RollbackBackupPath) then
+        Log('Restored the previous FartClock executable after an unsuccessful installation.');
+    end
+    else
+    begin
+      ErrorMessage := 'FartClock could not restore its previous executable after the update failed. The backup has been kept at: ' + RollbackBackupPath;
+      Log('ERROR: ' + ErrorMessage);
+      SuppressibleMsgBox(ErrorMessage, mbError, MB_OK, IDOK);
+    end;
+  end;
+
+  { Setup's automatic rollback can invoke the previous uninstaller's code.
+    Restore the exact per-user startup state captured before file changes. }
+  if StartupStateCaptured then
+  begin
+    if StartupWasEnabled then
+    begin
+      if not RegWriteStringValue(HKCU, StartupRunKey, 'FartClock', StartupPreviousCommand) then
+        Log('ERROR: could not restore the previous FartClock Windows startup command.');
+    end
+    else if RegValueExists(HKCU, StartupRunKey, 'FartClock') then
+    begin
+      if not RegDeleteValue(HKCU, StartupRunKey, 'FartClock') then
+        Log('ERROR: could not restore the disabled FartClock Windows startup preference.');
+    end;
   end;
 end;
 
@@ -124,7 +208,6 @@ begin
      RegValueExists(HKCU, StartupRunKey, 'FartClock') then
     RegDeleteValue(HKCU, StartupRunKey, 'FartClock');
 end;
-
 function IsUpdateInstall(): Boolean;
 var
   I: Integer;

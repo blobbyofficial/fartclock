@@ -24,6 +24,7 @@ $installDir = Join-Path $testRoot 'InstalledHost'
 $groupName = 'FartClock'
 $groupDir = Join-Path $programsPath $groupName
 $hostExe = Join-Path $installDir 'FartClock.exe'
+$rollbackBackup = Join-Path $installDir 'FartClock.exe.rollback'
 $iconPath = Join-Path $installDir 'assets\icon.ico'
 $finderExe = Join-Path $installDir 'FartClock-Finder.exe'
 $hostShortcut = Join-Path $groupDir 'FartClock.lnk'
@@ -233,6 +234,9 @@ try {
     if ($startupAfterRollback -ne $startupBeforeRollback) {
         throw 'A failed upgrade changed the existing Windows startup preference.'
     }
+    if (Test-Path -LiteralPath $rollbackBackup) {
+        throw 'A failed upgrade restored the host but left its temporary rollback backup behind.'
+    }
     Write-Host 'Rollback probe passed: failed upgrade restored the previous host, legacy files, startup preference and user data.' -ForegroundColor Green
 
     # Simulate the user disabling startup from the dashboard/tray. An upgrade
@@ -249,6 +253,9 @@ try {
         if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
             throw "Upgrade did not preserve/recreate required host file: $path"
         }
+    }
+    if (Test-Path -LiteralPath $rollbackBackup) {
+        throw 'A successful upgrade left its temporary rollback backup behind.'
     }
     if (Test-Path -LiteralPath $finderExe) {
         throw 'Upgrade did not remove the legacy bundled Finder executable.'
@@ -395,7 +402,7 @@ finally {
         $customRemoval = Start-Process -FilePath $customUninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
         if ($customRemoval.ExitCode -ne 0) { throw 'Custom-type installer cleanup failed.' }
     }
-    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, default sound-library selection, upgrade preservation, deselected custom installation, legacy cleanup, uninstall and user-data preservation.' -ForegroundColor Green
+    Write-Host 'Windows installer lifecycle smoke test passed: fresh install, failed-upgrade rollback, upgrade preservation, deselected custom installation, legacy cleanup, uninstall and user-data preservation.' -ForegroundColor Green
 }
 finally {
     # Best-effort cleanup is confined to this uniquely named CI smoke-test installation.
