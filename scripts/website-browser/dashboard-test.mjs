@@ -297,6 +297,40 @@ async function main() {
   });
 
   await page.goto(baseUrl, { waitUntil: 'load' });
+
+  const triggerGrouping = await page.evaluate(() => {
+    const section = document.querySelector('#view-triggers');
+    const labels = [...section.querySelectorAll('.trigger-category-heading')]
+      .map(element => element.textContent.trim().replace(/\\s+/g, ' '));
+    const sessionEndingCard = document.querySelector('#sessionEndingTriggerEnabled')?.closest('article');
+    const systemHeading = [...section.querySelectorAll('.trigger-category-heading')]
+      .find(element => element.textContent.includes('SYSTEM STATE'));
+    const idleCard = document.querySelector('#idleTriggerEnabled')?.closest('article');
+    const resumedCard = document.querySelector('#activityResumedTriggerEnabled')?.closest('article');
+    return {
+      labels,
+      headingsAreSemantic: [...section.querySelectorAll('.trigger-category-heading')]
+        .every(element => element.getAttribute('role') === 'heading' && element.getAttribute('aria-level') === '3'),
+      sessionEndingCardContainsSystemHeading: Boolean(sessionEndingCard?.contains(systemHeading)),
+      idleCardIsDirectGridItem: idleCard?.parentElement?.classList.contains('settings-grid') ?? false,
+      resumedCardIsDirectGridItem: resumedCard?.parentElement?.classList.contains('settings-grid') ?? false
+    };
+  });
+  assert.deepEqual(triggerGrouping.labels, [
+    'INPUT EVENTS',
+    'APPLICATION EVENTS & FILTERS',
+    'WINDOWS SESSION',
+    'SYSTEM STATE'
+  ], 'trigger controls should be grouped by their purpose');
+  assert.equal(triggerGrouping.headingsAreSemantic, true,
+    'trigger category labels should be exposed as accessible headings');
+  assert.equal(triggerGrouping.sessionEndingCardContainsSystemHeading, false,
+    'the Windows session-ending card must end before the System State heading');
+  assert.equal(triggerGrouping.idleCardIsDirectGridItem, true,
+    'the idle trigger card must be a direct child of the trigger grid');
+  assert.equal(triggerGrouping.resumedCardIsDirectGridItem, true,
+    'the activity-resumed card must be a direct child of the trigger grid');
+
   await page.locator('.nav-item[data-view="overview"]').click();
   try {
     await page.waitForFunction(() => {
