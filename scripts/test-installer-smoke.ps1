@@ -11,6 +11,15 @@ $appDataPath = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolde
 $tempRoot = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { [IO.Path]::GetTempPath() }
 $testId = [guid]::NewGuid().ToString('N')
 $testRoot = Join-Path $tempRoot ('FartClock-Installer-Smoke-' + $testId)
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$buildDir = Join-Path $repoRoot 'build'
+$installerDir = Join-Path $repoRoot 'installer'
+$programFilesX86 = [Environment]::GetFolderPath([Environment+SpecialFolder]::ProgramFilesX86)
+$rollbackProbeScript = Join-Path $installerDir ('.FartClock-Rollback-' + $testId + '.iss')
+$rollbackProbePayload = Join-Path $buildDir ('FartClock-Rollback-Missing-' + $testId + '.dat')
+$rollbackProbeOutputDir = Join-Path $buildDir ('installer-rollback-' + $testId)
+$rollbackProbeExe = Join-Path $rollbackProbeOutputDir 'FartClock-Rollback-Probe.exe'
+$rollbackProbeLog = Join-Path $tempRoot ('FartClock-Rollback-' + $testId + '.log')
 $installDir = Join-Path $testRoot 'InstalledHost'
 $groupName = 'FartClock'
 $groupDir = Join-Path $programsPath $groupName
@@ -129,10 +138,102 @@ try {
     [IO.File]::WriteAllText($settingsSentinel, 'Installer must preserve this user-data file.')
     [IO.File]::WriteAllBytes($soundSentinel, [byte[]]@(0x52, 0x49, 0x46, 0x46))
 
-    # Seed the files created by the previous combined installer, then run Setup
-    # again over the same AppId, install directory and default Start Menu group.
+    # Seed legacy files before a deliberately failed upgrade. The test checks
+    # whether Inno Setup restores InstallDelete targets during its rollback.
     Set-Content -LiteralPath $finderExe -Value 'legacy Finder executable placeholder'
     Set-Content -LiteralPath $legacyFinderShortcut -Value 'legacy Finder shortcut placeholder'
+
+    # Compile an isolated probe from a temporary copy of the production script.
+    # It replaces the host executable, then fails on a missing external file.
+    # This adds no test-only switch or behaviour to the real release installer.
+    $isccPath = Join-Path $programFilesX86 'Inno Setup 6\ISCC.exe'
+    if (-not (Test-Path -LiteralPath $isccPath -PathType Leaf)) {
+        throw "Inno Setup compiler was not found at '$isccPath'."
+    }
+    $villainExe = Join-Path $buildDir 'FartClock-Villain.exe'
+    if (-not (Test-Path -LiteralPath $villainExe -PathType Leaf)) {
+        throw "Rollback probe requires the separately built Villain binary at '$villainExe'."
+    }
+    [IO.File]::WriteAllBytes($rollbackProbePayload, [byte[]](1..32))
+    $probeSource = [IO.File]::ReadAllText((Join-Path $installerDir 'FartClock.iss'))
+    $originalHostEntry = 'Source: "..\build\FartClock.exe"; DestDir: "{app}"; Flags: ignoreversion'
+    $probeHostEntry = 'Source: "..\build\FartClock-Villain.exe"; DestDir: "{app}"; DestName: "FartClock.exe"; Flags: ignoreversion'
+    $missingExternalEntry = 'Source: "' + $rollbackProbePayload + '"; DestDir: "{app}"; ExternalSize: 32; Flags: external ignoreversion'
+    $replacements = @(
+        @{ Old = $originalHostEntry; New = $probeHostEntry + [Environment]::NewLine + $missingExternalEntry },
+        @{ Old = 'OutputDir=..\build\installer'; New = 'OutputDir=..\build\installer-rollback-' + $testId },
+        @{ Old = 'OutputBaseFilename=FartClock-Setup'; New = 'OutputBaseFilename=FartClock-Rollback-Probe' }
+    )
+    foreach ($replacement in $replacements) {
+        if (($probeSource.Split([string]$replacement.Old).Length - 1) -ne 1) {
+            throw "Could not uniquely prepare rollback probe setting: $($replacement.Old)"
+        }
+        $probeSource = $probeSource.Replace([string]$replacement.Old, [string]$replacement.New)
+    }
+    [IO.File]::WriteAllText($rollbackProbeScript, $probeSource, [Text.UTF8Encoding]::new($false))
+    & $isccPath '/DMyAppVersion=0.0.0-dev' $rollbackProbeScript
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $rollbackProbeExe -PathType Leaf)) {
+        throw "Could not compile the isolated rollback probe installer (exit code $LASTEXITCODE)."
+    }
+
+    # Keep the payload present while compiling, then remove it so Setup fails
+    # only after the preceding host executable replacement has started.
+    Remove-Item -LiteralPath $rollbackProbePayload -Force
+    $hostHashBeforeRollback = (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash
+    $settingsTextBeforeRollback = [IO.File]::ReadAllText($settingsSentinel)
+    $soundSentinelHashBeforeRollback = (Get-FileHash -LiteralPath $soundSentinel -Algorithm SHA256).Hash
+    $startupBeforeRollback = [string](Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop).$runValueName
+    $customisedSoundHashBeforeRollback = $null
+    $customSoundHashBeforeRollback = $null
+    if ($soundLibraryOwned) {
+        $customisedSoundHashBeforeRollback = (Get-FileHash -LiteralPath (Join-Path $soundsDir 'Fart 1.wav') -Algorithm SHA256).Hash
+        $customSoundHashBeforeRollback = (Get-FileHash -LiteralPath $customSoundSentinel -Algorithm SHA256).Hash
+    }
+
+    $rollbackArgs = @(
+        '/VERYSILENT',
+        '/SUPPRESSMSGBOXES',
+        '/NORESTART',
+        '/SP-',
+        "/DIR=$installDir",
+        "/LOG=`"$rollbackProbeLog`""
+    )
+    $rollbackProcess = Start-Process -FilePath $rollbackProbeExe -ArgumentList ($rollbackArgs -join ' ') -PassThru -WindowStyle Hidden
+    if (-not $rollbackProcess.WaitForExit(60000)) {
+        Stop-Process -Id $rollbackProcess.Id -Force -ErrorAction SilentlyContinue
+        throw 'The deliberately failing rollback probe did not finish within 60 seconds.'
+    }
+    $rollbackProcess.Refresh()
+    if ($rollbackProcess.ExitCode -eq 0) {
+        throw 'The rollback probe unexpectedly succeeded although its external payload was missing.'
+    }
+    if (-not (Test-Path -LiteralPath $hostExe -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash -ne $hostHashBeforeRollback) {
+        throw "A failed upgrade did not restore the previous FartClock.exe (Setup exit code $($rollbackProcess.ExitCode))."
+    }
+    if (-not (Test-Path -LiteralPath $finderExe -PathType Leaf) -or
+        (Get-Content -LiteralPath $finderExe -Raw) -notmatch 'legacy Finder executable placeholder') {
+        throw 'A failed upgrade did not restore the legacy Finder executable removed by InstallDelete.'
+    }
+    if (-not (Test-Path -LiteralPath $legacyFinderShortcut -PathType Leaf) -or
+        (Get-Content -LiteralPath $legacyFinderShortcut -Raw) -notmatch 'legacy Finder shortcut placeholder') {
+        throw 'A failed upgrade did not restore the legacy Finder shortcut removed by InstallDelete.'
+    }
+    if ([IO.File]::ReadAllText($settingsSentinel) -ne $settingsTextBeforeRollback -or
+        (Get-FileHash -LiteralPath $soundSentinel -Algorithm SHA256).Hash -ne $soundSentinelHashBeforeRollback) {
+        throw 'A failed upgrade changed the settings or uploaded-sound preservation sentinels.'
+    }
+    if ($soundLibraryOwned) {
+        if ((Get-FileHash -LiteralPath (Join-Path $soundsDir 'Fart 1.wav') -Algorithm SHA256).Hash -ne $customisedSoundHashBeforeRollback -or
+            (Get-FileHash -LiteralPath $customSoundSentinel -Algorithm SHA256).Hash -ne $customSoundHashBeforeRollback) {
+            throw 'A failed upgrade changed a user-edited bundled sound or removed a user-added sound.'
+        }
+    }
+    $startupAfterRollback = [string](Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop).$runValueName
+    if ($startupAfterRollback -ne $startupBeforeRollback) {
+        throw 'A failed upgrade changed the existing Windows startup preference.'
+    }
+    Write-Host 'Rollback probe passed: failed upgrade restored the previous host, legacy files, startup preference and user data.' -ForegroundColor Green
 
     # Simulate the user disabling startup from the dashboard/tray. An upgrade
     # must read that current Run-key state and leave it disabled.
@@ -325,6 +426,10 @@ finally {
         Remove-Item -LiteralPath $groupDir -Recurse -Force -ErrorAction SilentlyContinue
     }
     Remove-Item -LiteralPath $testRoot -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rollbackProbeScript -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rollbackProbePayload -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rollbackProbeOutputDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $rollbackProbeLog -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $settingsSentinel -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $soundSentinel -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $customSoundSentinel -Force -ErrorAction SilentlyContinue
