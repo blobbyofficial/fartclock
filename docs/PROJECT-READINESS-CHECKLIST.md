@@ -310,9 +310,10 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Verify fresh installation.
 - [ ] Verify upgrade over an existing version.
 - [ ] Verify silent update installation.
-- [ ] Verify interrupted installation recovery.
+- [x] Verify interrupted-upgrade recovery in hosted Windows installer smoke tests. The test simulates a leftover host backup with a replaced executable and confirms the next Setup restores the backup before installing the current host; actual power-loss/restart testing on Windows remains open.
 - [ ] Verify uninstallation while the application is stopped.
-- [ ] Preserve settings and uploaded sounds on normal uninstall, with a documented cleanup option.
+- [x] Verify normal uninstall preserves settings and uploaded sounds in the Windows package smoke test, including all four creator WAVs and a user-added sound.
+- [ ] Document a separate, explicit cleanup option for users who want to remove preserved settings and sounds.
 - [ ] Verify no duplicate startup entries or shortcuts are created.
 
 ### Villain — standalone FartClock controller

@@ -19,11 +19,15 @@ Continue development of **FartClock** in the GitHub repository:
 
 ### Immediate next task
 
-Continue **Windows installer/update lifecycle verification**, focusing on rollback and clean-machine safety.
+Continue **physical Windows installer/update lifecycle verification**. The automated rollback work is now implemented and passing hosted CI; do not repeat it as if it were untested source work.
 
-The updater now has age-gated cleanup of only application-owned `FartClock-update-*.exe` staging files, cancellation/interrupted-stream tests, a six-hour cleanup sweep, and a dashboard cancel request that checks host status to distinguish cancellation from an already-launched Setup process. Review the newest Linux and Windows workflows before changing more update code.
+Verified development head: `72d7a019d02918e3dc0913a5645dc7761e09b8d0`. Current PR checks passed:
+- Linux/Chromium/Go/static analysis/race/Windows cross-build: [run 50171993996](https://github.com/blobbyofficial/fartclock/actions/runs/50171993996).
+- Windows package, Inno Setup validation and installer lifecycle smoke: [run 50171993746](https://github.com/blobbyofficial/fartclock/actions/runs/50171993746).
 
-Next inspect Inno Setup upgrade/uninstall rules, installer smoke tests and Windows CI artifacts. Add tests that establish settings and user-uploaded sounds survive failed or interrupted upgrades/rollback; verify that failed Setup launch does not replace or delete the working application. Keep user-facing failure messages truthful. Physical Windows 11 standard-user install/upgrade/uninstall, Defender/SmartScreen, update rollback, tray/audio and two-PC QA must remain outstanding until actually performed.
+The installer now backs up the existing `FartClock.exe` before replacement, restores it and the exact previous Windows startup command if Setup fails, recovers a leftover backup at the next Setup, clears the copy after a successful upgrade and removes the known backup on ordinary uninstall. Hosted tests inject failure after replacement, assert preservation of the host EXE/icon/uninstaller/shortcut/settings/sounds/startup state, simulate an interrupted-update backup, verify correct-version recovery, and check uninstall cleanup. The static installer validator restricts uninstall cleanup to the stale `.old` files and this one known backup path.
+
+Next, perform and document real Windows 11 standard-user QA: clean install; upgrade over the previously published alpha.1 install; cancelled/failed update; close/reopen or restart after an interrupted update; confirm host launch, icon, shortcut, uninstaller, startup preference, settings and sounds; normal uninstall while stopped and while the host is running; Defender/SmartScreen prompts; update from the public feed. Verify the previous public installer upgrade separately. Physical QA remains outstanding until actually performed; hosted CI and the simulated interruption are not substitutes.
 
 Do not merge PR #16, change `main`, deploy Pages or prepare/publish another release.
 

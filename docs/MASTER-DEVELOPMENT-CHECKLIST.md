@@ -185,7 +185,8 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [ ] Make startup behaviour clear during install/first run.
 - [ ] Keep installation per-user and avoid unnecessary administrator elevation.
 - [ ] Verify shortcuts, icons, filenames, version metadata and package contents.
-- [ ] Preserve user settings and uploaded sounds on normal uninstall, with a documented cleanup choice.
+- [x] Verify normal uninstall preserves user settings and uploaded sounds. The hosted Windows installer smoke test checks settings, uploaded files and creator WAVs after silent uninstall; no broad application-data deletion is allowed.
+- [ ] Document an explicit user-facing cleanup option for users who also want to remove preserved settings and sounds.
 - [ ] Avoid duplicate startup entries or shortcuts after upgrade.
 - [ ] Make development packages unmistakably separate from public preview/stable packages.
 - [ ] Keep package checksums and exact release asset links consistent.
@@ -262,7 +263,7 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 - [ ] Test same Wi-Fi, Ethernet/Wi-Fi combinations, multiple hosts, mDNS blocked, DHCP/IP changes, client isolation, guest Wi-Fi, firewall profiles, stale discovery and interrupted requests.
 - [ ] Test certificate mismatch/change, wrong verification code, pending pairing cancel, approval, revocation, revoked-token rejection, reconnect and stale-heartbeat expiry using two Windows PCs.
 - [ ] Test Android Chrome/Samsung Internet and iOS Safari; record compatibility rather than assuming it.
-- [ ] Test clean Windows 11 standard-user installation, upgrade, interrupted upgrade/rollback, update, uninstall and preservation. Automated updater tests cover cancellation, interrupted streams and stale staging-file cleanup; physical installer/update/rollback QA remains outstanding.
+- [ ] Physically test clean Windows 11 standard-user installation, upgrade from the published installer, interrupted upgrade/rollback, update, uninstall and preservation. Hosted Windows CI now injects a failed Setup after host replacement, checks previous-executable restoration and user-data preservation, simulates a stale recovery copy on the next Setup, and verifies rollback-file cleanup; physical install/update/rollback QA remains outstanding.
 - [ ] Review Defender/SmartScreen and submit any genuine false positive to the vendor; never ask users to disable protection.
 - [ ] Review high-DPI product/tray/taskbar/icon rendering and physical audio loudness/clipping.
 - [ ] Record Windows build, hardware, network layout, exact test and result for every physical check.
