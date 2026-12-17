@@ -5,6 +5,7 @@
   const expectedAssets = {
     installer: 'FartClock-Setup.exe',
     villain: 'FartClock-Villain.zip',
+    legacyFinder: 'FartClock-Finder.zip',
     checksums: 'SHA256SUMS.txt'
   };
 
@@ -141,10 +142,12 @@
   installCharacterHover(byId('footerText'));
   installCharacterHover(byId('siteNav'));
 
-  function setUnavailable(link) {
+  function setUnavailable(link, reason = 'This download is unavailable.') {
     link.removeAttribute('href');
     link.removeAttribute('data-release-status');
     link.removeAttribute('role');
+    link.setAttribute('aria-label', reason);
+    link.setAttribute('title', reason);
     link.setAttribute('aria-disabled', 'true');
     link.setAttribute('tabindex', '-1');
     link.classList.add('disabled');
@@ -212,8 +215,15 @@
     link.setAttribute('tabindex', '0');
     link.classList.remove('disabled');
     if (metadataId) {
+      const metadata = byId(metadataId);
       const size = formatBytes(asset.size);
-      if (size) byId(metadataId).textContent += ' · ' + size;
+      if (size) metadata.textContent += ' · ' + size;
+      const details = metadata.textContent.trim();
+      if (details) {
+        const label = link.getAttribute('aria-label') || link.textContent.trim();
+        link.setAttribute('aria-label', label + '. ' + details + '.');
+        link.title = details;
+      }
     }
   }
 
@@ -255,9 +265,37 @@
       const releaseTag = release.tag_name;
       const installer = assets.find((asset) => isOfficialAsset(asset, expectedAssets.installer, releaseTag));
       const villain = assets.find((asset) => isOfficialAsset(asset, expectedAssets.villain, releaseTag));
+      const legacyFinder = assets.find((asset) => isOfficialAsset(asset, expectedAssets.legacyFinder, releaseTag));
       const checksums = assets.find((asset) => isOfficialAsset(asset, expectedAssets.checksums, releaseTag));
 
-      // Fail closed: do not offer half of a release or a package without its checksum list.
+      // Alpha.1 predates the standalone Villain app. Its Finder ZIP is discovery-only,
+      // so never present that legacy utility as the Villain controller. This exception
+      // is pinned to the exact published tag and validates all three real assets.
+      const legacyHostOnlyPreview = releaseTag === 'v0.1.0-alpha.1' &&
+        release.prerelease === true && !!installer && !!legacyFinder && !!checksums && !villain;
+      if (legacyHostOnlyPreview) {
+        byId('releaseState').textContent = 'Experimental host-only preview — Villain unavailable';
+        byId('releaseVersion').textContent = tag + ' · Preview · host-only · physical QA outstanding';
+        const notice = byId('previewNotice');
+        if (notice) {
+          notice.hidden = false;
+          notice.textContent = tag + ' is an experimental host-only preview. The Victim installer is available; Villain is not included. Physical QA remains outstanding.';
+        }
+        setReleaseContext(
+          'FartClock ' + tag + ' is an experimental, host-only Windows preview. The Victim host installer is available. The legacy Finder is discovery-only and is not the Villain controller. This release does not include Villain, secure controller pairing or remote control.',
+          tag + ' is the experimental host-only preview. The Victim installer and legacy discovery-only Finder are included, but the separate Villain controller, secure pairing and remote control are not part of this release. Physical Windows, audio/tray/session and installer QA remains outstanding. Verify the installer using the published SHA-256 checksums.',
+          tag + ' experimental host-only preview — Victim installer available; Villain is not included.'
+        );
+        setAvailable(installerLink, installer, 'installerMeta');
+        setUnavailable(
+          finderLink,
+          'The Villain controller is not included in ' + tag + '. The legacy Finder ZIP is discovery-only and is not a remote controller.'
+        );
+        setAvailable(checksumsLink, checksums, null);
+        return;
+      }
+
+      // Fail closed: newer and stable releases must contain both official packages and checksums.
       if (!installer || !villain || !checksums) {
         byId('releaseState').textContent = 'Release packages are incomplete';
         byId('releaseVersion').textContent = tag + ' is missing a required package or checksum.' +

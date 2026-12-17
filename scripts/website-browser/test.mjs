@@ -72,6 +72,21 @@ function makeRelease(tag, prerelease) {
   };
 }
 
+function makeLegacyHostOnlyPreview() {
+  const tag = 'v0.1.0-alpha.1';
+  const base = 'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/';
+  return {
+    draft: false,
+    prerelease: true,
+    tag_name: tag,
+    assets: [
+      { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: 7966651 },
+      { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: 2688808 },
+      { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: 175 }
+    ]
+  };
+}
+
 function checkDiagnostics(diagnostics, label) {
   assert.deepEqual(diagnostics, [], label + ' produced browser errors or uncaught exceptions: ' + diagnostics.join(' | '));
 }
@@ -201,15 +216,51 @@ async function testReleaseStates(browser, baseUrl) {
 
   {
     const tag = 'v0.1.0-alpha.1';
+    const site = await openSite(browser, baseUrl, [makeLegacyHostOnlyPreview()]);
+    try {
+      const page = site.page;
+      const victim = page.locator('#installerDownload');
+      const villain = page.locator('#finderDownload');
+      assert.equal(await page.locator('#releaseState').textContent(),
+        'Experimental host-only preview — Villain unavailable');
+      assert.equal(await victim.getAttribute('aria-disabled'), 'false',
+        'the genuine alpha.1 Victim installer should remain downloadable');
+      assert.equal(await victim.getAttribute('href'),
+        'https://github.com/blobbyofficial/fartclock/releases/download/' + tag + '/FartClock-Setup.exe');
+      assert.equal(await victim.evaluate(element => element.tabIndex), 0);
+      assert.ok((await victim.getAttribute('aria-label')).includes('7.6 MB'),
+        'the accessible Victim label should include the real installer size');
+      assert.ok((await victim.getAttribute('title')).includes('Windows 10 or later'),
+        'the Victim download tooltip should include the supported Windows version');
+      assert.equal(await villain.getAttribute('aria-disabled'), 'true',
+        'the legacy Finder must never be enabled as the Villain controller');
+      assert.equal(await villain.getAttribute('href'), null);
+      assert.equal(await villain.evaluate(element => element.tabIndex), -1);
+      assert.match(await villain.getAttribute('aria-label'), /legacy Finder ZIP is discovery-only/);
+      assert.equal(await page.locator('#checksumsDownload').getAttribute('aria-disabled'), 'false');
+      assert.ok((await page.locator('#previewNotice').textContent()).includes('host-only preview'));
+      assert.ok((await page.locator('#previewNotice').textContent()).includes('Physical QA remains outstanding'));
+      assert.ok((await page.locator('#releaseVersion').textContent()).includes('host-only'));
+      const faq = await page.locator('#releaseFaqAnswer').textContent();
+      assert.ok(faq.includes('legacy Finder is discovery-only'));
+      assert.ok(faq.includes('does not include Villain, secure controller pairing or remote control'));
+    } finally {
+      await closeSite(site);
+    }
+    console.log('PASS: alpha.1 offers only its genuine Victim installer; its discovery-only Finder is never labelled as Villain.');
+  }
+
+  {
+    const tag = 'v0.2.0-alpha.1';
     const site = await openSite(browser, baseUrl, [makeRelease(tag, true)]);
     try {
       await assertAvailable(site.page, tag, 'Preview', true);
       assert.equal(await site.page.locator('#previewNotice').isVisible(), true,
-        'The first preview must visibly disclose outstanding physical QA.');
+        'A later complete preview must still disclose outstanding physical QA.');
     } finally {
       await closeSite(site);
     }
-    console.log('PASS: complete preview release enables the two official package links.');
+    console.log('PASS: later complete preview enables both official package links.');
   }
 
   {
@@ -226,10 +277,9 @@ async function testReleaseStates(browser, baseUrl) {
   }
 
   {
-    const completeOlder = makeRelease('v0.1.0-alpha.1', true);
     const incompleteLatest = makeRelease('v0.2.0-alpha.1', true);
-    incompleteLatest.assets = incompleteLatest.assets.slice(0, 2);
-    const site = await openSite(browser, baseUrl, [incompleteLatest, completeOlder]);
+    incompleteLatest.assets = [incompleteLatest.assets[0], incompleteLatest.assets[2]];
+    const site = await openSite(browser, baseUrl, [incompleteLatest, makeLegacyHostOnlyPreview()]);
     try {
       assert.equal(await site.page.locator('#releaseState').textContent(), 'Release packages are incomplete');
       await assertUnavailable(site.page);
@@ -363,7 +413,7 @@ async function testResponsiveLayouts(browser, baseUrl) {
     { width: 1280, height: 900 },
     { width: 1648, height: 928 }
   ]) {
-    const site = await openSite(browser, baseUrl, [makeRelease('v0.1.0-alpha.1', true)], { viewport });
+    const site = await openSite(browser, baseUrl, [makeRelease('v0.2.0-alpha.1', true)], { viewport });
     try {
       const measurements = await site.page.evaluate(() => {
         const heading = document.querySelector('#heroText').getBoundingClientRect();

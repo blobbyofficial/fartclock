@@ -160,14 +160,14 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ### Victim/Villain landing page
 
-- [ ] Replace the generic download introduction with a clear Victim/Villain role-selection headline (the existing readiness document suggests “Are you the victim or the villain?”).
-- [ ] Provide two equally clear choices: Victim — Download FartClock Setup; Villain — Download FartClock Villain.
+- [x] Use the minimalist Victim/Villain role-selection headline (“Are you the victim or the villain?”) as the download introduction; preserve the approved one-line design.
+- [x] Provide distinct Victim and Villain download choices as separate links on the role names. The alpha.1 Villain link remains disabled because the standalone controller is not in that release.
 - [ ] Give each choice one short, funny explanation.
 - [ ] Explain that the Victim installs the host and Villain is a separate app that connects only after secure pairing and host approval.
-- [ ] Keep the page simple and fast; avoid clutter, unnecessary animation and fake download buttons.
-- [ ] Show the actual version, release channel, Windows compatibility and file size.
-- [ ] Keep alpha.1 accurately labelled as the existing experimental, host-only preview until a later owner-approved release changes that state.
-- [ ] Never expose development builds or CI artifacts as public stable downloads.
+- [x] Keep the page simple and fast; the current one-line design avoids clutter, unnecessary animation and fake download buttons.
+- [x] Show the actual version/channel in the preview notice, and expose the real Windows compatibility and package size in the Victim link's accessible label and tooltip.
+- [x] Keep alpha.1 accurately labelled as an experimental, host-only preview. Its real Victim installer is available; the legacy Finder is discovery-only and the Villain link stays disabled.
+- [x] Never expose development builds or CI artifacts as public stable downloads; the release loader accepts only exact canonical assets from a public GitHub release.
 
 ### Supporting site content
 

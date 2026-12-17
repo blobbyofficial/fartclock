@@ -55,6 +55,14 @@
 - Expanded the Chromium dashboard suite to verify trigger category labels, heading semantics, grid structure and rate-limit wording. Canonical and embedded dashboard HTML are kept byte-identical.
 - Hosted Linux CI and Windows package CI are triggered from the updated `development` head. Record their final conclusions from GitHub Actions before describing this batch as CI-verified. Physical Windows and two-PC QA remain outstanding.
 
+## 17 December website correction — original alpha.1 host-only package set
+
+- Verified the actual public `v0.1.0-alpha.1` release: `FartClock-Setup.exe` (7,966,651 bytes), legacy `FartClock-Finder.zip` (2,688,808 bytes) and `SHA256SUMS.txt` (175 bytes). No standalone `FartClock-Villain.zip` is published in alpha.1.
+- Fixed the website loader's incorrect all-or-nothing requirement for alpha.1. The exact prerelease tag now has a narrowly scoped, fail-closed host-only path that validates the official Setup, legacy Finder and checksum URLs; enables the real Victim installer and checksum; and leaves Villain disabled with a clear explanation that the legacy Finder is discovery-only.
+- Newer prereleases and stable releases still require the official Victim Setup, standalone Villain ZIP and checksum file together. An incomplete newer release cannot fall back to alpha.1.
+- Added actual installer compatibility/size information to the available download's tooltip and accessible label.
+- Updated the real-browser website suite to cover alpha.1's true asset layout, the unavailable Villain link, package metadata, later full releases and no-fallback behavior. CI on this commit must pass before this correction is called verified.
+
 ## 16 December implementation batch — Villain connection recovery UX
 
 - Added a host-unreachable notice to the standalone Villain UI with checks for the host process, host remote-control setting and same trusted network.
