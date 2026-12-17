@@ -239,6 +239,12 @@ try {
     }
     Write-Host 'Rollback probe passed: failed upgrade restored the previous host, legacy files, startup preference and user data.' -ForegroundColor Green
 
+    # Simulate a hard interruption after an executable swap: leave the
+    # previous host in the recovery slot and a different binary at FartClock.exe.
+    # The next successful Setup must recover the known-good host before replacing it.
+    Copy-Item -LiteralPath $hostExe -Destination $rollbackBackup -Force
+    Copy-Item -LiteralPath $villainExe -Destination $hostExe -Force
+
     # Simulate the user disabling startup from the dashboard/tray. An upgrade
     # must read that current Run-key state and leave it disabled.
     Remove-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop
@@ -256,6 +262,11 @@ try {
     }
     if (Test-Path -LiteralPath $rollbackBackup) {
         throw 'A successful upgrade left its temporary rollback backup behind.'
+    }
+    $expectedHostHash = (Get-FileHash -LiteralPath (Join-Path $buildDir 'FartClock.exe') -Algorithm SHA256).Hash
+    $actualHostHash = (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash
+    if ($actualHostHash -ne $expectedHostHash) {
+        throw 'A successful upgrade did not replace a recovered interrupted host with the current FartClock executable.'
     }
     if (Test-Path -LiteralPath $finderExe) {
         throw 'Upgrade did not remove the legacy bundled Finder executable.'

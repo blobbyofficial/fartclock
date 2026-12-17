@@ -114,16 +114,15 @@ var
 begin
   if CurStep = ssInstall then
   begin
-    { Capture the exact existing startup command so a failed upgrade can put
-      it back even if Setup's internal rollback runs the previous uninstaller. }
+    { Capture the exact existing startup command before any file or registry changes. }
     StartupWasEnabled := RegValueExists(HKCU, StartupRunKey, 'FartClock');
     StartupPreviousCommand := '';
     if StartupWasEnabled and not RegQueryStringValue(HKCU, StartupRunKey, 'FartClock', StartupPreviousCommand) then
       RaiseException('Could not preserve the existing Windows startup preference before updating.');
     StartupStateCaptured := True;
 
-    { Recover a backup left by a previous abruptly terminated Setup before
-      making a fresh backup of the executable that is currently installed. }
+    { Recover a backup left by an abruptly terminated Setup before making a
+      fresh copy of the executable that is currently installed. }
     RollbackBackupPath := ExpandConstant('{app}\' + RollbackBackupName);
     HostExePath := ExpandConstant('{app}\{#MyAppExeName}');
     if FileExists(RollbackBackupPath) then
@@ -150,12 +149,20 @@ begin
   end
   else if CurStep = ssDone then
   begin
-    { ssDone is only reached after a successful install. Keep the backup until
+    { ssDone is reached only after a successful install. Keep the backup until
       this point so DeinitializeSetup can restore it after any earlier failure. }
     InstallSucceeded := True;
     RollbackBackupPath := ExpandConstant('{app}\' + RollbackBackupName);
     if FileExists(RollbackBackupPath) and not DeleteFile(RollbackBackupPath) then
-      Log('WARNING: could not remove the successful-update rollback backup: ' + RollbackBackupPath);
+    begin
+      { If cleanup is blocked, refresh the retained copy to the newly installed
+        executable so a future Setup never mistakes an old version for current. }
+      HostExePath := ExpandConstant('{app}\{#MyAppExeName}');
+      if not CopyFile(HostExePath, RollbackBackupPath, False) then
+        Log('WARNING: could not refresh the retained rollback backup: ' + RollbackBackupPath)
+      else
+        Log('WARNING: retained an up-to-date rollback backup because cleanup was blocked: ' + RollbackBackupPath);
+    end;
   end;
 end;
 
@@ -175,7 +182,9 @@ begin
     if CopyFile(RollbackBackupPath, HostExePath, False) then
     begin
       if DeleteFile(RollbackBackupPath) then
-        Log('Restored the previous FartClock executable after an unsuccessful installation.');
+        Log('Restored the previous FartClock executable after an unsuccessful installation.')
+      else
+        Log('WARNING: restored the previous FartClock executable but could not remove its backup: ' + RollbackBackupPath);
     end
     else
     begin
@@ -185,8 +194,8 @@ begin
     end;
   end;
 
-  { Setup's automatic rollback can invoke the previous uninstaller's code.
-    Restore the exact per-user startup state captured before file changes. }
+  { Setup rollback may invoke the previous uninstaller's code. Restore the
+    exact per-user startup state captured before installation began. }
   if StartupStateCaptured then
   begin
     if StartupWasEnabled then
