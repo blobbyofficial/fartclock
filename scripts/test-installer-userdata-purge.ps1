@@ -18,7 +18,7 @@ $settingsSentinel = Join-Path $appDataPath ('purge-settings-' + $testId + '.txt'
 $soundDir = Join-Path $appDataPath 'sounds'
 $soundSentinel = Join-Path $soundDir ('purge-user-sound-' + $testId + '.wav')
 $groupDirectoryOwned = $false
-$dataDirectoryOwned = $true
+$dataDirectoryOwned = $false
 
 try {
     # This test deletes the complete per-user FartClock data directory. Refuse
@@ -35,6 +35,9 @@ try {
             throw 'Refusing purge test because the FartClock startup entry already exists.'
         }
     }
+
+    # The app-data path was confirmed absent; this test now owns any folder it creates.
+    $dataDirectoryOwned = $true
 
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
     $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$installDir")
