@@ -245,6 +245,117 @@ func TestUpdateInstallFailureMessageExplainsSafeRecovery(t *testing.T) {
 	}
 }
 
+func TestUpdateInstallHTTPRequestCancellationReachesDownloader(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.HTTPPort = port
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "0.1.0", settings, nil, nil)
+	if err != nil {
+		listener.Close()
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	manifest := update.Manifest{
+		Version: "0.1.1", Channel: "stable", Published: true,
+		InstallerURL: "https://github.com/blobbyofficial/fartclock/releases/download/v0.1.1/FartClock-Setup.exe",
+		SHA256: strings.Repeat("a", 64),
+	}
+	started := make(chan struct{})
+	api := New(manager, sounds, "0.1.0", nil)
+	api.pending = &manifest
+	api.installUpdate = func(ctx context.Context, _ update.Manifest) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
+	requestFinished := make(chan struct{})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		api.Handler().ServeHTTP(w, r)
+		if r.URL.Path == "/api/update/install" {
+			close(requestFinished)
+		}
+	})
+	httpServer := &http.Server{Handler: handler}
+	go func() { _ = httpServer.Serve(listener) }()
+	defer httpServer.Close()
+
+	baseURL := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	ctx, cancel := context.WithCancel(context.Background())
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/api/update/install", nil)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	request.Header.Set("Origin", baseURL)
+	requestDone := make(chan error, 1)
+	go func() {
+		response, requestErr := http.DefaultClient.Do(request)
+		if response != nil {
+			response.Body.Close()
+		}
+		requestDone <- requestErr
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		cancel()
+		t.Fatal("HTTP update request did not reach the installer callback")
+	}
+	cancel()
+	select {
+	case <-requestDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancelled HTTP update request did not return promptly")
+	}
+	select {
+	case <-requestFinished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("HTTP update handler did not finish after request cancellation")
+	}
+
+	statusRequest, err := http.NewRequest(http.MethodGet, baseURL+"/api/update/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusResponse, err := http.DefaultClient.Do(statusRequest)
+	if err != nil {
+		t.Fatalf("read update status after cancellation: %v", err)
+	}
+	defer statusResponse.Body.Close()
+	if statusResponse.StatusCode != http.StatusOK {
+		t.Fatalf("update status returned %d", statusResponse.StatusCode)
+	}
+	var status UpdateStatus
+	if err := json.NewDecoder(statusResponse.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status.Installing || status.Launched {
+		t.Fatalf("cancelled HTTP request left unsafe update state: %#v", status)
+	}
+	if status.Error != "Update download was cancelled. The installer was not launched; your current installation was left unchanged." {
+		t.Fatalf("HTTP cancellation did not reach downloader/status: %q", status.Error)
+	}
+	api.mu.Lock()
+	pending := api.pending
+	api.mu.Unlock()
+	if pending == nil || pending.Version != manifest.Version {
+		t.Fatal("HTTP cancellation discarded the verified pending manifest")
+	}
+}
+
 func TestCancelledUpdateInstallReportsSafeStatusAndKeepsPendingManifest(t *testing.T) {
 	dir := t.TempDir()
 	sounds := filepath.Join(dir, "sounds")
