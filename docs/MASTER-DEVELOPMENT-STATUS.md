@@ -61,6 +61,7 @@
 - The host now reports human-readable cancellation and timeout outcomes. When request cancellation reaches the downloader before process launch, the current installation remains running, the pending verified manifest is retained for a retry, and the dashboard can accurately state that Setup was not launched.
 - The Updates page now exposes a Cancel download control only while the local install request is active and Setup has not been launched. Cancelling aborts the HTTP request, propagating cancellation into the server request context.
 - After an interrupted install request, the dashboard re-reads host status. It reports confirmed cancellation, already-launched Setup, or an uncertain connection state separately; it never assumes aborting the browser request killed an installer that already started.
+- A failed Setup process launch is also reported as a pre-launch failure: the UI says the current installation was left unchanged and retains the underlying platform error for diagnosis.
 - Added server tests for cancelled downloads and successful-launch status, plus Chromium coverage for cancellation, retry availability and the launched state. Source and embedded dashboard files are byte-identical.
 - Linux CI and Windows package CI for this commit must pass before this UX is called verified. Physical Windows install/upgrade/rollback and standard-user validation remain outstanding.
 

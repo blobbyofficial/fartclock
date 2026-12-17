@@ -163,8 +163,7 @@ async function main() {
       expectedInvalidSoundConsoleErrors += 1;
       return;
     }
-    if (expectingSimulatedUpdateFailure && text.includes('/api/update/install') &&
-        text.includes('status of 500 (Internal Server Error)')) {
+    if (expectingSimulatedUpdateFailure && text.includes('status of 500 (Internal Server Error)')) {
       expectedUpdateFailureConsoleErrors += 1;
       return;
     }

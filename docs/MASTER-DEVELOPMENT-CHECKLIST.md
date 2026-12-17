@@ -195,7 +195,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 - [x] Add a bounded host diagnostics export that excludes credentials, private sound contents, raw logs and local filesystem paths.
 - [ ] Improve user-facing diagnostics for discovery, pairing, audio-device, startup and update failures without exposing secrets or unnecessary machine details.
-- [x] Distinguish update download cancellation from a verified installer launch. The host reports launch state explicitly, and the dashboard checks that state after aborting a request before telling the user whether Setup started.
+- [x] Distinguish update download cancellation, failed Setup launch and verified installer launch. The host reports launch state explicitly, preserves the current installation on pre-launch failures, and the dashboard checks that state after aborting a request before telling the user whether Setup started.
 - [ ] Make background operation and recovery more resilient after sleep/resume, network changes and display/session transitions.
 - [ ] Keep idle CPU and memory usage low; avoid unnecessary polling or timers.
 - [ ] Measure resource use during idle, frequent event triggers, active playback and sustained operation.
