@@ -7,6 +7,8 @@
   let playbackStatusTimer = null;
   let playbackStatusFailures = 0;
   let pendingUpdate = false;
+  let updateInstallController = null;
+  let updateCancelRequested = false;
   let dashboardAddress = 'discovering…';
   let dashboardURL = '';
   let toastTimer = null;
@@ -392,10 +394,42 @@
   }
   function renderUpdateStatus(status) {
     if (!status) return;
-    if (status.checking) { $('updateStatus').textContent='Checking the release feed…'; $('checkUpdates').disabled=true; $('installUpdate').disabled=true; return; }
-    if (status.installing) { $('updateStatus').textContent='Installing the verified update…'; $('checkUpdates').disabled=true; $('installUpdate').disabled=true; return; }
-    if (status.error) { pendingUpdate=false; $('checkUpdates').disabled=false; $('installUpdate').disabled=true; $('updateStatus').textContent=status.error; return; }
-    if (!status.checked) { $('checkUpdates').disabled=false; return; }
+    const cancelButton = $('cancelUpdateInstall');
+    if (status.checking) {
+      cancelButton.hidden = true;
+      $('updateStatus').textContent='Checking the release feed…';
+      $('checkUpdates').disabled=true;
+      $('installUpdate').disabled=true;
+      return;
+    }
+    if (status.installing) {
+      const launched = status.launched === true;
+      cancelButton.hidden = launched || !updateInstallController;
+      cancelButton.disabled = updateCancelRequested;
+      cancelButton.textContent = updateCancelRequested ? 'Cancelling…' : 'Cancel download';
+      $('checkUpdates').disabled=true;
+      $('installUpdate').disabled=true;
+      $('updateStatus').textContent = launched
+        ? 'The verified installer has launched. FartClock is closing for the upgrade.'
+        : updateCancelRequested
+          ? 'Cancellation requested. Waiting for the host to confirm the result…'
+          : 'Downloading and verifying the update installer…';
+      return;
+    }
+    cancelButton.hidden = true;
+    cancelButton.disabled = false;
+    cancelButton.textContent = 'Cancel download';
+    if (status.error) {
+      pendingUpdate=false;
+      $('checkUpdates').disabled=false;
+      $('installUpdate').disabled=true;
+      $('updateStatus').textContent=status.error;
+      return;
+    }
+    if (!status.checked) {
+      $('checkUpdates').disabled=false;
+      return;
+    }
     $('checkUpdates').disabled=false;
     const result=status.result || {};
     pendingUpdate=!!result.available;
@@ -615,13 +649,13 @@
       toast(error.message,true); $('statusPill').classList.add('off'); $('statusPill').innerHTML='<i aria-hidden="true"></i> Disconnected';
     }
   }
-  function scheduleUpdateStatusRefresh(attempt) {
-    if (attempt >= 8) return;
+  function scheduleUpdateStatusRefresh(attempt, maxAttempts = 8) {
+    if (attempt >= maxAttempts) return;
     window.setTimeout(async () => {
       try {
         const status = await api('/api/update/status');
         renderUpdateStatus(status);
-        if (status.checking || status.installing) scheduleUpdateStatusRefresh(attempt + 1);
+        if (status.checking || status.installing) scheduleUpdateStatusRefresh(attempt + 1, maxAttempts);
       } catch { /* the dashboard can still be used if update status is unavailable */ }
     }, 2500);
   }
@@ -885,8 +919,82 @@
     }
   });
   $('soundList').addEventListener('click',async event=>{const preview=event.target.closest('[data-preview-sound]');const select=event.target.closest('[data-select-sound]');const del=event.target.closest('[data-delete-sound]');if(preview)await command('previewSound',{name:preview.dataset.previewSound});if(select)await command('selectSound',{name:select.dataset.selectSound});if(del){if(!confirm(`Delete ${del.dataset.deleteSound}?`))return;try{await api(`/api/sounds/${encodeURIComponent(del.dataset.deleteSound)}`,{method:'DELETE'});await refresh();toast('Sound deleted.');}catch(error){toast(error.message,true);}}});
-  $('checkUpdates').addEventListener('click',async()=>{pendingUpdate=false;$('installUpdate').disabled=true;$('updateStatus').textContent='Checking the update feed…';try{const result=await api('/api/update/check',{method:'POST'});renderUpdateStatus({checked:true,result});toast(result.available?'An update is available.':'FartClock is up to date.');}catch(error){$('updateStatus').textContent=error.message;toast(error.message,true);}});
-  $('installUpdate').addEventListener('click',async()=>{if(!pendingUpdate)return;if(!confirm('Download, verify and launch the update installer? FartClock will close during the update.'))return;try{const result=await api('/api/update/install',{method:'POST'});$('updateStatus').textContent=result.message;toast('Verified update installer launched.');}catch(error){pendingUpdate=false;$('installUpdate').disabled=true;$('updateStatus').textContent=error.message;toast(error.message,true);}});
+  $('checkUpdates').addEventListener('click',async()=>{
+    pendingUpdate=false;
+    $('installUpdate').disabled=true;
+    $('updateStatus').textContent='Checking the update feed…';
+    try {
+      const result=await api('/api/update/check',{method:'POST'});
+      renderUpdateStatus({checked:true,result});
+      toast(result.available?'An update is available.':'FartClock is up to date.');
+    } catch(error) {
+      $('updateStatus').textContent=error.message;
+      toast(error.message,true);
+    }
+  });
+  $('installUpdate').addEventListener('click',async()=>{
+    if(!pendingUpdate || updateInstallController)return;
+    if(!confirm('Download and verify the update installer? You can cancel before Setup launches. FartClock will close once the installer starts.'))return;
+    const controller = new AbortController();
+    updateInstallController = controller;
+    updateCancelRequested = false;
+    $('checkUpdates').disabled = true;
+    $('installUpdate').disabled = true;
+    $('cancelUpdateInstall').hidden = false;
+    $('cancelUpdateInstall').disabled = false;
+    $('cancelUpdateInstall').textContent = 'Cancel download';
+    $('updateStatus').textContent = 'Downloading and verifying the update installer…';
+    scheduleUpdateStatusRefresh(0, 120);
+    try {
+      const result=await api('/api/update/install',{method:'POST',signal:controller.signal});
+      updateInstallController = null;
+      $('cancelUpdateInstall').hidden = true;
+      $('updateStatus').textContent=result.message;
+      toast('Verified installer launched. FartClock will close for the upgrade.');
+    } catch(error) {
+      updateInstallController = null;
+      updateCancelRequested = false;
+      $('cancelUpdateInstall').hidden = true;
+      $('cancelUpdateInstall').disabled = false;
+      try {
+        const status = await api('/api/update/status');
+        renderUpdateStatus(status);
+        if (status.launched) {
+          toast('The verified installer had already launched. FartClock is closing for the upgrade.');
+        } else if (status.error) {
+          toast(status.error,true);
+        } else if (status.installing) {
+          $('updateStatus').textContent = 'The request ended while the update was running. Waiting for the host to confirm whether Setup started…';
+          scheduleUpdateStatusRefresh(0, 8);
+        } else if (error.name === 'AbortError') {
+          $('updateStatus').textContent = 'The update request was cancelled. Check for updates before trying again.';
+          $('checkUpdates').disabled = false;
+        } else {
+          $('updateStatus').textContent = 'The update could not be started: ' + error.message;
+          toast(error.message,true);
+        }
+      } catch {
+        $('updateStatus').textContent = error.name === 'AbortError'
+          ? 'The connection ended while cancelling. Reopen FartClock and check update status before trying again.'
+          : 'The update request failed and the host could not confirm its state. Reopen FartClock before retrying.';
+        toast($('updateStatus').textContent,true);
+      }
+    } finally {
+      updateInstallController = null;
+      updateCancelRequested = false;
+      $('cancelUpdateInstall').hidden = true;
+      $('cancelUpdateInstall').disabled = false;
+      $('cancelUpdateInstall').textContent = 'Cancel download';
+    }
+  });
+  $('cancelUpdateInstall').addEventListener('click',()=>{
+    if (!updateInstallController || updateCancelRequested)return;
+    updateCancelRequested = true;
+    $('cancelUpdateInstall').disabled = true;
+    $('cancelUpdateInstall').textContent = 'Cancelling…';
+    $('updateStatus').textContent = 'Requesting cancellation of the update download…';
+    updateInstallController.abort();
+  });
   // The tray's Manage devices action opens loopback. Land host-local sessions
   // directly on Devices; LAN sessions continue through the normal overview and pairing gate.
   switchView(isHostBrowser ? 'devices' : 'overview');

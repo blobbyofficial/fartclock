@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"net"
@@ -234,6 +235,69 @@ func TestUnavailableUpdateFeedLeavesDashboardResponsive(t *testing.T) {
 	}
 }
 
+func TestCancelledUpdateInstallReportsSafeStatusAndKeepsPendingManifest(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "0.1.0", config.Defaults(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	manifest := update.Manifest{
+		Version: "0.1.1", Channel: "stable", Published: true,
+		InstallerURL: "https://github.com/blobbyofficial/fartclock/releases/download/v0.1.1/FartClock-Setup.exe",
+		SHA256: strings.Repeat("a", 64),
+	}
+	started := make(chan struct{})
+	api := New(manager, sounds, "0.1.0", nil)
+	api.pending = &manifest
+	api.installUpdate = func(ctx context.Context, _ update.Manifest) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, installErr := api.startPendingUpdate(ctx)
+		done <- installErr
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("update installer callback did not start")
+	}
+	cancel()
+	select {
+	case installErr := <-done:
+		if !errors.Is(installErr, context.Canceled) {
+			t.Fatalf("cancelled update returned %v, want context.Canceled", installErr)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancelled update did not return promptly")
+	}
+
+	api.mu.Lock()
+	status := api.updateStatus
+	pending := api.pending
+	api.mu.Unlock()
+	if status.Installing || status.Launched {
+		t.Fatalf("cancelled update was reported as active/launched: %#v", status)
+	}
+	if status.Error != "Update download was cancelled. The installer was not launched; your current installation was left unchanged." {
+		t.Fatalf("cancelled update has unclear recovery status: %q", status.Error)
+	}
+	if pending == nil || pending.Version != manifest.Version {
+		t.Fatal("cancelling a download discarded the verified update manifest")
+	}
+}
+
 func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	dir := t.TempDir()
 	sounds := filepath.Join(dir, "sounds")
@@ -327,6 +391,12 @@ func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	}
 	if installs.Load() != 1 {
 		t.Fatalf("installer called %d times, wanted 1", installs.Load())
+	}
+	api.mu.Lock()
+	launched := api.updateStatus.Launched
+	api.mu.Unlock()
+	if !launched {
+		t.Fatal("successful installer callback was not reflected as launched")
 	}
 }
 

@@ -85,6 +85,7 @@ type UpdateStatus struct {
 	Checked    bool          `json:"checked"`
 	Checking   bool          `json:"checking"`
 	Installing bool          `json:"installing"`
+	Launched   bool          `json:"launched"`
 	Result     update.Result `json:"result,omitempty"`
 	Error      string        `json:"error,omitempty"`
 }
@@ -850,10 +851,21 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, updateInstallFailureMessage(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Verified installer launched. FartClock will close for the upgrade."})
+}
+
+func updateInstallFailureMessage(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "Update download was cancelled. The installer was not launched; your current installation was left unchanged."
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The update download timed out. The installer was not launched; your current installation was left unchanged."
+	default:
+		return err.Error()
+	}
 }
 
 // startPendingUpdate serialises all update-install paths, including a dashboard
@@ -878,14 +890,20 @@ func (s *Server) startPendingUpdate(ctx context.Context) (bool, error) {
 		return false, errors.New("automatic installation is not available in this build")
 	}
 	s.updateStatus.Installing = true
+	s.updateStatus.Launched = false
+	s.updateStatus.Error = ""
 	s.mu.Unlock()
 	if err := s.installUpdate(ctx, *manifest); err != nil {
 		s.mu.Lock()
 		s.updateStatus.Installing = false
-		s.updateStatus.Error = err.Error()
+		s.updateStatus.Launched = false
+		s.updateStatus.Error = updateInstallFailureMessage(err)
 		s.mu.Unlock()
 		return true, err
 	}
+	s.mu.Lock()
+	s.updateStatus.Launched = true
+	s.mu.Unlock()
 	return true, nil
 }
 
