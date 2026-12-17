@@ -432,7 +432,6 @@ async function main() {
   assert.equal(mockUpdateStatus.launched, false,
     'a cancelled download must never be represented as a launched installer');
 
-  mockUpdateInstallStarted = false;
   mockUpdateInstallMode = 'launch';
   await page.locator('#checkUpdates').click();
   await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
