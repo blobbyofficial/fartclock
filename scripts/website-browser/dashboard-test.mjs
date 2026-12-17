@@ -288,8 +288,17 @@ async function main() {
         try { await route.abort('aborted'); } catch { /* the page may already have aborted its fetch */ }
         return;
       }
-      mockUpdateStatus = { checked: true, checking: false, installing: true, launched: true, error: '' };
-      payload = { ok: true, message: 'Verified installer launched. FartClock will close for the upgrade.' };
+      if (mockUpdateInstallMode === 'fail') {
+        mockUpdateStatus = {
+          checked: true, checking: false, installing: false, launched: false,
+          error: 'The verified update installer could not be prepared or started. The current installation was left unchanged. Details: launch verified installer: access is denied'
+        };
+        status = 500;
+        payload = { error: mockUpdateStatus.error };
+      } else {
+        mockUpdateStatus = { checked: true, checking: false, installing: true, launched: true, error: '' };
+        payload = { ok: true, message: 'Verified installer launched. FartClock will close for the upgrade.' };
+      }
     } else if (method === 'POST' && pathname === '/api/command') {
       const body = request.postDataJSON();
       if (body.action !== 'play') {
@@ -431,6 +440,22 @@ async function main() {
     'a confirmed cancellation should allow another update check');
   assert.equal(mockUpdateStatus.launched, false,
     'a cancelled download must never be represented as a launched installer');
+
+  mockUpdateInstallMode = 'fail';
+  await page.locator('#checkUpdates').click();
+  await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#installUpdate').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#updateStatus')?.textContent.includes('current installation was left unchanged'),
+    null, { timeout: 5000 }
+  );
+  assert.equal(mockUpdateStatus.launched, false,
+    'a failed installer start must never be reported as launched');
+  assert.equal(await page.locator('#checkUpdates').isDisabled(), false,
+    'the user should be able to re-check after a failed installer start');
+  assert.equal(await page.locator('#cancelUpdateInstall').isHidden(), true,
+    'the cancel control should be hidden after the failed attempt');
 
   mockUpdateInstallMode = 'launch';
   await page.locator('#checkUpdates').click();

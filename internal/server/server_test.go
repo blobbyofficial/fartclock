@@ -235,6 +235,16 @@ func TestUnavailableUpdateFeedLeavesDashboardResponsive(t *testing.T) {
 	}
 }
 
+func TestUpdateInstallFailureMessageExplainsSafeRecovery(t *testing.T) {
+	got := updateInstallFailureMessage(errors.New("launch verified installer: access is denied"))
+	if !strings.Contains(got, "The current installation was left unchanged") {
+		t.Fatalf("failure message does not explain installation preservation: %q", got)
+	}
+	if !strings.Contains(got, "access is denied") {
+		t.Fatalf("failure message dropped the underlying launch detail: %q", got)
+	}
+}
+
 func TestCancelledUpdateInstallReportsSafeStatusAndKeepsPendingManifest(t *testing.T) {
 	dir := t.TempDir()
 	sounds := filepath.Join(dir, "sounds")

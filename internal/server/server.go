@@ -864,7 +864,7 @@ func updateInstallFailureMessage(err error) string {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "The update download timed out. The installer was not launched; your current installation was left unchanged."
 	default:
-		return err.Error()
+		return "The verified update installer could not be prepared or started. The current installation was left unchanged. Details: " + err.Error()
 	}
 }
 
