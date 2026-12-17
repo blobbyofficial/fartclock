@@ -135,6 +135,8 @@ let expectedInvalidSoundConsoleErrors = 0;
 let expectingSimulatedUpdateFailure = false;
 let expectedUpdateFailureResponses = 0;
 let expectedUpdateFailureConsoleErrors = 0;
+let expectingUpdateRequestAbort = false;
+let expectedUpdateRequestAborts = 0;
 let browser;
 
 async function main() {
@@ -170,7 +172,12 @@ async function main() {
     diagnostics.push('console.error: ' + text);
   });
   page.on('requestfailed', request => {
-    if (request.url().includes('/api/update/install') && mockUpdateInstallStarted) return;
+    const url = new URL(request.url());
+    if (expectingUpdateRequestAbort && request.method() === 'POST' &&
+        url.pathname === '/api/update/install') {
+      expectedUpdateRequestAborts += 1;
+      return;
+    }
     diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown'));
   });
   page.on('response', response => {
@@ -436,6 +443,7 @@ async function main() {
     await new Promise(resolve => setTimeout(resolve, 50));
   }
   assert.equal(mockUpdateInstallStarted, true, 'the install request should reach the mock host');
+  expectingUpdateRequestAbort = true;
   await page.locator('#cancelUpdateInstall').click();
   assert.equal(await page.locator('#cancelUpdateInstall').textContent(), 'Cancelling…',
     'the cancel control should acknowledge the request immediately');
@@ -444,6 +452,10 @@ async function main() {
     document.querySelector('#updateStatus')?.textContent.includes('installer was not launched'),
     null, { timeout: 10000 }
   );
+  await page.waitForFunction(() => expectedUpdateRequestAborts === 1, null, { timeout: 3000 });
+  expectingUpdateRequestAbort = false;
+  assert.equal(expectedUpdateRequestAborts, 1,
+    'only the one deliberately aborted update request should be ignored by the request-failure diagnostics');
   assert.equal(await page.locator('#cancelUpdateInstall').isHidden(), true,
     'the cancel control should disappear after cancellation is confirmed');
   assert.equal(await page.locator('#checkUpdates').isDisabled(), false,
