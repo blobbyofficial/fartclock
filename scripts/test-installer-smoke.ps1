@@ -358,6 +358,9 @@ finally {
     Wait-Process -Id $mutexProcess.Id -Timeout 10 -ErrorAction SilentlyContinue
     $mutexProcess = $null
 
+    # Seed only the installer-owned recovery filename so ordinary uninstall
+    # proves it removes this backup without touching user settings or sounds.
+    Set-Content -LiteralPath $rollbackBackup -Value 'installer smoke stale rollback backup'
     $uninstallProcess = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru -WindowStyle Hidden
     if ($uninstallProcess.ExitCode -ne 0) {
         throw "Silent uninstaller returned exit code $($uninstallProcess.ExitCode)."
@@ -368,6 +371,9 @@ finally {
         if (Test-Path -LiteralPath $path) {
             throw "Uninstall did not remove installed file/shortcut: $path"
         }
+    }
+    if (Test-Path -LiteralPath $rollbackBackup) {
+        throw 'Uninstall did not remove the installer-owned rollback executable backup.'
     }
 
     $remainingRun = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue

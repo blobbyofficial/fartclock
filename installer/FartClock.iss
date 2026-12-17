@@ -75,6 +75,7 @@ Filename: "{app}\{#MyAppExeName}"; Parameters: "--background"; Flags: nowait ski
 [UninstallDelete]
 ; User settings and uploaded sounds are intentionally preserved on uninstall.
 Type: files; Name: "{app}\*.old"
+Type: files; Name: "{app}\\FartClock.exe.rollback"
 
 [Code]
 const

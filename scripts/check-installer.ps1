@@ -109,8 +109,10 @@ if ($installDelete -notmatch 'FartClock-Finder\.exe' -or
 }
 
 $uninstallDeleteNames = @([regex]::Matches($uninstallDelete, '(?i)\bName:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
-if ($uninstallDeleteNames.Count -ne 1 -or $uninstallDeleteNames[0] -ne '{app}\*.old') {
-    throw 'Ordinary uninstall may only remove stale .old update backups; user settings and uploaded sounds must be preserved.'
+$expectedUninstallDeleteNames = @('{app}\*.old', '{app}\FartClock.exe.rollback')
+if ($uninstallDeleteNames.Count -ne $expectedUninstallDeleteNames.Count -or
+    @($expectedUninstallDeleteNames | Where-Object { $uninstallDeleteNames -notcontains $_ }).Count -ne 0) {
+    throw 'Ordinary uninstall may only remove stale .old files and the known FartClock rollback executable; user settings and uploaded sounds must be preserved.'
 }
 if ($code -notmatch 'function InitializeUninstall\(\): Boolean;' -or
     $code -notmatch 'CheckForMutexes\(''FartClock\.SingleInstance''\)' -or
