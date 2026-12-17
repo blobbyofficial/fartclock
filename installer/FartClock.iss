@@ -223,7 +223,7 @@ begin
 
   if (CurUninstallStep = usPostUninstall) and RemoveUserData then
   begin
-    { DataDir() resolves to {userappdata}\FartClock on Windows. Only
+    { DataDir() resolves to the per-user Application Data directory on Windows. Only
       remove this exact application-owned directory after an explicit choice. }
     UserDataPath := ExpandConstant('{userappdata}\FartClock');
     if DirExists(UserDataPath) and not DelTree(UserDataPath, True, True, True) then

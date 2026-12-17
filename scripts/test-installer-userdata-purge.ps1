@@ -39,6 +39,9 @@ try {
     # The app-data path was confirmed absent; this test now owns any folder it creates.
     $dataDirectoryOwned = $true
 
+    # The Start Menu group was also confirmed absent; this test owns its creation.
+    $groupDirectoryOwned = $true
+
     New-Item -ItemType Directory -Path $installDir -Force | Out-Null
     $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$installDir")
     $install = Start-Process -FilePath $resolvedSetup -ArgumentList ($arguments -join ' ') -Wait -PassThru -WindowStyle Hidden
