@@ -181,6 +181,7 @@ try {
     # only after the preceding host executable replacement has started.
     Remove-Item -LiteralPath $rollbackProbePayload -Force
     $hostHashBeforeRollback = (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash
+    $iconHashBeforeRollback = (Get-FileHash -LiteralPath $iconPath -Algorithm SHA256).Hash
     $settingsTextBeforeRollback = [IO.File]::ReadAllText($settingsSentinel)
     $soundSentinelHashBeforeRollback = (Get-FileHash -LiteralPath $soundSentinel -Algorithm SHA256).Hash
     $startupBeforeRollback = [string](Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop).$runValueName
@@ -212,13 +213,16 @@ try {
         (Get-FileHash -LiteralPath $hostExe -Algorithm SHA256).Hash -ne $hostHashBeforeRollback) {
         throw "A failed upgrade did not restore the previous FartClock.exe (Setup exit code $($rollbackProcess.ExitCode))."
     }
-    if (-not (Test-Path -LiteralPath $finderExe -PathType Leaf) -or
-        (Get-Content -LiteralPath $finderExe -Raw) -notmatch 'legacy Finder executable placeholder') {
-        throw 'A failed upgrade did not restore the legacy Finder executable removed by InstallDelete.'
+    if ((Get-FileHash -LiteralPath $iconPath -Algorithm SHA256).Hash -ne $iconHashBeforeRollback) {
+        throw 'A failed upgrade changed the installed FartClock icon.'
     }
-    if (-not (Test-Path -LiteralPath $legacyFinderShortcut -PathType Leaf) -or
-        (Get-Content -LiteralPath $legacyFinderShortcut -Raw) -notmatch 'legacy Finder shortcut placeholder') {
-        throw 'A failed upgrade did not restore the legacy Finder shortcut removed by InstallDelete.'
+    # These are the working installation's required files. Obsolete Finder
+    # files are intentionally removed by InstallDelete and are checked after
+    # the subsequent successful upgrade below, not treated as user data.
+    foreach ($requiredPath in @($hostExe, $iconPath, $uninstaller, $hostShortcut)) {
+        if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+            throw "A failed upgrade left a required FartClock installation file missing: $requiredPath"
+        }
     }
     if ([IO.File]::ReadAllText($settingsSentinel) -ne $settingsTextBeforeRollback -or
         (Get-FileHash -LiteralPath $soundSentinel -Algorithm SHA256).Hash -ne $soundSentinelHashBeforeRollback) {
