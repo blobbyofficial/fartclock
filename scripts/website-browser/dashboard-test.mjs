@@ -119,6 +119,10 @@ let mockControllers = [
 const mockControllerId = '0123456789abcdef0123456789abcdef';
 const secondMockControllerId = 'abcdef0123456789abcdef0123456789';
 let rejectNextPlay = false;
+let mockUpdateStatus = { checked: false, checking: false, installing: false, launched: false, error: '' };
+let mockUpdateInstallMode = 'cancel';
+let mockUpdateInstallStarted = false;
+let releaseMockUpdateInstall = null;
 let playbackCompletionTimer = null;
 const diagnostics = [];
 const networkTrace = [];
@@ -158,7 +162,10 @@ async function main() {
     }
     diagnostics.push('console.error: ' + text);
   });
-  page.on('requestfailed', request => diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown')));
+  page.on('requestfailed', request => {
+    if (request.url().includes('/api/update/install') && mockUpdateInstallStarted) return;
+    diagnostics.push('requestfailed: ' + request.method() + ' ' + request.url() + ' — ' + (request.failure()?.errorText || 'unknown'));
+  });
   page.on('response', response => {
     if (response.url().includes('/api/')) networkTrace.push('api: ' + response.status() + ' ' + response.url());
     const url = new URL(response.url());
@@ -260,7 +267,30 @@ async function main() {
         activity: { retainedEventCount: 0, warningCount: 0, errorCount: 0 }
       };
     } else if (method === 'GET' && pathname === '/api/update/status') {
-      payload = { checking: false, installing: false, checked: false, error: '' };
+      payload = mockUpdateStatus;
+    } else if (method === 'POST' && pathname === '/api/update/check') {
+      mockUpdateStatus = {
+        checked: true, checking: false, installing: false, launched: false,
+        result: { available: true, current: '0.1.0', latest: '0.1.1', notes: 'Updater cancellation test' },
+        error: ''
+      };
+      payload = mockUpdateStatus.result;
+    } else if (method === 'POST' && pathname === '/api/update/install') {
+      if (mockUpdateInstallMode === 'cancel') {
+        mockUpdateStatus = { checked: true, checking: false, installing: true, launched: false, error: '' };
+        mockUpdateInstallStarted = true;
+        await new Promise(resolve => { releaseMockUpdateInstall = resolve; });
+        mockUpdateStatus = {
+          checked: true, checking: false, installing: false, launched: false,
+          error: 'Update download was cancelled. The installer was not launched; your current installation was left unchanged.'
+        };
+        const release = releaseMockUpdateInstall;
+        releaseMockUpdateInstall = null;
+        try { await route.abort('aborted'); } catch { /* the page may already have aborted its fetch */ }
+        return;
+      }
+      mockUpdateStatus = { checked: true, checking: false, installing: true, launched: true, error: '' };
+      payload = { ok: true, message: 'Verified installer launched. FartClock will close for the upgrade.' };
     } else if (method === 'POST' && pathname === '/api/command') {
       const body = request.postDataJSON();
       if (body.action !== 'play') {
@@ -377,6 +407,46 @@ async function main() {
     'the Overview should show the actual remote-control setting');
   assert.equal(await page.locator('#overviewTrustedDevices').textContent(), '2',
     'the Overview should show the number of approved controllers');
+
+  await page.locator('.nav-item[data-view="updates"]').click();
+  await page.locator('#checkUpdates').click();
+  await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#installUpdate').click();
+  await page.waitForFunction(() => document.querySelector('#cancelUpdateInstall')?.hidden === false);
+  for (let attempt = 0; attempt < 40 && !mockUpdateInstallStarted; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(mockUpdateInstallStarted, true, 'the install request should reach the mock host');
+  await page.locator('#cancelUpdateInstall').click();
+  assert.equal(await page.locator('#cancelUpdateInstall').textContent(), 'Cancelling…',
+    'the cancel control should acknowledge the request immediately');
+  if (releaseMockUpdateInstall) releaseMockUpdateInstall();
+  await page.waitForFunction(() =>
+    document.querySelector('#updateStatus')?.textContent.includes('installer was not launched'),
+    null, { timeout: 10000 }
+  );
+  assert.equal(await page.locator('#cancelUpdateInstall').isHidden(), true,
+    'the cancel control should disappear after cancellation is confirmed');
+  assert.equal(await page.locator('#checkUpdates').isDisabled(), false,
+    'a confirmed cancellation should allow another update check');
+  assert.equal(mockUpdateStatus.launched, false,
+    'a cancelled download must never be represented as a launched installer');
+
+  mockUpdateInstallStarted = false;
+  mockUpdateInstallMode = 'launch';
+  await page.locator('#checkUpdates').click();
+  await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#installUpdate').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#updateStatus')?.textContent.includes('Verified installer launched'),
+    null, { timeout: 5000 }
+  );
+  assert.equal(mockUpdateStatus.launched, true,
+    'successful installation request should only be shown as launched after host confirmation');
+  assert.equal(await page.locator('#cancelUpdateInstall').isHidden(), true,
+    'cancellation must not be offered after Setup has launched');
 
   await page.locator('.nav-item[data-view="triggers"]').click();
   const keyboardToggle = page.locator('label.switch:has(#keyboardEnabled)');

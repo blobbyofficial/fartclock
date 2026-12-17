@@ -19,13 +19,13 @@ Continue development of **FartClock** in the GitHub repository:
 
 ### Immediate next task
 
-Continue the **Windows installer/update lifecycle verification and recovery UX**.
+Continue **Windows installer/update lifecycle verification**, focusing on rollback and clean-machine safety.
 
-The source now has automated coverage for updater cancellation, interrupted response streams and age-gated cleanup of abandoned `FartClock-update-*.exe` staging files. Cleanup runs on startup and every six hours while the host is running. Do not reimplement those paths. Review the latest Linux/Windows Actions results for the live branch head first.
+The updater now has age-gated cleanup of only application-owned `FartClock-update-*.exe` staging files, cancellation/interrupted-stream tests, a six-hour cleanup sweep, and a dashboard cancel request that checks host status to distinguish cancellation from an already-launched Setup process. Review the newest Linux and Windows workflows before changing more update code.
 
-Next inspect the installer smoke-test scripts, Inno Setup lifecycle and dashboard update UI. Improve user-facing handling for a cancelled/failed update without implying that an update succeeded when it did not. Verify that a failed installer launch leaves the current app intact, and that an interrupted/rolled-back upgrade does not remove user settings or uploaded sounds. Add automation for all behaviours that can be reliably tested without a physical Windows machine.
+Next inspect Inno Setup upgrade/uninstall rules, installer smoke tests and Windows CI artifacts. Add tests that establish settings and user-uploaded sounds survive failed or interrupted upgrades/rollback; verify that failed Setup launch does not replace or delete the working application. Keep user-facing failure messages truthful. Physical Windows 11 standard-user install/upgrade/uninstall, Defender/SmartScreen, update rollback, tray/audio and two-PC QA must remain outstanding until actually performed.
 
-Keep physical Windows 11 standard-user install/upgrade/uninstall, update rollback, Defender/SmartScreen and audio/tray checks explicitly outstanding until actual evidence exists. Do not merge PR #16, change `main`, deploy Pages or prepare/publish another release.
+Do not merge PR #16, change `main`, deploy Pages or prepare/publish another release.
 
 ### Important existing work — do not redo or regress
 
