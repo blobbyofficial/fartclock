@@ -139,6 +139,20 @@ func run() error {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
+	go func() {
+		ticker := time.NewTicker(update.StaleInstallerCleanupInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ticker.C:
+				if err := update.CleanupStaleDownloads(updateDir); err != nil {
+					log.Printf("periodic stale updater download cleanup incomplete: %v", err)
+				}
+			case <-ctx.Done():
+				return
+			}
+		}
+	}()
 	inputEvents := windows.RunInputHooks(ctx, settings)
 	inputEventsDone := make(chan struct{})
 	// Stop the hook thread and wait for the input consumer before Manager.Close.

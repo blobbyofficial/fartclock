@@ -244,7 +244,7 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 - [ ] Exercise repeated start/stop, enable/disable, rapid settings changes and concurrent dashboard operations.
 - [ ] Verify shutdown waits for required audio-state restoration and safe cleanup.
 - [ ] Verify optional tint failure never prevents audio playback.
-- [x] Verify temporary files and stale installer downloads are safely cleaned up. Cleanup is age-gated, confined to the updater's exact staging filename pattern, and rejects symlink/non-directory staging paths.
+- [x] Verify temporary files and stale installer downloads are safely cleaned up. Cleanup runs at startup and every six hours, is age-gated and confined to the updater's exact staging filename pattern, and rejects symlink/non-directory staging paths.
 - [ ] Reconcile bug reports against real current source before changing code; do not "fix" already-resolved issues or weaken passing assertions.
 
 ## 13. Later phase — full verification and physical QA

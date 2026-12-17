@@ -22,8 +22,10 @@ const (
 	maxManifestBytes  = 64 << 10
 
 	// StaleInstallerMaxAge is the minimum age before an abandoned staged
-	// installer is eligible for cleanup on a later application start.
+	// installer is eligible for cleanup.
 	StaleInstallerMaxAge = 24 * time.Hour
+	// StaleInstallerCleanupInterval controls how often a running host retries cleanup.
+	StaleInstallerCleanupInterval = 6 * time.Hour
 
 	stagedInstallerPrefix = "FartClock-update-"
 )

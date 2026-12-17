@@ -21,7 +21,7 @@ Continue development of **FartClock** in the GitHub repository:
 
 Continue the **Windows installer/update lifecycle verification and recovery UX**.
 
-The source now has automated coverage for updater cancellation, interrupted response streams and age-gated cleanup of abandoned `FartClock-update-*.exe` staging files. Do not reimplement those paths. Review the latest Linux/Windows Actions results for the live branch head first.
+The source now has automated coverage for updater cancellation, interrupted response streams and age-gated cleanup of abandoned `FartClock-update-*.exe` staging files. Cleanup runs on startup and every six hours while the host is running. Do not reimplement those paths. Review the latest Linux/Windows Actions results for the live branch head first.
 
 Next inspect the installer smoke-test scripts, Inno Setup lifecycle and dashboard update UI. Improve user-facing handling for a cancelled/failed update without implying that an update succeeded when it did not. Verify that a failed installer launch leaves the current app intact, and that an interrupted/rolled-back upgrade does not remove user settings or uploaded sounds. Add automation for all behaviours that can be reliably tested without a physical Windows machine.
 

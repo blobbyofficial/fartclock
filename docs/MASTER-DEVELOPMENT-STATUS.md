@@ -57,7 +57,7 @@
 
 ## 17 December updater staging and cancellation hardening
 
-- Added age-gated cleanup for abandoned `FartClock-update-*.exe` staging files. Cleanup runs at host startup and removes only regular matching installer files older than 24 hours from the dedicated updates directory.
+- Added age-gated cleanup for abandoned `FartClock-update-*.exe` staging files. Cleanup runs at host startup and every six hours while the host is open; it removes only regular matching installer files older than 24 hours from the dedicated updates directory.
 - Cleanup does not create or recursively walk directories and does not remove settings, uploaded sounds, other executables, backups, folders, symlinks, or recent staged downloads. Symlink/non-directory staging paths are rejected.
 - The download path now rejects a symlink or non-directory staging target before creating its temporary installer.
 - The host checks the request context once more after a verified download and before launching Setup. If cancellation occurred in that gap, the unused file is removed. A failed process start also triggers immediate cleanup; successful launches remain eligible for age-gated cleanup on a later host start.
