@@ -132,6 +132,9 @@ let expectedPlayFailureConsoleErrors = 0;
 let expectingInvalidSoundUpload = false;
 let expectedInvalidSoundResponses = 0;
 let expectedInvalidSoundConsoleErrors = 0;
+let expectingSimulatedUpdateFailure = false;
+let expectedUpdateFailureResponses = 0;
+let expectedUpdateFailureConsoleErrors = 0;
 let browser;
 
 async function main() {
@@ -160,6 +163,11 @@ async function main() {
       expectedInvalidSoundConsoleErrors += 1;
       return;
     }
+    if (expectingSimulatedUpdateFailure && text.includes('/api/update/install') &&
+        text.includes('status of 500 (Internal Server Error)')) {
+      expectedUpdateFailureConsoleErrors += 1;
+      return;
+    }
     diagnostics.push('console.error: ' + text);
   });
   page.on('requestfailed', request => {
@@ -178,6 +186,9 @@ async function main() {
       if (expectingSimulatedPlayFailure && response.status() === 500 &&
           url.pathname === '/api/command' && response.request().method() === 'POST') {
         expectedPlayFailureResponses += 1;
+      } else if (expectingSimulatedUpdateFailure && response.status() === 500 &&
+          url.pathname === '/api/update/install' && response.request().method() === 'POST') {
+        expectedUpdateFailureResponses += 1;
       } else {
         diagnostics.push('unexpected HTTP ' + response.status() + ' ' + response.url());
       }
@@ -441,6 +452,7 @@ async function main() {
   assert.equal(mockUpdateStatus.launched, false,
     'a cancelled download must never be represented as a launched installer');
 
+  expectingSimulatedUpdateFailure = true;
   mockUpdateInstallMode = 'fail';
   await page.locator('#checkUpdates').click();
   await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
@@ -456,6 +468,11 @@ async function main() {
     'the user should be able to re-check after a failed installer start');
   assert.equal(await page.locator('#cancelUpdateInstall').isHidden(), true,
     'the cancel control should be hidden after the failed attempt');
+  expectingSimulatedUpdateFailure = false;
+  assert.equal(expectedUpdateFailureResponses, 1,
+    'the simulated installer launch failure should be the only expected update HTTP 500');
+  assert.ok(expectedUpdateFailureConsoleErrors <= 1,
+    'the simulated update failure may produce at most one expected Chromium console message');
 
   mockUpdateInstallMode = 'launch';
   await page.locator('#checkUpdates').click();
