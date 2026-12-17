@@ -452,7 +452,9 @@ async function main() {
     document.querySelector('#updateStatus')?.textContent.includes('installer was not launched'),
     null, { timeout: 10000 }
   );
-  await page.waitForFunction(() => expectedUpdateRequestAborts === 1, null, { timeout: 3000 });
+  for (let attempt = 0; attempt < 120 && expectedUpdateRequestAborts === 0; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
   expectingUpdateRequestAbort = false;
   assert.equal(expectedUpdateRequestAborts, 1,
     'only the one deliberately aborted update request should be ignored by the request-failure diagnostics');
