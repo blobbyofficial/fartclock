@@ -283,7 +283,7 @@
         }
         setReleaseContext(
           'FartClock ' + tag + ' is an experimental, host-only Windows preview. The Victim host installer is available. The legacy Finder is discovery-only and is not the Villain controller. This release does not include Villain, secure controller pairing or remote control.',
-          tag + ' is the experimental host-only preview. The Victim installer and legacy discovery-only Finder are included, but the separate Villain controller, secure pairing and remote control are not part of this release. Physical Windows, audio/tray/session and installer QA remains outstanding. Verify the installer using the published SHA-256 checksums.',
+          tag + ' is the experimental host-only preview. The Victim installer is included. The legacy Finder is discovery-only and is not the Villain controller. The separate Villain controller, secure pairing and remote control are not part of this release. Physical Windows, audio/tray/session and installer QA remains outstanding. Verify the installer using the published SHA-256 checksums.',
           tag + ' experimental host-only preview — Victim installer available; Villain is not included.'
         );
         setAvailable(installerLink, installer, 'installerMeta');
