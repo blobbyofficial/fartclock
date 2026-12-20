@@ -44,10 +44,10 @@ The current feature set is primarily keyboard, mouse and timed scheduling. Build
 - [x] Add optional per-trigger sound selection, with an empty selection inheriting the global sound. The trigger settings panel exposes a sound selector for every typed event.
 - [x] Add optional per-trigger cooldown and event debounce; validate bounds and prevent one OS event from causing duplicate playback. Cooldowns are bounded to 0–3600 seconds and applied in the core; OS state monitors emit one event per transition.
 - [x] Route every typed trigger through the same locked core playback policy: master disable, pause, quiet hours, single-instance playback, global limits, per-trigger cooldown, per-trigger debounce and sound availability. Per-trigger cooldown begins only after successful playback; policy matrix, duplicate-event and failure-recovery regression tests pass on `163e103`.
-- [ ] Ensure queued events are rechecked against the latest saved settings at the point playback is reserved.
+- [x] Ensure queued events are rechecked against the latest saved settings at the point playback is reserved. Core tests cover a queued trigger disabled before dispatch and a changed per-trigger sound override; mutable settings are deep-copied at manager boundaries.
 - [ ] Record clear Activity source/trigger labels and outcomes without storing typed text, mouse coordinates, window titles, document contents, controller secrets or unnecessary process details.
 - [ ] Keep the existing global sound, global manual/input cooldown and hourly limit as sensible fallbacks; explain the interaction between global and per-trigger controls.
-- [ ] Add Go/configuration regression tests for defaults, migration, invalid values, disabled triggers, overrides, cooldowns, debounce and settings changes during queued events.
+- [x] Add Go/configuration regression tests for defaults, migration, invalid values, disabled triggers, overrides, cooldowns, debounce and settings changes during queued events. The policy matrix covers global playback gates; queued-event and settings-ownership tests run in Linux/Windows push and PR CI.
 
 ## 2. Additional Windows and application triggers
 
