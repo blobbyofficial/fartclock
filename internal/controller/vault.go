@@ -48,15 +48,64 @@ func DefaultVaultPath() (string,error) {
 }
 
 func LoadVault(filePath string) (*Vault,error) {
-	v:=NewVault()
+	vault, err := loadVaultFile(filePath)
+	backupPath := filePath + ".bak"
+	if err == nil {
+		// A valid primary wins. Any backup is a stale copy left by an
+		// interrupted cleanup, so it can no longer be the only good vault.
+		_ = os.Remove(backupPath)
+		return vault, nil
+	}
+
+	backup, backupErr := loadVaultFile(backupPath)
+	if backupErr == nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			if _, preserveErr := preserveCorruptVault(filePath); preserveErr != nil {
+				return nil, fmt.Errorf("recover protected controller vault; preserve invalid primary: %w", preserveErr)
+			}
+		}
+		// If restore fails, the in-memory recovered vault is still safe to
+		// use. Keep the backup in place so a later launch can retry recovery.
+		if renameErr := os.Rename(backupPath, filePath); renameErr != nil {
+			return backup, nil
+		}
+		return backup, nil
+	}
+	if errors.Is(err, os.ErrNotExist) && errors.Is(backupErr, os.ErrNotExist) {
+		return NewVault(), nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("read protected controller vault backup: %w", backupErr)
+	}
+	if !errors.Is(backupErr, os.ErrNotExist) {
+		return nil, fmt.Errorf("read protected controller vault: %v (recovery backup also failed: %w)", err, backupErr)
+	}
+	return nil, fmt.Errorf("read protected controller vault: %w", err)
+}
+
+func loadVaultFile(filePath string) (*Vault,error) {
 	data,err:=os.ReadFile(filePath)
-	if errors.Is(err,os.ErrNotExist){return v,nil}
-	if err!=nil{return nil,fmt.Errorf("read protected controller vault: %w",err)}
+	if err!=nil{return nil,err}
 	if len(data)==0||len(data)>maxVaultBytes{return nil,errors.New("protected controller vault has an invalid size")}
 	plaintext,err:=winplatform.UnprotectUserData(data)
 	if err!=nil{return nil,fmt.Errorf("unlock controller vault: %w",err)}
 	defer zeroBytes(plaintext)
 	return decodeVault(plaintext)
+}
+
+// preserveCorruptVault keeps a damaged primary file for diagnosis instead of
+// overwriting it during recovery. Existing diagnostic copies are never lost.
+func preserveCorruptVault(filePath string) (string,error) {
+	for suffix:=0;suffix<1000;suffix++ {
+		corruptPath:=filePath+".corrupt"
+		if suffix>0 { corruptPath=fmt.Sprintf("%s.corrupt.%d",filePath,suffix) }
+		_,statErr:=os.Lstat(corruptPath)
+		if statErr==nil { continue }
+		if !errors.Is(statErr,os.ErrNotExist) { return "",fmt.Errorf("inspect recovery copy %q: %w",corruptPath,statErr) }
+		if err:=os.Rename(filePath,corruptPath);err!=nil { return "",fmt.Errorf("preserve invalid vault at %q: %w",corruptPath,err) }
+		return corruptPath,nil
+	}
+	return "",errors.New("could not find an unused corrupt-vault backup filename")
 }
 
 // decodeVault accepts exactly one JSON object. A valid prefix followed by
@@ -108,7 +157,37 @@ func (v *Vault) Save(filePath string) error {
 	if _,err:=file.Write(protected);err!=nil{_ = file.Close();return err}
 	if err:=file.Sync();err!=nil{_ = file.Close();return err}
 	if err:=file.Close();err!=nil{return err}
-	if err:=os.Rename(tmp,filePath);err!=nil{return err}
+	if err:=replaceVaultFile(tmp,filePath);err!=nil{return err}
+	return nil
+}
+
+// replaceVaultFile uses a same-directory backup because Windows does not
+// reliably replace an existing destination with os.Rename. A failed second
+// rename restores the previous vault before returning the error.
+func replaceVaultFile(tmp,filePath string) error {
+	backupPath:=filePath+".bak"
+	if _,err:=os.Lstat(backupPath);err==nil {
+		return errors.New("a controller vault recovery backup already exists; restart Villain to recover it before saving")
+	} else if !errors.Is(err,os.ErrNotExist) {
+		return fmt.Errorf("inspect controller vault recovery backup: %w",err)
+	}
+	if _,err:=os.Lstat(filePath);errors.Is(err,os.ErrNotExist) {
+		return os.Rename(tmp,filePath)
+	} else if err!=nil {
+		return fmt.Errorf("inspect current controller vault: %w",err)
+	}
+	if err:=os.Rename(filePath,backupPath);err!=nil {
+		return fmt.Errorf("prepare controller vault replacement: %w",err)
+	}
+	if err:=os.Rename(tmp,filePath);err!=nil {
+		if rollbackErr:=os.Rename(backupPath,filePath);rollbackErr!=nil {
+			return fmt.Errorf("replace controller vault failed: %v; restoring previous vault also failed: %w",err,rollbackErr)
+		}
+		return fmt.Errorf("replace controller vault: %w",err)
+	}
+	// The new primary is complete. If backup cleanup fails, LoadVault will
+	// prefer the valid primary and remove the stale backup on next launch.
+	_ = os.Remove(backupPath)
 	return nil
 }
 
