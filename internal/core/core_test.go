@@ -2789,7 +2789,7 @@ func TestTriggerSoundChangeDuringPlaybackAppliesToNextEvent(t *testing.T) {
 		return nil
 	}, nil)
 	if err != nil {
-		return
+		t.Fatal(err)
 	}
 	t.Cleanup(func() {
 		release()
