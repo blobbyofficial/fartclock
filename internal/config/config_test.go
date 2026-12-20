@@ -633,3 +633,110 @@ func TestMigrateEventTriggersMirrorsLegacyKeyboardMouseEnablement(t *testing.T) 
 		t.Fatalf("disabling legacy keyboard/mouse switches left typed state enabled: %#v", settings.EventTriggers)
 	}
 }
+
+
+// TestEveryTypedTriggerAcceptsValidIndependentOverrides validates the
+// complete twelve-trigger catalog with a safe per-trigger sound and maximum
+// documented cooldown, including the idle-only threshold field.
+func TestEveryTypedTriggerAcceptsValidIndependentOverrides(t *testing.T) {
+	settings := Defaults()
+	settings.KeyboardEnabled = true
+	settings.MouseEnabled = true
+	for id, trigger := range settings.EventTriggers {
+		trigger.Enabled = true
+		trigger.Sound = "custom.wav"
+		trigger.CooldownSeconds = 3600
+		trigger.ThresholdSeconds = 0
+		if id == EventTriggerIdle {
+			trigger.ThresholdSeconds = 86400
+		}
+		settings.EventTriggers[id] = trigger
+	}
+	settings.MigrateEventTriggers()
+	if err := settings.Validate(); err != nil {
+		t.Fatalf("valid overrides for the complete typed trigger catalog were rejected: %v", err)
+	}
+	if len(settings.EventTriggers) != 12 {
+		t.Fatalf("validated trigger catalog has %d entries, want 12", len(settings.EventTriggers))
+	}
+}
+
+// TestEveryTypedTriggerRejectsUnsafeOverrideValues verifies the same
+// validation rules are enforced for keyboard, mouse and each OS/application
+// event, not only for the startup trigger.
+func TestEveryTypedTriggerRejectsUnsafeOverrideValues(t *testing.T) {
+	ids := []string{
+		EventTriggerKeyboard, EventTriggerMouse, EventTriggerWindowsStartup,
+		EventTriggerManualLaunch, EventTriggerUserSignIn, EventTriggerSessionUnlock,
+		EventTriggerSessionLock, EventTriggerSessionEnding, EventTriggerIdle,
+		EventTriggerActivityResumed, EventTriggerApplicationStart, EventTriggerApplicationExit,
+	}
+	for _, id := range ids {
+		t.Run(id, func(t *testing.T) {
+			tests := []struct {
+				name string
+				edit func(*EventTriggerSettings)
+			}{
+				{name: "negative cooldown", edit: func(trigger *EventTriggerSettings) { trigger.CooldownSeconds = -1 }},
+				{name: "excessive cooldown", edit: func(trigger *EventTriggerSettings) { trigger.CooldownSeconds = 3601 }},
+				{name: "path traversal sound", edit: func(trigger *EventTriggerSettings) { trigger.Sound = "../outside.wav" }},
+				{name: "drive path sound", edit: func(trigger *EventTriggerSettings) { trigger.Sound = "C:\\outside.wav" }},
+			}
+			if id == EventTriggerIdle {
+				tests = append(tests,
+					struct {
+						name string
+						edit func(*EventTriggerSettings)
+					}{name: "idle threshold too small", edit: func(trigger *EventTriggerSettings) { trigger.ThresholdSeconds = 29 }},
+					struct {
+						name string
+						edit func(*EventTriggerSettings)
+					}{name: "idle threshold too large", edit: func(trigger *EventTriggerSettings) { trigger.ThresholdSeconds = 86401 }},
+				)
+			} else {
+				tests = append(tests,
+					struct {
+						name string
+						edit func(*EventTriggerSettings)
+					}{name: "threshold not supported", edit: func(trigger *EventTriggerSettings) { trigger.ThresholdSeconds = 300 }},
+				)
+			}
+			for _, test := range tests {
+				t.Run(test.name, func(t *testing.T) {
+					settings := Defaults()
+					trigger := settings.EventTriggers[id]
+					test.edit(&trigger)
+					settings.EventTriggers[id] = trigger
+					if err := settings.Validate(); err == nil {
+						t.Fatalf("unsafe %q override was accepted for trigger %q", test.name, id)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestLegacyStartupMigrationPreservesExistingTriggerOverrides(t *testing.T) {
+	settings := Defaults()
+	settings.EventTriggers[EventTriggerWindowsStartup] = EventTriggerSettings{
+		Sound: "boot.wav", CooldownSeconds: 45,
+	}
+	settings.EventTriggers[EventTriggerManualLaunch] = EventTriggerSettings{
+		Sound: "manual.wav", CooldownSeconds: 90,
+	}
+	settings.StartupTriggerEnabled = true
+	settings.StartupTriggerOnManualLaunch = true
+	settings.MigrateEventTriggers()
+
+	boot := settings.EventTriggers[EventTriggerWindowsStartup]
+	manual := settings.EventTriggers[EventTriggerManualLaunch]
+	if !boot.Enabled || boot.Sound != "boot.wav" || boot.CooldownSeconds != 45 {
+		t.Fatalf("Windows startup legacy migration lost its existing override: %#v", boot)
+	}
+	if !manual.Enabled || manual.Sound != "manual.wav" || manual.CooldownSeconds != 90 {
+		t.Fatalf("manual-launch legacy migration lost its existing override: %#v", manual)
+	}
+	if settings.StartupTriggerEnabled || settings.StartupTriggerOnManualLaunch {
+		t.Fatal("legacy startup fields were not cleared after migration")
+	}
+}
