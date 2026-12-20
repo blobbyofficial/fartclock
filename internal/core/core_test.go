@@ -1468,10 +1468,20 @@ func TestPlaybackActivityIncludesSourceSoundOutcomeAndController(t *testing.T) {
 	}
 
 	state := m.State()
-	var sawStarted, sawBlocked bool
-	for _, event := range state.Events {
+	var sawAccepted, sawStarted, sawBlocked bool
+	acceptedIndex, startedIndex := -1, -1
+	for index, event := range state.Events {
+		if event.Result == "accepted" && event.Source == "remote" {
+			sawAccepted = true
+			acceptedIndex = index
+			if event.Trigger != "Remote play" || event.Sound != "default.wav" ||
+				event.ControllerName != "Kitchen tablet" {
+				t.Fatalf("accepted playback attribution is incomplete: %#v", event)
+			}
+		}
 		if event.Result == "started" && event.Source == "remote" {
 			sawStarted = true
+			startedIndex = index
 			if event.Trigger != "Remote play" || event.Sound != "default.wav" ||
 				event.ControllerName != "Kitchen tablet" {
 				t.Fatalf("started playback attribution is incomplete: %#v", event)
@@ -1485,8 +1495,11 @@ func TestPlaybackActivityIncludesSourceSoundOutcomeAndController(t *testing.T) {
 			}
 		}
 	}
-	if !sawStarted || !sawBlocked {
-		t.Fatalf("activity log missing start or blocked outcome: started=%v blocked=%v events=%#v", sawStarted, sawBlocked, state.Events)
+	if !sawAccepted || !sawStarted || !sawBlocked {
+		t.Fatalf("activity log missing accepted/start/blocked outcome: accepted=%v started=%v blocked=%v events=%#v", sawAccepted, sawStarted, sawBlocked, state.Events)
+	}
+	if acceptedIndex < 0 || startedIndex <= acceptedIndex {
+		t.Fatalf("accepted outcome must be recorded before started: accepted=%d started=%d", acceptedIndex, startedIndex)
 	}
 
 	finish()
