@@ -286,6 +286,10 @@ func shouldWakeSchedulerForWindowsMessage(message uint32, wparam uintptr) bool {
 	return false
 }
 
+func shouldNotifyHostScheduler(villain bool, message uint32, wparam uintptr) bool {
+	return !villain && shouldWakeSchedulerForWindowsMessage(message, wparam)
+}
+
 func sessionEventForWTSCode(code uintptr) string {
 	switch uint32(code) {
 	case wtsSessionLock:
@@ -339,7 +343,7 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case wmSettingChange, wmTimeChange, wmPowerBroadcast:
-		if !activeTrayVillain && shouldWakeSchedulerForWindowsMessage(msg, wparam) {
+		if shouldNotifyHostScheduler(activeTrayVillain, msg, wparam) {
 			sendTray("schedule_clock_change")
 			if msg == wmPowerBroadcast {
 				return 1 // acknowledge the resume notification
