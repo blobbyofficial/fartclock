@@ -1994,3 +1994,102 @@ func TestFailedEventPlaybackDoesNotConsumePerTriggerCooldown(t *testing.T) {
 		t.Fatalf("failed playback consumed the trigger cooldown at %s", last)
 	}
 }
+
+
+// TestQueuedEventUsesLatestSettingsAtReservation simulates a Windows event
+// already entering the input queue before a settings save. The core must use
+// the saved settings at dispatch/reservation time, not the earlier eligibility
+// snapshot.
+func TestQueuedEventUsesLatestSettingsAtReservation(t *testing.T) {
+	const triggerID = config.EventTriggerWindowsStartup
+	tests := []struct {
+		name             string
+		update            func(*config.Settings)
+		wantPlayback      bool
+		wantSound         string
+	}{
+		{
+			name: "trigger disabled after event was queued",
+			update: func(settings *config.Settings) {
+				trigger := settings.EventTriggers[triggerID]
+				trigger.Enabled = false
+				settings.EventTriggers[triggerID] = trigger
+			},
+			wantPlayback: false,
+		},
+		{
+			name: "sound override changed after event was queued",
+			update: func(settings *config.Settings) {
+				trigger := settings.EventTriggers[triggerID]
+				trigger.Sound = "latest.wav"
+				settings.EventTriggers[triggerID] = trigger
+			},
+			wantPlayback: true,
+			wantSound:    "latest.wav",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			sounds := filepath.Join(dir, "sounds")
+			if err := os.MkdirAll(sounds, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			for _, name := range []string{"default.wav", "latest.wav"} {
+				if err := os.WriteFile(filepath.Join(sounds, name), []byte("test"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			settings := config.Defaults()
+			settings.CooldownSeconds = 0
+			settings.MaxPerHour = 0
+			settings.EventTriggers[triggerID] = config.EventTriggerSettings{Enabled: true}
+			playerCalls := make(chan string, 1)
+			manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(path string, _ bool) error {
+				playerCalls <- filepath.Base(path)
+				return nil
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer manager.Close()
+
+			// This is the preliminary eligibility snapshot taken when the OS
+			// event is queued by the Windows input/session monitor.
+			if !manager.InputMatches("event", triggerID) {
+				t.Fatal("test precondition failed: trigger should initially be eligible")
+			}
+			latest := manager.Settings()
+			test.update(&latest)
+			if err := manager.UpdateSettings(latest); err != nil {
+				t.Fatalf("save changed trigger settings: %v", err)
+			}
+
+			if err := manager.HandleEventTrigger(triggerID); err != nil {
+				t.Fatalf("dispatch queued event against latest settings: %v", err)
+			}
+
+			if !test.wantPlayback {
+				select {
+				case sound := <-playerCalls:
+					t.Fatalf("disabled queued event played %q", sound)
+				case <-time.After(75 * time.Millisecond):
+				}
+				if manager.State().TotalFarts != 0 {
+					t.Fatalf("disabled queued event changed playback total to %d", manager.State().TotalFarts)
+				}
+				return
+			}
+
+			select {
+			case sound := <-playerCalls:
+				if sound != test.wantSound {
+					t.Fatalf("queued event used sound %q, want latest setting %q", sound, test.wantSound)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("queued event did not reach the player after the latest settings save")
+			}
+		})
+	}
+}
