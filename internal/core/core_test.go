@@ -2887,7 +2887,9 @@ func TestEverySupportedTriggerDefaultsOffAndHonoursMasterDisable(t *testing.T) {
 				t.Fatal("typed keyboard/mouse state is inconsistent with its dedicated setting")
 			}
 			enabled := config.Defaults()
-			test.enable(&enabled)
+			if test.enable != nil {
+				test.enable(&enabled)
+			}
 			if test.kind == "event" {
 				trigger := enabled.EventTriggers[test.id]
 				trigger.Enabled = true
