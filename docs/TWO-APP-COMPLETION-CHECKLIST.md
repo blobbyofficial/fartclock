@@ -3,19 +3,19 @@
 > **Goal:** deliver two complete, independently runnable Windows applications: **FartClock Victim** (the host) and **FartClock Villain** (the controller). Both must be understandable, dependable products with separate lifecycles and packages. A second executable or a matching dashboard is not, by itself, proof that the second app is finished.
 
 **Audit date:** 20 December 2026  
-**Active development branch:** \`development\`  
-**Audited development HEAD:** \`1e1ffd7bfda07675931c91e3e819e757ee56d737\`  
-**Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting \`main\`  
+**Active development branch:** `development`  
+**Audited development HEAD:** `1e1ffd7bfda07675931c91e3e819e757ee56d737`  
+**Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest CI at the audited HEAD:** Linux push [50175785878](https://github.com/blobbyofficial/fartclock/actions/runs/50175785878), Windows package push [50175785979](https://github.com/blobbyofficial/fartclock/actions/runs/50175785979), Linux PR [50175794339](https://github.com/blobbyofficial/fartclock/actions/runs/50175794339), Windows package PR [50175794397](https://github.com/blobbyofficial/fartclock/actions/runs/50175794397) — all passed on 17 December 2026.  
-**Published release:** \`0.1.0-alpha.1\` remains the original host-only release. It does not contain the standalone Villain controller. No \`alpha.2\` candidate is known to have been prepared.
+**Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
 
 ## How to use this checklist
 
-- \`[x]\` means the implementation is present in the audited development source. It does **not** mean it has passed real-machine, network, accessibility or release testing.
-- \`[ ]\` means work, evidence or verification is still required. A placeholder, hidden control or passing compile does not count as completion.
+- `[x]` means the implementation is present in the audited development source. It does **not** mean it has passed real-machine, network, accessibility or release testing.
+- `[ ]` means work, evidence or verification is still required. A placeholder, hidden control or passing compile does not count as completion.
 - Keep implementation checks, automated CI, and physical/manual QA separate.
 - Test Victim and Villain together as a system, but also test each application when the other is not installed or running.
-- Keep changes on \`development\`. Do not merge PR #16, publish a release, update the public download links or deploy the website without explicit owner approval.
+- Keep changes on `development`. Do not merge PR #16, publish a release, update the public download links or deploy the website without explicit owner approval.
 - Do not weaken the transport boundary to make discovery or remote control appear to work. Security, unauthorised access, credential exposure and data-loss defects are never deferrable.
 
 ## 0. Product definition and boundaries
@@ -78,7 +78,7 @@
 
 ### 1.3 Trigger system
 
-- [x] Implement the current keyboard hotkey using \`RegisterHotKey\`, without recording typed text or keyboard history.
+- [x] Implement the current keyboard hotkey using `RegisterHotKey`, without recording typed text or keyboard history.
 - [x] Install the mouse hook only while mouse triggers are enabled.
 - [x] Implement selected-application start/exit events using a bounded process monitor and executable-name filters.
 - [x] Implement Windows startup, sign-in, lock, unlock, session-ending, idle and activity-resumed trigger sources in development.
@@ -149,7 +149,7 @@
 
 ### 2.1 Standalone application identity and lifecycle
 
-- [x] Build a separate \`FartClock-Villain.exe\`.
+- [x] Build a separate `FartClock-Villain.exe`.
 - [x] Give Villain its own single-instance mutex and Windows tray lifecycle.
 - [x] Bundle the interface and static assets inside the Villain executable.
 - [x] Run its interface from a Villain-owned loopback-only HTTP server.
@@ -347,7 +347,7 @@
 ### Villain package
 
 - [x] Build a separate Villain executable.
-- [x] Build a separate \`FartClock-Villain.zip\` containing the controller executable, icon and version file.
+- [x] Build a separate `FartClock-Villain.zip` containing the controller executable, icon and version file.
 - [ ] Verify the ZIP contains everything required and no Victim binaries, installer files, developer tools or secrets.
 - [ ] Decide whether the portable ZIP is the final distribution model or whether a dedicated Villain installer is needed.
 - [ ] Verify extraction to a normal user-writable folder, first launch, browser launch, tray behaviour and removal.
@@ -399,14 +399,14 @@
 - [ ] Remove stale Finder instructions only when they are genuinely superseded; preserve accurate references to the legacy alpha.1 Finder package.
 - [ ] Keep secrets, private keys, local settings, user audio, build output and development artifacts out of public releases.
 - [ ] Review dependency updates, GitHub Actions permissions and third-party action versions.
-- [ ] Configure and verify branch protection/check requirements for \`main\`.
-- [ ] Configure and verify required-reviewer protection for the \`github-pages\` deployment environment.
+- [ ] Configure and verify branch protection/check requirements for `main`.
+- [ ] Configure and verify required-reviewer protection for the `github-pages` deployment environment.
 
 ## 10. Automated verification gates
 
 - [x] Linux CI runs Go tests, static analysis, race detection, Chromium/dashboard tests and a Windows cross-build.
 - [x] Windows package CI builds both app binaries and checks installer/package integrity.
-- [x] Current audited development HEAD \`1e1ffd7\` passed all four push/PR Linux and Windows workflows.
+- [x] Current audited development HEAD `1e1ffd7` passed all four push/PR Linux and Windows workflows.
 - [ ] Keep unit tests for scheduler, playback policy, configuration migration, event triggers and file quotas.
 - [ ] Keep tests for Victim HTTP host-local restrictions and HTTPS controller authentication.
 - [ ] Keep tests for TLS identity persistence, pinning, pairing-code comparison, approval, cancellation, expiry and revocation.
@@ -502,8 +502,8 @@
 2. **Validate Villain as a separate app:** real two-PC pairing, connection lifecycle, local browser boundary, saved hosts, revocation and reconnect.
 3. **Finish the Windows experience:** standard-user install/extraction, tray lifecycle, audio, startup, scaling, accessibility and recovery.
 4. **Finish the two-app distribution experience:** settle Villain's package model, define its own update path, align versions/checksums and complete site/help content.
-5. **Run the release gates:** current-head CI, package audit, physical QA, security review, owner approval. Do not merge to \`main\`, prepare a public candidate or publish without approval.
+5. **Run the release gates:** current-head CI, package audit, physical QA, security review, owner approval. Do not merge to `main`, prepare a public candidate or publish without approval.
 
 ---
 
-**Important current distinction:** this checklist describes what must be true before FartClock can honestly be presented as two complete applications. It does not authorise merging PR #16, publishing a new release or deploying the website. The published \`0.1.0-alpha.1\` remains host-only until a separately approved later release includes Villain.
+**Important current distinction:** this checklist describes what must be true before FartClock can honestly be presented as two complete applications. It does not authorise merging PR #16, publishing a new release or deploying the website. The published `0.1.0-alpha.1` remains host-only until a separately approved later release includes Villain.
