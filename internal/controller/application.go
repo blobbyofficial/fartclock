@@ -32,6 +32,7 @@ type PublicSavedHost struct {
 
 type Application struct {
 	heartbeatMu sync.Mutex
+	scanMu sync.Mutex
 	mu sync.Mutex
 	vaultPath string
 	vault *Vault
@@ -63,11 +64,20 @@ func NewApplication(vaultPath string) (*Application,error) {
 }
 
 func (a *Application) Scan(timeout time.Duration) ([]discovery.Advertisement,error) {
+	a.scanMu.Lock()
+	defer a.scanMu.Unlock()
 	if timeout<=0||timeout>10*time.Second{timeout=1500*time.Millisecond}
 	discover:=a.discoverHosts
 	if discover==nil{discover=DiscoverHosts}
 	found,err:=discover(timeout)
-	if err!=nil{return nil,err}
+	if err!=nil{
+		// A failed or interrupted scan must not leave old unpaired
+		// advertisements available for selection as if they were current.
+		a.mu.Lock()
+		a.discovered=make(map[string]discovery.Advertisement)
+		a.mu.Unlock()
+		return nil,err
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.discovered=make(map[string]discovery.Advertisement,len(found))
