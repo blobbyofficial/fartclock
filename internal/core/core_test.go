@@ -2201,3 +2201,211 @@ func TestNewAndUpdateSettingsTakeOwnership(t *testing.T) {
 		t.Fatalf("persisted settings differ from the saved copy: %#v", saved)
 	}
 }
+
+
+// TestSchedulerPauseAndResumeUsesLiveTimer verifies that the scheduler
+// suppresses a pending interval while paused and restarts from the latest
+// configured interval when the pause is explicitly cleared.
+func TestSchedulerPauseAndResumeUsesLiveTimer(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.HourlyEnabled = false
+	settings.IntervalMilliseconds = 25
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	started := make(chan time.Time, 2)
+	var calls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		started <- time.Now()
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	manager.Pause(5 * time.Second)
+	latest := manager.Settings()
+	latest.HourlyEnabled = true
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("enable scheduling while paused: %v", err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for manager.State().NextFart == "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if manager.State().NextFart == "" {
+		t.Fatal("scheduler did not publish its paused next-playback deadline")
+	}
+	time.Sleep(60 * time.Millisecond)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("scheduler played %d times while the pause was active", got)
+	}
+
+	latest = manager.Settings()
+	latest.IntervalMilliseconds = 20
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("change interval while paused: %v", err)
+	}
+	manager.Pause(0)
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not restart after the pause was cleared")
+	}
+	latest = manager.Settings()
+	latest.HourlyEnabled = false
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("stop schedule after resumed tick: %v", err)
+	}
+	deadline = time.Now().Add(time.Second)
+	for manager.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player called %d times after resume, want exactly 1", got)
+	}
+}
+
+// TestSchedulerQuietHoursSuppressAndResumeUsesLiveTimer exercises the real
+// scheduler wait/wake path while local quiet hours cover the current time.
+// Turning quiet hours off must wake the scheduler and re-arm the configured
+// interval instead of waiting for the old quiet-hours deadline.
+func TestSchedulerQuietHoursSuppressAndResumeUsesLiveTimer(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	settings := config.Defaults()
+	settings.HourlyEnabled = false
+	settings.IntervalMilliseconds = 20
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.QuietHoursEnabled = true
+	settings.QuietStart = now.Add(-time.Minute).Format("15:04")
+	settings.QuietEnd = now.Add(2 * time.Minute).Format("15:04")
+	var calls atomic.Int32
+	started := make(chan struct{}, 1)
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		started <- struct{}{}
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	latest := manager.Settings()
+	latest.HourlyEnabled = true
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("enable scheduling during quiet hours: %v", err)
+	}
+	deadline := time.Now().Add(time.Second)
+	for manager.State().NextFart == "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if manager.State().NextFart == "" {
+		t.Fatal("scheduler did not publish a next-playback deadline during quiet hours")
+	}
+	time.Sleep(70 * time.Millisecond)
+	if got := calls.Load(); got != 0 {
+		t.Fatalf("scheduler played %d times during quiet hours", got)
+	}
+
+	latest = manager.Settings()
+	latest.QuietHoursEnabled = false
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("disable quiet hours: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not wake and resume after quiet hours were disabled")
+	}
+	latest = manager.Settings()
+	latest.HourlyEnabled = false
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("stop schedule after quiet-hours test: %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("player called %d times after quiet-hours release, want exactly 1", got)
+	}
+}
+
+// TestRandomSchedulerRunsAtObservedIntervals checks the actual timer loop,
+// not only the random-duration helper. It accepts platform scheduling jitter
+// while detecting intervals that fire earlier than the configured minimum.
+func TestRandomSchedulerRunsAtObservedIntervals(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.HourlyEnabled = false
+	settings.RandomInterval = true
+	settings.IntervalMinMilliseconds = 40
+	settings.IntervalMaxMilliseconds = 80
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	starts := make(chan time.Time, 6)
+	var calls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		starts <- time.Now()
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	latest := manager.Settings()
+	latest.HourlyEnabled = true
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("enable random schedule: %v", err)
+	}
+	var previous time.Time
+	for sample := 0; sample < 5; sample++ {
+		select {
+		case startedAt := <-starts:
+			if !previous.IsZero() {
+				elapsed := startedAt.Sub(previous)
+				if elapsed < 20*time.Millisecond {
+					t.Fatalf("random timer fired after %s, unexpectedly below its 40ms minimum", elapsed)
+				}
+				if elapsed > 750*time.Millisecond {
+					t.Fatalf("random timer took %s to fire, exceeding the scheduling jitter allowance", elapsed)
+				}
+			}
+			previous = startedAt
+		case <-time.After(3 * time.Second):
+			t.Fatalf("random scheduler produced only %d of 5 expected timer events", sample)
+		}
+	}
+	latest = manager.Settings()
+	latest.HourlyEnabled = false
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("stop random schedule: %v", err)
+	}
+	if got := calls.Load(); got != 5 {
+		t.Fatalf("random scheduler invoked player %d times, want 5", got)
+	}
+}
