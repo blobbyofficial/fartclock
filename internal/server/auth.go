@@ -536,6 +536,13 @@ func (a *controllerAuth) recordHeartbeat(controllerID string, at time.Time) bool
 	if controllerID == "" {
 		return false
 	}
+	now := time.Now()
+	if at.IsZero() || at.After(now.Add(time.Second)) || now.Sub(at) > controllerHeartbeatTimeout {
+		a.mu.Lock()
+		delete(a.heartbeats, controllerID)
+		a.mu.Unlock()
+		return false
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if !a.store.RemoteControlEnabled || a.loadErr != nil {
