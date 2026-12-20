@@ -153,6 +153,14 @@ func (s *Server) ClearTLSIdentity() {
 	s.httpsPort = 0
 	s.tlsFingerprint = ""
 	s.mu.Unlock()
+	// A stopped HTTPS listener cannot have live authenticated controller
+	// sessions. Clear the process-local heartbeat state so a later listener
+	// restart never inherits a stale Connected indicator.
+	if s.auth != nil {
+		s.auth.mu.Lock()
+		s.auth.heartbeats = make(map[string]time.Time)
+		s.auth.mu.Unlock()
+	}
 }
 
 func (s *Server) SetSettingsChanged(fn func(config.Settings)) { s.settingsChanged = fn }
