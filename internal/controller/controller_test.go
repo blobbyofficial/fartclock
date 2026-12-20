@@ -357,3 +357,26 @@ func TestForgetHostDoesNotClearAnActivePairingRequest(t *testing.T) {
 	if err:=app.ForgetHost(id);err==nil{t.Fatal("forget was allowed while a pairing request was active")}
 	if app.pairing==nil{t.Fatal("forget unexpectedly cleared the pending pairing request")}
 }
+
+
+func TestApplicationStatusReportsHeartbeatFreshnessWithoutCredentialData(t *testing.T) {
+	attempt:=time.Date(2026,12,20,12,0,0,0,time.UTC)
+	success:=attempt.Add(-9*time.Second)
+	app:=&Application{
+		vault:NewVault(),
+		lastHeartbeatAttemptAt:attempt,
+		lastHeartbeatAt:success,
+		connected:false,
+		heartbeatFailures:2,
+	}
+	connection,ok:=app.Status()["connection"].(map[string]any)
+	if !ok{t.Fatal("connection status was not returned")}
+	if got:=connection["lastAttemptAt"];got!=heartbeatTimestamp(attempt){t.Fatalf("lastAttemptAt=%v, want %q",got,heartbeatTimestamp(attempt))}
+	if got:=connection["lastSuccessAt"];got!=heartbeatTimestamp(success){t.Fatalf("lastSuccessAt=%v, want %q",got,heartbeatTimestamp(success))}
+	if connection["heartbeatFailures"]!=2||connection["connected"]!=false{t.Fatalf("heartbeat state=%#v",connection)}
+	encoded,err:=json.Marshal(app.Status())
+	if err!=nil{t.Fatal(err)}
+	if strings.Contains(string(encoded),"\"token\"")||strings.Contains(string(encoded),"controller-session-token"){
+		t.Fatalf("connection status included credential material: %s",encoded)
+	}
+}
