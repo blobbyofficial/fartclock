@@ -72,6 +72,33 @@ const triggerDebounceInterval = 700 * time.Millisecond
 
 type VisualEffect func(config.Settings)
 
+// cloneSettings gives Manager exclusive ownership of the maps and slices in a
+// Settings value. A struct copy alone would leave callers able to mutate the
+// trigger map or application lists without the manager lock or a disk save.
+func cloneSettings(settings config.Settings) config.Settings {
+	if settings.EventTriggers != nil {
+		triggers := make(map[string]config.EventTriggerSettings, len(settings.EventTriggers))
+		for id, trigger := range settings.EventTriggers {
+			triggers[id] = trigger
+		}
+		settings.EventTriggers = triggers
+	}
+	settings.AllowedApps = cloneStringSlice(settings.AllowedApps)
+	settings.ExcludedApps = cloneStringSlice(settings.ExcludedApps)
+	settings.ApplicationTriggerApps = cloneStringSlice(settings.ApplicationTriggerApps)
+	settings.ApplicationTriggerExcludedApps = cloneStringSlice(settings.ApplicationTriggerExcludedApps)
+	return settings
+}
+
+func cloneStringSlice(values []string) []string {
+	if values == nil {
+		return nil
+	}
+	cloned := make([]string, len(values))
+	copy(cloned, values)
+	return cloned
+}
+
 // Manager owns all application state. A single timer drives scheduled playback;
 // input hooks only enqueue qualifying events and never poll in a loop.
 type Manager struct {
@@ -104,6 +131,7 @@ type Manager struct {
 }
 
 func New(settingsPath, soundDir, version string, initial config.Settings, player Player, effect VisualEffect) (*Manager, error) {
+	initial = cloneSettings(initial)
 	if err := initial.Validate(); err != nil {
 		return nil, err
 	}
@@ -134,13 +162,21 @@ func (m *Manager) Close() {
 	m.playbackWG.Wait()
 }
 
-func (m *Manager) Settings() config.Settings { m.mu.RLock(); defer m.mu.RUnlock(); return m.settings }
+func (m *Manager) Settings() config.Settings {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return cloneSettings(m.settings)
+}
 
 func (m *Manager) UpdateSettings(next config.Settings) error {
 	return m.writeSettings(next, "Dashboard settings updated")
 }
 
 func (m *Manager) writeSettings(next config.Settings, event string) error {
+	// Take ownership before migration/validation. Callers often start from
+	// Settings(), but this boundary must remain safe even if a caller later
+	// reuses or mutates its input value.
+	next = cloneSettings(next)
 	// Older open dashboard tabs may POST a settings object without the newer
 	// eventTriggers map. Refill disabled defaults and migrate legacy fields so
 	// a routine settings save cannot erase event-trigger configuration.
@@ -845,7 +881,7 @@ func (m *Manager) State() State {
 	sort.Slice(sounds, func(i, j int) bool { return strings.ToLower(sounds[i].Name) < strings.ToLower(sounds[j].Name) })
 	state := State{Version: m.version, Enabled: m.settings.Enabled, Playing: m.playing, TotalFarts: m.total,
 		FartsThisHour: len(m.played), CurrentSound: m.settings.CurrentSound, Sounds: sounds,
-		Events: append([]Event(nil), m.events...), Settings: m.settings}
+		Events: append([]Event(nil), m.events...), Settings: cloneSettings(m.settings)}
 	if !m.nextFart.IsZero() {
 		state.NextFart = m.nextFart.Format(time.RFC3339)
 	}
