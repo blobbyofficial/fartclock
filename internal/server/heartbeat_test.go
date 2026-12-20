@@ -92,3 +92,204 @@ func TestAuthenticatedHeartbeatDrivesLiveDeviceState(t *testing.T) {
 		t.Fatal("expired heartbeat was still shown as connected")
 	}
 }
+
+
+func addLiveControllerForHeartbeatTest(t *testing.T, api *Server, id, token string, expires time.Time) {
+	t.Helper()
+	now := time.Now().UTC()
+	api.auth.mu.Lock()
+	api.auth.store.Controllers = append(api.auth.store.Controllers, storedController{
+		ID: id,
+		Name: id,
+		TokenHash: hashCredential(token),
+		CreatedAt: now.Add(-time.Hour),
+		LastSeenAt: now.Add(-time.Minute),
+		ExpiresAt: expires,
+	})
+	if api.auth.heartbeats == nil {
+		api.auth.heartbeats = make(map[string]time.Time)
+	}
+	api.auth.heartbeats[id] = now
+	api.auth.mu.Unlock()
+}
+
+func readHeartbeatDeviceStates(t *testing.T, api *Server) map[string]bool {
+	t.Helper()
+	response := hostRequest(t, api, http.MethodGet, "/api/host/devices", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("read trusted devices returned %d: %s", response.Code, response.Body.String())
+	}
+	var payload struct {
+		Controllers []struct {
+			ID        string `json:"id"`
+			Connected bool   `json:"connected"`
+		} `json:"controllers"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode trusted devices: %v", err)
+	}
+	states := make(map[string]bool, len(payload.Controllers))
+	for _, device := range payload.Controllers {
+		states[device.ID] = device.Connected
+	}
+	return states
+}
+
+func TestDisablingRemoteControlImmediatelyClearsLiveHeartbeats(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	const id = "controller-disable-0000000000000001"
+	addLiveControllerForHeartbeatTest(t, api, id, "disable-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", time.Now().Add(time.Hour))
+	if !readHeartbeatDeviceStates(t, api)[id] {
+		t.Fatal("test precondition failed: controller should initially be connected")
+	}
+
+	response := hostRequest(t, api, http.MethodPost, "/api/host/remote-control", `{"enabled":false}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("disable remote control returned %d: %s", response.Code, response.Body.String())
+	}
+	if states := readHeartbeatDeviceStates(t, api); states[id] {
+		t.Fatalf("controller remained connected after remote control was disabled: %#v", states)
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.heartbeats) != 0 {
+		t.Fatalf("disabling remote control left live heartbeat entries: %#v", api.auth.heartbeats)
+	}
+	if len(api.auth.store.Controllers) != 1 {
+		t.Fatal("disabling remote control unexpectedly removed the saved controller")
+	}
+}
+
+func TestRevokingOneControllerClearsOnlyItsLiveHeartbeat(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	expiry := time.Now().Add(time.Hour)
+	addLiveControllerForHeartbeatTest(t, api, "controller-revoke-000000000001", "revoke-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", expiry)
+	addLiveControllerForHeartbeatTest(t, api, "controller-keep-00000000000001", "keep-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", expiry)
+
+	response := hostRequest(t, api, http.MethodPost, "/api/host/devices/revoke", `{"controllerId":"controller-revoke-000000000001"}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("revoke controller returned %d: %s", response.Code, response.Body.String())
+	}
+	states := readHeartbeatDeviceStates(t, api)
+	if _, exists := states["controller-revoke-000000000001"]; exists {
+		t.Fatalf("revoked controller remained in trusted-device list: %#v", states)
+	}
+	if !states["controller-keep-00000000000001"] {
+		t.Fatalf("revoking one controller incorrectly cleared another live controller: %#v", states)
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if _, exists := api.auth.heartbeats["controller-revoke-000000000001"]; exists {
+		t.Fatal("revoked controller left an orphaned heartbeat")
+	}
+	if _, exists := api.auth.heartbeats["controller-keep-00000000000001"]; !exists {
+		t.Fatal("revoking one controller removed another controller's heartbeat")
+	}
+}
+
+func TestRevokeAllImmediatelyClearsEveryLiveHeartbeat(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	expiry := time.Now().Add(time.Hour)
+	addLiveControllerForHeartbeatTest(t, api, "controller-revoke-all-0000000001", "revoke-all-token-aaaaaaaaaaaaaaaaaaaaaaa1", expiry)
+	addLiveControllerForHeartbeatTest(t, api, "controller-revoke-all-0000000002", "revoke-all-token-aaaaaaaaaaaaaaaaaaaaaaa2", expiry)
+
+	response := hostRequest(t, api, http.MethodPost, "/api/host/devices/revoke-all", `{}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("revoke-all returned %d: %s", response.Code, response.Body.String())
+	}
+	if states := readHeartbeatDeviceStates(t, api); len(states) != 0 {
+		t.Fatalf("revoke-all left trusted devices visible: %#v", states)
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.heartbeats) != 0 {
+		t.Fatalf("revoke-all left live heartbeat entries: %#v", api.auth.heartbeats)
+	}
+}
+
+func TestTrustStoreResetClearsLiveHeartbeatState(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	addLiveControllerForHeartbeatTest(t, api, "controller-reset-000000000001", "reset-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa1", time.Now().Add(time.Hour))
+
+	response := hostRequest(t, api, http.MethodPost, "/api/host/reset", `{}`)
+	if response.Code != http.StatusOK {
+		t.Fatalf("reset trust store returned %d: %s", response.Code, response.Body.String())
+	}
+	if states := readHeartbeatDeviceStates(t, api); len(states) != 0 {
+		t.Fatalf("trust-store reset left trusted devices visible: %#v", states)
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.heartbeats) != 0 || api.auth.store.RemoteControlEnabled {
+		t.Fatalf("trust-store reset did not clear live state and disable remote access: heartbeats=%#v enabled=%v", api.auth.heartbeats, api.auth.store.RemoteControlEnabled)
+	}
+}
+
+func TestLogoutClearsOnlyTheLoggingOutControllersHeartbeat(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	expiry := time.Now().Add(time.Hour)
+	logoutToken := "logout-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01"
+	addLiveControllerForHeartbeatTest(t, api, "controller-logout-0000000001", logoutToken, expiry)
+	addLiveControllerForHeartbeatTest(t, api, "controller-stay-000000000001", "stay-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01", expiry)
+
+	request := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:47821/api/logout", nil)
+	request.RemoteAddr = "127.0.0.1:45678"
+	request.Header.Set("Origin", "http://127.0.0.1:47821")
+	request.AddCookie(&http.Cookie{Name: controllerCookieName, Value: logoutToken})
+	response := httptest.NewRecorder()
+	api.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("controller logout returned %d: %s", response.Code, response.Body.String())
+	}
+	states := readHeartbeatDeviceStates(t, api)
+	if _, exists := states["controller-logout-0000000001"]; exists {
+		t.Fatalf("logged-out controller remained trusted: %#v", states)
+	}
+	if !states["controller-stay-000000000001"] {
+		t.Fatalf("logging out one controller cleared another controller's heartbeat: %#v", states)
+	}
+}
+
+func TestExpiredControllerPruningRemovesItsHeartbeat(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	addLiveControllerForHeartbeatTest(t, api, "controller-expired-0000000001", "expired-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa01", time.Now().Add(-time.Minute))
+	addLiveControllerForHeartbeatTest(t, api, "controller-valid-000000000001", "valid-token-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa001", time.Now().Add(time.Hour))
+
+	states := readHeartbeatDeviceStates(t, api)
+	if _, exists := states["controller-expired-0000000001"]; exists {
+		t.Fatalf("expired controller remained in trusted-device list: %#v", states)
+	}
+	if !states["controller-valid-000000000001"] {
+		t.Fatalf("pruning an expired controller disturbed a valid live session: %#v", states)
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if _, exists := api.auth.heartbeats["controller-expired-0000000001"]; exists {
+		t.Fatal("expired controller left an orphaned heartbeat")
+	}
+}
+
+func TestRecordHeartbeatRejectsStaleAndFutureTimestamps(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	const id = "controller-timestamp-000000001"
+	addLiveControllerForHeartbeatTest(t, api, id, "timestamp-token-aaaaaaaaaaaaaaaaaaaaaaa1", time.Now().Add(time.Hour))
+
+	if api.auth.recordHeartbeat(id, time.Now().Add(-controllerHeartbeatTimeout-time.Second)) {
+		t.Fatal("stale heartbeat timestamp was accepted")
+	}
+	if api.auth.recordHeartbeat(id, time.Now().Add(2*time.Second)) {
+		t.Fatal("future heartbeat timestamp was accepted")
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if _, exists := api.auth.heartbeats[id]; exists {
+		t.Fatal("invalid timestamp replaced or preserved a live heartbeat")
+	}
+}
