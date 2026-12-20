@@ -293,3 +293,24 @@ func TestRecordHeartbeatRejectsStaleAndFutureTimestamps(t *testing.T) {
 		t.Fatal("invalid timestamp replaced or preserved a live heartbeat")
 	}
 }
+
+
+func TestClearingTLSIdentityImmediatelyClearsLiveHeartbeats(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	const id = "5123456789abcdef0123456789abcdef"
+	addLiveControllerForHeartbeatTest(t, api, id, "tls-stop-token-aaaaaaaaaaaaaaaaaaaaaaaa", time.Now().Add(time.Hour))
+	if !readHeartbeatDeviceStates(t, api)[id] {
+		t.Fatal("test precondition failed: controller should initially be connected")
+	}
+
+	api.ClearTLSIdentity()
+	if states := readHeartbeatDeviceStates(t, api); states[id] {
+		t.Fatalf("controller remained connected after the HTTPS listener identity was cleared: %#v", states)
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	if len(api.auth.heartbeats) != 0 {
+		t.Fatalf("clearing TLS identity left process-local live sessions: %#v", api.auth.heartbeats)
+	}
+}
