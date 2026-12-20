@@ -766,13 +766,25 @@ func (s *Server) pruneExpiredControllersLocked(now time.Time) error {
 			kept = append(kept, controller)
 		}
 	}
-	if len(kept) == len(controllers) {
-		return nil
+	if len(kept) != len(controllers) {
+		s.auth.store.Controllers = kept
+		if err := s.auth.saveLocked(); err != nil {
+			s.auth.store.Controllers = controllers
+			return err
+		}
 	}
-	s.auth.store.Controllers = kept
-	if err := s.auth.saveLocked(); err != nil {
-		s.auth.store.Controllers = controllers
-		return err
+
+	// Heartbeats are process-local. Remove any entry whose credential is no
+	// longer present so expired or previously revoked devices cannot leave
+	// orphaned live-session state behind.
+	valid := make(map[string]struct{}, len(s.auth.store.Controllers))
+	for _, controller := range s.auth.store.Controllers {
+		valid[controller.ID] = struct{}{}
+	}
+	for id := range s.auth.heartbeats {
+		if _, ok := valid[id]; !ok {
+			delete(s.auth.heartbeats, id)
+		}
 	}
 	return nil
 }
@@ -796,7 +808,7 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 	for _, c := range s.auth.store.Controllers {
 		controllers = append(controllers, publicController{
 			ID: c.ID, Name: c.Name, CreatedAt: c.CreatedAt, LastSeenAt: c.LastSeenAt,
-			ExpiresAt: c.ExpiresAt, Connected: controllerHeartbeatIsFresh(s.auth.heartbeats[c.ID], now),
+			ExpiresAt: c.ExpiresAt, Connected: s.auth.store.RemoteControlEnabled && s.auth.loadErr == nil && tlsAvailable && controllerHeartbeatIsFresh(s.auth.heartbeats[c.ID], now),
 		})
 	}
 	pending := make([]publicPairing, 0, len(s.auth.pending))
@@ -873,6 +885,9 @@ func (s *Server) hostRemoteControl(w http.ResponseWriter, r *http.Request) {
 			pending.Token = ""
 			s.auth.pending[id] = pending
 		}
+		// A disabled host must stop presenting every paired controller as live
+		// immediately, not wait for each controller's next heartbeat attempt.
+		s.auth.heartbeats = make(map[string]time.Time)
 	}
 	s.auth.mu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": *req.Enabled})
@@ -1039,6 +1054,7 @@ func (s *Server) hostRevokeController(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not save the trusted-device list")
 		return
 	}
+	delete(s.auth.heartbeats, req.ControllerID)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -1061,6 +1077,7 @@ func (s *Server) hostRevokeAll(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not save the trusted-device list")
 		return
 	}
+	s.auth.heartbeats = make(map[string]time.Time)
 	for id, p := range s.auth.pending {
 		if p.Status == "pending" || p.Status == "approved" {
 			p.Status = "denied"
@@ -1091,6 +1108,7 @@ func (s *Server) hostResetTrustStore(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.auth.pending = make(map[string]*pendingPairing)
+	s.auth.heartbeats = make(map[string]time.Time)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
@@ -1127,6 +1145,11 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 					s.auth.mu.Unlock()
 					writeError(w, http.StatusInternalServerError, "could not revoke this browser's controller credential")
 					return
+				}
+				for _, controller := range controllers {
+					if subtle.ConstantTimeCompare([]byte(hash), []byte(controller.TokenHash)) == 1 {
+						delete(s.auth.heartbeats, controller.ID)
+					}
 				}
 			}
 		}
