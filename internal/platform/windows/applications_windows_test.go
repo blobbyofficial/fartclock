@@ -66,3 +66,14 @@ func TestApplicationProcessTransitionsEmitOnlyOnActualCountChanges(t *testing.T)
 		t.Fatalf("multi-process exit transition=%#v, want exactly one application-exit event", events)
 	}
 }
+
+
+func TestApplicationProcessTransitionsDoNotRepeatWithoutAStateChange(t *testing.T) {
+	previous := map[string]int{"notepad.exe": 2, "chrome.exe": 1}
+	current := map[string]int{"notepad.exe": 2, "chrome.exe": 1}
+	for sample := 0; sample < 5; sample++ {
+		if events := applicationProcessTransitions(previous, current, true, true); len(events) != 0 {
+			t.Fatalf("unchanged process snapshot %d emitted duplicate events: %#v", sample+1, events)
+		}
+	}
+}
