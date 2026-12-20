@@ -40,6 +40,7 @@ type Application struct {
 	selectedAd discovery.Advertisement
 	selectedPaired bool
 	connected bool
+	remoteControlDisabled bool
 	heartbeatFailures int
 	lastHeartbeatAt time.Time
 	lastHeartbeatAttemptAt time.Time
@@ -302,6 +303,7 @@ func (a *Application) Status() map[string]any {
 		"savedHosts":publicSavedHostList(a.vault.Hosts),
 		"connection": map[string]any{
 			"connected": a.connected,
+			"remoteControlDisabled": a.remoteControlDisabled,
 			"heartbeatFailures": a.heartbeatFailures,
 			"lastAttemptAt": heartbeatTimestamp(a.lastHeartbeatAttemptAt),
 			"lastSuccessAt": heartbeatTimestamp(a.lastHeartbeatAt),
@@ -325,6 +327,7 @@ func (a *Application) Status() map[string]any {
 // into a newly selected, disconnected or revoked session.
 func (a *Application) resetHeartbeatLocked() {
 	a.connected = false
+	a.remoteControlDisabled = false
 	a.heartbeatFailures = 0
 	a.lastHeartbeatAt = time.Time{}
 	a.lastHeartbeatAttemptAt = time.Time{}
@@ -355,6 +358,8 @@ func (a *Application) Heartbeat(ctx context.Context) error {
 	defer cancel()
 
 	response, err := client.Request(requestCtx, http.MethodPost, "/api/heartbeat", "", nil)
+	receivedResponse := response != nil
+	remoteControlDisabled := response != nil && response.StatusCode == http.StatusForbidden
 	if response != nil {
 		body, readErr := io.ReadAll(response.Body)
 		_ = response.Body.Close()
@@ -374,10 +379,17 @@ func (a *Application) Heartbeat(ctx context.Context) error {
 	if a.selected == client {
 		if err == nil {
 			a.connected = true
+			a.remoteControlDisabled = false
 			a.heartbeatFailures = 0
 			a.lastHeartbeatAt = time.Now().UTC()
 		} else {
 			a.connected = false
+			// A 403 from the pinned host means the host owner disabled remote
+			// control. Keep the pairing, explain the policy state, and do not
+			// mislabel it as a generic network outage.
+			if receivedResponse {
+				a.remoteControlDisabled = remoteControlDisabled
+			}
 			if a.heartbeatFailures < 1000 {
 				a.heartbeatFailures++
 			}
@@ -386,7 +398,6 @@ func (a *Application) Heartbeat(ctx context.Context) error {
 	a.mu.Unlock()
 	return err
 }
-
 func heartbeatTimestamp(value time.Time) string {
 	if value.IsZero() {
 		return ""
