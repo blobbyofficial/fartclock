@@ -49,7 +49,7 @@ The current feature set is primarily keyboard, mouse and timed scheduling. Build
 - [x] Ensure queued events are rechecked against the latest saved settings at the point playback is reserved. Core tests cover a queued trigger disabled before dispatch and a changed per-trigger sound override; mutable settings are deep-copied at manager boundaries.
 - [x] Record clear Activity source/trigger labels and outcomes without storing typed text, mouse coordinates, window titles, document contents, controller secrets or unnecessary process details. Victim and Villain show the structured source, trigger, sound, controller, reason and one of six explicit playback outcomes.
 - [ ] Keep the existing global sound, global manual/input cooldown and hourly limit as sensible fallbacks; explain the interaction between global and per-trigger controls.
-- [x] Add Go/configuration regression tests for defaults, migration, invalid values, disabled triggers, overrides, cooldowns, debounce and settings changes during queued events. The policy matrix covers global playback gates; queued-event and settings-ownership tests run in Linux/Windows push and PR CI.
+- [x] Add Go/configuration regression tests for defaults, migration, invalid values, disabled triggers, overrides, cooldowns, debounce, queued events and settings changes during active playback. Tests cover a 32-call concurrent duplicate burst, distinct event types racing for the single playback slot, a queued event rechecked after a settings save, and a trigger sound changed while an earlier playback remains active. All four Linux/Windows push/PR workflows, including race detection, pass.
 
 ## 2. Additional Windows and application triggers
 
