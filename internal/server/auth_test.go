@@ -1180,6 +1180,9 @@ func TestRevocationPersistenceFailuresRestoreTrustedController(t *testing.T) {
 			api := newPairingTestServer(t)
 			enableRemoteControlForTest(t, api)
 			controllerID, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Keep tablet")
+			api.auth.mu.Lock()
+			api.auth.heartbeats[controllerID] = time.Now().UTC()
+			api.auth.mu.Unlock()
 			if err := os.Remove(api.auth.path); err != nil {
 				t.Fatal(err)
 			}
@@ -1203,6 +1206,9 @@ func TestRevocationPersistenceFailuresRestoreTrustedController(t *testing.T) {
 			api.auth.mu.Unlock()
 			if remaining != 1 {
 				t.Fatalf("failed persistence changed in-memory trusted-device count to %d, wanted 1", remaining)
+			}
+			if states := readHeartbeatDeviceStates(t, api); !states[controllerID] {
+				t.Fatalf("failed persistence incorrectly cleared the controller's live session: %#v", states)
 			}
 			if auth := runRemoteAuthGate(api, cookie); auth.Code != http.StatusNoContent {
 				t.Fatalf("failed persistence invalidated the original credential: %d %s", auth.Code, auth.Body.String())
