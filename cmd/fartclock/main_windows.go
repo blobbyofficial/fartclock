@@ -307,6 +307,8 @@ func run() error {
 		select {
 		case action := <-tray.Events:
 			switch action {
+			case "schedule_clock_change":
+				manager.NotifyScheduleClockChange()
 			case "session_lock":
 				if err := manager.HandleEventTrigger(config.EventTriggerSessionLock); err != nil {
 					log.Printf("session-lock trigger: %v", err)
