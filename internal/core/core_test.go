@@ -3069,7 +3069,7 @@ func TestFastUserSwitchLockUnlockTransitionsAreDistinctAndDebounced(t *testing.T
 	}
 	defer manager.Close()
 
-	waitForTotal := func(want int64) {
+	waitForTotal := func(want uint64) {
 		t.Helper()
 		deadline := time.Now().Add(time.Second)
 		for manager.State().TotalFarts < want && time.Now().Before(deadline) {
