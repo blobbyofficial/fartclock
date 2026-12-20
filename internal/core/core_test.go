@@ -1722,8 +1722,275 @@ func TestEventTriggerUsesPerTriggerSoundAndCooldown(t *testing.T) {
 	deadline:=time.Now().Add(time.Second)
 	for manager.State().TotalFarts==0 && time.Now().Before(deadline) { time.Sleep(time.Millisecond) }
 	if manager.State().TotalFarts!=1 { t.Fatal("startup trigger did not complete") }
+	manager.mu.Lock()
+	delete(manager.lastTriggerEvent, config.EventTriggerWindowsStartup)
+	manager.mu.Unlock()
 	if err:=manager.HandleEventTrigger(config.EventTriggerWindowsStartup); err==nil || err.Error()!="trigger cooldown is active" {
 		t.Fatalf("second startup trigger error=%v; want per-trigger cooldown",err)
 	}
 	if manager.State().TotalFarts!=1 { t.Fatal("per-trigger cooldown did not block the second playback") }
+}
+
+
+// TestEventTriggersUseSharedPlaybackPolicy keeps the typed OS-event route
+// aligned with manual and input playback for every global safety gate.
+func TestEventTriggersUseSharedPlaybackPolicy(t *testing.T) {
+	const triggerID = config.EventTriggerWindowsStartup
+	type testCase struct {
+		name          string
+		configure     func(*config.Settings)
+		prepare       func(*Manager)
+		wantError     string
+		wantBusyError bool
+		wantPlayer    int32
+	}
+	cases := []testCase{
+		{
+			name: "master disable",
+			configure: func(settings *config.Settings) {
+				settings.Enabled = false
+			},
+		},
+		{
+			name: "temporary pause",
+			prepare: func(manager *Manager) {
+				manager.Pause(time.Hour)
+			},
+			wantError: "temporarily paused",
+		},
+		{
+			name: "quiet hours",
+			configure: func(settings *config.Settings) {
+				now := time.Now()
+				settings.QuietHoursEnabled = true
+				settings.QuietStart = now.Add(-time.Minute).Format("15:04")
+				settings.QuietEnd = now.Add(time.Minute).Format("15:04")
+			},
+			wantError: "quiet hours are active",
+		},
+		{
+			name: "single-instance playback",
+			prepare: func(manager *Manager) {
+				manager.mu.Lock()
+				manager.playing = true
+				manager.mu.Unlock()
+			},
+			wantBusyError: true,
+		},
+		{
+			name: "global cooldown",
+			configure: func(settings *config.Settings) {
+				settings.CooldownSeconds = 300
+			},
+			prepare: func(manager *Manager) {
+				manager.mu.Lock()
+				manager.lastPlayed = time.Now().Add(-time.Second)
+				manager.mu.Unlock()
+			},
+			wantError: "playback cooldown is active",
+		},
+		{
+			name: "hourly limit",
+			configure: func(settings *config.Settings) {
+				settings.MaxPerHour = 1
+			},
+			prepare: func(manager *Manager) {
+				manager.mu.Lock()
+				manager.played = []time.Time{time.Now()}
+				manager.mu.Unlock()
+			},
+			wantError: "hourly limit reached",
+		},
+		{
+			name: "per-trigger cooldown",
+			configure: func(settings *config.Settings) {
+				trigger := settings.EventTriggers[triggerID]
+				trigger.CooldownSeconds = 60
+				settings.EventTriggers[triggerID] = trigger
+			},
+			prepare: func(manager *Manager) {
+				manager.mu.Lock()
+				manager.lastTriggerPlayback[triggerID] = time.Now().Add(-time.Second)
+				manager.mu.Unlock()
+			},
+			wantError: "trigger cooldown is active",
+		},
+		{
+			name: "missing trigger sound",
+			configure: func(settings *config.Settings) {
+				trigger := settings.EventTriggers[triggerID]
+				trigger.Sound = "missing.wav"
+				settings.EventTriggers[triggerID] = trigger
+			},
+			wantError: "is unavailable",
+		},
+		{
+			name:       "eligible event",
+			wantPlayer: 1,
+		},
+	}
+
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			sounds := filepath.Join(dir, "sounds")
+			if err := os.MkdirAll(sounds, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			settings := config.Defaults()
+			settings.CooldownSeconds = 0
+			settings.MaxPerHour = 0
+			settings.EventTriggers[triggerID] = config.EventTriggerSettings{Enabled: true}
+			if test.configure != nil {
+				test.configure(&settings)
+			}
+			var playerCalls atomic.Int32
+			manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+				playerCalls.Add(1)
+				return nil
+			}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer manager.Close()
+			if test.prepare != nil {
+				test.prepare(manager)
+			}
+
+			err = manager.HandleEventTrigger(triggerID)
+			switch {
+			case test.wantBusyError:
+				if !errors.Is(err, ErrPlaybackBusy) {
+					t.Fatalf("event trigger error = %v, want ErrPlaybackBusy", err)
+				}
+			case test.wantError != "":
+				if err == nil || !strings.Contains(err.Error(), test.wantError) {
+					t.Fatalf("event trigger error = %v, want it to contain %q", err, test.wantError)
+				}
+			case err != nil:
+				t.Fatalf("eligible event trigger was rejected: %v", err)
+			}
+
+			deadline := time.Now().Add(time.Second)
+			for manager.State().Playing && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			if manager.State().Playing && !test.wantBusyError {
+				t.Fatal("event-triggered playback did not leave the active state")
+			}
+			if got := playerCalls.Load(); got != test.wantPlayer {
+				t.Fatalf("audio player called %d times, want %d", got, test.wantPlayer)
+			}
+		})
+	}
+}
+
+func TestEventTriggerDebouncesDuplicateOSNotifications(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled: true}
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	finish := func() { releaseOnce.Do(func() { close(release) }) }
+	var calls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		if calls.Add(1) == 1 {
+			close(started)
+		}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		finish()
+		manager.Close()
+	})
+
+	if err := manager.HandleEventTrigger(config.EventTriggerWindowsStartup); err != nil {
+		t.Fatalf("first startup event was rejected: %v", err)
+	}
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		t.Fatal("first startup event did not reach the player")
+	}
+	if err := manager.HandleEventTrigger(config.EventTriggerWindowsStartup); err != nil {
+		t.Fatalf("duplicate startup notification should be debounced, not reported as playback failure: %v", err)
+	}
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("duplicate OS notification reached player %d times, want 1", got)
+	}
+	finish()
+}
+
+func TestFailedEventPlaybackDoesNotConsumePerTriggerCooldown(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{
+		Enabled: true, CooldownSeconds: 60,
+	}
+	var calls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		return errors.New("simulated device failure")
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	for attempt := 0; attempt < 2; attempt++ {
+		if err := manager.HandleEventTrigger(config.EventTriggerWindowsStartup); err != nil {
+			t.Fatalf("attempt %d was blocked before audio playback: %v", attempt+1, err)
+		}
+		deadline := time.Now().Add(time.Second)
+		for manager.State().Playing && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if manager.State().Playing {
+			t.Fatalf("attempt %d did not leave the active state", attempt+1)
+		}
+		if attempt == 0 {
+			// The fixed debounce is independent of the user's 60-second
+			// cooldown. Clear only that test window so the second attempt
+			// isolates the cooldown behaviour.
+			manager.mu.Lock()
+			delete(manager.lastTriggerEvent, config.EventTriggerWindowsStartup)
+			manager.mu.Unlock()
+		}
+	}
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("failed event attempts called player %d times, want 2", got)
+	}
+	manager.mu.Lock()
+	last := manager.lastTriggerPlayback[config.EventTriggerWindowsStartup]
+	manager.mu.Unlock()
+	if !last.IsZero() {
+		t.Fatalf("failed playback consumed the trigger cooldown at %s", last)
+	}
 }
