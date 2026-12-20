@@ -423,6 +423,13 @@ func TestLoadWithRecoveryPreservesPrimaryAndBackupWhenBothAreCorrupt(t *testing.
 
 func TestEventTriggerDefaultsAreTypedAndDisabled(t *testing.T) {
 	settings := Defaults()
+	if len(settings.EventTriggers) != 12 {
+		t.Fatalf("default trigger catalog has %d entries, want exactly 12", len(settings.EventTriggers))
+	}
+	if settings.KeyboardEnabled || settings.MouseEnabled {
+		t.Fatalf("legacy keyboard/mouse switches must also default disabled: keyboard=%v mouse=%v",
+			settings.KeyboardEnabled, settings.MouseEnabled)
+	}
 	for _, id := range []string{
 		EventTriggerKeyboard, EventTriggerMouse, EventTriggerWindowsStartup,
 		EventTriggerManualLaunch, EventTriggerUserSignIn, EventTriggerSessionUnlock,
@@ -532,4 +539,97 @@ func TestOnboardingCompletionDefaultsFalseAndPersists(t *testing.T) {
 	var restored Settings
 	if err := json.Unmarshal(encoded, &restored); err != nil { t.Fatal(err) }
 	if !restored.OnboardingCompleted { t.Fatal("onboarding completion did not persist") }
+}
+
+
+// TestMigratePartialEventTriggerMapPreservesOptInsAndDefaultsMissingOff
+// protects upgrades from settings files written before newer triggers existed.
+func TestMigratePartialEventTriggerMapPreservesOptInsAndDefaultsMissingOff(t *testing.T) {
+	settings := Defaults()
+	settings.EventTriggers = map[string]EventTriggerSettings{
+		EventTriggerUserSignIn: {
+			Enabled: true, Sound: "sign-in.wav", CooldownSeconds: 90,
+		},
+	}
+	settings.MigrateEventTriggers()
+
+	if len(settings.EventTriggers) != 12 {
+		t.Fatalf("migration produced %d event trigger entries, want all 12 known IDs", len(settings.EventTriggers))
+	}
+	for _, id := range []string{
+		EventTriggerKeyboard, EventTriggerMouse, EventTriggerWindowsStartup,
+		EventTriggerManualLaunch, EventTriggerUserSignIn, EventTriggerSessionUnlock,
+		EventTriggerSessionLock, EventTriggerSessionEnding, EventTriggerIdle,
+		EventTriggerActivityResumed, EventTriggerApplicationStart, EventTriggerApplicationExit,
+	} {
+		trigger, ok := settings.EventTriggers[id]
+		if !ok {
+			t.Errorf("migration omitted supported trigger %q", id)
+			continue
+		}
+		wantEnabled := id == EventTriggerUserSignIn
+		if trigger.Enabled != wantEnabled {
+			t.Errorf("trigger %q enabled=%v, want %v after partial migration", id, trigger.Enabled, wantEnabled)
+		}
+	}
+	preserved := settings.EventTriggers[EventTriggerUserSignIn]
+	if preserved.Sound != "sign-in.wav" || preserved.CooldownSeconds != 90 {
+		t.Fatalf("migration overwrote an existing user's trigger overrides: %#v", preserved)
+	}
+	if idle := settings.EventTriggers[EventTriggerIdle]; idle.ThresholdSeconds != 300 {
+		t.Fatalf("migration idle threshold=%d, want safe default 300", idle.ThresholdSeconds)
+	}
+	if err := settings.Validate(); err != nil {
+		t.Fatalf("migrated partial trigger map is invalid: %v", err)
+	}
+}
+
+// TestLoadPartialEventTriggerMapMigratesNewDefaultsSafely exercises the
+// serialized settings-file path, not just the in-memory migration helper.
+func TestLoadPartialEventTriggerMapMigratesNewDefaultsSafely(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	data := []byte(`{"eventTriggers":{"userSignIn":{"enabled":true,"sound":"sign-in.wav","cooldownSeconds":45}}}`)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings, err := Load(path)
+	if err != nil {
+		t.Fatalf("load partial older settings file: %v", err)
+	}
+	if len(settings.EventTriggers) != 12 {
+		t.Fatalf("loaded trigger catalog has %d entries, want 12", len(settings.EventTriggers))
+	}
+	if !settings.EventTriggers[EventTriggerUserSignIn].Enabled {
+		t.Fatal("loading a partial settings file discarded its explicit user-sign-in opt-in")
+	}
+	for id, trigger := range settings.EventTriggers {
+		if id != EventTriggerUserSignIn && trigger.Enabled {
+			t.Errorf("new trigger %q was accidentally enabled while migrating an older file", id)
+		}
+	}
+	if settings.EventTriggers[EventTriggerIdle].ThresholdSeconds != 300 {
+		t.Fatal("loaded partial settings file did not receive the safe idle threshold")
+	}
+}
+
+// TestMigrateEventTriggersMirrorsLegacyKeyboardMouseEnablement ensures the
+// typed trigger summary agrees with the dedicated legacy UI switches that
+// remain authoritative for keyboard/mouse configuration compatibility.
+func TestMigrateEventTriggersMirrorsLegacyKeyboardMouseEnablement(t *testing.T) {
+	settings := Defaults()
+	settings.KeyboardEnabled = true
+	settings.MouseEnabled = true
+	settings.MigrateEventTriggers()
+	if !settings.EventTriggers[EventTriggerKeyboard].Enabled ||
+		!settings.EventTriggers[EventTriggerMouse].Enabled {
+		t.Fatalf("typed keyboard/mouse state did not mirror legacy opt-ins: %#v", settings.EventTriggers)
+	}
+
+	settings.KeyboardEnabled = false
+	settings.MouseEnabled = false
+	settings.MigrateEventTriggers()
+	if settings.EventTriggers[EventTriggerKeyboard].Enabled ||
+		settings.EventTriggers[EventTriggerMouse].Enabled {
+		t.Fatalf("disabling legacy keyboard/mouse switches left typed state enabled: %#v", settings.EventTriggers)
+	}
 }
