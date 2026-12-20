@@ -134,7 +134,7 @@ The scheduler should not have arbitrary product limits such as a one-minute mini
 - [ ] Verify quiet hours, global disable and temporary pause continue to override scheduled playback.
 - [ ] Verify random intervals are inclusive of both configured endpoints and never fall outside the selected range.
 - [ ] Verify invalid, fractional and out-of-range inputs are rejected with useful messages.
-- [ ] Explain that Windows timer accuracy and actual audio-device response are not real-time guarantees.
+- [x] Explain that Windows timer accuracy and actual audio-device response are not real-time guarantees. The README and both Victim/Villain Schedule pages explicitly say intervals are best-effort targets, note Windows load/sleep-resume/device-response delays, and state that 1 ms is a requested cadence rather than a real-time audible guarantee. Chromium, host embedded-HTML and Villain bundle tests protect the wording.
 - [ ] Explicitly test what happens when a timer fires during an existing sound; current behaviour is single-instance playback and a tick during playback is skipped, not overlapped or queued.
 - [ ] Ensure the dashboard's next-scheduled-time display remains accurate after changing the interval or time zone.
 - [ ] Verify a year-long timer survives normal app restarts by recalculating from saved settings rather than relying on an in-memory timer surviving.
