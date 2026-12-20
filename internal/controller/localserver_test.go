@@ -1,14 +1,14 @@
 package controller
 
 import (
-	"encoding/json"
 	"bytes"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -89,7 +89,9 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	defer root.Body.Close()
 	if root.StatusCode!=http.StatusOK{t.Fatalf("root status=%d",root.StatusCode)}
-	if root.Header.Get("Content-Security-Policy")=="" || root.Header.Get("X-Frame-Options")!="DENY" {
+	if root.Header.Get("Content-Security-Policy")=="" || root.Header.Get("X-Frame-Options")!="DENY" ||
+		root.Header.Get("Cross-Origin-Resource-Policy")!="same-origin" ||
+		root.Header.Get("X-Permitted-Cross-Domain-Policies")!="none" {
 		t.Fatal("Villain UI is missing required browser security headers")
 	}
 	rootBody,err:=io.ReadAll(root.Body)
@@ -344,6 +346,9 @@ func TestLocalServerForgetHostEndpointRequiresAndUsesLocalSession(t *testing.T) 
 func TestReadBoundedControllerResponseRejectsOversizedHostResponse(t *testing.T) {
 	valid,err:=readBoundedControllerResponse(strings.NewReader("small response"))
 	if err!=nil||string(valid)!="small response"{t.Fatalf("valid response=%q error=%v",valid,err)}
+	exactLimit:=strings.Repeat("x",int(maxControllerResponse))
+	atLimit,err:=readBoundedControllerResponse(strings.NewReader(exactLimit))
+	if err!=nil||len(atLimit)!=int(maxControllerResponse){t.Fatalf("exact-limit response length=%d error=%v",len(atLimit),err)}
 	oversized:=strings.Repeat("x",int(maxControllerResponse)+1)
 	if _,err:=readBoundedControllerResponse(bytes.NewBufferString(oversized));err==nil {
 		t.Fatal("controller accepted a host response larger than its configured safety limit")
