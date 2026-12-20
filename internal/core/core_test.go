@@ -2611,3 +2611,239 @@ func TestNotifyScheduleClockChangeResetsCurrentInterval(t *testing.T) {
 	}
 	releasePlayer()
 }
+
+
+// TestConcurrentEventNotificationsReserveOnlyOnePlayback verifies a burst of
+// identical Windows notifications cannot race past per-trigger debounce and
+// reserve multiple playback workers.
+func TestConcurrentEventNotificationsReserveOnlyOnePlayback(t *testing.T) {
+	const triggerID = config.EventTriggerWindowsStartup
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.EventTriggers[triggerID] = config.EventTriggerSettings{Enabled: true}
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releasePlayer := func() { releaseOnce.Do(func() { close(release) }) }
+	var playerCalls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		playerCalls.Add(1)
+		entered <- struct{}{}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		releasePlayer()
+		manager.Close()
+	})
+
+	const concurrentEvents = 32
+	start := make(chan struct{})
+	var workers sync.WaitGroup
+	errs := make(chan error, concurrentEvents)
+	for i := 0; i < concurrentEvents; i++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			<-start
+			errs <- manager.HandleEventTrigger(triggerID)
+		}()
+	}
+	close(start)
+	workers.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Errorf("duplicate notification should be debounced without a playback error: %v", err)
+		}
+	}
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("concurrent event burst did not start the single reserved sound")
+	}
+	if got := playerCalls.Load(); got != 1 {
+		t.Fatalf("32 concurrent duplicate events reached the audio player %d times, want 1", got)
+	}
+}
+
+// TestDifferentEventTriggersRaceForSinglePlaybackSlot verifies independent
+// triggers are not cross-debounced, while the core still permits only one
+// event-triggered sound to reserve the shared player at a time.
+func TestDifferentEventTriggersRaceForSinglePlaybackSlot(t *testing.T) {
+	const firstTrigger = config.EventTriggerWindowsStartup
+	const secondTrigger = config.EventTriggerSessionLock
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.EventTriggers[firstTrigger] = config.EventTriggerSettings{Enabled: true}
+	settings.EventTriggers[secondTrigger] = config.EventTriggerSettings{Enabled: true}
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releasePlayer := func() { releaseOnce.Do(func() { close(release) }) }
+	var playerCalls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		playerCalls.Add(1)
+		entered <- struct{}{}
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		releasePlayer()
+		manager.Close()
+	})
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	var workers sync.WaitGroup
+	for _, id := range []string{firstTrigger, secondTrigger} {
+		workers.Add(1)
+		go func(triggerID string) {
+			defer workers.Done()
+			<-start
+			results <- manager.HandleEventTrigger(triggerID)
+		}(id)
+	}
+	close(start)
+	workers.Wait()
+	close(results)
+
+	accepted, busy := 0, 0
+	for err := range results {
+		switch {
+		case err == nil:
+			accepted++
+		case errors.Is(err, ErrPlaybackBusy):
+			busy++
+		default:
+			t.Errorf("distinct concurrent trigger returned unexpected error: %v", err)
+		}
+	}
+	if accepted != 1 || busy != 1 {
+		t.Fatalf("distinct concurrent triggers: accepted=%d busy=%d, want one of each", accepted, busy)
+	}
+	select {
+	case <-entered:
+	case <-time.After(time.Second):
+		t.Fatal("the winning event did not reach the player")
+	}
+	if got := playerCalls.Load(); got != 1 {
+		t.Fatalf("distinct trigger race started %d sounds, want 1", got)
+	}
+}
+
+// TestTriggerSoundChangeDuringPlaybackAppliesToNextEvent proves an active
+// player retains its reserved sound snapshot while later trigger settings
+// edits take effect on the next accepted event.
+func TestTriggerSoundChangeDuringPlaybackAppliesToNextEvent(t *testing.T) {
+	const triggerID = config.EventTriggerWindowsStartup
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"default.wav", "latest.wav"} {
+		if err := os.WriteFile(filepath.Join(sounds, name), []byte("test"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.EventTriggers[triggerID] = config.EventTriggerSettings{Enabled: true, Sound: "default.wav"}
+	played := make(chan string, 2)
+	releaseFirst := make(chan struct{})
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(releaseFirst) }) }
+	var playerCalls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(path string, _ bool) error {
+		call := playerCalls.Add(1)
+		played <- filepath.Base(path)
+		if call == 1 {
+			<-releaseFirst
+		}
+		return nil
+	}, nil)
+	if err != nil {
+		return
+	}
+	t.Cleanup(func() {
+		release()
+		manager.Close()
+	})
+
+	if err := manager.HandleEventTrigger(triggerID); err != nil {
+		t.Fatalf("initial event was rejected: %v", err)
+	}
+	select {
+	case sound := <-played:
+		if sound != "default.wav" {
+			t.Fatalf("initial playback used %q, want default.wav", sound)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("initial event did not enter the player")
+	}
+
+	latest := manager.Settings()
+	trigger := latest.EventTriggers[triggerID]
+	trigger.Sound = "latest.wav"
+	latest.EventTriggers[triggerID] = trigger
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("change trigger override while audio is playing: %v", err)
+	}
+	if !manager.State().Playing {
+		t.Fatal("changing settings while audio plays unexpectedly stopped the active sound")
+	}
+	release()
+	deadline := time.Now().Add(time.Second)
+	for manager.State().Playing && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if manager.State().Playing {
+		t.Fatal("initial playback did not finish after releasing the test player")
+	}
+
+	// Isolate the next-reservation setting check from the independent 700 ms
+	// duplicate-event debounce window.
+	manager.mu.Lock()
+	delete(manager.lastTriggerEvent, triggerID)
+	manager.mu.Unlock()
+	if err := manager.HandleEventTrigger(triggerID); err != nil {
+		t.Fatalf("event using changed trigger sound was rejected: %v", err)
+	}
+	select {
+	case sound := <-played:
+		if sound != "latest.wav" {
+			t.Fatalf("next playback used %q after saved override change, want latest.wav", sound)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("next event did not reach the player")
+	}
+	if got := playerCalls.Load(); got != 2 {
+		t.Fatalf("player was called %d times, want two sequential sounds", got)
+	}
+}
