@@ -297,7 +297,7 @@
   async function refreshControllerConnection() {
     controllerStatusRefreshTimer = null;
     if (!isControllerApp || $('appShell').hidden) return;
-    let retryDelay = 2000;
+    let retryDelay = 10000;
     try {
       const status = await api('/api/local/status');
       if (!status.paired || !status.selectedHost) {
@@ -307,14 +307,17 @@
       const connection = status.connection || {};
       if (connection.connected === true) {
         renderControllerConnection('connected');
-      } else if (Number(connection.heartbeatFailures || 0) >= 3) {
-        renderControllerConnection('offline');
+        retryDelay = 10000;
       } else {
-        renderControllerConnection('reconnecting');
+        const failures = Math.max(0, Number(connection.heartbeatFailures || 0));
+        renderControllerConnection(failures >= 3 ? 'offline' : 'reconnecting');
+        // The app-owned heartbeat runs independently. Poll the local status
+        // endpoint less often during prolonged outages to avoid busy retrying.
+        retryDelay = Math.min(30000, 2000 * (2 ** Math.min(4, failures)));
       }
     } catch {
       renderControllerConnection('reconnecting');
-      retryDelay = 3000;
+      retryDelay = Math.min(30000, Math.max(2000, retryDelay * 2));
     } finally {
       if (!$('appShell').hidden) {
         controllerStatusRefreshTimer = window.setTimeout(refreshControllerConnection, retryDelay);
@@ -384,10 +387,13 @@
         const secure = Number(item.httpsPort || 0) > 0 && !!item.tlsName && !!item.tlsFingerprint;
         const status = secure ? (item.online === false ? 'Saved device · not discovered' : 'Secure HTTPS available') : 'Secure remote control unavailable';
         const label = item.saved ? 'Connect' : 'Select';
+        const forget = item.saved
+          ? '<button class="mini-button button-outline" data-controller-forget="' + esc(item.id) + '" aria-label="Forget saved host ' + esc(item.name) + '">Forget</button>'
+          : '';
         return '<div class="controller-host"><div><b>' + esc(item.name) + '</b><small>' +
           esc(item.address || item.host || 'Address unavailable') + ' · ' + esc(item.version || '') +
-          '</small><small class="security-note">' + status + '</small></div><button class="mini-button" data-controller-select="' +
-          esc(item.id) + '" ' + (secure ? '' : 'disabled') + '>' + label + '</button></div>';
+          '</small><small class="security-note">' + status + '</small></div><div class="controller-host-actions"><button class="mini-button" data-controller-select="' +
+          esc(item.id) + '" ' + (secure ? '' : 'disabled') + '>' + label + '</button>' + forget + '</div></div>';
       }).join('') : '<div class="empty-state">No FartClock hosts were found. Check that both computers are on the same private network and that discovery is allowed.</div>';
       $('controllerStatus').textContent = result.error || (hosts.length
         ? 'Found ' + hosts.length + ' host(s). Select a secure host to continue.'
@@ -780,7 +786,24 @@
   $('pairButton').addEventListener('click',requestPairing);
   if (isControllerApp) {
     $('controllerScan').addEventListener('click',scanControllerHosts);
-    $('controllerHostList').addEventListener('click',event=>{
+    $('controllerHostList').addEventListener('click',async event=>{
+      const forget=event.target.closest('[data-controller-forget]');
+      if(forget){
+        const id=forget.dataset.controllerForget;
+        if(!window.confirm('Forget this host from this Villain installation? This removes the saved local credential only. It does not revoke this controller on the Victim host. Use Log out while connected, or revoke this device from the Victim Devices page.'))return;
+        forget.disabled=true;
+        try{
+          await api('/api/local/forget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+          $('controllerSelected').hidden=true;
+          $('controllerPairVerify').hidden=true;
+          await scanControllerHosts();
+          toast('Saved host forgotten from this Villain installation.');
+        }catch(error){
+          forget.disabled=false;
+          toast(error.message,true);
+        }
+        return;
+      }
       const button=event.target.closest('[data-controller-select]');
       if(button)selectControllerHost(button.dataset.controllerSelect);
     });
