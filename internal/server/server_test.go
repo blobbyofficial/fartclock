@@ -109,6 +109,25 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 	}
 }
 
+func TestSchedulePageDisclosesBestEffortTiming(t *testing.T) {
+	data, err := webContent.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+	for _, expected := range []string{
+		"id=\"scheduleAccuracyNote\"",
+		"best-effort, not real-time",
+		"sleep/resume",
+		"requested timer cadence",
+		"Windows timer and audio-device timing are not real-time guarantees",
+	} {
+		if !strings.Contains(html, expected) {
+			t.Errorf("Victim Schedule page is missing timing disclosure %q", expected)
+		}
+	}
+}
+
 func TestDiagnosticsExportOmitsPrivateDataAndSecrets(t *testing.T) {
 	api := newPairingTestServer(t)
 	api.SetHostname("fartclock-test-install.local")
