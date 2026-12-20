@@ -193,13 +193,21 @@ func TestShouldWakeSchedulerForClockTimezoneAndResumeMessages(t *testing.T) {
 	}
 }
 
-func TestVillainTrayIgnoresHostSchedulerNotifications(t *testing.T) {
-	previous := activeTrayVillain
-	activeTrayVillain = true
-	t.Cleanup(func() { activeTrayVillain = previous })
-	for _, message := range []uint32{wmTimeChange, wmSettingChange, wmPowerBroadcast} {
-		if !shouldWakeSchedulerForWindowsMessage(message, pbtApmResumeAutomatic) {
-			t.Fatalf("shared Windows clock message %#x was not recognised", message)
+func TestSchedulerNotificationsAreHostOnly(t *testing.T) {
+	tests := []struct {
+		message uint32
+		wparam  uintptr
+	}{
+		{message: wmTimeChange},
+		{message: wmSettingChange},
+		{message: wmPowerBroadcast, wparam: pbtApmResumeAutomatic},
+	}
+	for _, test := range tests {
+		if !shouldNotifyHostScheduler(false, test.message, test.wparam) {
+			t.Errorf("Victim tray did not forward scheduler message %#x", test.message)
+		}
+		if shouldNotifyHostScheduler(true, test.message, test.wparam) {
+			t.Errorf("Villain tray incorrectly requested a host scheduler wake for message %#x", test.message)
 		}
 	}
 }
