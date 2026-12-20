@@ -39,7 +39,7 @@ The following source-level improvements were added on `development`. They have f
 - [x] Clear process-local live-session state immediately when host remote control is disabled, one controller is revoked or logs out, all controllers are revoked, the trust store is reset, or the HTTPS identity/listener is cleared. Preserve unrelated controllers' live state when a single controller is removed.
 - [x] Prune orphaned heartbeat entries when expired credentials are removed, and ensure the host never reports a controller connected while remote control, trust-store integrity or the HTTPS identity is unavailable.
 - [x] Reject zero, stale or implausibly future heartbeat timestamps rather than allowing them to create or preserve a live session.
-- [x] Distinguish a host-owner-disabled remote-control state from a network outage in Villain. Keep the saved pairing intact while disabled and return to Connected after the host owner re-enables access.
+- [x] Distinguish a host-owner-disabled remote-control state from a network outage in Villain. Keep the saved pairing intact while disabled, preserve that state after a failed manual retry, and return to Connected after the host owner re-enables access.
 - [x] Back off failed process-owned heartbeat attempts with a bounded 10/15/20/25-second retry cadence, retaining the normal 10-second healthy cadence and remaining within the host's 30-second live-session expiry window.
 - [x] Ensure selecting or pairing a host wakes the worker for an immediate authenticated check, and that the timer is restarted after the wake.
 - [x] Verify failed trust-store persistence does not prematurely clear live state or revoke an in-memory valid controller.
