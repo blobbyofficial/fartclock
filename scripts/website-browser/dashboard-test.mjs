@@ -559,6 +559,17 @@ async function main() {
   assert.equal(await mouseButton.isDisabled(), true,
     'disabling the mouse trigger should disable its button selector again');
 
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  const scheduleAccuracyNote = page.locator('#scheduleAccuracyNote');
+  await scheduleAccuracyNote.waitFor({ state: 'visible' });
+  const timingDisclosure = await scheduleAccuracyNote.textContent();
+  assert.match(timingDisclosure, /best-effort, not real-time/i,
+    'the Schedule page must not imply exact timer deadlines');
+  assert.match(timingDisclosure, /sleep\/resume/i,
+    'the Schedule page must explain that Windows power transitions can delay a sound');
+  assert.match(timingDisclosure, /1 ms.*requested timer cadence/i,
+    'the Schedule page must explain that 1 ms is a requested cadence, not an audible guarantee');
+
   await page.locator('.nav-item[data-view="startup"]').click();
   const startupToggle = page.locator('#startupEnabled');
   const startupSwitch = page.locator('label.switch:has(#startupEnabled)');
