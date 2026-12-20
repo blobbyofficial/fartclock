@@ -83,7 +83,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Let each trigger use its own optional cooldown/debounce.
 - [x] Keep global disable, pause and quiet hours as universal overrides.
 - [x] Include the trigger identity and result in Activity. Both dashboards render source/trigger details and distinct Accepted, Started, Completed, Skipped, Blocked and Failed badges; Chromium, core and Villain renderer tests cover them.
-- [ ] Ensure one OS event cannot trigger twice, including Fast User Switching and sleep/resume transitions.
+- [x] Ensure one OS event cannot trigger twice, including Fast User Switching and sleep/resume transitions, at the source/code level. WTS lock/unlock broadcasts are state-deduplicated; idle/activity-resumed uses a single state transition; app start/exit uses process-count transitions; core per-trigger debounce prevents duplicate notification bursts. Windows unit tests cover repeated WTS state messages, Fast User Switching's distinct lock/unlock pair, stable process snapshots and idle transitions. Physical Fast User Switching and real sleep/resume remain manual QA.
 - [ ] Explain startup, login, lock/unlock, idle and shutdown behaviour in onboarding and help.
 - [x] Add automated tests for each trigger's default-disabled state and event handling before it is exposed as a usable control. Tests cover all 12 IDs, explicit opt-in and master-disable override, distinct Activity labels, partial legacy/typed migration, per-ID validation limits and completed playback attribution.
 - [ ] Keep shutdown/logoff playback explicitly best-effort; never promise it will finish before Windows exits.
