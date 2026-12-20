@@ -64,6 +64,20 @@ const settings = {
   keyboardKey: 'F8',
   mouseEnabled: false,
   mouseButton: 'left',
+  eventTriggers: {
+    keyboard: {enabled: false, sound: 'saved-key.wav', cooldownSeconds: 12},
+    mouse: {enabled: false, sound: '', cooldownSeconds: 0},
+    windowsStartup: {enabled: false, sound: '', cooldownSeconds: 0},
+    manualLaunch: {enabled: true, sound: 'saved-manual.wav', cooldownSeconds: 20},
+    userSignIn: {enabled: false, sound: '', cooldownSeconds: 0},
+    sessionLock: {enabled: false, sound: '', cooldownSeconds: 0},
+    sessionUnlock: {enabled: false, sound: '', cooldownSeconds: 0},
+    sessionEnding: {enabled: false, sound: '', cooldownSeconds: 0},
+    idle: {enabled: false, sound: '', cooldownSeconds: 0, thresholdSeconds: 300},
+    activityResumed: {enabled: false, sound: '', cooldownSeconds: 0},
+    applicationStart: {enabled: false, sound: '', cooldownSeconds: 0},
+    applicationExit: {enabled: false, sound: '', cooldownSeconds: 0}
+  },
   triggerScope: 'global',
   allowedApps: [],
   excludedApps: [],
@@ -518,7 +532,27 @@ async function main() {
   await mouseToggle.click();
   assert.equal(await mouseButton.isDisabled(), false,
     'enabling the mouse trigger should enable its button selector immediately');
+
+  const keyboardOverride = page.locator('[data-trigger-override="keyboard"]');
+  const keyboardOverrideSound = keyboardOverride.locator('[data-trigger-sound]');
+  const keyboardOverrideCooldown = keyboardOverride.locator('[data-trigger-cooldown]');
+  assert.equal(await keyboardOverrideSound.isDisabled(), false,
+    'keyboard sound override should enable when its trigger is enabled');
+  assert.equal(await keyboardOverrideSound.inputValue(), 'saved-key.wav',
+    'enabling a trigger must preserve its saved sound override');
   await keyboardToggle.click();
+  assert.equal(await keyboardOverrideSound.isDisabled(), true,
+    'keyboard sound override should disable when its trigger is disabled');
+  assert.equal(await keyboardOverrideCooldown.isDisabled(), true,
+    'keyboard cooldown override should disable when its trigger is disabled');
+  assert.equal(await keyboardOverrideSound.inputValue(), 'saved-key.wav',
+    'disabling a trigger must not erase its saved sound override');
+
+  const manualOverride = page.locator('[data-trigger-override="manualLaunch"]');
+  assert.equal(await manualOverride.locator('[data-trigger-sound]').isDisabled(), true,
+    'manual-launch overrides must remain disabled while the parent Windows startup trigger is off');
+  assert.equal(await manualOverride.locator('[data-trigger-sound]').inputValue(), 'saved-manual.wav',
+    'disabled manual-launch preferences must remain saved');
   await mouseToggle.click();
   assert.equal(await keyboardKey.isDisabled(), true,
     'disabling the keyboard trigger should disable its key selector again');
