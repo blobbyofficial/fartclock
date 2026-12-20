@@ -45,7 +45,7 @@ The current feature set is primarily keyboard, mouse and timed scheduling. Build
 - [x] Add optional per-trigger cooldown and event debounce; validate bounds and prevent one OS event from causing duplicate playback. Cooldowns are bounded to 0–3600 seconds and applied in the core; OS state monitors emit one event per transition.
 - [x] Route every typed trigger through the same locked core playback policy: master disable, pause, quiet hours, single-instance playback, global limits, per-trigger cooldown, per-trigger debounce and sound availability. Per-trigger cooldown begins only after successful playback; policy matrix, duplicate-event and failure-recovery regression tests pass on `163e103`.
 - [x] Ensure queued events are rechecked against the latest saved settings at the point playback is reserved. Core tests cover a queued trigger disabled before dispatch and a changed per-trigger sound override; mutable settings are deep-copied at manager boundaries.
-- [ ] Record clear Activity source/trigger labels and outcomes without storing typed text, mouse coordinates, window titles, document contents, controller secrets or unnecessary process details.
+- [x] Record clear Activity source/trigger labels and outcomes without storing typed text, mouse coordinates, window titles, document contents, controller secrets or unnecessary process details. Victim and Villain show the structured source, trigger, sound, controller, reason and one of six explicit playback outcomes.
 - [ ] Keep the existing global sound, global manual/input cooldown and hourly limit as sensible fallbacks; explain the interaction between global and per-trigger controls.
 - [x] Add Go/configuration regression tests for defaults, migration, invalid values, disabled triggers, overrides, cooldowns, debounce and settings changes during queued events. The policy matrix covers global playback gates; queued-event and settings-ownership tests run in Linux/Windows push and PR CI.
 
@@ -80,7 +80,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Let each trigger use its own sound or inherit the global sound.
 - [x] Let each trigger use its own optional cooldown/debounce.
 - [x] Keep global disable, pause and quiet hours as universal overrides.
-- [ ] Include the trigger identity and result in Activity.
+- [x] Include the trigger identity and result in Activity. Both dashboards render source/trigger details and distinct Accepted, Started, Completed, Skipped, Blocked and Failed badges; Chromium, core and Villain renderer tests cover them.
 - [ ] Ensure one OS event cannot trigger twice, including Fast User Switching and sleep/resume transitions.
 - [ ] Explain startup, login, lock/unlock, idle and shutdown behaviour in onboarding and help.
 - [ ] Add automated tests for each trigger's default-disabled state and event handling before it is exposed as a usable control.
@@ -111,7 +111,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Explain schedule interval versus manual/input rate limits; global cooldown/hourly limits cover manual and event-triggered playback, while timed playback uses its own interval.
 - [x] Make random minimum/maximum values easy to compare using adjacent Minimum and Maximum controls.
 - [x] Keep disabled controls visibly disabled and retain their saved selections. Victim's per-trigger sound/cooldown overrides now disable with their trigger while preserving saved values; Chromium regression coverage checks the dependent controls.
-- [ ] Explain which trigger caused a playback and why a trigger was blocked.
+- [x] Explain which trigger caused a playback and why a trigger was blocked. Structured Activity shows the trigger label and policy reason; the Victim Chromium suite asserts the rendered keyboard trigger and quiet-hours block reason.
 
 ### Overview, devices and status
 
