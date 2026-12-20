@@ -43,7 +43,8 @@ The following source-level improvements were added on `development`. They have f
 - [x] Back off failed process-owned heartbeat attempts with a bounded 10/15/20/25-second retry cadence, retaining the normal 10-second healthy cadence and remaining within the host's 30-second live-session expiry window.
 - [x] Ensure selecting or pairing a host wakes the worker for an immediate authenticated check, and that the timer is restarted after the wake.
 - [x] Verify failed trust-store persistence does not prematurely clear live state or revoke an in-memory valid controller.
-- [x] Add regression coverage for trust changes, logout, expiry, TLS listener teardown, heartbeat timestamp validation, disabled/re-enabled remote access, immediate wake and retry-delay bounds. Hosted verification and physical network checks remain separate acceptance gates.
+- [x] Serialize concurrent host scans and clear stale unpaired discovery advertisements after an interrupted/failed scan; keep saved hosts independently selectable through the protected vault.
+- [x] Add regression coverage for trust changes, logout, expiry, TLS listener teardown, heartbeat timestamp validation, disabled/re-enabled remote access, immediate wake, retry-delay bounds and stale/overlapping scans. Hosted verification and physical network checks remain separate acceptance gates.
 
 ---
 
