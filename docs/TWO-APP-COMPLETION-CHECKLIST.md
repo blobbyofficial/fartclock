@@ -4,10 +4,10 @@
 
 **Audit date:** 20 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `28e484358d5fb7f7d1fddeaf8b8a083ff8229284` (later development commits are documentation-only)  
+**Audited application-code HEAD:** `ee622d027ffaffe4339a9008f259e28a9cf8c476` (later development commits are documentation-only)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest CI at the audited application-code HEAD:** Linux push [50631022318](https://github.com/blobbyofficial/fartclock/actions/runs/50631022318), Windows package push [50631022264](https://github.com/blobbyofficial/fartclock/actions/runs/50631022264), Linux PR [50631027933](https://github.com/blobbyofficial/fartclock/actions/runs/50631027933), Windows package PR [50631027905](https://github.com/blobbyofficial/fartclock/actions/runs/50631027905) — all passed on 20 December 2026. Later development commits are documentation-only.  
-**Checklist count at this audit:** 139 completed, 252 open, 391 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
+**Latest CI at the audited application-code HEAD:** Linux push [50632025702](https://github.com/blobbyofficial/fartclock/actions/runs/50632025702), Windows package push [50632025692](https://github.com/blobbyofficial/fartclock/actions/runs/50632025692), Linux PR [50632030418](https://github.com/blobbyofficial/fartclock/actions/runs/50632030418), Windows package PR [50632030312](https://github.com/blobbyofficial/fartclock/actions/runs/50632030312) — all passed on 20 December 2026. Later development commits are documentation-only.  
+**Checklist count at this audit:** 140 completed, 251 open, 391 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
 
 ## How to use this checklist
 
@@ -104,6 +104,15 @@ The following source-level improvements were added on `development`. They have f
 
 ---
 
+## Implementation batch — 20 December 2026 (scheduler timers)
+
+- Added live scheduler-loop regression tests for pause/resume, automatic timed-pause expiry, quiet-hours suppression and wake-up, and actual random interval executions (not just testing the random-duration helper).
+- Added a rapid interval-reconfiguration test: three successive timer updates must cancel earlier deadlines and fire using only the final saved interval. Existing fixed-interval reset, master disable/enable, playback-overlap and long-interval tests remain in place.
+- The tests use real Go timers with bounded scheduling-jitter allowances. They do not verify Windows sleep/hibernate, wall-clock changes, timezone changes or physical timer accuracy; those remain separate Windows QA items.
+- All four Linux/Windows push/PR workflows passed on application-code commit `ee622d0`.
+
+---
+
 ## 1. Victim — complete host application
 
 ### 1.1 Process, Windows integration and lifecycle
@@ -130,7 +139,7 @@ The following source-level improvements were added on `development`. They have f
 - [x] Route every typed trigger through one shared playback-policy path covering master disable, pause, quiet hours, single-instance playback, global limits, trigger cooldown, debounce and sound availability. Keyboard, mouse and OS/application events all reach the locked `playWithPolicy` reservation path; duplicate notifications are debounced per trigger, and per-trigger cooldown starts only after successful playback. Regression tests cover every listed policy gate and audio-failure recovery.
 - [x] Recheck the latest saved settings when a queued event is about to reserve playback; do not execute against stale settings. Regression tests queue an initially eligible OS event, then verify a saved trigger disable blocks it and a changed per-trigger sound override is used.
 - [x] Make accepted, started, completed, skipped, blocked and failed outcomes distinct in UI and Activity. Victim and Villain show a separate result badge plus source, trigger, sound, controller and reason metadata. The core records Accepted after policy approval/reservation, Started on entry to the audio backend, then Completed or Failed; scheduled overlap is Skipped and policy rejection is Blocked. Chromium, core and Villain renderer tests cover all six.
-- [ ] Verify fixed/random scheduling, pause/resume, quiet hours, disable/enable and rapid settings changes under real timer conditions.
+- [x] Verify fixed/random scheduling, pause/resume, quiet hours, disable/enable and rapid settings changes under live Go timer tests. Added tests prove scheduled playback is suppressed during pauses/quiet hours, wakes after explicit resume/quiet-hours changes, resumes automatically when a timed pause expires, executes random intervals within real timer bounds, and applies the latest value after repeated interval edits.
 - [ ] Verify timer behaviour after sleep/resume, wall-clock changes, timezone changes and long idle periods.
 - [ ] Confirm the documented timing precision does not promise real-time audio or Windows timer accuracy.
 - [ ] Add regression tests for event races, queued events, duplicate events and settings changes during active playback.
