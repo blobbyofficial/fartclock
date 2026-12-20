@@ -41,11 +41,11 @@ For the product-level acceptance map split by **Victim**, **Villain** and their 
 
 The current feature set is primarily keyboard, mouse and timed scheduling. Build a shared, explicit system-trigger model before adding the remaining event sources.
 
-- [ ] Define a typed configuration for all supported event triggers, with every new trigger disabled by default.
-- [ ] Give each trigger its own enable/disable control and preserve its settings across upgrades.
+- [x] Define a typed configuration for all 12 supported event triggers, with every trigger disabled by default. Tests verify the complete ID catalog, default-off state, explicit opt-in, master-disable override, per-ID Activity labels, partial-file migration and safe override validation.
+- [x] Give each trigger its own enable/disable control and preserve its settings across upgrades. Keyboard/mouse retain their dedicated compatibility switches and migration mirrors those authoritative values into the typed trigger map; the other OS/application triggers use their own typed enable flag. Partial settings migration preserves explicit opt-ins, custom sounds and cooldowns while defaulting missing triggers off.
 - [x] Add optional per-trigger sound selection, with an empty selection inheriting the global sound. The trigger settings panel exposes a sound selector for every typed event.
 - [x] Add optional per-trigger cooldown and event debounce; validate bounds and prevent one OS event from causing duplicate playback. Cooldowns are bounded to 0–3600 seconds and applied in the core; OS state monitors emit one event per transition.
-- [x] Route every typed trigger through the same locked core playback policy: master disable, pause, quiet hours, single-instance playback, global limits, per-trigger cooldown, per-trigger debounce and sound availability. Per-trigger cooldown begins only after successful playback; policy matrix, duplicate-event and failure-recovery regression tests pass on `163e103`.
+- [x] Route every typed trigger through the same locked core playback policy: master disable, pause, quiet hours, single-instance playback, global limits, per-trigger cooldown, per-trigger debounce and sound availability. A table-driven test dispatches all 12 supported trigger IDs through the keyboard, mouse or typed-event path and verifies one completed playback with its expected Activity attribution; policy matrix and concurrency regression tests cover the shared gates.
 - [x] Ensure queued events are rechecked against the latest saved settings at the point playback is reserved. Core tests cover a queued trigger disabled before dispatch and a changed per-trigger sound override; mutable settings are deep-copied at manager boundaries.
 - [x] Record clear Activity source/trigger labels and outcomes without storing typed text, mouse coordinates, window titles, document contents, controller secrets or unnecessary process details. Victim and Villain show the structured source, trigger, sound, controller, reason and one of six explicit playback outcomes.
 - [ ] Keep the existing global sound, global manual/input cooldown and hourly limit as sensible fallbacks; explain the interaction between global and per-trigger controls.
@@ -85,7 +85,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Include the trigger identity and result in Activity. Both dashboards render source/trigger details and distinct Accepted, Started, Completed, Skipped, Blocked and Failed badges; Chromium, core and Villain renderer tests cover them.
 - [ ] Ensure one OS event cannot trigger twice, including Fast User Switching and sleep/resume transitions.
 - [ ] Explain startup, login, lock/unlock, idle and shutdown behaviour in onboarding and help.
-- [ ] Add automated tests for each trigger's default-disabled state and event handling before it is exposed as a usable control.
+- [x] Add automated tests for each trigger's default-disabled state and event handling before it is exposed as a usable control. Tests cover all 12 IDs, explicit opt-in and master-disable override, distinct Activity labels, partial legacy/typed migration, per-ID validation limits and completed playback attribution.
 - [ ] Keep shutdown/logoff playback explicitly best-effort; never promise it will finish before Windows exits.
 
 ## 3. First-run and Windows application experience
