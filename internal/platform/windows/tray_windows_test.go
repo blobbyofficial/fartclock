@@ -211,3 +211,39 @@ func TestSchedulerNotificationsAreHostOnly(t *testing.T) {
 		}
 	}
 }
+
+
+func TestSessionEventTransitionForWTSCodeIgnoresDuplicateStates(t *testing.T) {
+	stateKnown, locked := false, false
+	transition := func(code uintptr, wantEvent string, wantKnown, wantLocked bool) {
+		t.Helper()
+		event, nextKnown, nextLocked := sessionEventTransitionForWTSCode(code, stateKnown, locked)
+		if event != wantEvent || nextKnown != wantKnown || nextLocked != wantLocked {
+			t.Fatalf("transition(%d, known=%v, locked=%v)=(%q,%v,%v), want (%q,%v,%v)",
+				code, stateKnown, locked, event, nextKnown, nextLocked,
+				wantEvent, wantKnown, wantLocked)
+		}
+		stateKnown, locked = nextKnown, nextLocked
+	}
+
+	transition(wtsSessionLock, "session_lock", true, true)
+	// A repeated WTS lock must be ignored even if it arrives outside the
+	// core's short event-debounce window.
+	transition(wtsSessionLock, "", true, true)
+	transition(wtsSessionUnlock, "session_unlock", true, false)
+	transition(wtsSessionUnlock, "", true, false)
+	transition(0x9, "", true, false)
+	// A later real transition back to lock remains valid.
+	transition(wtsSessionLock, "session_lock", true, true)
+}
+
+func TestSessionEventTransitionAcceptsFirstKnownStateAfterTrayLaunch(t *testing.T) {
+	event, known, locked := sessionEventTransitionForWTSCode(wtsSessionUnlock, false, false)
+	if event != "session_unlock" || !known || locked {
+		t.Fatalf("first observed unlock=(%q,%v,%v), want unlock, known, unlocked", event, known, locked)
+	}
+	event, known, locked = sessionEventTransitionForWTSCode(wtsSessionUnlock, known, locked)
+	if event != "" || !known || locked {
+		t.Fatalf("duplicate first-state unlock=(%q,%v,%v), want no event and same state", event, known, locked)
+	}
+}
