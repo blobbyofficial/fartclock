@@ -125,21 +125,21 @@ func (s *LocalServer) heartbeatLoop(ctx context.Context) {
 				}
 			}
 		case <-timer.C:
-			if ctx.Err() != nil {
-				return
-			}
-			if s.app.Status()["paired"] == true {
-				_ = s.app.Heartbeat(ctx)
-			}
-			status := s.app.Status()
-			failures := 0
-			if connection, ok := status["connection"].(map[string]any); ok {
-				if value, ok := connection["heartbeatFailures"].(int); ok {
-					failures = value
-				}
-			}
-			timer.Reset(controllerHeartbeatRetryDelay(failures))
 		}
+		if ctx.Err() != nil {
+			return
+		}
+		if s.app.Status()["paired"] == true {
+			_ = s.app.Heartbeat(ctx)
+		}
+		status := s.app.Status()
+		failures := 0
+		if connection, ok := status["connection"].(map[string]any); ok {
+			if value, ok := connection["heartbeatFailures"].(int); ok {
+				failures = value
+			}
+		}
+		timer.Reset(controllerHeartbeatRetryDelay(failures))
 	}
 }
 func (s *LocalServer) ServeHTTP(w http.ResponseWriter,r *http.Request){
