@@ -170,6 +170,7 @@
       manual: 'Manual'
     };
     const resultNames = {
+      accepted: 'Accepted',
       started: 'Started',
       completed: 'Completed',
       blocked: 'Blocked',
