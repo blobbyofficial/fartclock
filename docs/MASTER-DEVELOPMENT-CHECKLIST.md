@@ -22,7 +22,9 @@ For the product-level acceptance map split by **Victim**, **Villain** and their 
 
 - [x] Windows Victim tray application, local dashboard and settings API.
 - [x] Persistent settings, safe defaults, validation, backup recovery and legacy interval migration.
-- [x] Fixed/random scheduler, long intervals, quiet hours, temporary pause, master disable, manual cooldown and hourly cap. Live-timer regression tests cover fixed interval reset, random interval execution, paused scheduling, manual resume, automatic pause expiry, quiet-hours suppression/wake-up, master disable/enable and rapid successive interval changes; Windows sleep/wall-clock/timezone validation remains a separate physical QA requirement.
+- [x] Fixed/random scheduler, long intervals, quiet hours, temporary pause, master disable, manual cooldown and hourly cap. Live-timer regression tests cover fixed interval reset, random interval execution, paused scheduling, manual resume, automatic pause expiry, quiet-hours suppression/wake-up, master disable/enable and rapid successive interval changes.
+- [x] Add a Windows scheduler resynchronisation path for `WM_TIMECHANGE`, `WM_SETTINGCHANGE` and resume broadcasts. Victim forwards the notifications to the core scheduler; unit tests cover Windows message recognition, host-only routing and pending-timer reset. Villain does not forward host scheduler notifications.
+- [ ] Physically verify real sleep/hibernate/resume, wall-clock adjustments, timezone transitions and long idle behaviour on supported Windows versions.
 - [x] Non-overlapping playback, bounded Activity history and structured playback attribution.
 - [x] Keyboard hotkey using `RegisterHotKey`; mouse trigger hook installed only while enabled; foreground-app allow/exclusion filtering.
 - [x] WAV validation, upload quotas, sound preview/select/delete and creator sound library.
