@@ -18,6 +18,20 @@
 - Keep changes on `development`. Do not merge PR #16, publish a release, update the public download links or deploy the website without explicit owner approval.
 - Do not weaken the transport boundary to make discovery or remote control appear to work. Security, unauthorised access, credential exposure and data-loss defects are never deferrable.
 
+## Implementation batch — 20 December 2026
+
+The following source-level improvements were added on `development` with focused regression coverage. The current-head CI result must be checked before treating them as fully verified; Windows-only DPAPI lifecycle tests require the Windows runner.
+
+- [x] Make Victim per-trigger sound/cooldown override controls reflect the current enable state without discarding stored preferences.
+- [x] Add a local-session-protected Villain “Forget” action for a saved host, with explicit wording that host-side approval remains until Logout or revocation from Victim.
+- [x] Refresh saved host metadata only after validating the existing certificate pin, retaining the existing credential and pin.
+- [x] Make protected Villain vault replacement recoverable with backup/rollback and corrupt-primary preservation.
+- [x] Enforce the controller's maximum proxied response size before returning host data to the local browser.
+- [x] Expose and display privacy-safe heartbeat attempt/success timestamps; back off UI status polling during outages.
+- [x] Add Go and Chromium regression tests for these behaviours. Real two-PC and physical Windows testing remains outstanding.
+
+---
+
 ## 0. Product definition and boundaries
 
 ### Product split
@@ -87,7 +101,7 @@
 - [ ] Complete the typed trigger configuration and migration audit for every supported trigger; all new triggers must default off.
 - [ ] Verify every trigger reaches the same core playback policy, including quiet hours, global limits, per-trigger cooldown and master disable.
 - [ ] Ensure each OS transition emits at most one event, including sleep/resume and Fast User Switching.
-- [ ] Make disabled controls visibly disabled while retaining saved selections; verify dependencies do not accidentally enable unrelated controls.
+- [x] Make disabled controls visibly disabled while retaining saved selections; verify dependencies do not accidentally enable unrelated controls. The Victim dashboard disables per-trigger sound/cooldown overrides when their trigger is off, including the manual-launch dependency; Chromium regression coverage preserves saved values.
 - [ ] Add automated default-off, migration, invalid-value, debounce, cooldown, settings-change and event-attribution tests for every trigger.
 - [ ] Verify event attribution explains which trigger fired and why playback was blocked or skipped.
 - [ ] Explain the limitations of startup, sign-in, lock/unlock, idle and shutdown triggers during onboarding and in help.
@@ -174,7 +188,8 @@
 - [ ] Verify Villain never trusts a hostname, address or certificate fingerprint supplied solely by an untrusted discovery packet.
 - [ ] Verify multiple saved hosts can be listed, selected and switched between without crossing credentials or settings.
 - [ ] Provide clear labels for discovered, saved, selected, paired, unavailable and untrusted hosts.
-- [ ] Provide a safe forget-host action that removes only the selected host's saved local identity/credential and explains whether the host-side credential is also revoked.
+- [x] Provide a safe forget-host action that removes only the selected host's saved local identity/credential and explains whether the host-side credential is also revoked. Villain's host picker calls a session-protected local endpoint; it clearly warns that local forgetting does not revoke host-side trust.
+- [x] Refresh a saved host's display name, address and HTTPS port after the discovered host passes the existing saved certificate-pin validation; retain the saved token and fingerprint, and roll back the in-memory update if persistence fails.
 - [ ] Verify stale, renamed, reinstalled or network-address-changed hosts recover predictably.
 - [ ] Add manual rescan and retry controls with visible progress and meaningful error messages.
 
@@ -191,6 +206,7 @@
 - [ ] Physically test correct-code, wrong-code, expired-code, cancelled-request, denied-request, duplicate-request and delayed-approval flows on two Windows PCs.
 - [ ] Verify a code mismatch can never progress to authorised control.
 - [ ] Verify a pairing request cannot be completed after its request ID, source IP or expiry context changes.
+- [x] Replace an existing protected Villain vault through a same-directory backup/rollback path; preserve corrupt primary data and recover a valid backup on the next load. Windows-only tests cover overwriting an existing vault, simulated interrupted replacement and corrupt-primary restoration.
 - [ ] Verify failed vault writes cannot leave an untracked valid host credential.
 - [ ] Verify logout, forget-host and cancellation give accurate results when the host is offline or revocation fails.
 - [ ] Test DPAPI data across Windows restarts, user sign-out, user-profile migration, backup/restore and damaged vault files.
@@ -222,6 +238,7 @@
 - [x] Validate local Host and Origin and reject cross-origin state-changing requests.
 - [x] Apply restrictive browser security headers and no-store responses.
 - [x] Restrict local API functionality to named operations and the explicit host API allow-list.
+- [x] Enforce a maximum proxied host-response size before returning a response to the Villain browser; test the exact limit and the first oversized byte.
 - [ ] Test local API access from another LAN device, alternate loopback hostnames, hostile Origin values, malformed paths and unexpected HTTP methods.
 - [ ] Test browser refresh, stale cookies, session expiry, app restart and concurrent local sessions.
 - [ ] Verify no permissive CORS, open proxy, arbitrary URL fetch or path traversal can be introduced by future features.
@@ -269,6 +286,7 @@
 - [ ] Verify the 10-second heartbeat cadence and 30-second expiry against real network interruptions.
 - [ ] Test host sleep/resume, Villain sleep/resume, Wi-Fi changes, Ethernet unplug/replug, DHCP address changes and firewall changes.
 - [ ] Verify revoked or disabled controllers are shown offline immediately.
+- [x] Back off Villain's browser-side connection-status polling during prolonged outages while leaving the app-owned authenticated heartbeat worker independent of the browser. Add privacy-safe last-attempt and last-success timestamps to controller status and display the age of the last successful secure host check.
 - [ ] Ensure retries are bounded, quiet and do not create credential loops or excessive network traffic.
 - [ ] Ensure browser closure does not stop the heartbeat worker.
 - [ ] Ensure Villain exit stops the heartbeat and Victim clears live status after expiry.
