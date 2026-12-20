@@ -4,10 +4,10 @@
 
 **Audit date:** 20 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `b28be64d935a2bae712765774d9058cbf66f3944` (later development commits are documentation-only)  
+**Audited application-code HEAD:** `feb032a24ce520cabc54cc98c008b259e5fd783e` (later development commits are documentation-only)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest CI at the audited application-code HEAD:** Linux push [50633805651](https://github.com/blobbyofficial/fartclock/actions/runs/50633805651), Windows package push [50633805653](https://github.com/blobbyofficial/fartclock/actions/runs/50633805653), Linux PR [50633809766](https://github.com/blobbyofficial/fartclock/actions/runs/50633809766), Windows package PR [50633809736](https://github.com/blobbyofficial/fartclock/actions/runs/50633809736) — all passed on 20 December 2026. Later development commits are documentation-only.  
-**Checklist count at this audit:** 151 completed, 251 open, 402 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
+**Latest CI at the audited application-code HEAD:** Linux push [50634500963](https://github.com/blobbyofficial/fartclock/actions/runs/50634500963), Windows package push [50634500898](https://github.com/blobbyofficial/fartclock/actions/runs/50634500898), Linux PR [50634506539](https://github.com/blobbyofficial/fartclock/actions/runs/50634506539), Windows package PR [50634506495](https://github.com/blobbyofficial/fartclock/actions/runs/50634506495) — all passed on 20 December 2026. Later development commits are documentation-only.  
+**Checklist count at this audit:** 152 completed, 250 open, 402 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
 
 ## How to use this checklist
 
@@ -133,6 +133,16 @@ The following source-level improvements were added on `development`. They have f
 
 ---
 
+## Implementation batch — 20 December 2026 (trigger concurrency and active-playback settings)
+
+- Added a 32-goroutine duplicate Windows-event burst test; only one request can reserve and reach the audio player.
+- Added a concurrent two-trigger race test; different trigger types remain independently debounced, but the shared player reservation still permits exactly one active sound and rejects the other with the normal busy result.
+- Added an active-playback settings test; a currently reserved WAV completes using its original path while a per-trigger sound override is saved, and the next accepted event uses the new sound.
+- These complement existing queued-event, sequential duplicate, shared policy and deep-copy settings tests.
+- All four Linux/Windows push/PR workflows passed on application-code commit `feb032a`, including the Go race detector and Windows package/installer smoke checks.
+
+---
+
 ## 1. Victim — complete host application
 
 ### 1.1 Process, Windows integration and lifecycle
@@ -163,7 +173,7 @@ The following source-level improvements were added on `development`. They have f
 - [x] Add code-level scheduler resynchronisation on Windows system-time changes, timezone/system-setting changes and resume broadcasts. The hidden Victim tray window routes `WM_TIMECHANGE`, `WM_SETTINGCHANGE`, and recognised `WM_POWERBROADCAST` resume events to `Manager.NotifyScheduleClockChange`; this cancels the pre-transition interval and recalculates against the current local clock. Windows message tests verify the recognised events and that Villain never forwards host-only scheduler notifications. A core live-timer test verifies the old pending deadline is reset.
 - [ ] Physically verify timer behaviour after sleep/resume, wall-clock changes, timezone changes and long idle periods on supported Windows versions, including actual device sleep/hibernate and clock/time-zone changes. Hosted CI only verifies the message routing, core wake/reset behaviour and Windows cross-build.
 - [x] Confirm the documented timing precision does not promise real-time audio or Windows timer accuracy. Victim and Villain Schedule pages now state that intervals are best-effort, Windows load/sleep-resume and audio-device response can delay playback, and a 1 ms setting is only a requested cadence. README explains that scheduled ticks during playback are skipped and Windows/audio timing is not real-time. Chromium, embedded Victim server and Villain bundle tests protect the visible wording.
-- [ ] Add regression tests for event races, queued events, duplicate events and settings changes during active playback.
+- [x] Add regression tests for event races, queued events, duplicate events and settings changes during active playback. Tests cover a 32-call simultaneous duplicate-event burst (one audio reservation), two distinct event types racing for the single playback slot without cross-debounce, a queued event dispatched after a trigger disable/sound-override update, and a sound override changed while a previous sound is still playing (current playback retains its reserved sound; the next event uses the new setting). All four Linux/Windows push/PR workflows passed, including race detection.
 
 ### 1.3 Trigger system
 
