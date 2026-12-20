@@ -17,7 +17,13 @@ const (
 	wtsSessionLock = 0x7
 	wtsSessionUnlock = 0x8
 	wmClose         = 0x0010
+	wmSettingChange = 0x001A
+	wmTimeChange    = 0x001E
 	wmEndSession    = 0x0016
+	wmPowerBroadcast = 0x0218
+	pbtApmResumeSuspend = 0x0007
+	pbtApmResumeAutomatic = 0x0012
+	pbtApmResumeCritical = 0x0006
 	wmCommand       = 0x0111
 	wmUser          = 0x0400
 	wmTray          = wmUser + 17
@@ -264,6 +270,22 @@ func (t *Tray) run(iconPath string, ready chan error) {
 
 func shouldTriggerSessionEnding(endSession bool) bool { return endSession }
 
+// shouldWakeSchedulerForWindowsMessage identifies broadcasts that can change
+// local wall-clock scheduling: system time, regional/time-zone settings and
+// automatic/manual resume from a suspended state.
+func shouldWakeSchedulerForWindowsMessage(message uint32, wparam uintptr) bool {
+	switch message {
+	case wmTimeChange, wmSettingChange:
+		return true
+	case wmPowerBroadcast:
+		switch uint32(wparam) {
+		case pbtApmResumeSuspend, pbtApmResumeAutomatic, pbtApmResumeCritical:
+			return true
+		}
+	}
+	return false
+}
+
 func sessionEventForWTSCode(code uintptr) string {
 	switch uint32(code) {
 	case wtsSessionLock:
@@ -316,6 +338,16 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 			sendTray(action)
 		}
 		return 0
+	case wmSettingChange, wmTimeChange, wmPowerBroadcast:
+		if !activeTrayVillain && shouldWakeSchedulerForWindowsMessage(msg, wparam) {
+			sendTray("schedule_clock_change")
+			if msg == wmPowerBroadcast {
+				return 1 // acknowledge the resume notification
+			}
+		}
+		if msg != wmPowerBroadcast {
+			return 0
+		}
 	case wmWtsSessionChange:
 		if !activeTrayVillain {
 			if action := sessionEventForWTSCode(wparam); action != "" {
