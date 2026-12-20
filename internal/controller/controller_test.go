@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"os"
 	"strings"
 	"time"
 	"testing"
@@ -252,4 +253,107 @@ func TestDecodeVaultRequiresExactlyOneJSONValue(t *testing.T) {
 			}
 		})
 	}
+}
+
+
+func TestReplaceVaultFileReplacesExistingFileSafely(t *testing.T) {
+	dir:=t.TempDir()
+	target:=dir+"/controller-vault.bin"
+	tmp:=dir+"/controller-vault.tmp"
+	if err:=os.WriteFile(target,[]byte("old-protected-vault"),0o600);err!=nil{t.Fatal(err)}
+	if err:=os.WriteFile(tmp,[]byte("new-protected-vault"),0o600);err!=nil{t.Fatal(err)}
+	if err:=replaceVaultFile(tmp,target);err!=nil{t.Fatalf("replace vault: %v",err)}
+	got,err:=os.ReadFile(target)
+	if err!=nil{t.Fatal(err)}
+	if string(got)!="new-protected-vault"{t.Fatalf("vault contents=%q, want new protected data",got)}
+	if _,err:=os.Stat(target+".bak");!os.IsNotExist(err){t.Fatalf("recovery backup remains after successful replacement: %v",err)}
+	if _,err:=os.Stat(tmp);!os.IsNotExist(err){t.Fatalf("temporary file remains after successful replacement: %v",err)}
+}
+
+func TestReplaceVaultFileRestoresOldFileWhenReplacementFails(t *testing.T) {
+	dir:=t.TempDir()
+	target:=dir+"/controller-vault.bin"
+	if err:=os.WriteFile(target,[]byte("old-protected-vault"),0o600);err!=nil{t.Fatal(err)}
+	missingTemp:=dir+"/missing-vault.tmp"
+	if err:=replaceVaultFile(missingTemp,target);err==nil{t.Fatal("replacement with a missing temporary file unexpectedly succeeded")}
+	got,err:=os.ReadFile(target)
+	if err!=nil{t.Fatalf("previous vault was not restored: %v",err)}
+	if string(got)!="old-protected-vault"{t.Fatalf("restored vault contents=%q, want original protected data",got)}
+	if _,err:=os.Stat(target+".bak");!os.IsNotExist(err){t.Fatalf("rollback left a recovery backup behind: %v",err)}
+}
+
+func TestSelectHostRefreshesSavedEndpointAfterPinnedRediscovery(t *testing.T) {
+	const id="0123456789abcdef01234567"
+	host:=SavedHost{ID:id,Name:"Office PC",Address:"192.168.1.20",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID(id),Fingerprint:strings.Repeat("a",64),Token:strings.Repeat("b",64)}
+	vault:=NewVault()
+	if err:=vault.Upsert(host);err!=nil{t.Fatal(err)}
+	advertisement:=host.Advertisement()
+	advertisement.Name="Office PC renamed"
+	advertisement.Host="192.168.1.21"
+	app:=&Application{
+		vaultPath:"unused",
+		vault:vault,
+		discovered:map[string]discovery.Advertisement{id:advertisement},
+		persistVault:func(_ string,_ *Vault)error{return nil},
+	}
+	if err:=app.SelectHost(id);err!=nil{t.Fatalf("select rediscovered host: %v",err)}
+	t.Cleanup(func(){app.Disconnect()})
+	refreshed,ok:=app.vault.Find(id)
+	if !ok{t.Fatal("saved host disappeared after rediscovery")}
+	if refreshed.Name!=advertisement.Name||refreshed.Address!=advertisement.Host||refreshed.Fingerprint!=host.Fingerprint||refreshed.Token!=host.Token{
+		t.Fatalf("saved host was not safely refreshed: %#v",refreshed)
+	}
+}
+
+func TestSelectHostKeepsOldSavedEndpointWhenRefreshCannotBePersisted(t *testing.T) {
+	const id="0123456789abcdef01234567"
+	host:=SavedHost{ID:id,Name:"Office PC",Address:"192.168.1.20",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID(id),Fingerprint:strings.Repeat("a",64),Token:strings.Repeat("b",64)}
+	vault:=NewVault()
+	if err:=vault.Upsert(host);err!=nil{t.Fatal(err)}
+	advertisement:=host.Advertisement()
+	advertisement.Host="192.168.1.22"
+	app:=&Application{
+		vaultPath:"unused",vault:vault,
+		discovered:map[string]discovery.Advertisement{id:advertisement},
+		persistVault:func(_ string,_ *Vault)error{return os.ErrPermission},
+	}
+	if err:=app.SelectHost(id);err==nil{t.Fatal("host selection succeeded despite vault persistence failure")}
+	refreshed,_:=app.vault.Find(id)
+	if refreshed.Address!=host.Address{t.Fatalf("failed persistence changed in-memory endpoint to %q",refreshed.Address)}
+	if app.Status()["selectedHost"]!=nil{t.Fatal("failed persistence left a selected connection active")}
+}
+
+func TestForgetHostRemovesOnlyLocalSavedCredential(t *testing.T) {
+	const idA="0123456789abcdef01234567"
+	const idB="1123456789abcdef01234567"
+	makeHost:=func(id,name string)SavedHost{return SavedHost{ID:id,Name:name,Address:"192.168.1.20",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID(id),Fingerprint:strings.Repeat("a",64),Token:strings.Repeat("b",64)}}
+	vault:=NewVault()
+	if err:=vault.Upsert(makeHost(idA,"Office PC"));err!=nil{t.Fatal(err)}
+	if err:=vault.Upsert(makeHost(idB,"Kitchen PC"));err!=nil{t.Fatal(err)}
+	app:=&Application{vaultPath:"unused",vault:vault,persistVault:func(_ string,_ *Vault)error{return nil}}
+	if err:=app.ForgetHost(idA);err!=nil{t.Fatalf("forget saved host: %v",err)}
+	if _,ok:=app.vault.Find(idA);ok{t.Fatal("forgotten host credential remains in the local vault")}
+	if _,ok:=app.vault.Find(idB);!ok{t.Fatal("forgetting one host removed a different saved host")}
+}
+
+func TestForgetHostRestoresInMemoryVaultWhenSaveFails(t *testing.T) {
+	const id="0123456789abcdef01234567"
+	host:=SavedHost{ID:id,Name:"Office PC",Address:"192.168.1.20",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID(id),Fingerprint:strings.Repeat("a",64),Token:strings.Repeat("b",64)}
+	vault:=NewVault()
+	if err:=vault.Upsert(host);err!=nil{t.Fatal(err)}
+	app:=&Application{vaultPath:"unused",vault:vault,persistVault:func(_ string,_ *Vault)error{return os.ErrPermission}}
+	if err:=app.ForgetHost(id);err==nil{t.Fatal("forget succeeded despite vault persistence failure")}
+	if saved,ok:=app.vault.Find(id);!ok||saved!=host{t.Fatalf("failed forget did not restore the in-memory credential: %#v, %t",saved,ok)}
+}
+
+func TestForgetHostDoesNotClearAnActivePairingRequest(t *testing.T) {
+	const id="0123456789abcdef01234567"
+	app:=&Application{
+		vault:NewVault(),
+		selectedAd:discovery.Advertisement{ID:id},
+		pairing:&PairingProgress{Session:PairingSession{RequestID:"pending"},ExpiresAt:time.Now().Add(time.Minute)},
+		persistVault:func(_ string,_ *Vault)error{return nil},
+	}
+	if err:=app.ForgetHost(id);err==nil{t.Fatal("forget was allowed while a pairing request was active")}
+	if app.pairing==nil{t.Fatal("forget unexpectedly cleared the pending pairing request")}
 }
