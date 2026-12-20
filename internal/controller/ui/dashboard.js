@@ -158,8 +158,56 @@
   }
   function renderEvents(target, events) {
     const el = $(target);
-    if (!events?.length) { el.innerHTML = '<div class="empty-state">Nothing has happened yet. Suspiciously peaceful.</div>'; return; }
-    el.innerHTML = events.slice().reverse().map(event => `<div class="event-row"><span class="event-time">${fmtTime(event.at)}</span><span class="event-kind">${esc(event.kind)}</span><span class="event-message">${esc(event.message)}</span></div>`).join('');
+    if (!events?.length) {
+      el.innerHTML = '<div class="empty-state">Nothing has happened yet. Suspiciously peaceful.</div>';
+      return;
+    }
+    const sourceNames = {
+      dashboard: 'Dashboard',
+      tray: 'System tray',
+      schedule: 'Schedule',
+      keyboard: 'Keyboard',
+      mouse: 'Mouse',
+      system: 'Windows event',
+      remote: 'Remote controller',
+      manual: 'Manual'
+    };
+    const resultNames = {
+      accepted: 'Accepted',
+      started: 'Started',
+      completed: 'Completed',
+      skipped: 'Skipped',
+      blocked: 'Blocked',
+      failed: 'Failed'
+    };
+    el.innerHTML = events.slice().reverse().map(event => {
+      const message = event.message || 'Activity event';
+      const metadata = [];
+      if (event.source) {
+        const source = Object.prototype.hasOwnProperty.call(sourceNames, event.source)
+          ? sourceNames[event.source] : event.source;
+        metadata.push('<span class="event-meta event-source">' + esc(source) + '</span>');
+      }
+      if (event.trigger) metadata.push('<span class="event-meta">' + esc(event.trigger) + '</span>');
+      if (event.sound) metadata.push('<span class="event-meta">Sound · ' + esc(event.sound) + '</span>');
+      if (event.controllerName) metadata.push('<span class="event-meta">Device · ' + esc(event.controllerName) + '</span>');
+      if (event.reason) metadata.push('<span class="event-reason">' + esc(event.reason) + '</span>');
+      const result = Object.prototype.hasOwnProperty.call(resultNames, event.result)
+        ? resultNames[event.result] : '';
+      const resultClass = result ? ' event-result-' + event.result : '';
+      const hasDetails = metadata.length > 0 || Boolean(event.result);
+      return `<div class="event-row${hasDetails ? ' event-row-detailed' : ''}">
+        <time class="event-time">${fmtTime(event.at)}</time>
+        <div class="event-content">
+          <div class="event-heading">
+            <span class="event-kind">${esc(event.kind || 'event')}</span>
+            <span class="event-message">${esc(message)}</span>
+          </div>
+          ${metadata.length ? '<div class="event-details">' + metadata.join('') + '</div>' : ''}
+        </div>
+        ${result ? '<span class="event-result' + resultClass + '">' + result + '</span>' : ''}
+      </div>`;
+    }).join('');
   }
   function renderSounds(sounds) {
     $('soundCount').textContent = `${sounds.length} sound${sounds.length===1?'':'s'}`;
