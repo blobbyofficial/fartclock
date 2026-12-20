@@ -2093,3 +2093,98 @@ func TestQueuedEventUsesLatestSettingsAtReservation(t *testing.T) {
 		})
 	}
 }
+
+
+// TestManagerSettingsReturnsDeepCopies protects the core state boundary.
+// Mutating Settings() or State().Settings must never bypass UpdateSettings.
+func TestManagerSettingsReturnsDeepCopies(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.AllowedApps = []string{"editor.exe"}
+	settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled: true}
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	fromSettings := manager.Settings()
+	fromSettings.AllowedApps[0] = "mutated-settings.exe"
+	fromSettings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled: false}
+
+	fromState := manager.State()
+	fromState.Settings.AllowedApps[0] = "mutated-state.exe"
+	fromState.Settings.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled: false}
+
+	current := manager.Settings()
+	if current.AllowedApps[0] != "editor.exe" {
+		t.Fatalf("Settings/State slice mutation changed manager state: %#v", current.AllowedApps)
+	}
+	if !current.EventTriggers[config.EventTriggerWindowsStartup].Enabled {
+		t.Fatal("Settings/State map mutation changed manager trigger state")
+	}
+}
+
+// TestNewAndUpdateSettingsTakeOwnership verifies callers cannot mutate the
+// manager's settings through the original config value after construction or
+// after a successful settings save.
+func TestNewAndUpdateSettingsTakeOwnership(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	initial := config.Defaults()
+	initial.AllowedApps = []string{"initial.exe"}
+	initial.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled: true}
+	settingsPath := filepath.Join(dir, "settings.json")
+	manager, err := New(settingsPath, sounds, "test", initial, func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	initial.AllowedApps[0] = "mutated-initial.exe"
+	initial.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled: false}
+	current := manager.Settings()
+	if current.AllowedApps[0] != "initial.exe" || !current.EventTriggers[config.EventTriggerWindowsStartup].Enabled {
+		t.Fatalf("mutating New input changed manager settings: %#v", current)
+	}
+
+	next := manager.Settings()
+	next.AllowedApps[0] = "saved.exe"
+	trigger := next.EventTriggers[config.EventTriggerWindowsStartup]
+	trigger.Enabled = false
+	next.EventTriggers[config.EventTriggerWindowsStartup] = trigger
+	if err := manager.UpdateSettings(next); err != nil {
+		t.Fatalf("save settings: %v", err)
+	}
+
+	next.AllowedApps[0] = "mutated-after-save.exe"
+	next.EventTriggers[config.EventTriggerWindowsStartup] = config.EventTriggerSettings{Enabled: true}
+	current = manager.Settings()
+	if current.AllowedApps[0] != "saved.exe" || current.EventTriggers[config.EventTriggerWindowsStartup].Enabled {
+		t.Fatalf("mutating UpdateSettings input changed manager state: %#v", current)
+	}
+	saved, err := config.Load(settingsPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.AllowedApps[0] != "saved.exe" || saved.EventTriggers[config.EventTriggerWindowsStartup].Enabled {
+		t.Fatalf("persisted settings differ from the saved copy: %#v", saved)
+	}
+}
