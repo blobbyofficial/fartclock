@@ -26,6 +26,9 @@ var controllerUI embed.FS
 const (
 	localSessionCookie = "fartclock_villain_local"
 	maxLocalBodyBytes = 11 << 20
+	controllerHeartbeatBaseInterval = 10 * time.Second
+	controllerHeartbeatBackoffStep = 5 * time.Second
+	controllerHeartbeatMaxInterval = 25 * time.Second
 )
 
 type LocalServer struct {
@@ -69,7 +72,6 @@ func StartLocalServer(app *Application) (*LocalServer,error) {
 		}
 	}()
 	go local.heartbeatLoop(heartbeatCtx)
-	local.wakeHeartbeat()
 	return local,nil
 }
 
@@ -94,23 +96,52 @@ func (s *LocalServer) wakeHeartbeat() {
 	}
 }
 
+// controllerHeartbeatRetryDelay keeps healthy checks at 10 seconds and
+// gradually backs off failed checks without allowing the gap to exceed the
+// host's 30-second live-session expiry window.
+func controllerHeartbeatRetryDelay(failures int) time.Duration {
+	if failures < 0 {
+		failures = 0
+	}
+	delay := controllerHeartbeatBaseInterval + time.Duration(failures)*controllerHeartbeatBackoffStep
+	if delay > controllerHeartbeatMaxInterval {
+		return controllerHeartbeatMaxInterval
+	}
+	return delay
+}
+
 func (s *LocalServer) heartbeatLoop(ctx context.Context) {
-	ticker := time.NewTicker(10 * time.Second)
-	defer ticker.Stop()
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
 		case <-s.heartbeatWake:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		case <-timer.C:
+			if ctx.Err() != nil {
+				return
+			}
+			if s.app.Status()["paired"] == true {
+				_ = s.app.Heartbeat(ctx)
+			}
+			status := s.app.Status()
+			failures := 0
+			if connection, ok := status["connection"].(map[string]any); ok {
+				if value, ok := connection["heartbeatFailures"].(int); ok {
+					failures = value
+				}
+			}
+			timer.Reset(controllerHeartbeatRetryDelay(failures))
 		}
-		if s.app.Status()["paired"] != true {
-			continue
-		}
-		_ = s.app.Heartbeat(ctx)
 	}
 }
-
 func (s *LocalServer) ServeHTTP(w http.ResponseWriter,r *http.Request){
 	s.securityHeaders(w)
 	if !s.isLoopbackRequest(r)||!s.validHost(r){
