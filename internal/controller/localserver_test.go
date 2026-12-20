@@ -2,6 +2,7 @@ package controller
 
 import (
 	"encoding/json"
+	"bytes"
 	"io"
 	"net"
 	"net/http"
@@ -295,5 +296,56 @@ func TestDiscoveryFailureDoesNotBlockLocalStatusInterface(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("failed discovery request did not finish after the simulated network error")
+	}
+}
+
+
+func TestLocalServerForgetHostEndpointRequiresAndUsesLocalSession(t *testing.T) {
+	const id="0123456789abcdef01234567"
+	app,err:=NewApplication(t.TempDir()+"/vault.bin")
+	if err!=nil{t.Fatal(err)}
+	host:=SavedHost{ID:id,Name:"Office PC",Address:"192.168.1.20",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID(id),Fingerprint:strings.Repeat("a",64),Token:strings.Repeat("b",64)}
+	if err:=app.vault.Upsert(host);err!=nil{t.Fatal(err)}
+	app.persistVault=func(_ string,_ *Vault)error{return nil}
+	local,err:=StartLocalServer(app)
+	if err!=nil{t.Fatal(err)}
+	t.Cleanup(func(){_ = local.Close(nil)})
+
+	client:=&http.Client{Timeout:2*time.Second}
+	root,err:=client.Get(local.URL())
+	if err!=nil{t.Fatal(err)}
+	_ = root.Body.Close()
+	var sessionCookie *http.Cookie
+	for _,cookie:=range root.Cookies(){if cookie.Name==localSessionCookie{sessionCookie=cookie}}
+	if sessionCookie==nil{t.Fatal("local interface did not issue a session cookie")}
+
+	withoutSession,err:=http.NewRequest(http.MethodPost,local.URL()+"/api/local/forget",strings.NewReader(`{"id":"`+id+`"}`))
+	if err!=nil{t.Fatal(err)}
+	withoutSession.Header.Set("Origin",local.URL())
+	withoutSession.Header.Set("Content-Type","application/json")
+	blocked,err:=client.Do(withoutSession)
+	if err!=nil{t.Fatal(err)}
+	_ = blocked.Body.Close()
+	if blocked.StatusCode!=http.StatusForbidden{t.Fatalf("forget without session returned %d, want 403",blocked.StatusCode)}
+	if _,ok:=app.vault.Find(id);!ok{t.Fatal("unauthenticated forget removed a saved host")}
+
+	request,err:=http.NewRequest(http.MethodPost,local.URL()+"/api/local/forget",strings.NewReader(`{"id":"`+id+`"}`))
+	if err!=nil{t.Fatal(err)}
+	request.AddCookie(sessionCookie)
+	request.Header.Set("Origin",local.URL())
+	request.Header.Set("Content-Type","application/json")
+	response,err:=client.Do(request)
+	if err!=nil{t.Fatal(err)}
+	defer response.Body.Close()
+	if response.StatusCode!=http.StatusOK{body,_:=io.ReadAll(response.Body);t.Fatalf("forget endpoint returned %d: %s",response.StatusCode,body)}
+	if _,ok:=app.vault.Find(id);ok{t.Fatal("authenticated forget left the saved host credential in the local vault")}
+}
+
+func TestReadBoundedControllerResponseRejectsOversizedHostResponse(t *testing.T) {
+	valid,err:=readBoundedControllerResponse(strings.NewReader("small response"))
+	if err!=nil||string(valid)!="small response"{t.Fatalf("valid response=%q error=%v",valid,err)}
+	oversized:=strings.Repeat("x",int(maxControllerResponse)+1)
+	if _,err:=readBoundedControllerResponse(bytes.NewBufferString(oversized));err==nil {
+		t.Fatal("controller accepted a host response larger than its configured safety limit")
 	}
 }
