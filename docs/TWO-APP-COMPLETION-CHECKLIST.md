@@ -4,10 +4,10 @@
 
 **Audit date:** 20 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `feb032a24ce520cabc54cc98c008b259e5fd783e` (later development commits are documentation-only)  
+**Audited application-code HEAD:** `613f704944a968ae06cbd972d0500599f7c77273` (later development commits are documentation-only)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest CI at the audited application-code HEAD:** Linux push [50634500963](https://github.com/blobbyofficial/fartclock/actions/runs/50634500963), Windows package push [50634500898](https://github.com/blobbyofficial/fartclock/actions/runs/50634500898), Linux PR [50634506539](https://github.com/blobbyofficial/fartclock/actions/runs/50634506539), Windows package PR [50634506495](https://github.com/blobbyofficial/fartclock/actions/runs/50634506495) — all passed on 20 December 2026. Later development commits are documentation-only.  
-**Checklist count at this audit:** 152 completed, 250 open, 402 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
+**Latest CI at the audited application-code HEAD:** Linux push [50636125878](https://github.com/blobbyofficial/fartclock/actions/runs/50636125878), Windows package push [50636125903](https://github.com/blobbyofficial/fartclock/actions/runs/50636125903), Linux PR [50636130848](https://github.com/blobbyofficial/fartclock/actions/runs/50636130848), Windows package PR [50636130817](https://github.com/blobbyofficial/fartclock/actions/runs/50636130817) — all passed on 20 December 2026. Later development commits are documentation-only.  
+**Checklist count at this audit:** 163 completed, 247 open, 410 total.
 
 ## How to use this checklist
 
@@ -183,14 +183,27 @@ The following source-level improvements were added on `development`. They have f
 - [x] Implement Windows startup, sign-in, lock, unlock, session-ending, idle and activity-resumed trigger sources in development.
 - [x] Make the current trigger controls independently configurable and default-off in the current settings model.
 - [x] Support per-trigger sound inheritance/selection and bounded cooldown configuration in the current UI/configuration.
-- [ ] Complete the typed trigger configuration and migration audit for every supported trigger; all new triggers must default off.
-- [ ] Verify every trigger reaches the same core playback policy, including quiet hours, global limits, per-trigger cooldown and master disable.
+- [x] Complete the typed trigger configuration and migration audit for every supported trigger; all new triggers must default off. Tests verify exactly 12 supported IDs, all disabled by default, explicit opt-in, master-disable override, distinct Activity labels, partial old-file migration without losing explicit opt-ins or sound/cooldown overrides, legacy startup migration, keyboard/mouse mirror consistency, and documented cooldown/sound/idle-threshold validation bounds.
+- [x] Verify every trigger reaches the same core playback policy, including quiet hours, global limits, per-trigger cooldown and master disable. A core dispatch test runs all 12 input/OS/application trigger IDs and asserts one completed, correctly attributed playback per enabled trigger; shared-policy tests cover the global gates.
 - [ ] Ensure each OS transition emits at most one event, including sleep/resume and Fast User Switching.
 - [x] Make disabled controls visibly disabled while retaining saved selections; verify dependencies do not accidentally enable unrelated controls. The Victim dashboard disables per-trigger sound/cooldown overrides when their trigger is off, including the manual-launch dependency; Chromium regression coverage preserves saved values.
-- [ ] Add automated default-off, migration, invalid-value, debounce, cooldown, settings-change and event-attribution tests for every trigger.
-- [ ] Verify event attribution explains which trigger fired and why playback was blocked or skipped.
+- [x] Add automated default-off, migration, invalid-value, debounce, cooldown, settings-change and event-attribution tests for every trigger. Config and core matrices cover all supported IDs, partial-file migration, unsafe overrides, queued and active playback changes, and distinct labels. All four push/PR CI workflows pass.
+- [x] Verify event attribution explains which trigger fired and why playback was blocked or skipped. Every typed trigger has a distinct Activity label; structured Activity rows show source, trigger, outcome and the reason supplied for policy blocks/skips.
 - [ ] Explain the limitations of startup, sign-in, lock/unlock, idle and shutdown triggers during onboarding and in help.
 - [ ] Keep shutdown/logoff playback explicitly best-effort; never delay Windows shutdown or promise the sound will finish.
+
+## Implementation batch — 20 December 2026 (complete typed-trigger configuration audit)
+
+- [x] Verify the catalog contains exactly 12 supported trigger IDs and every new trigger defaults disabled. Core tests verify each ID's default-off eligibility, explicit opt-in and universal master-disable override.
+- [x] Verify every trigger reaches the shared core policy. A table-driven dispatch test sends all 12 triggers (keyboard, mouse, Windows startup, manual launch, sign-in, lock, unlock, session ending, idle, activity resumed, application start and application exit) through the expected entry point and checks completed Activity attribution.
+- [x] Make Activity labels explicit for keyboard and mouse in addition to all OS/application events; test all labels are distinct and unknown IDs use a safe fallback.
+- [x] Verify partial older settings maps migrate all missing supported IDs to disabled defaults without dropping an existing user's enabled trigger, custom WAV or cooldown. Test both the in-memory migration and serialized settings-file load path.
+- [x] Mirror the dedicated legacy keyboard/mouse enable switches into the typed trigger summary during migration, so typed status cannot say disabled while the compatibility UI switch is enabled. Both directions are tested.
+- [x] Run per-ID validation tests for cooldown lower/upper bounds, safe WAV filenames and idle-only threshold bounds; verify a complete all-trigger configuration with valid overrides is accepted.
+- [x] All four Linux/Windows push/PR workflows passed on application-code commit `613f704`.
+- [ ] Physical Fast User Switching, repeated Windows session transitions and real sleep/resume event delivery remain separate Windows QA.
+
+---
 
 ### 1.4 Victim dashboard and settings
 
