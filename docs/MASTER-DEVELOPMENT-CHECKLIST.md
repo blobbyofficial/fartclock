@@ -111,6 +111,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Add per-trigger cooldown/debounce where appropriate; each trigger accepts its own optional 0–3600 second cooldown.
 - [x] Make interval unit/value visible in the Overview; the summary shows steady or random durations using human-readable units.
 - [x] Explain schedule interval versus manual/input rate limits; global cooldown/hourly limits cover manual and event-triggered playback, while timed playback uses its own interval.
+- [x] Explain that schedule intervals are best-effort targets, not exact deadlines or real-time guarantees. Both Schedule pages and the README disclose Windows load, sleep/resume and audio-device delays, and clarify that 1 ms is a requested cadence rather than one completed sound per millisecond.
 - [x] Make random minimum/maximum values easy to compare using adjacent Minimum and Maximum controls.
 - [x] Keep disabled controls visibly disabled and retain their saved selections. Victim's per-trigger sound/cooldown overrides now disable with their trigger while preserving saved values; Chromium regression coverage checks the dependent controls.
 - [x] Explain which trigger caused a playback and why a trigger was blocked. Structured Activity shows the trigger label and policy reason; the Victim Chromium suite asserts the rendered keyboard trigger and quiet-hours block reason.
