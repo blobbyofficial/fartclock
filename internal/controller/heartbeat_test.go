@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestHeartbeatRouteIsExplicitlyAllowedOnlyForPOST(t *testing.T) {
@@ -41,10 +42,32 @@ func TestVillainDashboardIncludesConnectionAndReconnectionStates(t *testing.T) {
 		"Host connected",
 		"Reconnecting…",
 		"Host offline",
+		"Remote control disabled",
+		"remoteControlDisabled",
 		"startControllerStatusRefresh",
 	} {
 		if !strings.Contains(script, expected) {
 			t.Errorf("Villain dashboard is missing connection state %q", expected)
+		}
+	}
+}
+
+
+func TestControllerHeartbeatRetryDelayIsBounded(t *testing.T) {
+	tests := []struct {
+		failures int
+		want     time.Duration
+	}{
+		{failures: -5, want: 10 * time.Second},
+		{failures: 0, want: 10 * time.Second},
+		{failures: 1, want: 15 * time.Second},
+		{failures: 2, want: 20 * time.Second},
+		{failures: 3, want: 25 * time.Second},
+		{failures: 100, want: 25 * time.Second},
+	}
+	for _, test := range tests {
+		if got := controllerHeartbeatRetryDelay(test.failures); got != test.want {
+			t.Errorf("controllerHeartbeatRetryDelay(%d) = %s, want %s", test.failures, got, test.want)
 		}
 	}
 }
