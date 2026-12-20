@@ -42,6 +42,7 @@ type Application struct {
 	connected bool
 	heartbeatFailures int
 	lastHeartbeatAt time.Time
+	lastHeartbeatAttemptAt time.Time
 	pairing *PairingProgress
 	discoverHosts func(time.Duration) ([]discovery.Advertisement,error)
 	// persistVault can be replaced by tests to exercise vault mutation without
@@ -302,6 +303,8 @@ func (a *Application) Status() map[string]any {
 		"connection": map[string]any{
 			"connected": a.connected,
 			"heartbeatFailures": a.heartbeatFailures,
+			"lastAttemptAt": heartbeatTimestamp(a.lastHeartbeatAttemptAt),
+			"lastSuccessAt": heartbeatTimestamp(a.lastHeartbeatAt),
 		},
 	}
 	if a.selected!=nil{
@@ -324,6 +327,7 @@ func (a *Application) resetHeartbeatLocked() {
 	a.connected = false
 	a.heartbeatFailures = 0
 	a.lastHeartbeatAt = time.Time{}
+	a.lastHeartbeatAttemptAt = time.Time{}
 }
 
 // Heartbeat checks the selected host over its pinned HTTPS client. The local
@@ -339,6 +343,11 @@ func (a *Application) Heartbeat(ctx context.Context) error {
 	if client == nil || !paired {
 		return errors.New("select and pair a FartClock host first")
 	}
+	a.mu.Lock()
+	if a.selected == client {
+		a.lastHeartbeatAttemptAt = time.Now().UTC()
+	}
+	a.mu.Unlock()
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -376,6 +385,13 @@ func (a *Application) Heartbeat(ctx context.Context) error {
 	}
 	a.mu.Unlock()
 	return err
+}
+
+func heartbeatTimestamp(value time.Time) string {
+	if value.IsZero() {
+		return ""
+	}
+	return value.UTC().Format(time.RFC3339Nano)
 }
 
 func (a *Application) Request(ctx context.Context,method,route,contentType string,body io.Reader)(*http.Response,error){
