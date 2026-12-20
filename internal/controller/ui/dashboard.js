@@ -305,6 +305,21 @@
         return;
       }
       const connection = status.connection || {};
+      const meta = $('controllerConnectionMeta');
+      if (meta) {
+        meta.hidden = !isControllerApp;
+        const lastSuccess = Date.parse(connection.lastSuccessAt || '');
+        if (Number.isFinite(lastSuccess)) {
+          const seconds = Math.max(0, Math.floor((Date.now() - lastSuccess) / 1000));
+          meta.textContent = seconds < 10
+            ? 'Secure host connection verified moments ago.'
+            : seconds < 60
+              ? 'Last secure host check ' + seconds + ' seconds ago.'
+              : 'Last secure host check ' + Math.floor(seconds / 60) + ' minutes ago.';
+        } else {
+          meta.textContent = 'Waiting for the first authenticated host check.';
+        }
+      }
       if (connection.connected === true) {
         renderControllerConnection('connected');
         retryDelay = 10000;
