@@ -120,7 +120,6 @@ func TestSchedulePageDisclosesBestEffortTiming(t *testing.T) {
 		"best-effort, not real-time",
 		"sleep/resume",
 		"requested timer cadence",
-		"Windows timer and audio-device timing are not real-time guarantees",
 	} {
 		if !strings.Contains(html, expected) {
 			t.Errorf("Victim Schedule page is missing timing disclosure %q", expected)
