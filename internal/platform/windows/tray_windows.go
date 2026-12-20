@@ -142,6 +142,8 @@ var (
 
 var activeTrayEvents chan string
 var activeTrayVillain bool
+var activeSessionLocked bool
+var activeSessionStateKnown bool
 var activeNotify notifyIconData
 var taskbarCreatedMessage uint32
 var activeSessionNotificationsRegistered bool
@@ -198,6 +200,11 @@ func (t *Tray) run(iconPath string, ready chan error) {
 	runtime.KeepAlive(className)
 	runtime.KeepAlive(windowName)
 	if !t.villain {
+		// The state is learned from the first WTS transition received by this
+		// tray window. Thereafter duplicate lock/unlock broadcasts are ignored
+		// regardless of how far apart Windows delivers them.
+		activeSessionLocked = false
+		activeSessionStateKnown = false
 		if ok, _, callErr := procWTSRegisterSessionNotification.Call(hwnd, notifyForThisSession); ok != 0 {
 			activeSessionNotificationsRegistered = true
 		} else {
@@ -301,6 +308,29 @@ func sessionEventForWTSCode(code uintptr) string {
 	}
 }
 
+// sessionEventTransitionForWTSCode turns WTS notifications into state
+// transitions rather than treating every broadcast as a new event. WTS lock
+// and unlock messages can be repeated around Fast User Switching; only a
+// change from the last observed state is emitted. An unknown initial state
+// accepts the first valid transition so a tray launched mid-session still
+// reports the next lock or unlock.
+func sessionEventTransitionForWTSCode(code uintptr, stateKnown, currentlyLocked bool) (event string, nextKnown, nextLocked bool) {
+	switch uint32(code) {
+	case wtsSessionLock:
+		if stateKnown && currentlyLocked {
+			return "", stateKnown, currentlyLocked
+		}
+		return "session_lock", true, true
+	case wtsSessionUnlock:
+		if stateKnown && !currentlyLocked {
+			return "", stateKnown, currentlyLocked
+		}
+		return "session_unlock", true, false
+	default:
+		return "", stateKnown, currentlyLocked
+	}
+}
+
 func handleTaskbarCreated(message, registered uint32, reAdd func() bool) (handled, restored bool) {
 	if registered == 0 || message != registered {
 		return false, false
@@ -354,7 +384,9 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		}
 	case wmWtsSessionChange:
 		if !activeTrayVillain {
-			if action := sessionEventForWTSCode(wparam); action != "" {
+			action, known, locked := sessionEventTransitionForWTSCode(wparam, activeSessionStateKnown, activeSessionLocked)
+			activeSessionStateKnown, activeSessionLocked = known, locked
+			if action != "" {
 				sendTray(action)
 			}
 		}
