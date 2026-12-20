@@ -158,6 +158,9 @@ func (s *LocalServer) securityHeaders(w http.ResponseWriter){
 	w.Header().Set("Referrer-Policy","no-referrer")
 	w.Header().Set("X-Frame-Options","DENY")
 	w.Header().Set("Permissions-Policy","camera=(), microphone=(), geolocation=()")
+	w.Header().Set("Cross-Origin-Resource-Policy","same-origin")
+	w.Header().Set("X-Permitted-Cross-Domain-Policies","none")
+	w.Header().Set("Origin-Agent-Cluster","?1")
 	w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; frame-ancestors 'none'")
 	w.Header().Set("Cache-Control","no-store")
 }
@@ -281,6 +284,13 @@ func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
 		s.app.Disconnect()
 		writeLocalJSON(w,http.StatusOK,map[string]bool{"ok":true})
 		return
+	case "/api/local/forget":
+		if r.Method!=http.MethodPost{localMethodNotAllowed(w);return}
+		var request struct{ID string `json:"id"`}
+		if err:=decodeLocalJSON(w,r,&request,4<<10);err!=nil{writeLocalError(w,http.StatusBadRequest,"invalid saved-host request");return}
+		if err:=s.app.ForgetHost(request.ID);err!=nil{writeLocalError(w,http.StatusConflict,err.Error());return}
+		writeLocalJSON(w,http.StatusOK,map[string]bool{"ok":true})
+		return
 	case "/api/connect":
 		if r.Method!=http.MethodGet{localMethodNotAllowed(w);return}
 		status:=s.app.Status()
@@ -298,16 +308,27 @@ func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
 		response,err:=s.app.Request(r.Context(),r.Method,r.URL.EscapedPath(),r.Header.Get("Content-Type"),r.Body)
 		if err!=nil{writeLocalError(w,http.StatusBadGateway,err.Error());return}
 		defer response.Body.Close()
+		body,err:=readBoundedControllerResponse(response.Body)
+		if err!=nil{writeLocalError(w,http.StatusBadGateway,err.Error());return}
 		w.Header().Set("Content-Type",response.Header.Get("Content-Type"))
 		if disposition:=response.Header.Get("Content-Disposition");disposition!=""{w.Header().Set("Content-Disposition",disposition)}
 		w.WriteHeader(response.StatusCode)
-		_,_=io.Copy(w,io.LimitReader(response.Body,maxControllerResponse+1))
+		_,_=w.Write(body)
 		return
 	}
 	writeLocalError(w,http.StatusNotFound,"local controller route not found")
 }
 
 func isProxyRoute(method,route string)bool{return allowedControllerRoute(method,route)}
+
+func readBoundedControllerResponse(body io.Reader) ([]byte,error) {
+	data,err:=io.ReadAll(io.LimitReader(body,maxControllerResponse+1))
+	if err!=nil{return nil,fmt.Errorf("read response from host: %w",err)}
+	if int64(len(data))>maxControllerResponse {
+		return nil,fmt.Errorf("host response exceeded the %d-byte controller safety limit",maxControllerResponse)
+	}
+	return data,nil
+}
 
 func decodeLocalJSON(w http.ResponseWriter,r *http.Request,target any,limit int64)error{
 	defer r.Body.Close()
