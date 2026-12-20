@@ -2542,3 +2542,72 @@ func TestSchedulerRapidIntervalChangesUseLatestDeadline(t *testing.T) {
 		t.Fatalf("rapid settings changes caused %d player calls, want exactly one", got)
 	}
 }
+
+
+// TestNotifyScheduleClockChangeResetsCurrentInterval verifies a wall-clock,
+// timezone or resume notification cancels the outstanding interval and
+// starts a fresh wait from the current time rather than firing on the old
+// deadline that was calculated before the system transition.
+func TestNotifyScheduleClockChangeResetsCurrentInterval(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.IntervalMilliseconds = 900
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	started := make(chan time.Time, 1)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releasePlayer := func() { releaseOnce.Do(func() { close(release) }) }
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		started <- time.Now()
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		releasePlayer()
+		manager.Close()
+	})
+
+	deadline := time.Now().Add(time.Second)
+	for manager.State().NextFart == "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if manager.State().NextFart == "" {
+		t.Fatal("scheduler did not publish its initial interval deadline")
+	}
+	// Move partway through the current interval so that the old deadline
+	// would otherwise fire substantially earlier than a fresh 900ms interval.
+	time.Sleep(250 * time.Millisecond)
+	notifiedAt := time.Now()
+	manager.NotifyScheduleClockChange()
+
+	select {
+	case actualStart := <-started:
+		elapsed := actualStart.Sub(notifiedAt)
+		if elapsed < 750*time.Millisecond {
+			t.Fatalf("scheduler fired after %s following a clock/resume notification; old deadline may have survived", elapsed)
+		}
+		if elapsed > 1500*time.Millisecond {
+			t.Fatalf("scheduler did not resume within the fresh interval allowance: %s", elapsed)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("scheduler did not fire after recalculating the interval")
+	}
+
+	next := manager.Settings()
+	next.HourlyEnabled = false
+	if err := manager.UpdateSettings(next); err != nil {
+		t.Fatalf("disable schedule after clock-change test: %v", err)
+	}
+	releasePlayer()
+}
