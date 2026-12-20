@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/discovery"
 )
 
 func TestHeartbeatRouteIsExplicitlyAllowedOnlyForPOST(t *testing.T) {
