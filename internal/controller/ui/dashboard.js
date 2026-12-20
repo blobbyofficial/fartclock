@@ -290,8 +290,17 @@
       await refresh();
       await refreshControllerConnection();
     } catch (error) {
-      renderControllerConnection('offline');
-      $('controllerConnectionNoticeText').textContent = error.message + ' Villain will continue automatic retries.';
+      let hostDisabled = false;
+      try {
+        const latest = await api('/api/local/status');
+        hostDisabled = latest.connection?.remoteControlDisabled === true;
+      } catch {
+        // If local status is unavailable, retain the conservative offline state.
+      }
+      renderControllerConnection(hostDisabled ? 'disabled' : 'offline');
+      if (!hostDisabled) {
+        $('controllerConnectionNoticeText').textContent = error.message + ' Villain will continue automatic retries.';
+      }
     } finally {
       controllerRetryPending = false;
       if (retry) { retry.disabled = false; retry.textContent = 'Retry now'; }
