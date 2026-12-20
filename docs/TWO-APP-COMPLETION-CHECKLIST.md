@@ -4,10 +4,10 @@
 
 **Audit date:** 20 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `20b6829bc354ee6f158b4986d1d354309eec0ab5` (later development commits are documentation-only)  
+**Audited application-code HEAD:** `163e10393932aa8c5ab06e12bacaacaccac709cf` (later development commits are documentation-only)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest CI at the audited application-code HEAD:** Linux push [50628426253](https://github.com/blobbyofficial/fartclock/actions/runs/50628426253), Windows package push [50628426342](https://github.com/blobbyofficial/fartclock/actions/runs/50628426342), Linux PR [50628432439](https://github.com/blobbyofficial/fartclock/actions/runs/50628432439), Windows package PR [50628432302](https://github.com/blobbyofficial/fartclock/actions/runs/50628432302) — all passed on 20 December 2026. The branch has subsequent documentation-only commits.  
-**Checklist count at this audit:** 131 completed, 255 open, 386 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
+**Latest CI at the audited application-code HEAD:** Linux push [50629736296](https://github.com/blobbyofficial/fartclock/actions/runs/50629736296), Windows package push [50629736308](https://github.com/blobbyofficial/fartclock/actions/runs/50629736308), Linux PR [50629740578](https://github.com/blobbyofficial/fartclock/actions/runs/50629740578), Windows package PR [50629740674](https://github.com/blobbyofficial/fartclock/actions/runs/50629740674) — all passed on 20 December 2026. Later development commits are documentation-only.  
+**Checklist count at this audit:** 137 completed, 254 open, 391 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
 
 ## How to use this checklist
 
@@ -45,6 +45,16 @@ The following source-level improvements were added on `development`. They have f
 - [x] Verify failed trust-store persistence does not prematurely clear live state or revoke an in-memory valid controller.
 - [x] Serialize concurrent host scans and clear stale unpaired discovery advertisements after an interrupted/failed scan; keep saved hosts independently selectable through the protected vault.
 - [x] Add regression coverage for trust changes, logout, expiry, TLS listener teardown, heartbeat timestamp validation, disabled/re-enabled remote access, immediate wake, retry-delay bounds and stale/overlapping scans. Hosted verification and physical network checks remain separate acceptance gates.
+
+---
+
+## Implementation batch — 20 December 2026 (shared trigger policy)
+
+- [x] Route keyboard, mouse, startup, sign-in, session, idle/resume and selected-application events through the same locked core playback policy. The policy checks current trigger configuration and the global playback gates before reserving the audio worker.
+- [x] Apply a per-trigger 700 ms debounce to duplicate hook/OS notifications. Debounce is keyed by trigger identity, so one input type or unrelated event does not suppress another trigger.
+- [x] Start the user-configured per-trigger cooldown only after audio playback succeeds. A failed audio backend no longer consumes the trigger's cooldown, matching the existing global cooldown and hourly-counter behaviour.
+- [x] Add a policy matrix covering master disable, pause, quiet hours, active playback, global cooldown, hourly cap, per-trigger cooldown and unavailable trigger sounds; add duplicate-OS-event and failed-playback regression tests.
+- [x] All four Linux/Windows push/PR workflows passed on application-code commit `163e103`. This verifies automated code/build checks only; real trigger behaviour across Windows sessions and devices remains in the physical QA list.
 
 ---
 
@@ -98,7 +108,7 @@ The following source-level improvements were added on `development`. They have f
 - [x] Support master disable, temporary pause, quiet hours and manual/input rate limits.
 - [x] Prevent overlapping sound playback.
 - [x] Record bounded structured playback Activity with source, trigger, selected sound, outcome and reason.
-- [ ] Route every typed trigger through one shared playback-policy path covering master disable, pause, quiet hours, single-instance playback, global limits, trigger cooldown, debounce and sound availability.
+- [x] Route every typed trigger through one shared playback-policy path covering master disable, pause, quiet hours, single-instance playback, global limits, trigger cooldown, debounce and sound availability. Keyboard, mouse and OS/application events all reach the locked `playWithPolicy` reservation path; duplicate notifications are debounced per trigger, and per-trigger cooldown starts only after successful playback. Regression tests cover every listed policy gate and audio-failure recovery.
 - [ ] Recheck the latest settings when a queued event is about to reserve playback; do not execute against stale settings.
 - [ ] Make accepted, started, completed, skipped, blocked and failed outcomes distinct in UI and Activity.
 - [ ] Verify fixed/random scheduling, pause/resume, quiet hours, disable/enable and rapid settings changes under real timer conditions.
