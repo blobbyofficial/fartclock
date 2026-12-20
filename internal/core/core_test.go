@@ -3036,3 +3036,73 @@ func TestEverySupportedTriggerDispatchesWithExpectedActivityAttribution(t *testi
 		}
 	}
 }
+
+
+// TestFastUserSwitchLockUnlockTransitionsAreDistinctAndDebounced models the
+// old-session lock and new-session unlock notifications produced by Fast User
+// Switching. Each transition is delivered once, while duplicate WTS messages
+// for the same transition cannot create a second sound.
+func TestFastUserSwitchLockUnlockTransitionsAreDistinctAndDebounced(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	for _, id := range []string{config.EventTriggerSessionLock, config.EventTriggerSessionUnlock} {
+		trigger := settings.EventTriggers[id]
+		trigger.Enabled = true
+		settings.EventTriggers[id] = trigger
+	}
+	var playerCalls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		playerCalls.Add(1)
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	waitForTotal := func(want int64) {
+		t.Helper()
+		deadline := time.Now().Add(time.Second)
+		for manager.State().TotalFarts < want && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if got := manager.State().TotalFarts; got != want {
+			t.Fatalf("completed playback count=%d, want %d", got, want)
+		}
+	}
+
+	// Old Windows session receives its lock transition.
+	if err := manager.HandleEventTrigger(config.EventTriggerSessionLock); err != nil {
+		t.Fatalf("session-lock event: %v", err)
+	}
+	waitForTotal(1)
+	// A duplicate lock notification is ignored, but a distinct unlock
+	// transition from the newly active session must not be cross-debounced.
+	if err := manager.HandleEventTrigger(config.EventTriggerSessionLock); err != nil {
+		t.Fatalf("duplicate session-lock event: %v", err)
+	}
+	if err := manager.HandleEventTrigger(config.EventTriggerSessionUnlock); err != nil {
+		t.Fatalf("session-unlock event was cross-debounced: %v", err)
+	}
+	waitForTotal(2)
+
+	if err := manager.HandleEventTrigger(config.EventTriggerSessionUnlock); err != nil {
+		t.Fatalf("duplicate session-unlock event: %v", err)
+	}
+	time.Sleep(35 * time.Millisecond)
+	if got := manager.State().TotalFarts; got != 2 {
+		t.Fatalf("duplicate Fast User Switching notifications produced %d playbacks, want exactly 2", got)
+	}
+	if got := playerCalls.Load(); got != 2 {
+		t.Fatalf("audio backend called %d times, want exactly 2", got)
+	}
+}
