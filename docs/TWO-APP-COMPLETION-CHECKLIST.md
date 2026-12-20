@@ -1,0 +1,509 @@
+# FartClock — Two-Application Product Completion Checklist
+
+> **Goal:** deliver two complete, independently runnable Windows applications: **FartClock Victim** (the host) and **FartClock Villain** (the controller). Both must be understandable, dependable products with separate lifecycles and packages. A second executable or a matching dashboard is not, by itself, proof that the second app is finished.
+
+**Audit date:** 20 December 2026  
+**Active development branch:** \`development\`  
+**Audited development HEAD:** \`1e1ffd7bfda07675931c91e3e819e757ee56d737\`  
+**Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting \`main\`  
+**Latest CI at the audited HEAD:** Linux push [50175785878](https://github.com/blobbyofficial/fartclock/actions/runs/50175785878), Windows package push [50175785979](https://github.com/blobbyofficial/fartclock/actions/runs/50175785979), Linux PR [50175794339](https://github.com/blobbyofficial/fartclock/actions/runs/50175794339), Windows package PR [50175794397](https://github.com/blobbyofficial/fartclock/actions/runs/50175794397) — all passed on 17 December 2026.  
+**Published release:** \`0.1.0-alpha.1\` remains the original host-only release. It does not contain the standalone Villain controller. No \`alpha.2\` candidate is known to have been prepared.
+
+## How to use this checklist
+
+- \`[x]\` means the implementation is present in the audited development source. It does **not** mean it has passed real-machine, network, accessibility or release testing.
+- \`[ ]\` means work, evidence or verification is still required. A placeholder, hidden control or passing compile does not count as completion.
+- Keep implementation checks, automated CI, and physical/manual QA separate.
+- Test Victim and Villain together as a system, but also test each application when the other is not installed or running.
+- Keep changes on \`development\`. Do not merge PR #16, publish a release, update the public download links or deploy the website without explicit owner approval.
+- Do not weaken the transport boundary to make discovery or remote control appear to work. Security, unauthorised access, credential exposure and data-loss defects are never deferrable.
+
+## 0. Product definition and boundaries
+
+### Product split
+
+- [x] Give Victim and Villain distinct Windows entry points and executable names.
+- [x] Give each process its own single-instance and shutdown lifecycle.
+- [x] Keep the Victim useful without Villain installed, paired or online.
+- [x] Keep Villain useful as a standalone controller without Victim's dashboard, files or process installed on the controller computer.
+- [x] Bundle the Villain UI and serve it from Villain's own loopback-only local server.
+- [x] Keep the browser as the Villain rendering surface by design; it must open the local Villain UI, never the Victim dashboard.
+- [ ] Finalise and document the supported Windows versions, CPU architectures and minimum system requirements for both apps.
+- [ ] Define a clear feature-ownership matrix: what belongs to the host, what the controller may operate remotely, and what must remain host-local.
+- [ ] Decide and document whether Villain remains a portable ZIP application or receives its own installer. Whichever model is chosen must have a complete install, shortcut, update and removal experience.
+- [ ] Define whether Villain should offer optional start-at-sign-in. Keep this separate from Victim's startup preference.
+- [ ] Confirm the product naming, user-facing terminology and version display are consistent across both apps, the website and the packages.
+
+### Non-negotiable boundaries
+
+- [x] Victim owns the sound engine, scheduler, Windows triggers, sound files, host settings and pairing trust store.
+- [x] Villain owns its saved hosts, controller credentials, local UI session, scan/pair/connect lifecycle and controller tray.
+- [x] A discovered host is not an authorised host.
+- [x] A matching pairing code alone does not grant access; the host user must explicitly approve the device.
+- [x] The host's remote-control setting defaults off.
+- [x] Remote controller credentials and commands never travel over plain HTTP.
+- [x] Host-only device-management and trust-store APIs are not included in Villain's remote API allow-list.
+- [ ] Add an explicit, tested capability matrix for every local and remote API operation so the boundary remains clear as new features are added.
+
+## 1. Victim — complete host application
+
+### 1.1 Process, Windows integration and lifecycle
+
+- [x] Start as a Windows tray application rather than requiring a permanently open dashboard window.
+- [x] Prevent duplicate Victim instances.
+- [x] Provide tray actions for opening the dashboard, playback and core enable/pause controls.
+- [x] Recover or report tray integration problems rather than silently claiming the app is running normally.
+- [x] Provide a per-user Windows startup preference.
+- [x] Keep startup-at-sign-in separate from the optional startup playback trigger.
+- [ ] Physically verify fresh install, normal launch, second launch, tray menu, double-click behaviour and clean exit.
+- [ ] Verify tray icon recovery after Windows Explorer restarts, display changes, sleep/resume and user-session changes.
+- [ ] Verify startup registration is not duplicated after repeated upgrades, repair or enable/disable changes.
+- [ ] Verify the app shuts down cleanly while audio, discovery, updates or dashboard requests are active.
+- [ ] Verify sleep, hibernate, wake, Fast User Switching, lock, unlock, logoff and shutdown behaviour on real Windows machines.
+
+### 1.2 Core playback and scheduler
+
+- [x] Support manual playback, fixed intervals and random intervals.
+- [x] Support the configured interval units and long timer durations.
+- [x] Support master disable, temporary pause, quiet hours and manual/input rate limits.
+- [x] Prevent overlapping sound playback.
+- [x] Record bounded structured playback Activity with source, trigger, selected sound, outcome and reason.
+- [ ] Route every typed trigger through one shared playback-policy path covering master disable, pause, quiet hours, single-instance playback, global limits, trigger cooldown, debounce and sound availability.
+- [ ] Recheck the latest settings when a queued event is about to reserve playback; do not execute against stale settings.
+- [ ] Make accepted, started, completed, skipped, blocked and failed outcomes distinct in UI and Activity.
+- [ ] Verify fixed/random scheduling, pause/resume, quiet hours, disable/enable and rapid settings changes under real timer conditions.
+- [ ] Verify timer behaviour after sleep/resume, wall-clock changes, timezone changes and long idle periods.
+- [ ] Confirm the documented timing precision does not promise real-time audio or Windows timer accuracy.
+- [ ] Add regression tests for event races, queued events, duplicate events and settings changes during active playback.
+
+### 1.3 Trigger system
+
+- [x] Implement the current keyboard hotkey using \`RegisterHotKey\`, without recording typed text or keyboard history.
+- [x] Install the mouse hook only while mouse triggers are enabled.
+- [x] Implement selected-application start/exit events using a bounded process monitor and executable-name filters.
+- [x] Implement Windows startup, sign-in, lock, unlock, session-ending, idle and activity-resumed trigger sources in development.
+- [x] Make the current trigger controls independently configurable and default-off in the current settings model.
+- [x] Support per-trigger sound inheritance/selection and bounded cooldown configuration in the current UI/configuration.
+- [ ] Complete the typed trigger configuration and migration audit for every supported trigger; all new triggers must default off.
+- [ ] Verify every trigger reaches the same core playback policy, including quiet hours, global limits, per-trigger cooldown and master disable.
+- [ ] Ensure each OS transition emits at most one event, including sleep/resume and Fast User Switching.
+- [ ] Make disabled controls visibly disabled while retaining saved selections; verify dependencies do not accidentally enable unrelated controls.
+- [ ] Add automated default-off, migration, invalid-value, debounce, cooldown, settings-change and event-attribution tests for every trigger.
+- [ ] Verify event attribution explains which trigger fired and why playback was blocked or skipped.
+- [ ] Explain the limitations of startup, sign-in, lock/unlock, idle and shutdown triggers during onboarding and in help.
+- [ ] Keep shutdown/logoff playback explicitly best-effort; never delay Windows shutdown or promise the sound will finish.
+
+### 1.4 Victim dashboard and settings
+
+- [x] Provide Overview, Triggers, Schedule, Sound Library, Screen & audio, Updates, Activity and host-only device-management views.
+- [x] Provide a non-blocking first-run welcome panel and explain the tray/dashboard model.
+- [x] Explain the local-host dashboard and secure Villain pairing at a basic level.
+- [ ] Make first-run configuration deliberate: explain and let users review startup, schedule, sound and optional triggers without enabling surprising behaviour.
+- [ ] Verify every page has loading, empty, success, warning, disabled and error states.
+- [ ] Explain which settings apply locally and which may be changed by a paired controller.
+- [ ] Make reset, revoke, clear-history and destructive sound actions explicit, confirmed and recoverable where possible.
+- [ ] Ensure the host status view always makes it clear whether the current browser is local or an authenticated remote session.
+- [ ] Verify the dashboard remains usable when Villain is offline, remote control is disabled or discovery is unavailable.
+- [ ] Test all form controls, validation messages, unsaved changes and save-failure recovery.
+
+### 1.5 Audio, sound library and effects
+
+- [x] Support PCM WAV uploads with per-file and aggregate quotas.
+- [x] Include the four creator-supplied sound effects and the intended default WAV in the development source.
+- [x] Support sound preview, selection and deletion with preview kept separate from playback totals.
+- [x] Reject unsupported/malformed audio and sanitise dangerous/reserved filenames.
+- [x] Keep uploaded sounds in the per-user application data directory.
+- [ ] Physically listen to every bundled sound and test clipping, loudness, device selection, mute handling and playback latency.
+- [ ] Verify the exact original volume and mute state are restored after success, failure, cancellation, device change and app shutdown.
+- [ ] Ensure an audio-device failure cannot crash the tray, scheduler or dashboard.
+- [ ] Make default-sound restoration obvious and prevent deletion of built-in or currently playing sounds.
+- [ ] Test concurrent uploads, deletion, rename collisions, full quota, low disk space and interrupted writes on Windows.
+- [ ] Verify the sound list remains usable with long filenames and large libraries.
+- [ ] Keep optional screen tint isolated from audio playback; a tint failure must not prevent or corrupt sound playback.
+- [ ] Physically verify tint click-through behaviour, fade timings, multi-monitor selection, DPI scaling and display reconfiguration.
+- [ ] Confirm all distributable user-supplied audio is owned or licensed for redistribution.
+
+### 1.6 Victim updates and recovery
+
+- [x] Implement HTTPS update-feed checks, stable/preview channel separation and verified installer download.
+- [x] Verify installer SHA-256 before launch and constrain accepted feeds, versions, URLs and redirects.
+- [x] Keep update checks asynchronous so tray startup is not blocked.
+- [x] Provide manual, confirm-before-install and opt-in automatic update modes.
+- [ ] Physically verify a real update from the published alpha.1 installer to a later approved candidate.
+- [ ] Verify interrupted download, cancelled download, failed installer launch, failed upgrade and rollback recovery on Windows.
+- [ ] Confirm only the intended Victim installer is accepted by the Victim updater.
+- [ ] Ensure update failure leaves the existing app usable and reports an accurate state.
+- [ ] Provide clear recovery instructions when the update feed or installer cannot be reached.
+
+### 1.7 Victim diagnostics and privacy
+
+- [x] Add a bounded diagnostics export that excludes credentials, raw logs, sound contents and unnecessary filesystem details.
+- [x] Keep Activity attribution free from typed text, mouse coordinates, window titles, document contents and caller-supplied controller identity.
+- [ ] Improve user-facing diagnostics for startup, audio, update, discovery, pairing and Windows integration failures.
+- [ ] Make diagnostics useful to support without including passwords, tokens, private audio, IP addresses or unnecessary machine identity.
+- [ ] Verify logs and support exports do not leak controller credentials, TLS private keys, pairing codes or sound contents.
+- [ ] Document where Victim settings, sounds, trust data, certificates and diagnostics are stored.
+- [ ] Provide understandable recovery guidance for corrupted settings, certificate identity problems and trust-store reset.
+
+## 2. Villain — complete standalone controller application
+
+### 2.1 Standalone application identity and lifecycle
+
+- [x] Build a separate \`FartClock-Villain.exe\`.
+- [x] Give Villain its own single-instance mutex and Windows tray lifecycle.
+- [x] Bundle the interface and static assets inside the Villain executable.
+- [x] Run its interface from a Villain-owned loopback-only HTTP server.
+- [x] Open the local interface in the controller computer's system browser; do not load or depend on Victim's dashboard.
+- [x] Keep the Villain process alive in the tray if opening the browser fails, with a way to retry.
+- [x] Provide separate tray actions to open, scan and exit Villain.
+- [ ] Verify Villain starts, opens, closes and reopens independently when Victim is not installed or running on the controller PC.
+- [ ] Verify closing the browser does not silently terminate Villain or stop its authenticated connection worker.
+- [ ] Verify exiting Villain stops local listeners, heartbeat workers and pending requests cleanly.
+- [ ] Verify repeated launches, browser launch failure, default-browser changes and stale local sessions.
+- [ ] Decide whether Villain should have an optional Windows start-at-sign-in control and implement it only if it improves the intended experience.
+- [ ] Decide and implement a clear Villain self-update experience; the Victim's remote update controls must not be mistaken for updating the Villain executable itself.
+
+### 2.2 Host discovery and saved hosts
+
+- [x] Scan the local network using the current discovery mechanism.
+- [x] Display discovered FartClock hosts and support selecting a host.
+- [x] Save paired host identity, certificate fingerprint and controller credential in the local protected vault.
+- [x] Expose saved host details without exposing stored tokens to the browser.
+- [ ] Verify discovery on Wi-Fi and Ethernet across supported Windows firewall profiles.
+- [ ] Verify clear behaviour when discovery is blocked, slow, empty, interrupted or returns malformed advertisements.
+- [ ] Verify Villain never trusts a hostname, address or certificate fingerprint supplied solely by an untrusted discovery packet.
+- [ ] Verify multiple saved hosts can be listed, selected and switched between without crossing credentials or settings.
+- [ ] Provide clear labels for discovered, saved, selected, paired, unavailable and untrusted hosts.
+- [ ] Provide a safe forget-host action that removes only the selected host's saved local identity/credential and explains whether the host-side credential is also revoked.
+- [ ] Verify stale, renamed, reinstalled or network-address-changed hosts recover predictably.
+- [ ] Add manual rescan and retry controls with visible progress and meaningful error messages.
+
+### 2.3 Pairing, approval and saved credentials
+
+- [x] Start pairing from Villain and request approval from the selected Victim.
+- [x] Derive and display a verification code from the pinned TLS session.
+- [x] Require the controller user to confirm the code shown on the Victim before pairing completion.
+- [x] Require explicit approval on the Victim computer.
+- [x] Pin the host's certificate fingerprint after pairing.
+- [x] Store controller tokens in a DPAPI-protected per-user vault rather than browser storage or plaintext configuration.
+- [x] Distinguish Disconnect (retain saved pairing) from Log out (revoke and remove the local pairing).
+- [x] Handle interrupted/cancelled pairing and attempt host-side cleanup when local persistence fails.
+- [ ] Physically test correct-code, wrong-code, expired-code, cancelled-request, denied-request, duplicate-request and delayed-approval flows on two Windows PCs.
+- [ ] Verify a code mismatch can never progress to authorised control.
+- [ ] Verify a pairing request cannot be completed after its request ID, source IP or expiry context changes.
+- [ ] Verify failed vault writes cannot leave an untracked valid host credential.
+- [ ] Verify logout, forget-host and cancellation give accurate results when the host is offline or revocation fails.
+- [ ] Test DPAPI data across Windows restarts, user sign-out, user-profile migration, backup/restore and damaged vault files.
+- [ ] Verify no token, private key, verification code or reusable session credential enters browser storage, localStorage, URLs, clipboard, logs or support exports.
+
+### 2.4 Controller interface and control parity
+
+- [x] Provide Villain-owned Overview, Triggers, Schedule, Sound Library, Screen & audio, Updates and Activity views in the bundled interface.
+- [x] Provide controller connection states and a retry action in the interface.
+- [x] Provide remote playback, enable/disable, pause/resume and sound selection controls through the explicit host API.
+- [x] Provide remote settings read/write, sound upload/delete and host update-feed operations through the allow-listed controller client.
+- [x] Keep host trust-store administration and host-only device-management endpoints outside the controller API allow-list.
+- [ ] Complete a side-by-side capability audit of every Victim view and every Villain view; classify each feature as remote-enabled, intentionally host-only or not applicable.
+- [ ] Test every visible Villain control against a real paired Victim. Do not count a control as complete merely because the matching HTML exists.
+- [ ] Verify remote schedule and trigger settings persist on Victim and are shown accurately after refresh/reconnect.
+- [ ] Verify remote sound upload, preview, select and delete work with the Victim's quotas and file validation.
+- [ ] Verify remote effects settings change the Victim only, and are not accidentally applied to the Villain computer.
+- [ ] Make it unmistakable which computer will play audio and which computer owns the settings being changed.
+- [ ] Remove or clearly disable any copied Victim control that cannot or should not be used remotely.
+- [ ] Ensure the remote UI never attempts host-local device inventory, pairing approval, trust-store reset or other host-owner-only operations.
+- [ ] Verify unsaved settings, stale state and failed writes are visible and recoverable.
+- [ ] Verify two controllers changing the same setting at once produce predictable, accurately refreshed results.
+- [ ] Verify Villain remains useful with a single host, multiple saved hosts, a host that is offline and a host whose remote-control switch is disabled.
+
+### 2.5 Villain local security and browser boundary
+
+- [x] Bind the local Villain interface to loopback rather than LAN interfaces.
+- [x] Use a per-process local session capability and an HttpOnly cookie.
+- [x] Validate local Host and Origin and reject cross-origin state-changing requests.
+- [x] Apply restrictive browser security headers and no-store responses.
+- [x] Restrict local API functionality to named operations and the explicit host API allow-list.
+- [ ] Test local API access from another LAN device, alternate loopback hostnames, hostile Origin values, malformed paths and unexpected HTTP methods.
+- [ ] Test browser refresh, stale cookies, session expiry, app restart and concurrent local sessions.
+- [ ] Verify no permissive CORS, open proxy, arbitrary URL fetch or path traversal can be introduced by future features.
+- [ ] Verify that browser devtools, page source and network responses never reveal the host token or DPAPI vault contents.
+- [ ] Verify all locally served assets are embedded, versioned and available without an internet connection.
+
+## 3. Shared Victim ↔ Villain transport and trust
+
+### 3.1 HTTPS transport
+
+- [x] Keep the host-local dashboard on its existing host-only HTTP listener.
+- [x] Add a distinct HTTPS listener for remote controller APIs.
+- [x] Generate and persist a per-installation TLS identity.
+- [x] Pin the certificate fingerprint in Villain and verify it for subsequent connections.
+- [x] Use TLS-exporter-based comparison during the pairing flow.
+- [x] Apply explicit API timeouts, bounded request handling and a narrow API allow-list in the current implementation.
+- [ ] Physically verify HTTPS identity remains stable across normal host restarts and Windows updates.
+- [ ] Test certificate corruption, replacement, mismatch and rotation; all untrusted changes must fail closed and require a new explicit trust flow.
+- [ ] Test downgrade attempts, HTTP fallback, redirect handling, malformed discovery data and DNS/address changes.
+- [ ] Verify only the intended same-network/private-network scenario is supported and that different routed networks fail with useful guidance.
+- [ ] Verify no port-forwarding or public-internet access is needed or recommended.
+- [ ] Review firewall prompts, private/public network profiles and the exact ports used by both apps.
+
+### 3.2 Authorisation and revocation
+
+- [x] Keep remote access disabled by default and controlled on Victim.
+- [x] Require host approval for every new controller pairing.
+- [x] Support individual and all-device revocation on Victim.
+- [x] Keep controller credentials hashed on the host and protected locally on Villain.
+- [x] Reject remote operations for an unauthorised or revoked controller.
+- [ ] Verify revocation takes effect immediately for existing and new requests, not only after a future restart.
+- [ ] Verify disabling remote control immediately terminates effective controller access and updates Villain's connection state.
+- [ ] Verify host shutdown, app crash, network loss and token expiry all produce a bounded offline state.
+- [ ] Confirm reconnect never silently re-pairs, ignores a certificate change or bypasses host approval.
+- [ ] Test replay, stale-token, malformed-cookie, missing-Origin, unexpected-Host and cross-origin request cases.
+- [ ] Maintain an automated route-by-route authorisation matrix for local Victim, local Villain and remote Villain requests.
+- [ ] Have the final remote-control boundary independently reviewed before a stable release.
+
+### 3.3 Connection lifecycle and heartbeat
+
+- [x] Implement an authenticated process-owned heartbeat from Villain to Victim.
+- [x] Keep live heartbeat state separate from persistent last-seen history.
+- [x] Show Connecting, Connected, Reconnecting and Offline states.
+- [x] Provide an immediate retry action and transition-based connection notifications in the current development UI.
+- [ ] Verify the 10-second heartbeat cadence and 30-second expiry against real network interruptions.
+- [ ] Test host sleep/resume, Villain sleep/resume, Wi-Fi changes, Ethernet unplug/replug, DHCP address changes and firewall changes.
+- [ ] Verify revoked or disabled controllers are shown offline immediately.
+- [ ] Ensure retries are bounded, quiet and do not create credential loops or excessive network traffic.
+- [ ] Ensure browser closure does not stop the heartbeat worker.
+- [ ] Ensure Villain exit stops the heartbeat and Victim clears live status after expiry.
+- [ ] Test multiple simultaneous Villain controllers and ensure each has an independent live state.
+
+## 4. Shared settings, state and data integrity
+
+- [ ] Define which settings can be changed locally on Victim, remotely through Villain, or both.
+- [ ] Define a predictable refresh/conflict policy for simultaneous local and remote changes.
+- [ ] Verify settings migrations preserve both app identities and all user data across upgrades.
+- [ ] Ensure a Villain cannot accidentally overwrite Victim-only settings or local trust data.
+- [ ] Verify disconnecting Villain does not reset Victim settings, playback counters or sound files.
+- [ ] Verify logging out revokes only the intended Villain credential and does not remove unrelated paired devices.
+- [ ] Verify uninstalling Villain does not delete Victim data; uninstalling Victim does not leave a misleading live controller session.
+- [ ] Verify renaming a computer, changing its network identity or reinstalling either app does not cause accidental trust transfer.
+- [ ] Test disk-full, read-only folder, corrupt settings, corrupt vault and failed-write recovery on both apps.
+- [ ] Define and test the backup/restore behaviour for Victim configuration, sounds, host identity and Villain saved hosts.
+
+## 5. UI, UX, accessibility and browser compatibility
+
+### Both applications
+
+- [x] Use the canonical FartClock icon artwork across the current website, apps, tray, installer and package assets.
+- [x] Establish a shared dark UI design baseline and original self-contained icon set.
+- [x] Add basic Chromium dashboard coverage for navigation and key interactive flows.
+- [ ] Review every screen in both apps at normal desktop size and narrow window sizes.
+- [ ] Test 320 px, 360 px, 390 px, tablet, landscape and desktop widths.
+- [ ] Test Windows display scaling, 100–200% DPI, browser zoom, text enlargement and resized windows.
+- [ ] Test keyboard-only navigation, visible focus, logical tab order, screen-reader names and accessible status announcements.
+- [ ] Test reduced-motion preferences and ensure no important state relies only on animation or colour.
+- [ ] Verify text/control contrast in rendered states, including disabled, hover, error and warning states.
+- [ ] Ensure buttons and touch targets are comfortably usable and forms do not overflow.
+- [ ] Test long host names, device names, sound names, paths, versions and error messages.
+- [ ] Verify no console errors, broken icons, missing assets or browser cache issues.
+- [ ] Make loading states meaningful and bounded; never leave a spinner running forever after a failed request.
+- [ ] Keep the two app interfaces visually related without misleading the user about which computer is being controlled.
+
+### Villain-specific browser behaviour
+
+- [ ] Verify first launch opens the correct loopback page in the default browser.
+- [ ] Verify opening Villain again focuses or reopens its own interface without launching unnecessary duplicate tabs.
+- [ ] Verify the interface recovers after a browser crash or browser update.
+- [ ] Verify the UI explains that the browser can close while the controller app remains in the tray.
+- [ ] Verify the app can recover if its local port or session becomes unavailable.
+- [ ] Test Chrome, Edge and Firefox on Windows; document any unsupported browser.
+- [ ] Treat Android/iOS access as unsupported until separately tested and deliberately designed; do not imply that the Windows Villain app is a phone app.
+
+## 6. Windows reliability, performance and resilience
+
+- [ ] Measure idle CPU and memory for Victim alone, Villain alone and both running together.
+- [ ] Measure resource use during frequent triggers, repeated playback, active uploads, discovery scans and sustained heartbeat operation.
+- [ ] Check for leaked goroutines, handles, sockets, hooks, tray icons, browser sessions and timers.
+- [ ] Verify background behaviour after sleep/resume and network/display/session transitions.
+- [ ] Ensure optional visual effects cannot destabilise playback.
+- [ ] Ensure update, discovery or heartbeat failures cannot freeze either dashboard or tray.
+- [ ] Exercise repeated start/stop, enable/disable, rapid setting changes and simultaneous local/remote controls.
+- [ ] Run race detection and fix confirmed concurrency defects.
+- [ ] Review ignored errors in startup, audio, discovery, pairing, tray, update and shutdown paths.
+- [ ] Add regression coverage for every confirmed defect.
+- [ ] Set measurable resource budgets for normal idle and active states, then add a regression check where practical.
+
+## 7. Packaging, installation, updates and removal
+
+### Victim package
+
+- [x] Build a separate Victim Windows executable.
+- [x] Build a Victim Setup installer.
+- [x] Include the shared native app icon and required sound assets in the current Windows package workflow.
+- [x] Test important installer lifecycle paths in hosted Windows CI.
+- [ ] Verify a clean standard-user installation on a physical Windows 11 PC without unnecessary elevation.
+- [ ] Verify install location, Start Menu shortcut, tray launch, startup preference and first-run behaviour.
+- [ ] Verify upgrade from the published alpha.1 installer, settings/sound preservation and rollback on a real PC.
+- [ ] Verify ordinary uninstall preserves user settings/sounds and the optional explicit cleanup choice removes only the exact FartClock-owned data directory.
+- [ ] Verify no duplicate shortcuts, startup entries, files or processes after repeated installs/upgrades.
+
+### Villain package
+
+- [x] Build a separate Villain executable.
+- [x] Build a separate \`FartClock-Villain.zip\` containing the controller executable, icon and version file.
+- [ ] Verify the ZIP contains everything required and no Victim binaries, installer files, developer tools or secrets.
+- [ ] Decide whether the portable ZIP is the final distribution model or whether a dedicated Villain installer is needed.
+- [ ] Verify extraction to a normal user-writable folder, first launch, browser launch, tray behaviour and removal.
+- [ ] Verify Villain can be updated/replaced without corrupting its saved-host vault.
+- [ ] Document how users back up, move or remove Villain's saved hosts and credentials.
+- [ ] Ensure package metadata, executable properties, version, icon and filenames clearly identify Villain.
+
+### Shared release and update behaviour
+
+- [x] Build Victim and Villain as separate artifacts in the Windows package workflow.
+- [x] Validate package contents and checksums in CI.
+- [x] Keep preview and stable updater feeds separate.
+- [x] Keep release creation behind the two-stage owner-controlled prepare/publish workflow.
+- [ ] Define how each app checks for and installs its own updates; do not confuse updating Victim remotely with updating Villain locally.
+- [ ] Verify both apps report their own version and update channel accurately.
+- [ ] Verify package hashes, release assets, manifests, website links and release notes all match the exact same source/version.
+- [ ] Verify failed downloads and failed updates leave the relevant app recoverable.
+- [ ] Assess legitimate Authenticode signing; if unsigned, disclose publisher/signature status accurately and never instruct users to disable security tools.
+
+## 8. Website, onboarding, help and support
+
+- [x] Provide the minimal Victim/Villain role-selection homepage.
+- [x] Keep the initial published alpha.1 download accurate and labelled as host-only.
+- [x] Prevent the website from treating development artifacts as public downloads.
+- [ ] Give Victim and Villain concise, distinct explanations that make their roles understandable.
+- [ ] Explain that Victim is installed on the computer that plays the sound and Villain is installed on the controller computer.
+- [ ] Explain the local-network requirement, discovery, verification-code comparison and host approval.
+- [ ] Add a short visual/text “How it works” sequence from Victim install to Villain pairing and remote control.
+- [ ] Add a FAQ for installation, supported Windows versions, network discovery, pairing, offline hosts, privacy, custom sounds, updates and uninstall.
+- [ ] Explain that no cloud account or public remote-control server is required.
+- [ ] Explain which operations remain host-local and why.
+- [ ] Add privacy/security and support/contact information.
+- [ ] Add accurate release notes and version history.
+- [ ] Verify responsive layout, keyboard accessibility, favicon, social metadata and every download state.
+- [ ] Keep all release copy consistent with the actual app packages and remote-control state.
+- [ ] Never advertise remote control as available in alpha.1 or any release that does not include and validate Villain.
+
+## 9. Documentation and repository hygiene
+
+- [ ] Keep README feature claims aligned with the current source and actual published release.
+- [ ] Document the separate responsibilities and install/run requirements of Victim and Villain.
+- [ ] Document the HTTP dashboard port, HTTPS controller API port, UDP discovery port and firewall requirements.
+- [ ] Document pairing, verification-code matching, host approval, certificate changes, disconnect, logout and revocation.
+- [ ] Document trigger behaviour, defaults, privacy limits and shutdown/logoff limitations.
+- [ ] Document sound-library limits, storage paths, preservation and cleanup.
+- [ ] Document Villain's browser-based loopback UI and clarify that it is not the Victim dashboard.
+- [ ] Document the Villain ZIP/installer choice and safe removal/reinstallation.
+- [ ] Keep the master development checklist and status page current.
+- [ ] Remove stale Finder instructions only when they are genuinely superseded; preserve accurate references to the legacy alpha.1 Finder package.
+- [ ] Keep secrets, private keys, local settings, user audio, build output and development artifacts out of public releases.
+- [ ] Review dependency updates, GitHub Actions permissions and third-party action versions.
+- [ ] Configure and verify branch protection/check requirements for \`main\`.
+- [ ] Configure and verify required-reviewer protection for the \`github-pages\` deployment environment.
+
+## 10. Automated verification gates
+
+- [x] Linux CI runs Go tests, static analysis, race detection, Chromium/dashboard tests and a Windows cross-build.
+- [x] Windows package CI builds both app binaries and checks installer/package integrity.
+- [x] Current audited development HEAD \`1e1ffd7\` passed all four push/PR Linux and Windows workflows.
+- [ ] Keep unit tests for scheduler, playback policy, configuration migration, event triggers and file quotas.
+- [ ] Keep tests for Victim HTTP host-local restrictions and HTTPS controller authentication.
+- [ ] Keep tests for TLS identity persistence, pinning, pairing-code comparison, approval, cancellation, expiry and revocation.
+- [ ] Keep tests for Villain DPAPI vault parsing, local session security and API route allow-list.
+- [ ] Keep tests for authenticated heartbeat, expiry, disconnect, reconnect and host shutdown.
+- [ ] Add end-to-end browser tests for each Victim and Villain page and every user-facing action.
+- [ ] Add explicit tests proving every host-only API is inaccessible to a remote controller.
+- [ ] Add install/upgrade/uninstall tests for both packages, including failure injection and data preservation.
+- [ ] Ensure workflow checks test the exact current branch head; do not reuse stale green CI from an older commit.
+- [ ] Review the full diff and generated asset parity before each integration change.
+- [ ] Report automated tests, hosted package tests and manual/physical tests as separate evidence.
+
+## 11. Physical Windows and two-computer QA
+
+> These checks cannot be completed by hosted CI alone. Record exact Windows builds, device roles, network setup, steps and outcomes. Do not mark a test complete based on source inspection.
+
+### Victim on a real Windows PC
+
+- [ ] Install as a standard user on a clean Windows 11 x64 machine.
+- [ ] Launch, restart, tray-menu, startup, exit and duplicate-instance tests.
+- [ ] Test all playback modes, cooldowns, pauses, disable state and quiet hours.
+- [ ] Test keyboard, mouse, application, idle, session and shutdown triggers.
+- [ ] Test audio output, mute/volume restoration, device changes and every bundled WAV.
+- [ ] Test screen tint, multi-monitor behaviour and display changes.
+- [ ] Test sound upload/preview/select/delete, quotas and persistence.
+- [ ] Test update, interrupted update, rollback and uninstall.
+- [ ] Test sleep/resume, Explorer restart, user lock/unlock and sustained background operation.
+
+### Villain on a separate Windows PC
+
+- [ ] Install/extract and run Villain without Victim installed locally.
+- [ ] Verify discovery on a private Wi-Fi network.
+- [ ] Verify discovery on private Ethernet.
+- [ ] Verify firewall prompts and behaviour on Private versus Public network profiles.
+- [ ] Verify empty scan, blocked multicast, slow response and host-unavailable messages.
+- [ ] Verify the app opens its own loopback UI in the system browser.
+- [ ] Close the browser and confirm Villain remains in the tray and heartbeat continues.
+- [ ] Restart Villain and verify saved paired hosts are recovered safely.
+- [ ] Verify multiple saved hosts can be selected and switched.
+- [ ] Verify disconnect retains pairing and logout revokes/removes it.
+- [ ] Verify the local UI cannot be opened from a second LAN computer.
+
+### Victim + Villain end-to-end
+
+- [ ] Pair two physical Windows PCs using matching codes and explicit Victim approval.
+- [ ] Attempt a deliberately mismatched code and confirm pairing cannot complete.
+- [ ] Test denied, cancelled and expired pairing requests.
+- [ ] Test changed host certificate and confirm Villain refuses the connection until re-trusted.
+- [ ] Verify remote enable/disable from Victim and immediate controller access changes.
+- [ ] Revoke one device and verify its control stops immediately.
+- [ ] Revoke all devices and verify every controller is disconnected.
+- [ ] Exercise remote Overview, playback, pause/resume, triggers, schedule, sounds, effects, Activity and update operations.
+- [ ] Change settings locally on Victim and confirm Villain refreshes correctly.
+- [ ] Change settings remotely in Villain and confirm Victim persists them correctly.
+- [ ] Test two controllers operating the same host.
+- [ ] Test Wi-Fi disconnect/reconnect, Ethernet disconnect/reconnect, DHCP change and host sleep/resume.
+- [ ] Confirm status transitions to Offline within the intended expiry window and returns to Connected only after authenticated recovery.
+- [ ] Confirm remote controller access fails closed across different routed subnets and on Public network profiles.
+- [ ] Run a sustained session and check CPU, memory, network traffic, audio reliability and stale connection state.
+- [ ] Verify no controller token, private key, pairing code or sensitive audio enters browser storage, logs or diagnostics.
+
+## 12. Preview release gate for the first two-app build
+
+- [ ] Finish the source implementation and close the specific gaps that block a usable Victim/Villain pairing experience.
+- [ ] Complete all security-critical route, pairing, revocation and credential-storage tests.
+- [ ] Complete physical two-PC pairing, control, revocation and reconnect tests before describing Villain as validated.
+- [ ] Complete clean-machine Victim install and Villain extraction/launch tests.
+- [ ] Verify the exact Victim Setup and Villain ZIP, checksums, version files and release notes.
+- [ ] Verify the website exposes the correct two downloads only after the approved release exists.
+- [ ] Verify alpha.1 assets and historical links remain unchanged.
+- [ ] Verify the release workflow owner-identity guard and required deployment approval configuration.
+- [ ] Prepare the candidate through the release workflow; inspect the exact artifact and provenance.
+- [ ] Obtain explicit project-owner approval before publishing or deploying.
+- [ ] Label any preview honestly as alpha/experimental and list the remaining known limitations.
+- [ ] Verify the public download, installation, first run, pairing and uninstall instructions on a fresh account.
+
+## 13. Stable-release gate — later phase
+
+- [ ] Complete all physical Windows, audio, tray, installer, network and sustained-operation QA.
+- [ ] Fix all defects affecting security, data integrity, installation, pairing, control or core playback.
+- [ ] Complete an independent security and dependency/workflow review.
+- [ ] Complete accessibility and supported-browser checks.
+- [ ] Complete upgrade and rollback tests from the previous public release.
+- [ ] Verify signed binaries if signing is adopted, or disclose unsigned status accurately.
+- [ ] Confirm release assets, update feeds, website, support docs and version history all agree.
+- [ ] Confirm branch protection and Pages deployment approvals are configured and tested.
+- [ ] Obtain explicit owner approval for the stable release.
+- [ ] Do not call either application stable while any security, data-loss, core-functionality or installation blocker remains open.
+
+## 14. Current priority order
+
+1. **Close the product gaps:** finish shared trigger-policy consistency and tests; audit the Villain control surface against every Victim feature and intentionally host-only capability.
+2. **Validate Villain as a separate app:** real two-PC pairing, connection lifecycle, local browser boundary, saved hosts, revocation and reconnect.
+3. **Finish the Windows experience:** standard-user install/extraction, tray lifecycle, audio, startup, scaling, accessibility and recovery.
+4. **Finish the two-app distribution experience:** settle Villain's package model, define its own update path, align versions/checksums and complete site/help content.
+5. **Run the release gates:** current-head CI, package audit, physical QA, security review, owner approval. Do not merge to \`main\`, prepare a public candidate or publish without approval.
+
+---
+
+**Important current distinction:** this checklist describes what must be true before FartClock can honestly be presented as two complete applications. It does not authorise merging PR #16, publishing a new release or deploying the website. The published \`0.1.0-alpha.1\` remains host-only until a separately approved later release includes Villain.
