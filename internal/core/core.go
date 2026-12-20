@@ -580,13 +580,19 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 	m.playingSound = name
 	m.scheduledSkipLoggedForCurrentPlayback = false
 	m.playbackWG.Add(1)
-	m.addPlaybackEventLocked("play", "Playback started", attribution, name, "started", "")
+	// Accepted means all policy checks passed and this request owns the
+	// single playback reservation. Started is recorded by the worker at the
+	// point it actually enters the audio backend.
+	m.addPlaybackEventLocked("play", "Playback accepted", attribution, name, "accepted", "")
 	settings := m.settings
 	m.mu.Unlock()
 
 	m.runVisualEffect(settings)
 	go func() {
 		defer m.playbackWG.Done()
+		m.mu.Lock()
+		m.addPlaybackEventLocked("play", "Playback started", attribution, name, "started", "")
+		m.mu.Unlock()
 		err := invokePlayer(m.player, path, settings.VolumeProtection)
 		m.mu.Lock()
 		m.playing = false
@@ -677,11 +683,14 @@ func (m *Manager) PreviewSoundWithAttribution(name string, attribution PlaybackA
 	m.scheduledSkipLoggedForCurrentPlayback = false
 	m.playbackWG.Add(1)
 	settings := m.settings
-	m.addPlaybackEventLocked("preview", "Sound preview started", attribution, name, "started", "")
+	m.addPlaybackEventLocked("preview", "Sound preview accepted", attribution, name, "accepted", "")
 	m.mu.Unlock()
 	m.runVisualEffect(settings)
 	go func() {
 		defer m.playbackWG.Done()
+		m.mu.Lock()
+		m.addPlaybackEventLocked("preview", "Sound preview started", attribution, name, "started", "")
+		m.mu.Unlock()
 		err := invokePlayer(m.player, path, settings.VolumeProtection)
 		m.mu.Lock()
 		m.playing = false
