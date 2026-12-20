@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -69,5 +71,69 @@ func TestControllerHeartbeatRetryDelayIsBounded(t *testing.T) {
 		if got := controllerHeartbeatRetryDelay(test.failures); got != test.want {
 			t.Errorf("controllerHeartbeatRetryDelay(%d) = %s, want %s", test.failures, got, test.want)
 		}
+	}
+}
+
+
+type heartbeatTestRoundTripper func(*http.Request) (*http.Response, error)
+
+func (f heartbeatTestRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
+	return f(request)
+}
+
+func TestHeartbeatDistinguishesHostRemoteControlDisabledAndReenabled(t *testing.T) {
+	responseStatus := http.StatusForbidden
+	client := &HostClient{
+		advertisement: discovery.Advertisement{
+			Name: "Test host", TLSName: "fartclock-test.local", HTTPSPort: 47823,
+		},
+		fingerprint: strings.Repeat("A", 64),
+		token:       strings.Repeat("t", 64),
+		httpClient: &http.Client{
+			Transport: heartbeatTestRoundTripper(func(request *http.Request) (*http.Response, error) {
+				if request.Method != http.MethodPost || request.URL.Path != "/api/heartbeat" {
+					t.Errorf("unexpected heartbeat request: %s %s", request.Method, request.URL.Path)
+				}
+				body := `{"error":"remote control is disabled on the host"}`
+				if responseStatus == http.StatusOK {
+					body = `{"ok":true,"connected":true}`
+				}
+				return &http.Response{
+					StatusCode: responseStatus,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(body)),
+					Request:    request,
+				}, nil
+			}),
+		},
+	}
+	app := &Application{
+		vault:         NewVault(),
+		selected:      client,
+		selectedAd:    discovery.Advertisement{ID: "0123456789abcdef01234567"},
+		selectedPaired: true,
+	}
+
+	if err := app.Heartbeat(context.Background()); err == nil {
+		t.Fatal("heartbeat unexpectedly succeeded while the host had remote control disabled")
+	}
+	connection, ok := app.Status()["connection"].(map[string]any)
+	if !ok {
+		t.Fatalf("controller status omitted connection state: %#v", app.Status())
+	}
+	if connection["connected"] != false || connection["remoteControlDisabled"] != true {
+		t.Fatalf("host-disabled access was not distinguished from a network failure: %#v", connection)
+	}
+	if app.Status()["paired"] != true {
+		t.Fatal("temporary host-side disable unexpectedly discarded the saved pairing")
+	}
+
+	responseStatus = http.StatusOK
+	if err := app.Heartbeat(context.Background()); err != nil {
+		t.Fatalf("heartbeat did not recover after remote control was re-enabled: %v", err)
+	}
+	connection, ok = app.Status()["connection"].(map[string]any)
+	if !ok || connection["connected"] != true || connection["remoteControlDisabled"] != false {
+		t.Fatalf("successful heartbeat did not clear the host-disabled state: %#v", connection)
 	}
 }
