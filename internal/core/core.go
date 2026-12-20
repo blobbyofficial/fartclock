@@ -326,6 +326,8 @@ func triggerSettingsID(trigger *inputTrigger) string {
 
 func eventTriggerActivityLabel(id string) string {
 	switch id {
+	case config.EventTriggerKeyboard: return "Keyboard"
+	case config.EventTriggerMouse: return "Mouse"
 	case config.EventTriggerWindowsStartup: return "Windows startup"
 	case config.EventTriggerManualLaunch: return "Manual application launch"
 	case config.EventTriggerUserSignIn: return "Windows user sign-in"
