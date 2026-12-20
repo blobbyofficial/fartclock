@@ -44,6 +44,9 @@ type Application struct {
 	lastHeartbeatAt time.Time
 	pairing *PairingProgress
 	discoverHosts func(time.Duration) ([]discovery.Advertisement,error)
+	// persistVault can be replaced by tests to exercise vault mutation without
+	// requiring the Windows DPAPI provider on non-Windows test runners.
+	persistVault func(string,*Vault) error
 }
 
 func NewApplication(vaultPath string) (*Application,error) {
@@ -112,6 +115,24 @@ func (a *Application) SelectHost(id string) error {
 	}
 	client,err:=NewHostClient(ad,pin,token)
 	if err!=nil{return err}
+	if paired {
+		// A rediscovered host has already passed the saved certificate-pin
+		// check above. Persist its current address/name so DHCP changes do not
+		// leave the next Villain launch pointing at an obsolete IP address.
+		refreshed:=saved
+		refreshed.Name=ad.Name
+		refreshed.Address=ad.Host
+		refreshed.HTTPSPort=ad.HTTPSPort
+		refreshed.TLSName=ad.TLSName
+		if refreshed!=saved {
+			if err:=a.vault.Upsert(refreshed);err!=nil{client.Close();return err}
+			if err:=a.saveVaultLocked();err!=nil {
+				_ = a.vault.Upsert(saved)
+				client.Close()
+				return fmt.Errorf("host was verified, but its refreshed network address could not be saved: %w",err)
+			}
+		}
+	}
 	if a.selected!=nil{a.selected.Close()}
 	a.selected=client
 	a.selectedAd=ad
@@ -407,6 +428,41 @@ func (a *Application) Disconnect(){
 	a.selectedPaired=false
 	a.resetHeartbeatLocked()
 	a.pairing=nil
+}
+
+// ForgetHost removes one saved host and its local credential from this
+// Villain installation. It does not revoke the host-side trust record; users
+// should use Logout while connected, or revoke the controller on Victim.
+func (a *Application) ForgetHost(id string) error {
+	id=strings.TrimSpace(id)
+	if id=="" { return errors.New("a saved host ID is required") }
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pairing!=nil && a.selectedAd.ID==id {
+		return errors.New("cancel the active pairing request before forgetting this host")
+	}
+	previous:=append([]SavedHost(nil),a.vault.Hosts...)
+	if !a.vault.Remove(id) {
+		return errors.New("this host is not saved in Villain")
+	}
+	if err:=a.saveVaultLocked();err!=nil {
+		a.vault.Hosts=previous
+		return fmt.Errorf("could not remove the saved host from the protected Villain vault: %w",err)
+	}
+	if a.selected!=nil && a.selectedAd.ID==id {
+		a.selected.Close()
+		a.selected=nil
+		a.selectedAd=discovery.Advertisement{}
+		a.selectedPaired=false
+		a.resetHeartbeatLocked()
+		a.pairing=nil
+	}
+	return nil
+}
+
+func (a *Application) saveVaultLocked() error {
+	if a.persistVault!=nil { return a.persistVault(a.vaultPath,a.vault) }
+	return a.vault.Save(a.vaultPath)
 }
 
 func (a *Application) clearSelectedCredential(client *HostClient, hostID string){
