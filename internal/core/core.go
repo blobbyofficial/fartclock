@@ -252,6 +252,23 @@ func (m *Manager) Pause(d time.Duration) {
 	}
 }
 
+// NotifyScheduleClockChange asks the scheduler to recompute its next deadline
+// after Windows reports a clock, timezone/settings, or resume transition.
+// The deadline is recalculated from the current local time; overdue intervals
+// are not replayed as a burst after a long sleep.
+func (m *Manager) NotifyScheduleClockChange() {
+	m.mu.RLock()
+	closed := m.closed
+	m.mu.RUnlock()
+	if closed {
+		return
+	}
+	select {
+	case m.wake <- struct{}{}:
+	default:
+	}
+}
+
 func pauseMessage(d time.Duration) string {
 	if d == 0 {
 		return "Pause cleared"
