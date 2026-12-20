@@ -3,10 +3,12 @@ package controller
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -432,4 +434,114 @@ func TestLoadVaultPreservesCorruptPrimaryAndRestoresValidBackup(t *testing.T) {
 	if len(loaded.Hosts)!=1||loaded.Hosts[0]!=host{t.Fatalf("recovered hosts=%#v, want original saved host",loaded.Hosts)}
 	if _,err:=os.Stat(path+".corrupt");err!=nil{t.Fatalf("corrupt primary was not preserved for diagnosis: %v",err)}
 	if _,err:=os.Stat(path);err!=nil{t.Fatalf("valid backup was not restored to the primary path: %v",err)}
+}
+
+
+func TestScanClearsStaleUnpairedAdvertisementsAfterFailure(t *testing.T) {
+	const id = "0123456789abcdef01234567"
+	advertisement := discovery.Advertisement{
+		ID: id, Name: "Old host", Host: "192.0.2.40",
+		HTTPSPort: config.DefaultHTTPSPort,
+		TLSName: discovery.HostnameForID(id),
+		TLSFingerprint: strings.Repeat("A", 64),
+	}
+	calls := 0
+	app := &Application{
+		vault:      NewVault(),
+		discovered: make(map[string]discovery.Advertisement),
+		discoverHosts: func(time.Duration) ([]discovery.Advertisement, error) {
+			calls++
+			if calls == 1 {
+				return []discovery.Advertisement{advertisement}, nil
+			}
+			return nil, errors.New("discovery was interrupted")
+		},
+	}
+
+	if hosts, err := app.Scan(time.Second); err != nil || len(hosts) != 1 {
+		t.Fatalf("initial scan = %#v, %v; want one host and no error", hosts, err)
+	}
+	if _, err := app.Scan(time.Second); err == nil {
+		t.Fatal("interrupted discovery unexpectedly succeeded")
+	}
+	app.mu.Lock()
+	remaining := len(app.discovered)
+	app.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("failed scan retained %d stale unpaired advertisements", remaining)
+	}
+	if err := app.SelectHost(id); err == nil || !strings.Contains(err.Error(), "no longer in the discovery list") {
+		t.Fatalf("stale unpaired host remained selectable after failed scan: %v", err)
+	}
+}
+
+func TestConcurrentHostScansAreSerialized(t *testing.T) {
+	const firstID = "1123456789abcdef01234567"
+	const secondID = "2123456789abcdef01234567"
+	first := discovery.Advertisement{ID: firstID, Name: "First host"}
+	second := discovery.Advertisement{ID: secondID, Name: "Second host"}
+	firstStarted := make(chan struct{})
+	secondStarted := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	var callsMu sync.Mutex
+	calls := 0
+	discover := func(time.Duration) ([]discovery.Advertisement, error) {
+		callsMu.Lock()
+		calls++
+		call := calls
+		callsMu.Unlock()
+		if call == 1 {
+			close(firstStarted)
+			<-releaseFirst
+			return []discovery.Advertisement{first}, nil
+		}
+		close(secondStarted)
+		return []discovery.Advertisement{second}, nil
+	}
+	app := &Application{discovered: make(map[string]discovery.Advertisement), discoverHosts: discover}
+	firstDone := make(chan error, 1)
+	secondDone := make(chan error, 1)
+	go func() {
+		_, err := app.Scan(time.Second)
+		firstDone <- err
+	}()
+	released := false
+	release := func() {
+		if !released {
+			close(releaseFirst)
+			released = true
+		}
+	}
+	defer release()
+	select {
+	case <-firstStarted:
+	case <-time.After(time.Second):
+		t.Fatal("first discovery scan did not start")
+	}
+	go func() {
+		_, err := app.Scan(time.Second)
+		secondDone <- err
+	}()
+	select {
+	case <-secondStarted:
+		t.Fatal("second discovery scan started before the first scan finished")
+	case <-time.After(30 * time.Millisecond):
+	}
+	release()
+	select {
+	case <-secondStarted:
+	case <-time.After(time.Second):
+		t.Fatal("second discovery scan did not start after the first finished")
+	}
+	if err := <-firstDone; err != nil {
+		t.Fatalf("first scan failed: %v", err)
+	}
+	if err := <-secondDone; err != nil {
+		t.Fatalf("second scan failed: %v", err)
+	}
+	app.mu.Lock()
+	defer app.mu.Unlock()
+	if _, ok := app.discovered[secondID]; !ok || len(app.discovered) != 1 {
+		t.Fatalf("final discovery snapshot was not the second serialized scan: %#v", app.discovered)
+	}
 }
