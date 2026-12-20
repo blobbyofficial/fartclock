@@ -241,3 +241,22 @@ func TestVillainActivityDisplaysAllPlaybackOutcomes(t *testing.T) {
 		}
 	}
 }
+
+
+func TestVillainSchedulePageDisclosesBestEffortTiming(t *testing.T) {
+	data, err := controllerUI.ReadFile("ui/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+	for _, expected := range []string{
+		"id=" + "\"" + "scheduleAccuracyNote" + "\"",
+		"best-effort, not real-time",
+		"sleep/resume",
+		"requested timer cadence",
+	} {
+		if !strings.Contains(html, expected) {
+			t.Errorf("Villain Schedule page is missing timing disclosure %q", expected)
+		}
+	}
+}
