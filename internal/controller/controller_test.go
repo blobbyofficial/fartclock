@@ -3,6 +3,8 @@ package controller
 import (
 	"context"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -379,4 +381,54 @@ func TestApplicationStatusReportsHeartbeatFreshnessWithoutCredentialData(t *test
 	if strings.Contains(string(encoded),"\"token\"")||strings.Contains(string(encoded),"controller-session-token"){
 		t.Fatalf("connection status included credential material: %s",encoded)
 	}
+}
+
+
+func TestVaultSaveReplacementAndInterruptedWriteRecovery(t *testing.T) {
+	if runtime.GOOS!="windows" {
+		t.Skip("DPAPI vault persistence is Windows-only")
+	}
+	path:=filepath.Join(t.TempDir(),"controller-vault.bin")
+	first:=NewVault()
+	firstHost:=SavedHost{ID:"0123456789abcdef01234567",Name:"Office PC",Address:"192.168.1.20",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID("0123456789abcdef01234567"),Fingerprint:strings.Repeat("a",64),Token:strings.Repeat("b",64)}
+	if err:=first.Upsert(firstHost);err!=nil{t.Fatal(err)}
+	if err:=first.Save(path);err!=nil{t.Fatalf("initial protected vault save failed: %v",err)}
+
+	second:=NewVault()
+	secondHost:=SavedHost{ID:"1123456789abcdef01234567",Name:"Kitchen PC",Address:"192.168.1.21",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID("1123456789abcdef01234567"),Fingerprint:strings.Repeat("c",64),Token:strings.Repeat("d",64)}
+	if err:=second.Upsert(secondHost);err!=nil{t.Fatal(err)}
+	if err:=second.Save(path);err!=nil{t.Fatalf("replacing an existing protected vault failed: %v",err)}
+	loaded,err:=LoadVault(path)
+	if err!=nil{t.Fatalf("load replaced protected vault: %v",err)}
+	if len(loaded.Hosts)!=1||loaded.Hosts[0]!=secondHost{t.Fatalf("replaced vault contents=%#v, want only the new host",loaded.Hosts)}
+
+	// Simulate a process interruption after moving the previous primary to
+	// the recovery name but before the new primary is installed.
+	if err:=os.Rename(path,path+".bak");err!=nil{t.Fatal(err)}
+	recovered,err:=LoadVault(path)
+	if err!=nil{t.Fatalf("recover a vault with a missing primary: %v",err)}
+	if len(recovered.Hosts)!=1||recovered.Hosts[0]!=secondHost{t.Fatalf("recovered vault contents=%#v, want last valid host",recovered.Hosts)}
+	if _,err:=os.Stat(path);err!=nil{t.Fatalf("recovery did not restore the primary vault: %v",err)}
+	if _,err:=os.Stat(path+".bak");!os.IsNotExist(err){t.Fatalf("recovery backup remains after restore: %v",err)}
+}
+
+func TestLoadVaultPreservesCorruptPrimaryAndRestoresValidBackup(t *testing.T) {
+	if runtime.GOOS!="windows" {
+		t.Skip("DPAPI vault persistence is Windows-only")
+	}
+	path:=filepath.Join(t.TempDir(),"controller-vault.bin")
+	vault:=NewVault()
+	host:=SavedHost{ID:"0123456789abcdef01234567",Name:"Office PC",Address:"192.168.1.20",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID("0123456789abcdef01234567"),Fingerprint:strings.Repeat("a",64),Token:strings.Repeat("b",64)}
+	if err:=vault.Upsert(host);err!=nil{t.Fatal(err)}
+	if err:=vault.Save(path);err!=nil{t.Fatal(err)}
+	protected,err:=os.ReadFile(path)
+	if err!=nil{t.Fatal(err)}
+	if err:=os.WriteFile(path+".bak",protected,0o600);err!=nil{t.Fatal(err)}
+	if err:=os.WriteFile(path,[]byte("corrupt protected bytes"),0o600);err!=nil{t.Fatal(err)}
+
+	loaded,err:=LoadVault(path)
+	if err!=nil{t.Fatalf("load did not recover the valid backup: %v",err)}
+	if len(loaded.Hosts)!=1||loaded.Hosts[0]!=host{t.Fatalf("recovered hosts=%#v, want original saved host",loaded.Hosts)}
+	if _,err:=os.Stat(path+".corrupt");err!=nil{t.Fatalf("corrupt primary was not preserved for diagnosis: %v",err)}
+	if _,err:=os.Stat(path);err!=nil{t.Fatalf("valid backup was not restored to the primary path: %v",err)}
 }
