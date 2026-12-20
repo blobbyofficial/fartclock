@@ -960,6 +960,24 @@ async function main() {
   // and outcome while legacy free-text system events remain readable.
   state.events = [
     {
+      at: '2026-12-14T12:33:00.000Z',
+      kind: 'play',
+      message: 'Playback accepted',
+      source: 'tray',
+      trigger: 'Tray double-click',
+      sound: 'default.wav',
+      result: 'accepted'
+    },
+    {
+      at: '2026-12-14T12:32:00.000Z',
+      kind: 'play',
+      message: 'Playback started',
+      source: 'tray',
+      trigger: 'Tray double-click',
+      sound: 'default.wav',
+      result: 'started'
+    },
+    {
       at: '2026-12-14T12:30:00.000Z',
       kind: 'play',
       message: 'Playback completed',
@@ -981,6 +999,26 @@ async function main() {
     },
     {
       at: '2026-12-14T12:28:00.000Z',
+      kind: 'blocked',
+      message: 'Scheduled playback skipped',
+      source: 'schedule',
+      trigger: 'Schedule',
+      sound: 'default.wav',
+      result: 'skipped',
+      reason: 'Another sound was already playing'
+    },
+    {
+      at: '2026-12-14T12:27:00.000Z',
+      kind: 'error',
+      message: 'Audio playback failed',
+      source: 'keyboard',
+      trigger: 'Keyboard · F8',
+      sound: 'default.wav',
+      result: 'failed',
+      reason: 'The audio device is unavailable'
+    },
+    {
+      at: '2026-12-14T12:26:00.000Z',
       kind: 'system',
       message: 'FartClock started'
     }
@@ -993,13 +1031,23 @@ async function main() {
   const activityText = await page.locator('#allEvents').textContent();
   for (const expected of [
     'Remote controller', 'Remote play', 'Sound · default.wav',
-    'Device · Kitchen tablet', 'Completed', 'Keyboard', 'Keyboard · F8',
-    'Blocked', 'Quiet hours are active', 'FartClock started'
+    'Device · Kitchen tablet', 'Accepted', 'Started', 'Completed',
+    'Keyboard', 'Keyboard · F8', 'Blocked', 'Skipped', 'Failed',
+    'Quiet hours are active', 'Another sound was already playing',
+    'The audio device is unavailable', 'FartClock started'
   ]) {
     assert.ok(activityText.includes(expected),
       'Activity view should display structured or legacy detail: missing ' + expected +
       '; rendered Activity text: ' + JSON.stringify(activityText));
   }
+  const activityResultClasses = await page.locator('#allEvents .event-result').evaluateAll(elements =>
+    elements.map(element => Array.from(element.classList).find(name => name.startsWith('event-result-'))).sort()
+  );
+  assert.deepEqual(activityResultClasses, [
+    'event-result-accepted', 'event-result-blocked', 'event-result-completed',
+    'event-result-failed', 'event-result-skipped', 'event-result-started'
+  ], 'Activity must render six distinct playback outcomes');
+
   assert.equal(await page.locator('#clearActivity').isVisible(), true,
     'host dashboard should show the clear Activity action');
   page.once('dialog', dialog => {
