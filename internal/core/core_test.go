@@ -2409,3 +2409,136 @@ func TestRandomSchedulerRunsAtObservedIntervals(t *testing.T) {
 		t.Fatalf("random scheduler invoked player %d times, want 5", got)
 	}
 }
+
+
+// TestSchedulerPauseExpiryAutomaticallyResumes verifies the one-shot schedule
+// waits for a timed pause to expire and then observes the configured interval.
+func TestSchedulerPauseExpiryAutomaticallyResumes(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.HourlyEnabled = false
+	settings.IntervalMilliseconds = 20
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	started := make(chan time.Time, 1)
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		started <- time.Now()
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	const pauseDuration = 140 * time.Millisecond
+	pausedAt := time.Now()
+	manager.Pause(pauseDuration)
+	latest := manager.Settings()
+	latest.HourlyEnabled = true
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("enable schedule while paused: %v", err)
+	}
+	select {
+	case actualStart := <-started:
+		elapsed := actualStart.Sub(pausedAt)
+		if elapsed < pauseDuration {
+			t.Fatalf("scheduled playback started after %s, before the %s pause expired", elapsed, pauseDuration)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not resume after the timed pause expired")
+	}
+	latest = manager.Settings()
+	latest.HourlyEnabled = false
+	if err := manager.UpdateSettings(latest); err != nil {
+		t.Fatalf("stop schedule after pause expiry: %v", err)
+	}
+}
+
+// TestSchedulerRapidIntervalChangesUseLatestDeadline exercises repeated
+// settings edits while a live timer is pending. Only the latest configured
+// interval should determine the next scheduled playback deadline.
+func TestSchedulerRapidIntervalChangesUseLatestDeadline(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.IntervalMilliseconds = 800
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	started := make(chan time.Time, 1)
+	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releasePlayer := func() { releaseOnce.Do(func() { close(release) }) }
+	var calls atomic.Int32
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		calls.Add(1)
+		started <- time.Now()
+		<-release
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		releasePlayer()
+		manager.Close()
+	})
+
+	deadline := time.Now().Add(time.Second)
+	for manager.State().NextFart == "" && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if manager.State().NextFart == "" {
+		t.Fatal("scheduler did not publish its initial fixed-interval deadline")
+	}
+	time.Sleep(35 * time.Millisecond)
+	for _, interval := range []int64{600, 350} {
+		next := manager.Settings()
+		next.IntervalMilliseconds = interval
+		if err := manager.UpdateSettings(next); err != nil {
+			t.Fatalf("rapid interval update to %dms: %v", interval, err)
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	next := manager.Settings()
+	next.IntervalMilliseconds = 120
+	updatedAt := time.Now()
+	if err := manager.UpdateSettings(next); err != nil {
+		t.Fatalf("final interval update: %v", err)
+	}
+
+	select {
+	case actualStart := <-started:
+		elapsed := actualStart.Sub(updatedAt)
+		if elapsed < 90*time.Millisecond {
+			t.Fatalf("scheduler fired after %s, earlier than the latest 120ms interval", elapsed)
+		}
+		if elapsed > 500*time.Millisecond {
+			t.Fatalf("scheduler fired after %s, suggesting an obsolete earlier deadline survived the rapid updates", elapsed)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("scheduler did not fire using the latest 120ms interval")
+	}
+
+	next = manager.Settings()
+	next.HourlyEnabled = false
+	if err := manager.UpdateSettings(next); err != nil {
+		t.Fatalf("stop schedule after rapid-update test: %v", err)
+	}
+	releasePlayer()
+	if got := calls.Load(); got != 1 {
+		t.Fatalf("rapid settings changes caused %d player calls, want exactly one", got)
+	}
+}
