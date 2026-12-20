@@ -65,6 +65,11 @@ type Player func(path string, volumeProtection bool) error
 // is already active. Requests are deliberately not queued or allowed to replace it.
 var ErrPlaybackBusy = errors.New("a sound is already playing; this request was not started")
 
+// triggerDebounceInterval filters duplicate hook/OS notifications for the
+// same configured trigger. It is separate from user-configured per-trigger
+// cooldown, which begins only after successful audio completion.
+const triggerDebounceInterval = 700 * time.Millisecond
+
 type VisualEffect func(config.Settings)
 
 // Manager owns all application state. A single timer drives scheduled playback;
@@ -90,7 +95,7 @@ type Manager struct {
 	total           uint64
 	played          []time.Time
 	events          []Event
-	lastInput       time.Time
+	lastTriggerEvent map[string]time.Time
 	lastTriggerPlayback map[string]time.Time
 	wake            chan struct{}
 	stop            chan struct{}
@@ -108,7 +113,7 @@ func New(settingsPath, soundDir, version string, initial config.Settings, player
 	if player == nil {
 		player = func(string, bool) error { return errors.New("audio playback is unavailable on this platform") }
 	}
-	m := &Manager{settings: initial, lastTriggerPlayback: make(map[string]time.Time), settingsPath: settingsPath, soundDir: soundDir, version: version,
+	m := &Manager{settings: initial, lastTriggerEvent: make(map[string]time.Time), lastTriggerPlayback: make(map[string]time.Time), settingsPath: settingsPath, soundDir: soundDir, version: version,
 		player: player, effect: effect, wake: make(chan struct{}, 1), stop: make(chan struct{}), stopped: make(chan struct{}), playbackDone: make(chan struct{}, 1)}
 	m.addEventLocked("system", "FartClock started")
 	go m.scheduler()
@@ -408,11 +413,6 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 				m.mu.Unlock()
 				return nil
 			}
-			if !m.lastInput.IsZero() && now.Sub(m.lastInput) < 700*time.Millisecond {
-				m.mu.Unlock()
-				return nil
-			}
-			m.lastInput = now
 			attribution.Source = kind
 			if kind == "keyboard" {
 				attribution.Trigger = "Keyboard"
@@ -431,6 +431,22 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 		default:
 			m.mu.Unlock()
 			return nil
+		}
+		// Debounce identical trigger notifications independently. A keyboard
+		// hotkey cannot suppress a mouse click, an application-start event
+		// cannot suppress an application-exit event, and separate configured
+		// event triggers retain independent debounce windows.
+		if triggerID != "" {
+			last := m.lastTriggerEvent[triggerID]
+			elapsed := now.Sub(last)
+			if !last.IsZero() && elapsed >= 0 && elapsed < triggerDebounceInterval {
+				m.mu.Unlock()
+				return nil
+			}
+			if m.lastTriggerEvent == nil {
+				m.lastTriggerEvent = make(map[string]time.Time)
+			}
+			m.lastTriggerEvent[triggerID] = now
 		}
 		attribution = normalizePlaybackAttribution(attribution)
 	}
@@ -524,7 +540,6 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 		m.mu.Unlock()
 		return fmt.Errorf("sound %q is unavailable; upload a WAV sound in the dashboard", name)
 	}
-	if triggerID != "" { m.lastTriggerPlayback[triggerID] = now }
 	m.playing = true
 	m.playingSound = name
 	m.scheduledSkipLoggedForCurrentPlayback = false
@@ -549,6 +564,14 @@ func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, 
 			m.lastPlayed = completedAt
 			m.played = append(m.played, completedAt)
 			m.total++
+			// Only a successful playback consumes this trigger's user-facing
+			// cooldown, matching the global cooldown/hourly-counter semantics.
+			if triggerID != "" {
+				if m.lastTriggerPlayback == nil {
+					m.lastTriggerPlayback = make(map[string]time.Time)
+				}
+				m.lastTriggerPlayback[triggerID] = completedAt
+			}
 			m.addPlaybackEventLocked("play", "Playback completed", attribution, name, "completed", "")
 		}
 		m.mu.Unlock()
