@@ -2847,3 +2847,190 @@ func TestTriggerSoundChangeDuringPlaybackAppliesToNextEvent(t *testing.T) {
 		t.Fatalf("player was called %d times, want two sequential sounds", got)
 	}
 }
+
+
+// TestEverySupportedTriggerDefaultsOffAndHonoursMasterDisable audits the
+// complete supported-trigger catalog at the core eligibility boundary.
+func TestEverySupportedTriggerDefaultsOffAndHonoursMasterDisable(t *testing.T) {
+	settings := config.Defaults()
+	tests := []struct {
+		id   string
+		kind string
+		key  string
+		enable func(*config.Settings)
+	}{
+		{id: config.EventTriggerKeyboard, kind: "keyboard", key: "F8",
+			enable: func(s *config.Settings) { s.KeyboardEnabled = true }},
+		{id: config.EventTriggerMouse, kind: "mouse", key: "left",
+			enable: func(s *config.Settings) { s.MouseEnabled = true }},
+		{id: config.EventTriggerWindowsStartup, kind: "event", key: config.EventTriggerWindowsStartup},
+		{id: config.EventTriggerManualLaunch, kind: "event", key: config.EventTriggerManualLaunch},
+		{id: config.EventTriggerUserSignIn, kind: "event", key: config.EventTriggerUserSignIn},
+		{id: config.EventTriggerSessionUnlock, kind: "event", key: config.EventTriggerSessionUnlock},
+		{id: config.EventTriggerSessionLock, kind: "event", key: config.EventTriggerSessionLock},
+		{id: config.EventTriggerSessionEnding, kind: "event", key: config.EventTriggerSessionEnding},
+		{id: config.EventTriggerIdle, kind: "event", key: config.EventTriggerIdle},
+		{id: config.EventTriggerActivityResumed, kind: "event", key: config.EventTriggerActivityResumed},
+		{id: config.EventTriggerApplicationStart, kind: "event", key: config.EventTriggerApplicationStart},
+		{id: config.EventTriggerApplicationExit, kind: "event", key: config.EventTriggerApplicationExit},
+	}
+	if len(settings.EventTriggers) != len(tests) {
+		t.Fatalf("default trigger map has %d entries, expected %d", len(settings.EventTriggers), len(tests))
+	}
+	for _, test := range tests {
+		t.Run(test.id, func(t *testing.T) {
+			if inputTriggerEnabled(settings, test.kind, test.key) {
+				t.Fatal("trigger should be disabled in default settings")
+			}
+			if !settings.EventTriggers[test.id].Enabled && (test.id == config.EventTriggerKeyboard && settings.KeyboardEnabled ||
+				test.id == config.EventTriggerMouse && settings.MouseEnabled) {
+				t.Fatal("typed keyboard/mouse state is inconsistent with its dedicated setting")
+			}
+			enabled := config.Defaults()
+			test.enable(&enabled)
+			if test.kind == "event" {
+				trigger := enabled.EventTriggers[test.id]
+				trigger.Enabled = true
+				enabled.EventTriggers[test.id] = trigger
+			}
+			enabled.MigrateEventTriggers()
+			if !inputTriggerEnabled(enabled, test.kind, test.key) {
+				t.Fatal("explicitly opted-in trigger was not eligible")
+			}
+			enabled.Enabled = false
+			if inputTriggerEnabled(enabled, test.kind, test.key) {
+				t.Fatal("master disable did not override trigger opt-in")
+			}
+		})
+	}
+}
+
+func TestEveryTypedTriggerHasDistinctActivityLabel(t *testing.T) {
+	tests := []struct {
+		id   string
+		want string
+	}{
+		{config.EventTriggerKeyboard, "Keyboard"},
+		{config.EventTriggerMouse, "Mouse"},
+		{config.EventTriggerWindowsStartup, "Windows startup"},
+		{config.EventTriggerManualLaunch, "Manual application launch"},
+		{config.EventTriggerUserSignIn, "Windows user sign-in"},
+		{config.EventTriggerSessionUnlock, "Windows session unlock"},
+		{config.EventTriggerSessionLock, "Windows session lock"},
+		{config.EventTriggerSessionEnding, "Windows session ending"},
+		{config.EventTriggerIdle, "Computer idle"},
+		{config.EventTriggerActivityResumed, "Activity resumed"},
+		{config.EventTriggerApplicationStart, "Selected application started"},
+		{config.EventTriggerApplicationExit, "Selected application exited"},
+	}
+	seen := make(map[string]string, len(tests))
+	for _, test := range tests {
+		got := eventTriggerActivityLabel(test.id)
+		if got != test.want {
+			t.Errorf("eventTriggerActivityLabel(%q)=%q, want %q", test.id, got, test.want)
+		}
+		if previous, exists := seen[got]; exists {
+			t.Errorf("trigger IDs %q and %q share the same Activity label %q", previous, test.id, got)
+		}
+		seen[got] = test.id
+	}
+	if got := eventTriggerActivityLabel("unknown-trigger"); got != "System event" {
+		t.Fatalf("unknown trigger label=%q, want generic safe fallback", got)
+	}
+}
+
+func TestEverySupportedTriggerDispatchesWithExpectedActivityAttribution(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sounds, "default.wav"), []byte("test"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.CooldownSeconds = 0
+	settings.MaxPerHour = 0
+	settings.KeyboardEnabled = true
+	settings.MouseEnabled = true
+	for id, trigger := range settings.EventTriggers {
+		trigger.Enabled = id != config.EventTriggerKeyboard && id != config.EventTriggerMouse
+		settings.EventTriggers[id] = trigger
+	}
+	type triggerCase struct {
+		id     string
+		source string
+		label  string
+		run    func(*Manager) error
+	}
+	tests := []triggerCase{
+		{id: config.EventTriggerKeyboard, source: "keyboard", label: "Keyboard · F8",
+			run: func(m *Manager) error { m.HandleInput("keyboard", "F8", ""); return nil }},
+		{id: config.EventTriggerMouse, source: "mouse", label: "Mouse · left",
+			run: func(m *Manager) error { m.HandleInput("mouse", "left", ""); return nil }},
+		{id: config.EventTriggerWindowsStartup, source: "system", label: "Windows startup",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerWindowsStartup) }},
+		{id: config.EventTriggerManualLaunch, source: "system", label: "Manual application launch",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerManualLaunch) }},
+		{id: config.EventTriggerUserSignIn, source: "system", label: "Windows user sign-in",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerUserSignIn) }},
+		{id: config.EventTriggerSessionUnlock, source: "system", label: "Windows session unlock",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerSessionUnlock) }},
+		{id: config.EventTriggerSessionLock, source: "system", label: "Windows session lock",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerSessionLock) }},
+		{id: config.EventTriggerSessionEnding, source: "system", label: "Windows session ending",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerSessionEnding) }},
+		{id: config.EventTriggerIdle, source: "system", label: "Computer idle",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerIdle) }},
+		{id: config.EventTriggerActivityResumed, source: "system", label: "Activity resumed",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerActivityResumed) }},
+		{id: config.EventTriggerApplicationStart, source: "system", label: "Selected application started",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerApplicationStart) }},
+		{id: config.EventTriggerApplicationExit, source: "system", label: "Selected application exited",
+			run: func(m *Manager) error { return m.HandleEventTrigger(config.EventTriggerApplicationExit) }},
+	}
+
+	manager, err := New(filepath.Join(dir, "settings.json"), sounds, "test", settings, func(string, bool) error {
+		return nil
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	for index, test := range tests {
+		t.Run(test.id, func(t *testing.T) {
+			manager.mu.Lock()
+			delete(manager.lastTriggerEvent, test.id)
+			manager.mu.Unlock()
+			before := manager.State().TotalFarts
+			if err := test.run(manager); err != nil {
+				t.Fatalf("dispatch: %v", err)
+			}
+			deadline := time.Now().Add(time.Second)
+			for manager.State().TotalFarts == before && time.Now().Before(deadline) {
+				time.Sleep(time.Millisecond)
+			}
+			state := manager.State()
+			if state.TotalFarts != before+1 {
+				t.Fatalf("trigger completed %d playbacks (total=%d), want exactly one", state.TotalFarts-before, state.TotalFarts)
+			}
+			found := false
+			for _, event := range state.Events {
+				if event.Result == "completed" && event.Source == test.source && event.Trigger == test.label {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("completed playback Activity lacks expected attribution source=%q trigger=%q: %#v",
+					test.source, test.label, state.Events)
+			}
+		})
+		if index < len(tests)-1 {
+			// The next subtest is an independent trigger; give the worker a
+			// short gap so its reservation and completion are fully settled.
+			time.Sleep(5 * time.Millisecond)
+		}
+	}
+}
