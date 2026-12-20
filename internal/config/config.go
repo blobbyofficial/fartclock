@@ -240,6 +240,17 @@ func (s *Settings) MigrateEventTriggers() {
 		idle.ThresholdSeconds = 300
 		s.EventTriggers[EventTriggerIdle] = idle
 	}
+	// Keyboard and mouse keep their dedicated legacy enable fields because
+	// older dashboard clients still write them. Mirror those authoritative
+	// values into the typed trigger map so exported/saved trigger state never
+	// reports an enabled input trigger as disabled.
+	keyboard := s.EventTriggers[EventTriggerKeyboard]
+	keyboard.Enabled = s.KeyboardEnabled
+	s.EventTriggers[EventTriggerKeyboard] = keyboard
+	mouse := s.EventTriggers[EventTriggerMouse]
+	mouse.Enabled = s.MouseEnabled
+	s.EventTriggers[EventTriggerMouse] = mouse
+
 	if s.StartupTriggerEnabled {
 		value := s.EventTriggers[EventTriggerWindowsStartup]
 		value.Enabled = true
