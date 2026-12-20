@@ -199,3 +199,45 @@ func TestHeartbeatWakeRunsImmediateCheckAfterHostSelection(t *testing.T) {
 		t.Fatal("heartbeat worker did not stop after its context was cancelled")
 	}
 }
+
+
+func TestVillainActivityDisplaysAllPlaybackOutcomes(t *testing.T) {
+	script, err := controllerUI.ReadFile("ui/dashboard.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	styles, err := controllerUI.ReadFile("ui/dashboard.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, expected := range []string{
+		"accepted: 'Accepted'",
+		"started: 'Started'",
+		"completed: 'Completed'",
+		"skipped: 'Skipped'",
+		"blocked: 'Blocked'",
+		"failed: 'Failed'",
+		"event.source",
+		"event.trigger",
+		"event.sound",
+		"event.reason",
+		"event.controllerName",
+	} {
+		if !strings.Contains(string(script), expected) {
+			t.Errorf("Villain Activity renderer is missing %q", expected)
+		}
+	}
+	for _, expected := range []string{
+		".event-result-accepted",
+		".event-result-started",
+		".event-result-completed",
+		".event-result-skipped",
+		".event-result-blocked",
+		".event-result-failed",
+		".event-reason",
+	} {
+		if !strings.Contains(string(styles), expected) {
+			t.Errorf("Villain Activity styling is missing %q", expected)
+		}
+	}
+}
