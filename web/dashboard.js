@@ -246,6 +246,30 @@
     const applicationTriggersEnabled = $('applicationStartTriggerEnabled').checked || $('applicationExitTriggerEnabled').checked;
     $('applicationTriggerApps').disabled = !applicationTriggersEnabled;
     $('applicationTriggerExcludedApps').disabled = !applicationTriggersEnabled;
+
+    // Keep saved overrides visible, but prevent editing sound/cooldown values
+    // for triggers that are currently disabled. Disabled controls remain in
+    // the form so their saved values are still included in the next settings
+    // save and are restored automatically when the trigger is re-enabled.
+    const overrideEnabled = {
+      keyboard: $('keyboardEnabled').checked,
+      mouse: $('mouseEnabled').checked,
+      windowsStartup: $('startupTriggerEnabled').checked,
+      manualLaunch: $('startupTriggerEnabled').checked && $('startupTriggerOnManualLaunch').checked,
+      userSignIn: $('userSignInTriggerEnabled').checked,
+      sessionLock: $('sessionLockTriggerEnabled').checked,
+      sessionUnlock: $('sessionUnlockTriggerEnabled').checked,
+      sessionEnding: $('sessionEndingTriggerEnabled').checked,
+      idle: $('idleTriggerEnabled').checked,
+      activityResumed: $('activityResumedTriggerEnabled').checked,
+      applicationStart: $('applicationStartTriggerEnabled').checked,
+      applicationExit: $('applicationExitTriggerEnabled').checked
+    };
+    document.querySelectorAll('[data-trigger-override]').forEach(row => {
+      const enabled = overrideEnabled[row.dataset.triggerOverride] === true;
+      row.setAttribute('aria-disabled', String(!enabled));
+      row.querySelectorAll('select,input').forEach(control => { control.disabled = !enabled; });
+    });
   }
 
   function renderTriggerOverrides(settings) {
@@ -833,13 +857,12 @@
   $('playButton').addEventListener('click',()=>command('play'));
   $('toggleButton').addEventListener('click',()=>command(state?.enabled?'disable':'enable'));
   document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>{const map={pause15:['pause',{minutes:15}],pause60:['pause',{minutes:60}],resume:['resume',{}]};const [action,extra]=map[el.dataset.action];command(action,extra);}));
-  $('keyboardEnabled').addEventListener('change', updateTriggerControlAvailability);
-  $('mouseEnabled').addEventListener('change', updateTriggerControlAvailability);
-  $('startupTriggerEnabled').addEventListener('change', updateTriggerControlAvailability);
-  $('idleTriggerEnabled').addEventListener('change', updateTriggerControlAvailability);
-  $('activityResumedTriggerEnabled').addEventListener('change', updateTriggerControlAvailability);
-  $('applicationStartTriggerEnabled').addEventListener('change', updateTriggerControlAvailability);
-  $('applicationExitTriggerEnabled').addEventListener('change', updateTriggerControlAvailability);
+  [
+    'keyboardEnabled','mouseEnabled','startupTriggerEnabled','startupTriggerOnManualLaunch',
+    'userSignInTriggerEnabled','sessionLockTriggerEnabled','sessionUnlockTriggerEnabled',
+    'sessionEndingTriggerEnabled','idleTriggerEnabled','activityResumedTriggerEnabled',
+    'applicationStartTriggerEnabled','applicationExitTriggerEnabled'
+  ].forEach(id => $(id).addEventListener('change', updateTriggerControlAvailability));
   $('saveTriggers').addEventListener('click',()=>saveSettings('triggers')); $('saveSchedule').addEventListener('click',()=>saveSettings('schedule')); $('saveEffects').addEventListener('click',()=>saveSettings('effects')); $('saveUpdates').addEventListener('click',()=>saveSettings('updates'));
   $('tintOpacity').addEventListener('input',()=> $('opacityValue').textContent=`${$('tintOpacity').value}%`);
   function uploadSoundFile(file) {
