@@ -165,3 +165,41 @@ func TestShouldTriggerSessionEndingOnlyWhenWindowsConfirmsEnd(t *testing.T) {
 		t.Fatal("confirmed session end should trigger best-effort playback")
 	}
 }
+
+
+func TestShouldWakeSchedulerForClockTimezoneAndResumeMessages(t *testing.T) {
+	tests := []struct {
+		name    string
+		message uint32
+		wparam  uintptr
+		want    bool
+	}{
+		{name: "wall clock changed", message: wmTimeChange, want: true},
+		{name: "system settings or timezone changed", message: wmSettingChange, want: true},
+		{name: "automatic resume", message: wmPowerBroadcast, wparam: pbtApmResumeAutomatic, want: true},
+		{name: "manual resume", message: wmPowerBroadcast, wparam: pbtApmResumeSuspend, want: true},
+		{name: "critical resume", message: wmPowerBroadcast, wparam: pbtApmResumeCritical, want: true},
+		{name: "system entering suspend", message: wmPowerBroadcast, wparam: 0x0004, want: false},
+		{name: "AC power source changed", message: wmPowerBroadcast, wparam: 0x000A, want: false},
+		{name: "unrelated tray message", message: wmCommand, wparam: cmdPlay, want: false},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := shouldWakeSchedulerForWindowsMessage(test.message, test.wparam); got != test.want {
+				t.Fatalf("shouldWakeSchedulerForWindowsMessage(%#x, %#x) = %v, want %v",
+					test.message, test.wparam, got, test.want)
+			}
+		})
+	}
+}
+
+func TestVillainTrayIgnoresHostSchedulerNotifications(t *testing.T) {
+	previous := activeTrayVillain
+	activeTrayVillain = true
+	t.Cleanup(func() { activeTrayVillain = previous })
+	for _, message := range []uint32{wmTimeChange, wmSettingChange, wmPowerBroadcast} {
+		if !shouldWakeSchedulerForWindowsMessage(message, pbtApmResumeAutomatic) {
+			t.Fatalf("shared Windows clock message %#x was not recognised", message)
+		}
+	}
+}
