@@ -48,6 +48,7 @@ func TestVillainDashboardIncludesConnectionAndReconnectionStates(t *testing.T) {
 		"Host offline",
 		"Remote control disabled",
 		"remoteControlDisabled",
+		"latest.connection?.remoteControlDisabled === true",
 		"startControllerStatusRefresh",
 	} {
 		if !strings.Contains(script, expected) {
