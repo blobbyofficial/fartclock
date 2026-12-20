@@ -3,9 +3,11 @@
 **Status:** Active implementation backlog  
 **Active branch:** `development`  
 **Integration PR:** [#16](https://github.com/blobbyofficial/fartclock/pull/16) → `main`  
-**Last consolidated:** 16 December 2026
+**Last consolidated:** 20 December 2026
 
 This is the single consolidated feature-development queue for FartClock. It combines the unfinished product work and proposed features recorded in `MASTER-DEVELOPER-ASSIGNMENT.md`, `MASTER-DEVELOPMENT-STATUS.md`, `PROJECT-READINESS-CHECKLIST.md`, `VILLAIN-APP-ARCHITECTURE.md`, `UI-UX-DESIGN-SYSTEM.md`, and the release documentation. It also makes a small number of directly useful improvements explicit where the existing documents only described them generally.
+
+For the product-level acceptance map split by **Victim**, **Villain** and their shared connection, use the companion [Two-Application Product Completion Checklist](TWO-APP-COMPLETION-CHECKLIST.md). It distinguishes implemented source from outstanding physical QA and release gates.
 
 ## How to use this checklist
 
