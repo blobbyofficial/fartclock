@@ -237,9 +237,13 @@
 
   function renderControllerConnection(status) {
     const previous = controllerConnectionState;
-    if (controllerHasConnectedOnce && previous === 'connected' && status !== 'connected') {
+    if (controllerHasConnectedOnce && previous === 'connected' && status === 'disabled') {
+      toast('The host owner disabled remote control. Your saved pairing is retained.', true);
+    } else if (controllerHasConnectedOnce && previous === 'connected' && status !== 'connected') {
       toast('Connection to the host was lost. Villain is trying to reconnect.', true);
-    } else if (controllerHasConnectedOnce && previous !== 'connected' && status === 'connected') {
+    } else if (controllerHasConnectedOnce && previous === 'disabled' && status === 'connected') {
+      toast('Remote control has been re-enabled on the host.');
+    } else if (controllerHasConnectedOnce && previous !== 'connected' && previous !== 'disabled' && status === 'connected') {
       toast('Connection to the host has been restored.');
     }
     if (status === 'connected') controllerHasConnectedOnce = true;
@@ -248,21 +252,26 @@
       connected: 'Host connected',
       connecting: 'Connecting…',
       reconnecting: 'Reconnecting…',
-      offline: 'Host offline'
+      offline: 'Host offline',
+      disabled: 'Remote control disabled'
     };
     const pill = $('statusPill');
-    pill.classList.toggle('off', status === 'offline');
+    pill.classList.toggle('off', status === 'offline' || status === 'disabled');
     pill.classList.toggle('reconnecting', status === 'connecting' || status === 'reconnecting');
     pill.classList.toggle('connected', status === 'connected');
     pill.innerHTML = `<i aria-hidden="true"></i>${labels[status] || labels.reconnecting}`;
 
     const notice = $('controllerConnectionNotice');
     if (notice) {
-      notice.hidden = !isControllerApp || (status !== 'reconnecting' && status !== 'offline');
-      $('controllerConnectionNoticeTitle').textContent = status === 'offline' ? 'Host is unreachable' : 'Reconnecting to host';
-      $('controllerConnectionNoticeText').textContent = status === 'offline'
-        ? 'Check that the host is running, remote control is enabled and both devices can reach each other on the same trusted network.'
-        : 'The secure connection is temporarily unavailable. Villain will keep retrying automatically.';
+      notice.hidden = !isControllerApp || (status !== 'reconnecting' && status !== 'offline' && status !== 'disabled');
+      $('controllerConnectionNoticeTitle').textContent = status === 'disabled'
+        ? 'Remote control is disabled on the host'
+        : status === 'offline' ? 'Host is unreachable' : 'Reconnecting to host';
+      $('controllerConnectionNoticeText').textContent = status === 'disabled'
+        ? 'The host owner has turned remote control off. Enable it on the Victim computer to restore this connection. Your saved pairing remains on this computer.'
+        : status === 'offline'
+          ? 'Check that the host is running and both devices can reach each other on the same trusted network.'
+          : 'The secure connection is temporarily unavailable. Villain will keep retrying automatically.';
       const retry = $('retryControllerConnection');
       if (retry) {
         retry.disabled = controllerRetryPending;
@@ -320,7 +329,10 @@
           meta.textContent = 'Waiting for the first authenticated host check.';
         }
       }
-      if (connection.connected === true) {
+      if (connection.remoteControlDisabled === true) {
+        renderControllerConnection('disabled');
+        retryDelay = 25000;
+      } else if (connection.connected === true) {
         renderControllerConnection('connected');
         retryDelay = 10000;
       } else {
