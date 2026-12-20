@@ -4,10 +4,10 @@
 
 **Audit date:** 20 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `163e10393932aa8c5ab06e12bacaacaccac709cf` (later development commits are documentation-only)  
+**Audited application-code HEAD:** `9c67bde7366d1602e358db7399b4a69a479c674e` (later development commits are documentation-only)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest CI at the audited application-code HEAD:** Linux push [50629736296](https://github.com/blobbyofficial/fartclock/actions/runs/50629736296), Windows package push [50629736308](https://github.com/blobbyofficial/fartclock/actions/runs/50629736308), Linux PR [50629740578](https://github.com/blobbyofficial/fartclock/actions/runs/50629740578), Windows package PR [50629740674](https://github.com/blobbyofficial/fartclock/actions/runs/50629740674) — all passed on 20 December 2026. Later development commits are documentation-only.  
-**Checklist count at this audit:** 137 completed, 254 open, 391 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
+**Latest CI at the audited application-code HEAD:** Linux push [50630272260](https://github.com/blobbyofficial/fartclock/actions/runs/50630272260), Windows package push [50630272273](https://github.com/blobbyofficial/fartclock/actions/runs/50630272273), Linux PR [50630275966](https://github.com/blobbyofficial/fartclock/actions/runs/50630275966), Windows package PR [50630275963](https://github.com/blobbyofficial/fartclock/actions/runs/50630275963) — all passed on 20 December 2026. Later development commits are documentation-only.  
+**Checklist count at this audit:** 138 completed, 253 open, 391 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
 
 ## How to use this checklist
 
@@ -85,6 +85,15 @@ The following source-level improvements were added on `development`. They have f
 - [x] Host-only device-management and trust-store APIs are not included in Villain's remote API allow-list.
 - [ ] Add an explicit, tested capability matrix for every local and remote API operation so the boundary remains clear as new features are added.
 
+## Implementation batch — 20 December 2026 (queued settings safety)
+
+- Verified that the event's preliminary eligibility snapshot is not trusted for playback: the core rechecks the current master/trigger state and reads the current per-trigger sound while holding the same lock used for the playback reservation.
+- Added ownership boundaries for mutable settings: construction and settings writes take deep copies of trigger maps and application lists; `Settings()` and `State()` return independent copies so callers cannot mutate live settings outside the lock or persistence path.
+- Added regression tests for queued-event disable, queued-event sound-override changes, caller mutation after construction/save, and mutations of settings returned by both accessors.
+- All four Linux/Windows push/PR workflows passed on application-code commit `9c67bde`; hosted checks do not replace real Windows event/session QA.
+
+---
+
 ## 1. Victim — complete host application
 
 ### 1.1 Process, Windows integration and lifecycle
@@ -109,7 +118,7 @@ The following source-level improvements were added on `development`. They have f
 - [x] Prevent overlapping sound playback.
 - [x] Record bounded structured playback Activity with source, trigger, selected sound, outcome and reason.
 - [x] Route every typed trigger through one shared playback-policy path covering master disable, pause, quiet hours, single-instance playback, global limits, trigger cooldown, debounce and sound availability. Keyboard, mouse and OS/application events all reach the locked `playWithPolicy` reservation path; duplicate notifications are debounced per trigger, and per-trigger cooldown starts only after successful playback. Regression tests cover every listed policy gate and audio-failure recovery.
-- [ ] Recheck the latest settings when a queued event is about to reserve playback; do not execute against stale settings.
+- [x] Recheck the latest saved settings when a queued event is about to reserve playback; do not execute against stale settings. Regression tests queue an initially eligible OS event, then verify a saved trigger disable blocks it and a changed per-trigger sound override is used.
 - [ ] Make accepted, started, completed, skipped, blocked and failed outcomes distinct in UI and Activity.
 - [ ] Verify fixed/random scheduling, pause/resume, quiet hours, disable/enable and rapid settings changes under real timer conditions.
 - [ ] Verify timer behaviour after sleep/resume, wall-clock changes, timezone changes and long idle periods.
