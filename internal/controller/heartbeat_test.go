@@ -139,3 +139,62 @@ func TestHeartbeatDistinguishesHostRemoteControlDisabledAndReenabled(t *testing.
 		t.Fatalf("successful heartbeat did not clear the host-disabled state: %#v", connection)
 	}
 }
+
+
+func TestHeartbeatWakeRunsImmediateCheckAfterHostSelection(t *testing.T) {
+	attempted := make(chan struct{}, 1)
+	client := &HostClient{
+		advertisement: discovery.Advertisement{
+			Name: "Test host", TLSName: "fartclock-test.local", HTTPSPort: 47823,
+		},
+		fingerprint: strings.Repeat("A", 64),
+		token:       strings.Repeat("t", 64),
+		httpClient: &http.Client{
+			Transport: heartbeatTestRoundTripper(func(request *http.Request) (*http.Response, error) {
+				select {
+				case attempted <- struct{}{}:
+				default:
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(`{"ok":true,"connected":true}`)),
+					Request:    request,
+				}, nil
+			}),
+		},
+	}
+	app := &Application{vault: NewVault()}
+	local := &LocalServer{app: app, heartbeatWake: make(chan struct{}, 1)}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		local.heartbeatLoop(ctx)
+	}()
+
+	// Let the worker consume its initial empty/unpaired check and enter its
+	// normal timer wait before selecting the saved host.
+	time.Sleep(30 * time.Millisecond)
+	app.mu.Lock()
+	app.selected = client
+	app.selectedAd = discovery.Advertisement{ID: "0123456789abcdef01234567"}
+	app.selectedPaired = true
+	app.mu.Unlock()
+	local.wakeHeartbeat()
+
+	select {
+	case <-attempted:
+	case <-time.After(2 * time.Second):
+		cancel()
+		<-done
+		t.Fatal("selecting a paired host did not trigger an immediate heartbeat")
+	}
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("heartbeat worker did not stop after its context was cancelled")
+	}
+}
