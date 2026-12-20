@@ -4,8 +4,8 @@ import (
 	"context"
 	"os"
 	"strings"
-	"time"
 	"testing"
+	"time"
 
 	"github.com/blobbyofficial/fartclock/internal/config"
 	"github.com/blobbyofficial/fartclock/internal/discovery"
