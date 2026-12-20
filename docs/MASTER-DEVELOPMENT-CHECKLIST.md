@@ -7,7 +7,7 @@
 
 This is the single consolidated feature-development queue for FartClock. It combines the unfinished product work and proposed features recorded in `MASTER-DEVELOPER-ASSIGNMENT.md`, `MASTER-DEVELOPMENT-STATUS.md`, `PROJECT-READINESS-CHECKLIST.md`, `VILLAIN-APP-ARCHITECTURE.md`, `UI-UX-DESIGN-SYSTEM.md`, and the release documentation. It also makes a small number of directly useful improvements explicit where the existing documents only described them generally.
 
-For the product-level acceptance map split by **Victim**, **Villain** and their shared connection, use the companion [Two-Application Product Completion Checklist](TWO-APP-COMPLETION-CHECKLIST.md). It distinguishes implemented source from outstanding physical QA and release gates.
+For the product-level acceptance map split by **Victim**, **Villain** and their shared connection, use the companion [Two-Application Product Completion Checklist](TWO-APP-COMPLETION-CHECKLIST.md). It distinguishes implemented source from outstanding physical QA and release gates. The 20 December implementation batch also completed the protected Villain vault recovery path, saved-host refresh/forget flow, bounded proxied responses and heartbeat freshness UI; see the two-app checklist for the exact scope.
 
 ## How to use this checklist
 
@@ -110,7 +110,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Make interval unit/value visible in the Overview; the summary shows steady or random durations using human-readable units.
 - [x] Explain schedule interval versus manual/input rate limits; global cooldown/hourly limits cover manual and event-triggered playback, while timed playback uses its own interval.
 - [x] Make random minimum/maximum values easy to compare using adjacent Minimum and Maximum controls.
-- [ ] Keep disabled controls visibly disabled and retain their saved selections.
+- [x] Keep disabled controls visibly disabled and retain their saved selections. Victim's per-trigger sound/cooldown overrides now disable with their trigger while preserving saved values; Chromium regression coverage checks the dependent controls.
 - [ ] Explain which trigger caused a playback and why a trigger was blocked.
 
 ### Overview, devices and status
