@@ -97,8 +97,10 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 	rootBody,err:=io.ReadAll(root.Body)
 	if err!=nil{t.Fatal(err)}
 	if !strings.Contains(string(rootBody), "STANDALONE VILLAIN CONTROLLER") ||
-		!strings.Contains(string(rootBody), "/assets/controller-config.js") {
-		t.Fatal("local server did not serve the standalone Villain UI")
+		!strings.Contains(string(rootBody), "/assets/controller-config.js") ||
+		!strings.Contains(string(rootBody), `id="controllerConnectionMeta"`) ||
+		!strings.Contains(string(rootBody), "Forget removes the saved credential") {
+		t.Fatal("local server did not serve the expected standalone Villain UI")
 	}
 	var sessionCookie *http.Cookie
 	for _,cookie:=range root.Cookies(){if cookie.Name==localSessionCookie{sessionCookie=cookie}}
@@ -109,7 +111,10 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 	for _,asset:=range []struct{name,contains string}{
 		{"controller-config.js","FARTCLOCK_ROLE = 'controller'"},
 		{"dashboard.js","/api/local/pair/confirm"},
+		{"dashboard.js","data-controller-forget"},
+		{"dashboard.js","lastSuccessAt"},
 		{"dashboard.css","controller-host-list"},
+		{"dashboard.css","controller-host-actions"},
 		{"icon.svg","<svg"},
 	}{
 		request,err:=http.NewRequest(http.MethodGet,local.URL()+"/assets/"+asset.name,nil)
