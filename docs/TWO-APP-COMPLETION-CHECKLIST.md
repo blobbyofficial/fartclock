@@ -4,10 +4,10 @@
 
 **Audit date:** 20 December 2026  
 **Active development branch:** `development`  
-**Audited development HEAD:** `1e1ffd7bfda07675931c91e3e819e757ee56d737`  
+**Audited application-code HEAD:** `20b6829bc354ee6f158b4986d1d354309eec0ab5` (later development commits are documentation-only)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest CI at the audited HEAD:** Linux push [50175785878](https://github.com/blobbyofficial/fartclock/actions/runs/50175785878), Windows package push [50175785979](https://github.com/blobbyofficial/fartclock/actions/runs/50175785979), Linux PR [50175794339](https://github.com/blobbyofficial/fartclock/actions/runs/50175794339), Windows package PR [50175794397](https://github.com/blobbyofficial/fartclock/actions/runs/50175794397) — all passed on 17 December 2026.  
-**Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
+**Latest CI at the audited application-code HEAD:** Linux push [50628426253](https://github.com/blobbyofficial/fartclock/actions/runs/50628426253), Windows package push [50628426342](https://github.com/blobbyofficial/fartclock/actions/runs/50628426342), Linux PR [50628432439](https://github.com/blobbyofficial/fartclock/actions/runs/50628432439), Windows package PR [50628432302](https://github.com/blobbyofficial/fartclock/actions/runs/50628432302) — all passed on 20 December 2026. The branch has subsequent documentation-only commits.  
+**Checklist count at this audit:** 131 completed, 255 open, 386 total.  **Published release:** `0.1.0-alpha.1` remains the original host-only release. It does not contain the standalone Villain controller. No `alpha.2` candidate is known to have been prepared.
 
 ## How to use this checklist
 
