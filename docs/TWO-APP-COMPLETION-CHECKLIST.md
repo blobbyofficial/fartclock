@@ -32,6 +32,19 @@ The following source-level improvements were added on `development` with focused
 
 ---
 
+## Implementation batch — 20 December 2026 (second batch)
+
+The following source-level improvements were added on `development`. They have focused regression tests; current-head hosted CI and physical Windows/two-PC QA must still be recorded separately.
+
+- [x] Clear process-local live-session state immediately when host remote control is disabled, one controller is revoked or logs out, all controllers are revoked, or the trust store is reset. Preserve unrelated controllers' live state when a single controller is removed.
+- [x] Prune orphaned heartbeat entries when expired credentials are removed, and ensure the host never reports a controller connected while remote control, trust-store integrity or the HTTPS identity is unavailable.
+- [x] Reject zero, stale or implausibly future heartbeat timestamps rather than allowing them to create or preserve a live session.
+- [x] Distinguish a host-owner-disabled remote-control state from a network outage in Villain. Keep the saved pairing intact while disabled and return to Connected after the host owner re-enables access.
+- [x] Back off failed process-owned heartbeat attempts with a bounded 10/15/20/25-second retry cadence, retaining the normal 10-second healthy cadence and remaining within the host's 30-second live-session expiry window.
+- [x] Add regression coverage for trust changes, logout, expiry, heartbeat timestamp validation, disabled/re-enabled remote access and retry-delay bounds. Hosted verification and physical network checks remain separate acceptance gates.
+
+---
+
 ## 0. Product definition and boundaries
 
 ### Product split
@@ -285,9 +298,9 @@ The following source-level improvements were added on `development` with focused
 - [x] Provide an immediate retry action and transition-based connection notifications in the current development UI.
 - [ ] Verify the 10-second heartbeat cadence and 30-second expiry against real network interruptions.
 - [ ] Test host sleep/resume, Villain sleep/resume, Wi-Fi changes, Ethernet unplug/replug, DHCP address changes and firewall changes.
-- [ ] Verify revoked or disabled controllers are shown offline immediately.
+- [x] Verify revoked or disabled controllers are shown offline immediately at the source level: host live-heartbeat state is cleared on revocation, logout, revoke-all, trust reset and remote-control disable. Physical multi-controller timing remains a separate QA check.
 - [x] Back off Villain's browser-side connection-status polling during prolonged outages while leaving the app-owned authenticated heartbeat worker independent of the browser. Add privacy-safe last-attempt and last-success timestamps to controller status and display the age of the last successful secure host check.
-- [ ] Ensure retries are bounded, quiet and do not create credential loops or excessive network traffic.
+- [x] Bound process-owned heartbeat retries: healthy cadence remains 10 seconds and failed attempts back off to 15/20/25 seconds maximum. Confirm network-volume and reconnection behaviour on physical Windows networks before release.
 - [ ] Ensure browser closure does not stop the heartbeat worker.
 - [ ] Ensure Villain exit stops the heartbeat and Victim clears live status after expiry.
 - [ ] Test multiple simultaneous Villain controllers and ensure each has an independent live state.
