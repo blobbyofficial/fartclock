@@ -668,11 +668,17 @@ async function main() {
   await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
     document.querySelector('#startupStatus')?.textContent.includes('Enabled'));
   assert.equal(startupEnabled, true, 'dashboard must persist enabling automatic startup');
+  await page.locator('.nav-item[data-view="overview"]').click();
+  assert.equal(await page.locator('#onboardingDefaultStartup').innerText(), 'On — launches at sign-in',
+    'the first-run summary must reflect an explicitly enabled startup preference');
+  await page.locator('.nav-item[data-view="startup"]').click();
   await startupSwitch.click();
   await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
     document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
   assert.equal(startupEnabled, false, 'dashboard must persist disabling automatic startup');
   await page.locator('.nav-item[data-view="overview"]').click();
+  assert.equal(await page.locator('#onboardingDefaultStartup').innerText(), 'Off — manual launch only',
+    'the first-run summary must reflect a disabled startup preference');
 
   const playButton = page.locator('#playButton');
   const playLabel = page.locator('#playButtonLabel');
