@@ -74,7 +74,7 @@ const settings = {
     sessionLock: {enabled: false, sound: '', cooldownSeconds: 0},
     sessionUnlock: {enabled: false, sound: '', cooldownSeconds: 0},
     sessionEnding: {enabled: false, sound: '', cooldownSeconds: 0},
-    idle: {enabled: false, sound: '', cooldownSeconds: 30, thresholdSeconds: 300},
+    idle: {enabled: false, sound: '', cooldownSeconds: 0, thresholdSeconds: 300},
     activityResumed: {enabled: false, sound: '', cooldownSeconds: 0},
     applicationStart: {enabled: false, sound: '', cooldownSeconds: 0},
     applicationExit: {enabled: false, sound: '', cooldownSeconds: 0}
@@ -88,7 +88,7 @@ const settings = {
   intervalMinMilliseconds: 1200000,
   intervalMaxMilliseconds: 3600000,
   maxPerHour: 8,
-  cooldownSeconds: 0,
+  cooldownSeconds: 30,
   quietHoursEnabled: false,
   quietStart: '22:00',
   quietEnd: '08:00',
