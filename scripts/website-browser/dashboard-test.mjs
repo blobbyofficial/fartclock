@@ -69,7 +69,7 @@ const settings = {
     keyboard: {enabled: false, sound: 'saved-key.wav', cooldownSeconds: 12},
     mouse: {enabled: false, sound: '', cooldownSeconds: 0},
     windowsStartup: {enabled: false, sound: '', cooldownSeconds: 0},
-    manualLaunch: {enabled: false, sound: '', cooldownSeconds: 0},
+    manualLaunch: {enabled: true, sound: 'saved-manual.wav', cooldownSeconds: 20},
     userSignIn: {enabled: false, sound: '', cooldownSeconds: 0},
     sessionLock: {enabled: false, sound: '', cooldownSeconds: 0},
     sessionUnlock: {enabled: false, sound: '', cooldownSeconds: 0},
