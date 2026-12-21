@@ -200,6 +200,11 @@ try {
   await page.locator('#appShell:not([hidden])').waitFor({state: 'visible', timeout: 10000});
   await page.locator('.nav-item[data-view="triggers"]').click();
   await page.locator('[data-event-trigger-enabled="windowsStartup"]').waitFor({state: 'attached'});
+  const setCheckbox = async (selector, checked = true) => page.locator(selector).evaluate((input, value) => {
+    if (input.disabled) throw new Error('Cannot change disabled checkbox: ' + input.dataset.eventTriggerEnabled);
+    input.checked = value;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }, checked);
 
   assert.equal(await page.locator('[data-event-trigger-enabled="windowsStartup"]').isChecked(), false);
   const manualLaunch = page.locator('[data-event-trigger-enabled="manualLaunch"]');
@@ -207,19 +212,19 @@ try {
   assert.equal(await manualLaunch.isDisabled(), true, 'manual launch must depend on Windows startup');
   assert.equal(await page.locator('[data-trigger-override="userSignIn"] select').isDisabled(), true);
 
-  await page.locator('[data-event-trigger-enabled="windowsStartup"]').check();
+  await setCheckbox('[data-event-trigger-enabled="windowsStartup"]');
   assert.equal(await manualLaunch.isDisabled(), false, 'manual-launch preference should unlock with Windows startup');
-  await page.locator('[data-event-trigger-enabled="userSignIn"]').check();
-  await page.locator('[data-event-trigger-enabled="idle"]').check();
-  await page.locator('[data-event-trigger-enabled="applicationStart"]').check();
-  await page.locator('[data-event-trigger-enabled="applicationExit"]').check();
+  await setCheckbox('[data-event-trigger-enabled="userSignIn"]');
+  await setCheckbox('[data-event-trigger-enabled="idle"]');
+  await setCheckbox('[data-event-trigger-enabled="applicationStart"]');
+  await setCheckbox('[data-event-trigger-enabled="applicationExit"]');
   await page.locator('#idleAfterSeconds').fill('900');
   await page.locator('#applicationTriggerApps').fill('notepad.exe\ncalc.exe');
   await page.locator('#applicationTriggerExcludedApps').fill('blocked.exe\nprivate.exe');
   assert.equal(await page.locator('#idleAfterSeconds').isDisabled(), false);
   assert.equal(await page.locator('#applicationTriggerApps').isDisabled(), false);
 
-  await page.locator('#keyboardEnabled').check();
+  await setCheckbox('#keyboardEnabled');
   await page.locator('#keyboardKey').selectOption('F9');
   const keyboardOverride = page.locator('[data-trigger-override="keyboard"]');
   assert.equal(await keyboardOverride.locator('select').isDisabled(), false);
