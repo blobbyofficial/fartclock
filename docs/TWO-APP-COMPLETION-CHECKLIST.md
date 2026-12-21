@@ -7,7 +7,7 @@
 **Audited application-code HEAD:** `454c01b70b441e809ae17211af88ab71b92c4905` (PR #19 squash merge into `development`; PR-head Linux and Windows CI passed)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #19 Linux CI [50788341975](https://github.com/blobbyofficial/fartclock/actions/runs/50788341975) and Windows package CI [50788342077](https://github.com/blobbyofficial/fartclock/actions/runs/50788342077) — both passed on 21 December 2026 on PR head `406a6616654db2f58e852a9fddb5a0a54774cab0`, which was subsequently squash-merged as `454c01b`.  
-**Checklist count at this audit:** 0 completed, 0 open, 0 total.
+**Checklist count at this audit:** 173 completed, 245 open, 418 total.
 
 ## How to use this checklist
 
