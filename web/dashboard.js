@@ -399,6 +399,9 @@
     const cooldown = Number(settings.cooldownSeconds || 0) > 0
       ? `${Number(settings.cooldownSeconds)}-second global cooldown for manual and event sounds`
       : 'no global manual/event cooldown';
+    const quietHours = settings.quietHoursEnabled === true
+      ? `On — ${settings.quietStart || '22:00'} to ${settings.quietEnd || '08:00'}`
+      : 'Off — no quiet-hours suppression';
     const effects = [
       settings.tintEnabled === true
         ? `screen tint on (${Number(settings.tintOpacity || 0)}% opacity during playback)`
@@ -416,6 +419,7 @@
       ? 'None enabled — all 12 are off'
       : `${enabledTriggers} of 12 enabled`;
     $('onboardingDefaultLimits').textContent = `${hourlyLimit}; ${cooldown}`;
+    $('onboardingDefaultQuietHours').textContent = quietHours;
     $('onboardingDefaultEffects').textContent = effects;
   }
 
