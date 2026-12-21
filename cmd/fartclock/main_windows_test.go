@@ -20,13 +20,13 @@ func TestDashboardURLsKeepHostLocalAndAdvertisedDestinationsSeparate(t *testing.
 			port:       47821,
 			dashboard:  "http://127.0.0.1:47821/",
 			advertised: "http://fartclock-abc123.local:47821",
-			hostOnly:   "http://localhost:47821/",
+			hostOnly:   "http://localhost:47821/?view=devices",
 		},
 		{
 			port:       49152,
 			dashboard:  "http://127.0.0.1:49152/",
 			advertised: "http://fartclock-abc123.local:49152",
-			hostOnly:   "http://localhost:49152/",
+			hostOnly:   "http://localhost:49152/?view=devices",
 		},
 	}
 	for _, tt := range tests {
