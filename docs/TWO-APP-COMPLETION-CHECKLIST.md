@@ -4,10 +4,10 @@
 
 **Audit date:** 21 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `f855600ceea356f6fe2fdd47f7046a0abf379bd8` (PRs #19, #20, #22 and #24 merged into `development`; API capability boundaries, Villain trigger parity, onboarding/help and non-blocking best-effort shutdown checks passed)  
+**Audited application-code HEAD:** `d79ce7dfb31a7c2cbfc033dbe5a8c3f1b02cb829` (PRs #19, #20, #22, #24 and #26 merged into `development`; API capability boundaries, Villain trigger parity, onboarding/help, non-blocking shutdown and explicit first-run configuration are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest audited CI:** PR #24 Linux CI [50796197260](https://github.com/blobbyofficial/fartclock/actions/runs/50796197260) and Windows package CI [50796197192](https://github.com/blobbyofficial/fartclock/actions/runs/50796197192) — both passed on PR head `415baa08564e2a70cf7e98871717eb89082bfbde`, subsequently squash-merged as `f855600`. PRs #19, #20 and #22 Linux/Windows checks also passed before integration.  
-**Checklist count at this audit:** 188 completed, 241 open, 429 total (excluding the two checkbox examples in this legend).
+**Latest audited CI:** PR #26 Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) — both passed on PR head `037b18c17b039c81b78577e35b1852a76f516364`, subsequently squash-merged as `d79ce7d`. PRs #19, #20, #22 and #24 Linux/Windows checks also passed before integration.  
+**Checklist count at this audit:** 196 completed, 240 open, 436 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -100,6 +100,19 @@ The shutdown/logoff acceptance item has been verified and closed in source and a
 
 This does not close the separate physical QA tasks for real Windows sign-out, shutdown and restart on supported hardware.
 
+---
+
+## Implementation batch — 21 December 2026 (explicit first-run configuration)
+
+- [x] Show a live summary of the actual saved master enablement, schedule interval, selected sound, Windows startup preference, active event-trigger count, global limits, quiet-hours state and visual/audio effects.
+- [x] Add direct first-run review navigation for Schedule, Sound Library, Triggers, Startup and Screen & audio. Verify navigation does not issue a settings write or dismiss the welcome panel.
+- [x] Make completion say **Keep these settings** and skipping say **Skip guide (keep current settings)**; the guide does not change settings unless the user explicitly edits them in a settings page.
+- [x] Make a clean install opt out of Windows automatic startup by default; keep upgrade initialization sourced from the existing Run-key value.
+- [x] Extend installer/browser regression coverage for fresh-install auto-start off, explicit opt-in, preference preservation through failed/successful upgrade and repair, live startup summary, default values, review routes and no-save navigation.
+- [x] Synchronize canonical and embedded Victim dashboard HTML, CSS and JavaScript; update README with the fresh-install defaults and review flow.
+- [x] PR #26 merged into `development` as `d79ce7d`; Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) passed.
+
+Physical fresh-account installation and first-run walkthrough on supported Windows versions remains a manual QA task; the installer workflow is automated Windows CI, not a substitute for owner-operated acceptance testing.
 ---
 
 ## 0. Product definition and boundaries
@@ -265,7 +278,7 @@ This does not close the separate physical QA tasks for real Windows sign-out, sh
 - [x] Provide Overview, Triggers, Schedule, Sound Library, Screen & audio, Updates, Activity and host-only device-management views.
 - [x] Provide a non-blocking first-run welcome panel and explain the tray/dashboard model.
 - [x] Explain the local-host dashboard and secure Villain pairing at a basic level.
-- [ ] Make first-run configuration deliberate: explain and let users review startup, schedule, sound and optional triggers without enabling surprising behaviour.
+- [x] Make first-run configuration deliberate: explain and let users review startup, schedule, sound and optional triggers without enabling surprising behaviour. PR [#26](https://github.com/blobbyofficial/fartclock/pull/26) adds a live saved-settings summary, direct review routes, explicit keep/skip wording and no-save-on-navigation browser coverage. New installers leave Windows auto-start off until the user opts in; the installer smoke test checks this default and verifies enabled/disabled preferences survive upgrade and repair. Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) passed.
 - [ ] Verify every page has loading, empty, success, warning, disabled and error states.
 - [ ] Explain which settings apply locally and which may be changed by a paired controller.
 - [ ] Make reset, revoke, clear-history and destructive sound actions explicit, confirmed and recoverable where possible.
