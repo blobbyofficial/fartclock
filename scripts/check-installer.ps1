@@ -82,9 +82,9 @@ if ($code -notmatch 'CreateInputOptionPage\(wpSelectComponents' -or
     $code -notmatch 'RegValueExists\(HKCU,\s*StartupRunKey,\s*''FartClock''\)') {
     throw 'Installer must provide a startup options page that preserves the existing per-user preference on upgrades.'
 }
-if ($code -notmatch 'StartupOptionsPage\.Values\[0\]\s*:=\s*True' -or
+if ($code -notmatch 'StartupOptionsPage\.Values\[0\]\s*:=\s*False' -or
     $code -notmatch 'RegWriteStringValue\(HKCU,\s*StartupRunKey,\s*''FartClock''') {
-    throw 'New installations must default to startup enabled and save the selected Run entry.'
+    throw 'New installations must default to startup disabled; the selected opt-in must still write the per-user Run entry.'
 }
 if ($code -notmatch 'RegDeleteValue\(HKCU,\s*StartupRunKey,\s*''FartClock''\)' -or
     $code -notmatch 'CurUninstallStepChanged\(CurUninstallStep: TUninstallStep\)') {

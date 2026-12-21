@@ -82,25 +82,25 @@ const settings = {
   triggerScope: 'global',
   allowedApps: [],
   excludedApps: [],
-  hourlyEnabled: false,
+  hourlyEnabled: true,
   intervalMilliseconds: 3600000,
   randomInterval: false,
-  intervalMinMilliseconds: 1800000,
+  intervalMinMilliseconds: 1200000,
   intervalMaxMilliseconds: 3600000,
-  maxPerHour: 0,
-  cooldownSeconds: 0,
+  maxPerHour: 8,
+  cooldownSeconds: 30,
   quietHoursEnabled: false,
   quietStart: '22:00',
   quietEnd: '08:00',
-  tintEnabled: false,
-  tintColour: '#775533',
-  tintOpacity: 25,
-  tintFadeInMs: 250,
-  tintFadeOutMs: 250,
-  tintMonitor: 'primary',
-  volumeProtection: false,
+  tintEnabled: true,
+  tintColour: '#5b321d',
+  tintOpacity: 9,
+  tintFadeInMs: 100,
+  tintFadeOutMs: 1200,
+  tintMonitor: 'all',
+  volumeProtection: true,
   updateMode: 'manual',
-  updateChannel: 'preview',
+  updateChannel: 'stable',
   currentSound: 'default.wav'
 };
 const state = {
@@ -118,7 +118,8 @@ const state = {
 };
 
 let playRequests = 0;
-let startupEnabled = true;
+let settingsWriteRequests = 0;
+let startupEnabled = false;
 let diagnosticsExportRequests = 0;
 let activityClearRequests = 0;
   let hostDeviceRequests = 0;
@@ -166,6 +167,10 @@ async function main() {
   browser = await chromium.launch({ headless: true, args: ['--host-resolver-rules=MAP fartclock-remote.test 127.0.0.1'] });
   const context = await browser.newContext();
   const page = await context.newPage();
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (request.method() === 'POST' && url.pathname === '/api/settings') settingsWriteRequests += 1;
+  });
   page.on('pageerror', error => diagnostics.push('pageerror: ' + error.message));
   page.on('console', message => {
     if (message.type() !== 'error') return;
@@ -409,6 +414,31 @@ async function main() {
   assert.equal(await onboardingGuide.evaluate(element => element.open), true,
     'the first-run event help should expand from its visible summary');
   const onboardingHelp = await onboardingGuide.innerText();
+  await page.waitForFunction(() => document.querySelector('#onboardingDefaultStartup')?.textContent.includes('Off'));
+  assert.equal(await page.locator('#onboardingDefaultPlayback').innerText(), 'Enabled');
+  assert.equal(await page.locator('#onboardingDefaultSchedule').innerText(), 'On — every 1 hour');
+  assert.equal(await page.locator('#onboardingDefaultSound').innerText(), 'default.wav');
+  assert.equal(await page.locator('#onboardingDefaultStartup').innerText(), 'Off — manual launch only');
+  assert.equal(await page.locator('#onboardingDefaultTriggers').innerText(), 'None enabled — all 12 are off');
+  assert.match(await page.locator('#onboardingDefaultLimits').innerText(), /up to 8 per hour/i);
+  assert.match(await page.locator('#onboardingDefaultLimits').innerText(), /30-second global cooldown/i);
+  assert.equal(await page.locator('#onboardingDefaultQuietHours').innerText(), 'Off — no quiet-hours suppression');
+  assert.match(await page.locator('#onboardingDefaultEffects').innerText(), /screen tint on \(9% opacity during playback\)/i);
+  assert.match(await page.locator('#onboardingDefaultEffects').innerText(), /volume protection on/i);
+
+  // Review actions navigate to their existing settings views without changing
+  // the settings or dismissing the first-run card.
+  const settingsWritesBeforeReview = settingsWriteRequests;
+  for (const view of ['schedule', 'sounds', 'triggers', 'startup', 'effects']) {
+    await page.locator('[data-onboarding-review="' + view + '"]').click();
+    assert.equal(await page.locator('#view-' + view).evaluate(element => element.classList.contains('active')), true);
+    await page.locator('.nav-item[data-view="overview"]').click();
+    assert.equal(await page.locator('#onboardingCard').isVisible(), true);
+  }
+  assert.equal(settingsWriteRequests, settingsWritesBeforeReview,
+    'opening a review page must not silently save or change settings');
+  assert.match(await page.locator('#finishOnboarding').innerText(), /keep these settings/i);
+  assert.match(await page.locator('#skipOnboarding').innerText(), /keep current settings/i);
   assert.match(onboardingHelp, /Start with Windows/i);
   assert.match(onboardingHelp, /The Grand Entrance/i);
   assert.match(onboardingHelp, /The Main Character Arrives/i);
@@ -631,18 +661,24 @@ async function main() {
   await page.locator('.nav-item[data-view="startup"]').click();
   const startupToggle = page.locator('#startupEnabled');
   const startupSwitch = page.locator('label.switch:has(#startupEnabled)');
-  await page.waitForFunction(() => document.querySelector('#startupStatus')?.textContent.includes('Enabled'));
+  await page.waitForFunction(() => document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
   await startupSwitch.waitFor({ state: 'visible' });
-  assert.equal(await startupToggle.isChecked(), true, 'startup page must show the initial Windows preference');
-  await startupSwitch.click();
-  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
-    document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
-  assert.equal(startupEnabled, false, 'dashboard must persist disabling automatic startup');
+  assert.equal(await startupToggle.isChecked(), false, 'fresh-install fixture must default to no automatic Windows launch');
   await startupSwitch.click();
   await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
     document.querySelector('#startupStatus')?.textContent.includes('Enabled'));
   assert.equal(startupEnabled, true, 'dashboard must persist enabling automatic startup');
   await page.locator('.nav-item[data-view="overview"]').click();
+  assert.equal(await page.locator('#onboardingDefaultStartup').innerText(), 'On — launches at sign-in',
+    'the first-run summary must reflect an explicitly enabled startup preference');
+  await page.locator('.nav-item[data-view="startup"]').click();
+  await startupSwitch.click();
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
+    document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
+  assert.equal(startupEnabled, false, 'dashboard must persist disabling automatic startup');
+  await page.locator('.nav-item[data-view="overview"]').click();
+  assert.equal(await page.locator('#onboardingDefaultStartup').innerText(), 'Off — manual launch only',
+    'the first-run summary must reflect a disabled startup preference');
 
   const playButton = page.locator('#playButton');
   const playLabel = page.locator('#playButtonLabel');
