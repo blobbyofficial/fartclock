@@ -422,6 +422,7 @@ async function main() {
   assert.equal(await page.locator('#onboardingDefaultTriggers').innerText(), 'None enabled — all 12 are off');
   assert.match(await page.locator('#onboardingDefaultLimits').innerText(), /up to 8 per hour/i);
   assert.match(await page.locator('#onboardingDefaultLimits').innerText(), /30-second global cooldown/i);
+  assert.equal(await page.locator('#onboardingDefaultQuietHours').innerText(), 'Off — no quiet-hours suppression');
   assert.match(await page.locator('#onboardingDefaultEffects').innerText(), /screen tint on \(9% opacity during playback\)/i);
   assert.match(await page.locator('#onboardingDefaultEffects').innerText(), /volume protection on/i);
 
