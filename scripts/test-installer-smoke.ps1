@@ -137,7 +137,8 @@ try {
     Write-Host 'Fresh-install startup default passed: automatic Windows launch is off until the user opts in.' -ForegroundColor Green
 
     # Simulate the user explicitly enabling Start with Windows in Startup
-    # settings. The failed-upgrade rollback test below must preserve this choice.
+    # settings. The failed and successful upgrade tests must preserve this choice.
+    New-Item -Path $runKeyPath -Force | Out-Null
     $runCommand = '"' + $hostExe + '" --background'
     New-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -Value $runCommand -PropertyType String -Force | Out-Null
 
@@ -247,6 +248,18 @@ try {
         throw 'A failed upgrade restored the host but left its temporary rollback backup behind.'
     }
     Write-Host 'Rollback probe passed: failed upgrade restored the previous host, legacy files, startup preference and user data.' -ForegroundColor Green
+
+    # A successful repair/upgrade must also preserve an explicitly enabled
+    # startup preference, not merely preserve the disabled case tested below.
+    $startupBeforeEnabledUpgrade = [string](Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop).$runValueName
+    $enabledUpgradeProcess = Start-Process -FilePath $resolvedSetup -ArgumentList ($setupArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
+    if ($enabledUpgradeProcess.ExitCode -ne 0) {
+        throw "Victim Setup upgrade with startup enabled returned exit code $($enabledUpgradeProcess.ExitCode)."
+    }
+    $startupAfterEnabledUpgrade = [string](Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop).$runValueName
+    if ($startupAfterEnabledUpgrade -ne $startupBeforeEnabledUpgrade) {
+        throw 'A successful upgrade changed the explicitly enabled Windows startup preference.'
+    }
 
     # Simulate a hard interruption after an executable swap: leave the
     # previous host in the recovery slot and a different binary at FartClock.exe.
