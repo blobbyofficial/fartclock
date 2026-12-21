@@ -4,10 +4,10 @@
 
 **Audit date:** 21 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `d47dc3f5f2f880a86004aa441bbfad3e1cfcd762` (PR #19 API capability matrix and PR #20 Villain trigger parity merged into `development`; both PR heads passed Linux and Windows CI)  
+**Audited application-code HEAD:** `f517c40da0ff6b106a3cf2f3104bbbb883805314` (PR #19 API capability matrix, PR #20 Villain trigger parity and PR #22 trigger onboarding/help merged into `development`; Linux and Windows CI passed)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest audited CI:** PR #20 Linux CI [50790697817](https://github.com/blobbyofficial/fartclock/actions/runs/50790697817) and Windows package CI [50790697781](https://github.com/blobbyofficial/fartclock/actions/runs/50790697781) — both passed on PR head `acc88bee02a6ea1017097660c84d9c9ee5d2f6d6`, subsequently squash-merged as `d47dc3f`. PR #19 Linux/Windows checks also passed before its integration.  
-**Checklist count at this audit:** 179 completed, 245 open, 424 total.
+**Latest audited CI:** PR #22 Linux CI [50794103390](https://github.com/blobbyofficial/fartclock/actions/runs/50794103390) and Windows package CI [50794103373](https://github.com/blobbyofficial/fartclock/actions/runs/50794103373) — both passed on PR head `b26b2d6ff16baff664e867c4e5bbb86845c39507`, subsequently squash-merged as `f517c40`. PR #19 and #20 Linux/Windows checks also passed before integration.  
+**Checklist count at this audit:** 187 completed, 242 open, 429 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -69,6 +69,21 @@ The following source-level improvements were added on `development`. They have f
 - [x] Linux and Windows package CI passed on PR #20, including the new Chromium test, Go unit tests, race detector, Windows-aware vet, application builds, installer lifecycle, alpha.1 upgrade checks, packages and checksums.
 
 Physical paired-PC verification of every new controller control remains open in the manual QA sections below.
+
+---
+
+
+## Implementation batch — 21 December 2026 (Windows event-trigger onboarding and help)
+
+- [x] Explain automatic Windows startup separately from trigger settings: Start with Windows launches the process, The Grand Entrance is the startup event, The Main Character Arrives is a separate sign-in event on the same Windows-started launch, and manual launch is independent. Enabling both automatic-start and sign-in triggers intentionally allows both sounds.
+- [x] Explain WTS session lock/unlock events and their limits; explain idle/activity-resumed events using Windows' aggregate last-input timestamp, five-minute default and 30-second-to-24-hour range; explain selected executable start/exit monitoring, exclusions and privacy boundaries.
+- [x] State that session-ending playback is best-effort after Windows confirms the session is ending, can be cut short, and never delays sign-out, shutdown or restart.
+- [x] Add an expandable explanation to Victim first-run onboarding, a linked detailed guide at `docs/WINDOWS-EVENT-TRIGGER-GUIDE.md`, and a README summary.
+- [x] Fix host-local dashboard landing: the normal dashboard URL opens Overview so the first-run guide is visible; the tray's Manage devices command uses the explicit local `?view=devices` URL. Add Windows URL helper tests, a Go embedded dashboard assertion and Chromium tests for both navigation paths and the onboarding content.
+- [x] Keep canonical and embedded Victim HTML, CSS and JavaScript in byte-for-byte parity.
+- [x] PR #22 merged into `development` as `f517c40`; Linux CI [50794103390](https://github.com/blobbyofficial/fartclock/actions/runs/50794103390) and Windows package CI [50794103373](https://github.com/blobbyofficial/fartclock/actions/runs/50794103373) passed.
+
+Physical two-PC, Windows session, sleep/resume, shutdown and accessibility checks remain open in the manual QA sections. The separate shutdown/logoff acceptance item remains open for its own audit.
 
 ---
 
@@ -203,7 +218,7 @@ Physical paired-PC verification of every new controller control remains open in 
 - [x] Make disabled controls visibly disabled while retaining saved selections; verify dependencies do not accidentally enable unrelated controls. The Victim dashboard disables per-trigger sound/cooldown overrides when their trigger is off, including the manual-launch dependency; Chromium regression coverage preserves saved values.
 - [x] Add automated default-off, migration, invalid-value, debounce, cooldown, settings-change and event-attribution tests for every trigger. Config and core matrices cover all supported IDs, partial-file migration, unsafe overrides, queued and active playback changes, and distinct labels. All four push/PR CI workflows pass.
 - [x] Verify event attribution explains which trigger fired and why playback was blocked or skipped. Every typed trigger has a distinct Activity label; structured Activity rows show source, trigger, outcome and the reason supplied for policy blocks/skips.
-- [ ] Explain the limitations of startup, sign-in, lock/unlock, idle and shutdown triggers during onboarding and in help.
+- [x] Explain the limitations of startup, sign-in, lock/unlock, idle and shutdown triggers during onboarding and in help. PR [#22](https://github.com/blobbyofficial/fartclock/pull/22) adds the Victim onboarding disclosure, README summary and `docs/WINDOWS-EVENT-TRIGGER-GUIDE.md`; it also fixes host-local first-run navigation so Overview opens by default and tray Manage devices explicitly opens the host-only Devices view. Linux and Windows CI passed.
 - [ ] Keep shutdown/logoff playback explicitly best-effort; never delay Windows shutdown or promise the sound will finish.
 
 ## Implementation batch — 20 December 2026 (complete typed-trigger configuration audit)
@@ -532,7 +547,7 @@ Physical paired-PC verification of every new controller control remains open in 
 - [ ] Document the separate responsibilities and install/run requirements of Victim and Villain.
 - [ ] Document the HTTP dashboard port, HTTPS controller API port, UDP discovery port and firewall requirements.
 - [ ] Document pairing, verification-code matching, host approval, certificate changes, disconnect, logout and revocation.
-- [ ] Document trigger behaviour, defaults, privacy limits and shutdown/logoff limitations.
+- [x] Document trigger behaviour, defaults, privacy limits and shutdown/logoff limitations. See [Windows and application event trigger guide](WINDOWS-EVENT-TRIGGER-GUIDE.md), README's event-trigger section and the expandable first-run onboarding guide. Shutdown/logoff is documented as best-effort and never delaying Windows.
 - [ ] Document sound-library limits, storage paths, preservation and cleanup.
 - [ ] Document Villain's browser-based loopback UI and clarify that it is not the Victim dashboard.
 - [ ] Document the Villain ZIP/installer choice and safe removal/reinstallation.
