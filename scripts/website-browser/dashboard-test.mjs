@@ -387,6 +387,9 @@ async function main() {
       const card = document.querySelector('#onboardingCard');
       return card && !card.hidden;
     }, null, {timeout: 10000});
+  assert.equal(await page.locator('#view-overview').evaluate(element => element.classList.contains('active')), true,
+    'the normal host dashboard URL should open Overview rather than Devices');
+
   } catch (error) {
     const debug = await page.evaluate(() => ({
       onboardingHidden: document.querySelector('#onboardingCard')?.hidden,
@@ -1177,6 +1180,15 @@ async function main() {
 
   // A paired controller uses a different hostname and must never call the
   // host-only device-management API, even though the host metadata is visible.
+  const devicesPage = await context.newPage();
+  await devicesPage.goto(baseUrl + '?view=devices', {waitUntil: 'load'});
+  await devicesPage.waitForFunction(() =>
+    document.querySelector('.nav-item[data-view="devices"]')?.classList.contains('active')
+  );
+  assert.equal(await devicesPage.locator('#view-overview').evaluate(element => element.classList.contains('active')), false,
+    'the explicit tray Devices URL should not open the Overview view');
+  await devicesPage.close();
+
   const hostDeviceRequestsBeforeRemote = hostDeviceRequests;
   const remotePage = await context.newPage();
   remotePage.on('pageerror', error => diagnostics.push('remote pageerror: ' + error.message));
