@@ -435,6 +435,7 @@ async function main() {
       headingsAreSemantic: [...section.querySelectorAll('.trigger-category-heading')]
         .every(element => element.getAttribute('role') === 'heading' && element.getAttribute('aria-level') === '3'),
       sessionEndingCardContainsSystemHeading: Boolean(sessionEndingCard?.contains(systemHeading)),
+      sessionEndingCopy: sessionEndingCard?.textContent.replace(/\s+/g, ' ').trim() ?? '',
       idleCardIsDirectGridItem: idleCard?.parentElement?.classList.contains('settings-grid') ?? false,
       resumedCardIsDirectGridItem: resumedCard?.parentElement?.classList.contains('settings-grid') ?? false,
       globalRateLimitHelp: document.querySelector('#maxPerHour')?.closest('article')?.querySelector('.hint')?.textContent.trim() ?? ''
@@ -450,6 +451,9 @@ async function main() {
     'trigger category labels should be exposed as accessible headings');
   assert.equal(triggerGrouping.sessionEndingCardContainsSystemHeading, false,
     'the Windows session-ending card must end before the System State heading');
+  assert.match(triggerGrouping.sessionEndingCopy, /best-effort attempt/i);
+  assert.match(triggerGrouping.sessionEndingCopy, /Windows may terminate FartClock or its audio output before the sound finishes/i);
+  assert.match(triggerGrouping.sessionEndingCopy, /never delays sign-out or shutdown/i);
   assert.equal(triggerGrouping.idleCardIsDirectGridItem, true,
     'the idle trigger card must be a direct child of the trigger grid');
   assert.equal(triggerGrouping.resumedCardIsDirectGridItem, true,
