@@ -1885,9 +1885,9 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		t.Fatal("host Devices page does not display the installation identity from /api/connect")
 	}
 	if !strings.Contains(string(html), `id="deviceActionGuide"`) ||
-		!strings.Contains(string(html), "Rename changes only the label shown here") ||
-		!strings.Contains(string(html), "Revoke all removes every controller approval and cancels all pending pairing requests") ||
-		!strings.Contains(string(html), "Reset trust store is a recovery action") {
+		!strings.Contains(string(html), "changes only the label shown here") ||
+		!strings.Contains(string(html), "removes every controller approval and cancels all pending pairing requests") ||
+		!strings.Contains(string(html), "is a recovery action shown only when local trust data cannot be read") {
 		t.Fatal("host Devices page does not explain the scope and consequences of trusted-device actions")
 	}
 	for _, warning := range []string{
