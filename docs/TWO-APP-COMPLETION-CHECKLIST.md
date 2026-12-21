@@ -7,7 +7,7 @@
 **Audited application-code HEAD:** `d47dc3f5f2f880a86004aa441bbfad3e1cfcd762` (PR #19 API capability matrix and PR #20 Villain trigger parity merged into `development`; both PR heads passed Linux and Windows CI)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #20 Linux CI [50790697817](https://github.com/blobbyofficial/fartclock/actions/runs/50790697817) and Windows package CI [50790697781](https://github.com/blobbyofficial/fartclock/actions/runs/50790697781) — both passed on PR head `acc88bee02a6ea1017097660c84d9c9ee5d2f6d6`, subsequently squash-merged as `d47dc3f`. PR #19 Linux/Windows checks also passed before its integration.  
-**Checklist count at this audit:** 0 completed, 0 open, 0 total.
+**Checklist count at this audit:** 179 completed, 245 open, 424 total.
 
 ## How to use this checklist
 
