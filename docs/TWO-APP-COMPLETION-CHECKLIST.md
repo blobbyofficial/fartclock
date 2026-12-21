@@ -83,7 +83,7 @@ The following source-level improvements were added on `development`. They have f
 - [x] The host's remote-control setting defaults off.
 - [x] Remote controller credentials and commands never travel over plain HTTP.
 - [x] Host-only device-management and trust-store APIs are not included in Villain's remote API allow-list.
-- [ ] Add an explicit, tested capability matrix for every local and remote API operation so the boundary remains clear as new features are added.
+- [ ] Add an explicit, tested capability matrix for every local and remote API operation so the boundary remains clear as new features are added. (Implementation is in [PR #19](https://github.com/blobbyofficial/fartclock/pull/19); keep this open until hosted CI passes and the change is integrated into `development`.)
 
 ## Implementation batch — 20 December 2026 (queued settings safety)
 
