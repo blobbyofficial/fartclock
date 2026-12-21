@@ -830,31 +830,62 @@ async function main() {
   assert.ok(soundLayout.right <= soundLayout.viewport + 1,
     'long sound filename must stay inside the mobile viewport');
 
-  // Exercise every dashboard section at the three documented phone widths.
-  // A horizontally scrollable navigation strip is acceptable; the page itself
-  // must not gain horizontal overflow.
+  // Exercise every dashboard section across phone, tablet and landscape
+  // viewports. A horizontally scrollable navigation strip is acceptable; the
+  // page and active content must never gain horizontal overflow.
   const availableViews = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
     items.map(item => item.dataset.view)
   );
-  for (const width of [320, 360, 390]) {
-    await page.setViewportSize({ width, height: 820 });
+  const responsiveViewports = [
+    {label:'phone portrait 320px', width:320, height:740},
+    {label:'phone portrait 360px', width:360, height:800},
+    {label:'phone portrait 390px', width:390, height:844},
+    {label:'phone landscape', width:844, height:390},
+    {label:'tablet portrait', width:768, height:1024},
+    {label:'tablet landscape', width:1024, height:768}
+  ];
+  for (const viewport of responsiveViewports) {
+    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+    const orientation = await page.evaluate(() => matchMedia('(orientation: landscape)').matches);
+    assert.equal(orientation, viewport.width > viewport.height,
+      viewport.label + ' must use the matching CSS orientation');
+
     for (const view of availableViews) {
       await page.locator('.nav-item[data-view="' + view + '"]').click();
       await page.waitForFunction(name =>
         document.querySelector('#view-' + name)?.classList.contains('active') &&
         document.querySelector('.nav-item[data-view="' + name + '"]')?.getAttribute('aria-current') === 'page',
       view);
-      const layout = await page.evaluate(() => ({
-        viewport: innerWidth,
-        documentWidth: document.documentElement.scrollWidth,
-        bodyWidth: document.body.scrollWidth,
-        activeView: document.querySelector('.view.active')?.id,
-        pageTitle: document.querySelector('#pageTitle')?.textContent
-      }));
-      assert.ok(layout.documentWidth <= width,
-        view + ' view overflows the ' + width + 'px viewport: ' + JSON.stringify(layout));
-      assert.ok(layout.bodyWidth <= width,
-        view + ' view makes the body wider than ' + width + 'px: ' + JSON.stringify(layout));
+      const layout = await page.evaluate(() => {
+        const activeView = document.querySelector('.view.active');
+        const controls = [...(activeView?.querySelectorAll('button,input,select,textarea') || [])]
+          .filter(element => element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden')
+          .map(element => {
+            const rect = element.getBoundingClientRect();
+            return {
+              tag: element.tagName.toLowerCase(),
+              id: element.id,
+              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0, 35),
+              left: Math.round(rect.left * 100) / 100,
+              right: Math.round(rect.right * 100) / 100
+            };
+          });
+        return {
+          viewport: innerWidth,
+          viewportHeight: innerHeight,
+          documentWidth: document.documentElement.scrollWidth,
+          bodyWidth: document.body.scrollWidth,
+          activeView: activeView?.id,
+          pageTitle: document.querySelector('#pageTitle')?.textContent,
+          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1)
+        };
+      });
+      assert.ok(layout.documentWidth <= viewport.width,
+        view + ' view overflows the ' + viewport.label + ' viewport: ' + JSON.stringify(layout));
+      assert.ok(layout.bodyWidth <= viewport.width,
+        view + ' view makes the body wider than ' + viewport.label + ': ' + JSON.stringify(layout));
+      assert.deepEqual(layout.outOfBoundsControls, [],
+        view + ' view has controls outside ' + viewport.label + ': ' + JSON.stringify(layout.outOfBoundsControls));
     }
 
     const touchTargets = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
@@ -865,7 +896,7 @@ async function main() {
     );
     for (const target of touchTargets) {
       assert.ok(target.height >= 44,
-        target.view + ' navigation target is only ' + target.height + 'px high at ' + width + 'px');
+        target.view + ' navigation target is only ' + target.height + 'px high in ' + viewport.label);
     }
   }
 
