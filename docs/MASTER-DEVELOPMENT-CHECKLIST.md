@@ -3,7 +3,7 @@
 **Status:** Active implementation backlog  
 **Active branch:** `development`  
 **Integration PR:** [#16](https://github.com/blobbyofficial/fartclock/pull/16) → `main`  
-**Last consolidated:** 20 December 2026
+**Last consolidated:** 21 December 2026
 
 This is the single consolidated feature-development queue for FartClock. It combines the unfinished product work and proposed features recorded in `MASTER-DEVELOPER-ASSIGNMENT.md`, `MASTER-DEVELOPMENT-STATUS.md`, `PROJECT-READINESS-CHECKLIST.md`, `VILLAIN-APP-ARCHITECTURE.md`, `UI-UX-DESIGN-SYSTEM.md`, and the release documentation. It also makes a small number of directly useful improvements explicit where the existing documents only described them generally.
 
@@ -93,7 +93,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Add a concise first-run introduction explaining what FartClock does. Overview shows a non-blocking welcome panel on first run.
 - [x] Explain the system-tray model and how to reopen the dashboard in the welcome panel.
 - [x] Explain that optional keyboard, mouse, Windows and application triggers start off in the welcome panel.
-- [ ] Make first-run configuration explicit rather than surprising.
+- [x] Make first-run configuration explicit rather than surprising. The first-run panel now reports the actual saved playback, schedule, sound, Windows startup, event-trigger, rate-limit, quiet-hours and effects configuration; offers direct review routes for Schedule, Sound Library, Triggers, Startup and Screen & audio; and makes completion explicitly retain the reviewed settings without silently saving from navigation. Fresh Windows installs default to no auto-start until the user opts in, while upgrades preserve the existing Run-key choice. PR [#26](https://github.com/blobbyofficial/fartclock/pull/26) merged as `d79ce7d`; Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) passed.
 - [x] Explain that the dashboard is hosted locally by the Windows computer.
 - [x] Explain secure Villain pairing, verification-code matching and host approval.
 - [x] Keep the master Disable control on the normal Overview; the welcome panel is non-blocking and never covers it.
