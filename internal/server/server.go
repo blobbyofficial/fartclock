@@ -173,35 +173,51 @@ func (s *Server) SetStartupControl(get func() (bool, error), set func(bool) erro
 	s.setStartupEnabled = set
 }
 
+type apiHandlerRegistration struct {
+	pattern string
+	handler http.HandlerFunc
+}
+
+// apiHandlerRegistrations is the concrete Victim API handler registry. Its
+// route patterns are checked against internal/apicapability so a newly added
+// API handler cannot be exposed remotely without an explicit policy decision.
+func (s *Server) apiHandlerRegistrations() []apiHandlerRegistration {
+	return []apiHandlerRegistration{
+		{"/api/state", s.state},
+		{"/api/heartbeat", s.heartbeat},
+		{"/api/settings", s.settings},
+		{"/api/command", s.command},
+		{"/api/sounds", s.sounds},
+		{"/api/sounds/", s.soundItem},
+		{"/api/update/check", s.updateCheck},
+		{"/api/update/status", s.updateStatusHandler},
+		{"/api/update/install", s.updateInstall},
+		{"/api/connect", s.connect},
+		{"/api/pair/request", s.pairRequest},
+		{"/api/pair/complete", s.pairComplete},
+		{"/api/pair/cancel", s.pairCancel},
+		{"/api/logout", s.logout},
+		{"/api/host/devices", s.hostDevices},
+		{"/api/host/devices/rename", s.hostRenameController},
+		{"/api/host/diagnostics", s.diagnostics},
+		{"/api/host/activity/clear", s.hostClearActivity},
+		{"/api/host/startup", s.startup},
+		{"/api/host/remote-control", s.hostRemoteControl},
+		{"/api/host/pairings/approve", s.hostApprovePairing},
+		{"/api/host/pairings/deny", s.hostDenyPairing},
+		{"/api/host/devices/revoke", s.hostRevokeController},
+		{"/api/host/devices/revoke-all", s.hostRevokeAll},
+		{"/api/host/reset", s.hostResetTrustStore},
+	}
+}
+
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.dashboard)
 	mux.HandleFunc("/assets/", s.staticAsset)
-	mux.HandleFunc("/api/state", s.state)
-	mux.HandleFunc("/api/heartbeat", s.heartbeat)
-	mux.HandleFunc("/api/settings", s.settings)
-	mux.HandleFunc("/api/command", s.command)
-	mux.HandleFunc("/api/sounds", s.sounds)
-	mux.HandleFunc("/api/sounds/", s.soundItem)
-	mux.HandleFunc("/api/update/check", s.updateCheck)
-	mux.HandleFunc("/api/update/status", s.updateStatusHandler)
-	mux.HandleFunc("/api/update/install", s.updateInstall)
-	mux.HandleFunc("/api/connect", s.connect)
-	mux.HandleFunc("/api/pair/request", s.pairRequest)
-	mux.HandleFunc("/api/pair/complete", s.pairComplete)
-	mux.HandleFunc("/api/pair/cancel", s.pairCancel)
-	mux.HandleFunc("/api/logout", s.logout)
-	mux.HandleFunc("/api/host/devices", s.hostDevices)
-	mux.HandleFunc("/api/host/devices/rename", s.hostRenameController)
-	mux.HandleFunc("/api/host/diagnostics", s.diagnostics)
-	mux.HandleFunc("/api/host/activity/clear", s.hostClearActivity)
-	mux.HandleFunc("/api/host/startup", s.startup)
-	mux.HandleFunc("/api/host/remote-control", s.hostRemoteControl)
-	mux.HandleFunc("/api/host/pairings/approve", s.hostApprovePairing)
-	mux.HandleFunc("/api/host/pairings/deny", s.hostDenyPairing)
-	mux.HandleFunc("/api/host/devices/revoke", s.hostRevokeController)
-	mux.HandleFunc("/api/host/devices/revoke-all", s.hostRevokeAll)
-	mux.HandleFunc("/api/host/reset", s.hostResetTrustStore)
+	for _, route := range s.apiHandlerRegistrations() {
+		mux.HandleFunc(route.pattern, route.handler)
+	}
 	return securityHeaders(s.localOnly(s.authenticationRequired(mux)))
 }
 
