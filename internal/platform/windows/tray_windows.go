@@ -277,6 +277,12 @@ func (t *Tray) run(iconPath string, ready chan error) {
 
 func shouldTriggerSessionEnding(endSession bool) bool { return endSession }
 
+func dispatchSessionEnding(endSession bool) {
+	if shouldTriggerSessionEnding(endSession) {
+		sendTray("session_ending")
+	}
+}
+
 // shouldWakeSchedulerForWindowsMessage identifies broadcasts that can change
 // local wall-clock scheduling: system time, regional/time-zone settings and
 // automatic/manual resume from a suspended state.
@@ -392,10 +398,12 @@ func trayWndProc(hwnd uintptr, msg uint32, wparam, lparam uintptr) uintptr {
 		}
 		return 0
 	case wmEndSession:
-		if !activeTrayVillain && shouldTriggerSessionEnding(wparam != 0) {
-			sendTray("session_ending")
+		if !activeTrayVillain {
+			dispatchSessionEnding(wparam != 0)
 		}
-		// Never veto or delay Windows shutdown for a best-effort sound.
+		// dispatchSessionEnding only makes a non-blocking queue attempt. Audio
+		// work is handled outside this window procedure; never veto or delay
+		// Windows shutdown for a best-effort sound.
 		return 0
 	case wmClose:
 		// Restart Manager and an orderly installer shutdown send WM_CLOSE.
@@ -450,6 +458,9 @@ func trayActionForCommand(command uintptr) string {
 	}
 }
 
+// sendTray never waits for the event consumer. A full or unavailable queue
+// drops the notification; this is intentional for WM_ENDSESSION, where
+// blocking the window procedure could delay Windows shutdown.
 func sendTray(v string) {
 	if activeTrayEvents == nil {
 		return

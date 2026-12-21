@@ -2,7 +2,10 @@
 
 package windows
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestHandleTaskbarCreatedReAddsTrayIcon(t *testing.T) {
 	registered := uint32(0xC123)
@@ -163,6 +166,55 @@ func TestShouldTriggerSessionEndingOnlyWhenWindowsConfirmsEnd(t *testing.T) {
 	}
 	if !shouldTriggerSessionEnding(true) {
 		t.Fatal("confirmed session end should trigger best-effort playback")
+	}
+}
+
+func TestDispatchSessionEndingOnlyQueuesConfirmedWindowsEnd(t *testing.T) {
+	previousEvents := activeTrayEvents
+	defer func() { activeTrayEvents = previousEvents }()
+
+	activeTrayEvents = make(chan string, 2)
+	dispatchSessionEnding(false)
+	if len(activeTrayEvents) != 0 {
+		t.Fatal("cancelled session ending queued a playback event")
+	}
+
+	dispatchSessionEnding(true)
+	select {
+	case got := <-activeTrayEvents:
+		if got != "session_ending" {
+			t.Fatalf("confirmed session ending queued %q, want session_ending", got)
+		}
+	default:
+		t.Fatal("confirmed Windows session ending did not queue its best-effort event")
+	}
+}
+
+func TestSendTrayDoesNotBlockWhenEventQueueIsFull(t *testing.T) {
+	previousEvents := activeTrayEvents
+	defer func() { activeTrayEvents = previousEvents }()
+
+	activeTrayEvents = make(chan string, 1)
+	activeTrayEvents <- "already_queued"
+
+	done := make(chan struct{})
+	go func() {
+		sendTray("session_ending")
+		close(done)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		// Release a sender that would block if sendTray lost its non-blocking
+		// default branch, then fail the regression test cleanly.
+		<-activeTrayEvents
+		<-done
+		t.Fatal("sendTray blocked on a full queue and could delay WM_ENDSESSION")
+	}
+
+	if got := <-activeTrayEvents; got != "already_queued" {
+		t.Fatalf("full queue content changed to %q; best-effort notification should have been dropped", got)
 	}
 }
 

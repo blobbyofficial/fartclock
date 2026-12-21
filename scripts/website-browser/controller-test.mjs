@@ -200,6 +200,10 @@ try {
   await page.locator('#appShell:not([hidden])').waitFor({state: 'visible', timeout: 10000});
   await page.locator('.nav-item[data-view="triggers"]').click();
   await page.locator('[data-event-trigger-enabled="windowsStartup"]').waitFor({state: 'attached'});
+  const sessionEndingHelp = await page.locator('[data-event-trigger-row="sessionEnding"]').innerText();
+  assert.match(sessionEndingHelp, /best-effort attempt/i);
+  assert.match(sessionEndingHelp, /Windows may stop FartClock or audio before it finishes/i);
+  assert.match(sessionEndingHelp, /never delays shutdown/i);
   const setCheckbox = async (selector, checked = true) => page.locator(selector).evaluate((input, value) => {
     if (input.disabled) throw new Error('Cannot change disabled checkbox: ' + input.dataset.eventTriggerEnabled);
     input.checked = value;
