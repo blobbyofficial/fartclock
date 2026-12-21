@@ -68,7 +68,7 @@ The GitHub Actions Windows build workflow performs these steps on a Windows runn
 The network details below describe the current `development` source, not the published `0.1.0-alpha.1` behaviour. The Victim dashboard and host-management routes remain local to the host. Only the dedicated HTTPS listener exposes the allow-listed remote controller API. Discovery is informational only; controller access requires a matching TLS verification code, explicit host approval and a saved certificate pin.
 
 
-- Starts at user sign-in using a normal per-user Windows `Run` entry.
+- Can start at user sign-in through a normal per-user Windows `Run` entry when **Start with Windows** is enabled. That preference is off by default on a fresh install.
 - Lives in the Windows notification area; there is no normal main window.
 - A named mutex prevents accidental duplicate instances.
 - Uses a single scheduler timer and no recurring network polling.
@@ -81,6 +81,23 @@ The network details below describe the current `development` source, not the pub
 - Uploaded sounds are local PCM WAV files only. Upload limits are 10 MB per file, 64 files and 100 MB total.
 - The local host dashboard and the Villain local interface do not require cloud accounts. Villain serves its own bundled interface from a loopback-only ephemeral port on the controller PC; it does not proxy arbitrary URLs and never loads the Victim's dashboard. Saved controller credentials are protected with Windows DPAPI. Host-side remote control defaults off, and disabling it or revoking a paired device must immediately deny subsequent requests. Do not forward any FartClock ports or expose them to the internet.
 
+
+
+## First-run defaults in the current development build
+
+The Victim's first-run guide shows the **actual saved settings on this computer** and provides direct links to review Schedule, Sound Library, Triggers, Startup and Screen & audio. Opening a review page does not change a setting by itself. Finish setup with **Keep these settings**, or skip the guide while keeping the existing values.
+
+On a fresh install, the starting defaults are:
+
+- **Master playback:** enabled.
+- **Timed schedule:** enabled, one sound every 60 minutes, using `default.wav`. The first scheduled sound is not immediate; the configured interval must elapse. Timed playback is separate from the global manual/event cooldown and hourly cap.
+- **Startup at sign-in:** disabled. FartClock starts when launched manually unless **Start with Windows** is explicitly enabled in Startup settings.
+- **Optional event triggers:** all 12 are disabled, including keyboard, mouse, Windows-session, idle/resume and application start/exit triggers.
+- **Global limits:** up to 8 manual/event sounds per hour and a 30-second global cooldown between manual/event sounds. A per-trigger cooldown can add more spacing; it cannot bypass these global limits.
+- **Effects:** screen tint is enabled at 9% opacity during playback and volume protection is enabled.
+- **Quiet hours:** disabled until configured.
+
+The guide's summary updates for existing saved settings too, so it does not assume an upgraded installation still has fresh-install defaults. Remote control remains off until a host owner enables it and approves a securely paired Villain controller.
 
 ## Windows and application event triggers
 
