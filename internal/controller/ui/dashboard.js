@@ -963,7 +963,35 @@
   }
   function collectSettings(section) {
     const s={...state.settings};
-    if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
+    if(section==='triggers') {
+      s.keyboardEnabled=$('keyboardEnabled').checked;
+      s.keyboardKey=$('keyboardKey').value.trim()||'F8';
+      s.mouseEnabled=$('mouseEnabled').checked;
+      s.mouseButton=$('mouseButton').value;
+      s.triggerScope=$('triggerScope').value;
+      s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      s.applicationTriggerApps=$('applicationTriggerApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      s.applicationTriggerExcludedApps=$('applicationTriggerExcludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      s.eventTriggers={...(s.eventTriggers||{})};
+      const triggerIDs=['keyboard','mouse','windowsStartup','manualLaunch','userSignIn','sessionLock','sessionUnlock','sessionEnding','idle','activityResumed','applicationStart','applicationExit'];
+      triggerIDs.forEach(id=>{s.eventTriggers[id]={...(s.eventTriggers[id]||{})};});
+      s.eventTriggers.keyboard.enabled=s.keyboardEnabled;
+      s.eventTriggers.mouse.enabled=s.mouseEnabled;
+      $('eventTriggerControls').querySelectorAll('[data-event-trigger-enabled]').forEach(input=>{
+        const id=input.dataset.eventTriggerEnabled;
+        s.eventTriggers[id].enabled=input.checked;
+      });
+      s.eventTriggers.idle.thresholdSeconds=Number($('idleAfterSeconds').value);
+      document.querySelectorAll('[data-trigger-override]').forEach(row=>{
+        const id=row.dataset.triggerOverride;
+        if(!s.eventTriggers[id])s.eventTriggers[id]={};
+        const sound=row.querySelector('[data-trigger-sound]');
+        const cooldown=row.querySelector('[data-trigger-cooldown]');
+        if(sound)s.eventTriggers[id].sound=sound.value;
+        if(cooldown)s.eventTriggers[id].cooldownSeconds=Number(cooldown.value);
+      });
+    }
     if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
     if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
     if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }
