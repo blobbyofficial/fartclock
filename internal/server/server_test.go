@@ -1894,8 +1894,9 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller'`) {
 		t.Fatal("dashboard does not distinguish host-computer and remote-controller sessions")
 	}
-	if !strings.Contains(string(js), "switchView(isHostBrowser ? 'devices' : 'overview')") {
-		t.Fatal("host-local dashboard sessions do not open the host-only Devices view")
+	if !strings.Contains(string(js), "const requestedView = new URLSearchParams(location.search).get('view')") ||
+		!strings.Contains(string(js), "switchView(isHostBrowser && requestedView === 'devices' ? 'devices' : 'overview')") {
+		t.Fatal("dashboard must open Overview by default and allow the host-only Devices view only through its explicit local route")
 	}
 	if !strings.Contains(string(js), "function isLoopbackHostname(hostname)") ||
 		!strings.Contains(string(js), "octets[0] !== '127'") {
