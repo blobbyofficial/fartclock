@@ -218,10 +218,122 @@
       return `<div class="sound-row"><span class="sound-symbol">♫</span><div class="sound-meta"><b>${esc(sound.name)}</b><small>${(sound.size/1024).toFixed(1)} KB${selected?' · Currently selected':''}</small></div><div class="sound-actions"><button class="mini-button" data-preview-sound="${esc(sound.name)}" title="Preview sound" aria-label="Preview ${esc(sound.name)}">▶</button><button class="mini-button ${selected?'selected':''}" data-select-sound="${esc(sound.name)}">${selected?'Selected':'Use'}</button>${sound.name.toLowerCase()!=='default.wav'?`<button class="mini-button" data-delete-sound="${esc(sound.name)}" title="Delete sound" aria-label="Delete ${esc(sound.name)}">×</button>`:''}</div></div>`;
     }).join('');
   }
+  function renderEventTriggerControls(settings) {
+    const triggers = settings.eventTriggers || {};
+    const groups = [
+      {title:'WINDOWS SESSION',items:[
+        ['windowsStartup','The Grand Entrance','Play when this user starts FartClock with Windows.'],
+        ['manualLaunch','Manual application launch','Also play when FartClock is opened or restarted manually.'],
+        ['userSignIn','The Main Character Arrives','Play when Windows signs this user in.'],
+        ['sessionLock','Do Not Disturb','Play when this Windows session is locked.'],
+        ['sessionUnlock','The Return From Exile','Play when this Windows session is unlocked.'],
+        ['sessionEnding','The Final Fartwell','Make one best-effort attempt when Windows confirms sign-out or shutdown.']
+      ]},
+      {title:'SYSTEM STATE',items:[
+        ['idle','The Abandoned Throne','Play once after Windows reports no user input for the selected period.'],
+        ['activityResumed','The Great Return','Play once when activity resumes after the same idle period.']
+      ]},
+      {title:'APPLICATION ACTIVITY',items:[
+        ['applicationStart','Entering the Chat','Play when a selected application starts.'],
+        ['applicationExit','Leaving the Chat','Play when a selected application exits.']
+      ]}
+    ];
+    $('eventTriggerControls').innerHTML = groups.map(group => {
+      const rows = group.items.map(([id,label,description]) => {
+        const enabled = triggers[id]?.enabled === true;
+        return '<label class="event-trigger-row" data-event-trigger-row="' + id + '">' +
+          '<span class="event-trigger-copy"><strong>' + esc(label) + '</strong><small>' + esc(description) + '</small></span>' +
+          '<span class="switch"><input type="checkbox" data-event-trigger-enabled="' + id + '" aria-label="Enable ' + esc(label) + '" ' + (enabled ? 'checked' : '') + '><span></span></span>' +
+        '</label>';
+      }).join('');
+      return '<section class="event-trigger-group"><div class="trigger-category-heading"><span class="eyebrow">' + group.title + '</span></div>' + rows + '</section>';
+    }).join('');
+    const idleThreshold = Number(triggers.idle?.thresholdSeconds || 300);
+    const watchedApps = Array.isArray(settings.applicationTriggerApps) ? settings.applicationTriggerApps : [];
+    const excludedApps = Array.isArray(settings.applicationTriggerExcludedApps) ? settings.applicationTriggerExcludedApps : [];
+    $('eventTriggerControls').insertAdjacentHTML('beforeend',
+      '<div class="event-trigger-extra">' +
+        '<div class="event-trigger-extra-field"><label for="idleAfterSeconds">Idle period before triggering</label><div class="unit-input"><input id="idleAfterSeconds" class="text-input" type="number" min="30" max="86400" step="1" value="' + idleThreshold + '"><span>seconds</span></div><small>Used by both idle and activity-resumed triggers. Windows reports aggregate last-input time only; FartClock does not collect keystrokes, typed text, mouse coordinates or input history.</small></div>' +
+        '<div class="event-trigger-extra-field"><label for="applicationTriggerApps">Selected application executables (one per line)</label><textarea id="applicationTriggerApps" class="textarea-input" rows="3" placeholder="notepad.exe&#10;chrome.exe">' + esc(watchedApps.join('\n')) + '</textarea><small>Application start/exit triggers only watch these executable names. Leave empty to keep them inactive.</small></div>' +
+        '<div class="event-trigger-extra-field"><label for="applicationTriggerExcludedApps">Excluded executables (one per line)</label><textarea id="applicationTriggerExcludedApps" class="textarea-input" rows="3" placeholder="obs64.exe&#10;resolve.exe">' + esc(excludedApps.join('\n')) + '</textarea><small>Exclusions always take precedence over the watch list.</small></div>' +
+      '</div>'
+    );
+  }
+
+  function updateTriggerControlAvailability() {
+    $('keyboardKey').disabled = !$('keyboardEnabled').checked;
+    $('mouseButton').disabled = !$('mouseEnabled').checked;
+    const isEnabled = id => {
+      const input = $('eventTriggerControls').querySelector('[data-event-trigger-enabled="' + id + '"]');
+      return input?.checked === true;
+    };
+    $('eventTriggerControls').querySelectorAll('[data-event-trigger-row]').forEach(row => {
+      const id = row.dataset.eventTriggerRow;
+      const parentDisabled = id === 'manualLaunch' && !isEnabled('windowsStartup');
+      const input = row.querySelector('[data-event-trigger-enabled]');
+      if (input) input.disabled = parentDisabled;
+      row.setAttribute('aria-disabled', String(parentDisabled));
+    });
+    const idleEnabled = isEnabled('idle') || isEnabled('activityResumed');
+    const appEnabled = isEnabled('applicationStart') || isEnabled('applicationExit');
+    $('idleAfterSeconds').disabled = !idleEnabled;
+    $('applicationTriggerApps').disabled = !appEnabled;
+    $('applicationTriggerExcludedApps').disabled = !appEnabled;
+    const overrideEnabled = {
+      keyboard: $('keyboardEnabled').checked,
+      mouse: $('mouseEnabled').checked,
+      windowsStartup: isEnabled('windowsStartup'),
+      manualLaunch: isEnabled('windowsStartup') && isEnabled('manualLaunch'),
+      userSignIn: isEnabled('userSignIn'),
+      sessionLock: isEnabled('sessionLock'),
+      sessionUnlock: isEnabled('sessionUnlock'),
+      sessionEnding: isEnabled('sessionEnding'),
+      idle: isEnabled('idle'),
+      activityResumed: isEnabled('activityResumed'),
+      applicationStart: isEnabled('applicationStart'),
+      applicationExit: isEnabled('applicationExit')
+    };
+    document.querySelectorAll('[data-trigger-override]').forEach(row => {
+      const enabled = overrideEnabled[row.dataset.triggerOverride] === true;
+      row.setAttribute('aria-disabled', String(!enabled));
+      row.querySelectorAll('select,input').forEach(control => { control.disabled = !enabled; });
+    });
+  }
+
+  function renderTriggerOverrides(settings) {
+    const definitions = [
+      ['keyboard','Keyboard'],['mouse','Mouse'],
+      ['windowsStartup','Windows startup'],['manualLaunch','Manual application launch'],
+      ['userSignIn','Windows user sign-in'],['sessionLock','Windows session lock'],
+      ['sessionUnlock','Windows session unlock'],['sessionEnding','Windows session ending'],
+      ['idle','Computer idle'],['activityResumed','Activity resumed'],
+      ['applicationStart','Selected application started'],['applicationExit','Selected application exited']
+    ];
+    const sounds = Array.isArray(state?.sounds) ? state.sounds : [];
+    const currentSound = settings.currentSound || 'default.wav';
+    $('triggerOverrides').innerHTML = definitions.map(([id,label]) => {
+      const trigger = settings.eventTriggers?.[id] || {};
+      const selectedSound = trigger.sound || '';
+      const hasStoredSound = !selectedSound || sounds.some(sound => sound.name === selectedSound);
+      const missingOption = selectedSound && !hasStoredSound
+        ? '<option value="' + esc(selectedSound) + '" selected>' + esc(selectedSound) + ' (not in library)</option>'
+        : '';
+      const soundOptions = '<option value="" ' + (selectedSound ? '' : 'selected') + '>Inherit global (' + esc(currentSound) + ')</option>' +
+        missingOption + sounds.map(sound => '<option value="' + esc(sound.name) + '" ' + (selectedSound === sound.name ? 'selected' : '') + '>' + esc(sound.name) + '</option>').join('');
+      return '<div class="trigger-override-row" data-trigger-override="' + id + '">' +
+        '<strong>' + esc(label) + '</strong>' +
+        '<label>Sound<select class="select-input" data-trigger-sound aria-label="' + esc(label) + ' sound">' + soundOptions + '</select></label>' +
+        '<label>Cooldown (seconds)<input class="text-input" data-trigger-cooldown type="number" min="0" max="3600" step="1" value="' + Number(trigger.cooldownSeconds || 0) + '" aria-label="' + esc(label) + ' cooldown in seconds"></label>' +
+      '</div>';
+    }).join('');
+  }
   function applySettings(s) {
     $('keyboardEnabled').checked=s.keyboardEnabled; $('keyboardKey').value=s.keyboardKey;
     $('mouseEnabled').checked=s.mouseEnabled; $('mouseButton').value=s.mouseButton; $('triggerScope').value=s.triggerScope || 'global';
     $('allowedApps').value=(s.allowedApps||[]).join('\n'); $('excludedApps').value=(s.excludedApps||[]).join('\n');
+    renderEventTriggerControls(s);
+    renderTriggerOverrides(s);
+    updateTriggerControlAvailability();
     $('hourlyEnabled').checked=s.hourlyEnabled;
     setDurationInputs(s.intervalMilliseconds, 'intervalValue', 'intervalUnit');
     $('randomInterval').checked=s.randomInterval;
@@ -851,7 +963,35 @@
   }
   function collectSettings(section) {
     const s={...state.settings};
-    if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
+    if(section==='triggers') {
+      s.keyboardEnabled=$('keyboardEnabled').checked;
+      s.keyboardKey=$('keyboardKey').value.trim()||'F8';
+      s.mouseEnabled=$('mouseEnabled').checked;
+      s.mouseButton=$('mouseButton').value;
+      s.triggerScope=$('triggerScope').value;
+      s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      s.applicationTriggerApps=$('applicationTriggerApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      s.applicationTriggerExcludedApps=$('applicationTriggerExcludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      s.eventTriggers={...(s.eventTriggers||{})};
+      const triggerIDs=['keyboard','mouse','windowsStartup','manualLaunch','userSignIn','sessionLock','sessionUnlock','sessionEnding','idle','activityResumed','applicationStart','applicationExit'];
+      triggerIDs.forEach(id=>{s.eventTriggers[id]={...(s.eventTriggers[id]||{})};});
+      s.eventTriggers.keyboard.enabled=s.keyboardEnabled;
+      s.eventTriggers.mouse.enabled=s.mouseEnabled;
+      $('eventTriggerControls').querySelectorAll('[data-event-trigger-enabled]').forEach(input=>{
+        const id=input.dataset.eventTriggerEnabled;
+        s.eventTriggers[id].enabled=input.checked;
+      });
+      s.eventTriggers.idle.thresholdSeconds=Number($('idleAfterSeconds').value);
+      document.querySelectorAll('[data-trigger-override]').forEach(row=>{
+        const id=row.dataset.triggerOverride;
+        if(!s.eventTriggers[id])s.eventTriggers[id]={};
+        const sound=row.querySelector('[data-trigger-sound]');
+        const cooldown=row.querySelector('[data-trigger-cooldown]');
+        if(sound)s.eventTriggers[id].sound=sound.value;
+        if(cooldown)s.eventTriggers[id].cooldownSeconds=Number(cooldown.value);
+      });
+    }
     if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
     if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
     if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }
@@ -935,6 +1075,10 @@
   $('toggleButton').addEventListener('click',()=>command(state?.enabled?'disable':'enable'));
   document.querySelectorAll('[data-action]').forEach(el=>el.addEventListener('click',()=>{const map={pause15:['pause',{minutes:15}],pause60:['pause',{minutes:60}],resume:['resume',{}]};const [action,extra]=map[el.dataset.action];command(action,extra);}));
   $('saveTriggers').addEventListener('click',()=>saveSettings('triggers')); $('saveSchedule').addEventListener('click',()=>saveSettings('schedule')); $('saveEffects').addEventListener('click',()=>saveSettings('effects')); $('saveUpdates').addEventListener('click',()=>saveSettings('updates'));
+  $('eventTriggerControls').addEventListener('change',updateTriggerControlAvailability);
+  $('triggerOverrides').addEventListener('change',updateTriggerControlAvailability);
+  $('keyboardEnabled').addEventListener('change',updateTriggerControlAvailability);
+  $('mouseEnabled').addEventListener('change',updateTriggerControlAvailability);
   $('tintOpacity').addEventListener('input',()=> $('opacityValue').textContent=`${$('tintOpacity').value}%`);
   $('soundUpload').addEventListener('change',async event=>{const file=event.target.files?.[0];if(!file)return;const form=new FormData();form.append('file',file);$('uploadStatus').textContent='Uploading…';try{await api('/api/sounds',{method:'POST',body:form});await refresh();$('uploadStatus').textContent='Upload complete. Select the new sound in the library.';toast('Sound added to this computer.');}catch(error){$('uploadStatus').textContent=error.message;toast(error.message,true);}finally{event.target.value='';}});
   $('soundList').addEventListener('click',async event=>{const preview=event.target.closest('[data-preview-sound]');const select=event.target.closest('[data-select-sound]');const del=event.target.closest('[data-delete-sound]');if(preview)await command('previewSound',{name:preview.dataset.previewSound});if(select)await command('selectSound',{name:select.dataset.selectSound});if(del){if(!confirm(`Delete ${del.dataset.deleteSound}?`))return;try{await api(`/api/sounds/${encodeURIComponent(del.dataset.deleteSound)}`,{method:'DELETE'});await refresh();toast('Sound deleted.');}catch(error){toast(error.message,true);}}});

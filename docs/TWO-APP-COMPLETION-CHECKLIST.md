@@ -2,12 +2,12 @@
 
 > **Goal:** deliver two complete, independently runnable Windows applications: **FartClock Victim** (the host) and **FartClock Villain** (the controller). Both must be understandable, dependable products with separate lifecycles and packages. A second executable or a matching dashboard is not, by itself, proof that the second app is finished.
 
-**Audit date:** 20 December 2026  
+**Audit date:** 21 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `613f704944a968ae06cbd972d0500599f7c77273` (later development commits are documentation-only)  
+**Audited application-code HEAD:** `454c01b70b441e809ae17211af88ab71b92c4905` (PR #19 squash merge into `development`; PR-head Linux and Windows CI passed)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest CI at the audited application-code HEAD:** Linux push [50636125878](https://github.com/blobbyofficial/fartclock/actions/runs/50636125878), Windows package push [50636125903](https://github.com/blobbyofficial/fartclock/actions/runs/50636125903), Linux PR [50636130848](https://github.com/blobbyofficial/fartclock/actions/runs/50636130848), Windows package PR [50636130817](https://github.com/blobbyofficial/fartclock/actions/runs/50636130817) — all passed on 20 December 2026. Later development commits are documentation-only.  
-**Checklist count at this audit:** 169 completed, 247 open, 416 total.
+**Latest audited CI:** PR #19 Linux CI [50788341975](https://github.com/blobbyofficial/fartclock/actions/runs/50788341975) and Windows package CI [50788342077](https://github.com/blobbyofficial/fartclock/actions/runs/50788342077) — both passed on 21 December 2026 on PR head `406a6616654db2f58e852a9fddb5a0a54774cab0`, which was subsequently squash-merged as `454c01b`.  
+**Checklist count at this audit:** 173 completed, 245 open, 418 total.
 
 ## How to use this checklist
 
@@ -69,7 +69,7 @@ The following source-level improvements were added on `development`. They have f
 - [x] Bundle the Villain UI and serve it from Villain's own loopback-only local server.
 - [x] Keep the browser as the Villain rendering surface by design; it must open the local Villain UI, never the Victim dashboard.
 - [ ] Finalise and document the supported Windows versions, CPU architectures and minimum system requirements for both apps.
-- [ ] Define a clear feature-ownership matrix: what belongs to the host, what the controller may operate remotely, and what must remain host-local.
+- [x] Define a clear feature-ownership matrix: what belongs to the host, what the controller may operate remotely, and what must remain host-local. See [API capability and feature ownership matrix](API-CAPABILITY-MATRIX.md).
 - [ ] Decide and document whether Villain remains a portable ZIP application or receives its own installer. Whichever model is chosen must have a complete install, shortcut, update and removal experience.
 - [ ] Define whether Villain should offer optional start-at-sign-in. Keep this separate from Victim's startup preference.
 - [ ] Confirm the product naming, user-facing terminology and version display are consistent across both apps, the website and the packages.
@@ -83,7 +83,7 @@ The following source-level improvements were added on `development`. They have f
 - [x] The host's remote-control setting defaults off.
 - [x] Remote controller credentials and commands never travel over plain HTTP.
 - [x] Host-only device-management and trust-store APIs are not included in Villain's remote API allow-list.
-- [ ] Add an explicit, tested capability matrix for every local and remote API operation so the boundary remains clear as new features are added. (Implementation is in [PR #19](https://github.com/blobbyofficial/fartclock/pull/19); keep this open until hosted CI passes and the change is integrated into `development`.)
+- [x] Add an explicit, tested capability matrix for every local and remote API operation so the boundary remains clear as new features are added. [PR #19](https://github.com/blobbyofficial/fartclock/pull/19) is merged into `development`; hosted Linux CI and the full Windows package workflow passed.
 
 ## Implementation batch — 20 December 2026 (queued settings safety)
 
@@ -383,7 +383,7 @@ The following source-level improvements were added on `development`. They have f
 - [ ] Verify host shutdown, app crash, network loss and token expiry all produce a bounded offline state.
 - [ ] Confirm reconnect never silently re-pairs, ignores a certificate change or bypasses host approval.
 - [ ] Test replay, stale-token, malformed-cookie, missing-Origin, unexpected-Host and cross-origin request cases.
-- [ ] Maintain an automated route-by-route authorisation matrix for local Victim, local Villain and remote Villain requests.
+- [x] Maintain an automated route-by-route authorisation matrix for local Victim, local Villain and remote Villain requests. `internal/apicapability` is the source of truth; Victim handler registration, Villain local routes and the remote proxy allow-list have parity tests.
 - [ ] Have the final remote-control boundary independently reviewed before a stable release.
 
 ### 3.3 Connection lifecycle and heartbeat
