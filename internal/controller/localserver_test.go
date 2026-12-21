@@ -101,7 +101,7 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 		!strings.Contains(string(rootBody), `id="controllerConnectionMeta"`) ||
 		!strings.Contains(string(rootBody), "Forget removes the saved credential") ||
 		!strings.Contains(string(rootBody), `id="deviceActionGuide"`) ||
-		!strings.Contains(string(rootBody), "Reset trust store is a recovery action") {
+		!strings.Contains(string(rootBody), "is a recovery action shown only when local trust data cannot be read") {
 		t.Fatal("local server did not serve the expected standalone Villain UI")
 	}
 	var sessionCookie *http.Cookie
