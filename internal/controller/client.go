@@ -22,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/blobbyofficial/fartclock/internal/apicapability"
 	"github.com/blobbyofficial/fartclock/internal/config"
 	"github.com/blobbyofficial/fartclock/internal/discovery"
 	"github.com/blobbyofficial/fartclock/internal/pairingcode"
@@ -340,18 +341,25 @@ func allowedControllerRoute(method, route string) bool {
 	if err != nil || u.IsAbs() || u.Host != "" || u.RawQuery != "" || u.Fragment != "" || !strings.HasPrefix(u.Path, "/api/") {
 		return false
 	}
-	switch u.Path {
-	case "/api/state", "/api/sounds", "/api/update/status":
-		return method == http.MethodGet || (u.Path == "/api/sounds" && method == http.MethodPost)
-	case "/api/settings", "/api/command", "/api/update/check", "/api/update/install", "/api/heartbeat":
-		return method == http.MethodPost
+
+	policy, ok := apicapability.Match(apicapability.SurfaceVictim, u.Path)
+	if !ok || policy.Access != apicapability.AccessRemoteController || !apicapability.AllowsMethod(policy, method) {
+		return false
 	}
-	if strings.HasPrefix(u.Path, "/api/sounds/") && method == http.MethodDelete {
+
+	// Logout is intentionally exposed through HostClient.Logout, not the
+	// generic dashboard proxy, so the local UI cannot accidentally turn it
+	// into an arbitrary remote operation.
+	if u.Path == "/api/logout" {
+		return false
+	}
+
+	if strings.HasPrefix(u.Path, "/api/sounds/") {
 		name, err := url.PathUnescape(strings.TrimPrefix(u.EscapedPath(), "/api/sounds/"))
 		return err == nil && name != "" && name != "." && name != ".." &&
 			!strings.ContainsAny(name, "/\\") && path.Base(name) == name && len(name) <= 128
 	}
-	return false
+	return true
 }
 
 func remoteError(status int, body []byte) error {

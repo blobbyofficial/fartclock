@@ -18,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/blobbyofficial/fartclock/internal/apicapability"
 )
 
 //go:embed ui/* ui/assets/*
@@ -249,6 +251,22 @@ func (s *LocalServer) serveAsset(w http.ResponseWriter,r *http.Request){
 }
 
 func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
+	localPolicy, isLocalRoute := apicapability.Match(apicapability.SurfaceVillain, r.URL.Path)
+	if isLocalRoute {
+		if localPolicy.Access != apicapability.AccessControllerLocal {
+			writeLocalError(w, http.StatusForbidden, "local API route has no Villain session capability")
+			return
+		}
+		if !apicapability.AllowsMethod(localPolicy, r.Method) {
+			localMethodNotAllowed(w)
+			return
+		}
+	} else if !isProxyRoute(r.Method, r.URL.EscapedPath()) {
+		// A newly added local handler must be listed in the capability table.
+		// Otherwise it is rejected before any application method can run.
+		writeLocalError(w, http.StatusNotFound, "local controller route not found")
+		return
+	}
 	switch r.URL.Path{
 	case "/api/local/status":
 		if r.Method!=http.MethodGet{localMethodNotAllowed(w);return}
