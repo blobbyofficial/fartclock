@@ -118,6 +118,7 @@ const state = {
 };
 
 let playRequests = 0;
+let settingsWriteRequests = 0;
 let startupEnabled = false;
 let diagnosticsExportRequests = 0;
 let activityClearRequests = 0;
@@ -166,6 +167,10 @@ async function main() {
   browser = await chromium.launch({ headless: true, args: ['--host-resolver-rules=MAP fartclock-remote.test 127.0.0.1'] });
   const context = await browser.newContext();
   const page = await context.newPage();
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (request.method() === 'POST' && url.pathname === '/api/settings') settingsWriteRequests += 1;
+  });
   page.on('pageerror', error => diagnostics.push('pageerror: ' + error.message));
   page.on('console', message => {
     if (message.type() !== 'error') return;
@@ -422,18 +427,15 @@ async function main() {
 
   // Review actions navigate to their existing settings views without changing
   // the settings or dismissing the first-run card.
-  for (const [view, button] of [
-    ['schedule', 'Review schedule'],
-    ['sounds', 'Review sound'],
-    ['triggers', 'Review triggers'],
-    ['startup', 'Review startup'],
-    ['effects', 'Review screen & audio']
-  ]) {
+  const settingsWritesBeforeReview = settingsWriteRequests;
+  for (const view of ['schedule', 'sounds', 'triggers', 'startup', 'effects']) {
     await page.locator('[data-onboarding-review="' + view + '"]').click();
     assert.equal(await page.locator('#view-' + view).evaluate(element => element.classList.contains('active')), true);
     await page.locator('.nav-item[data-view="overview"]').click();
     assert.equal(await page.locator('#onboardingCard').isVisible(), true);
   }
+  assert.equal(settingsWriteRequests, settingsWritesBeforeReview,
+    'opening a review page must not silently save or change settings');
   assert.match(await page.locator('#finishOnboarding').innerText(), /keep these settings/i);
   assert.match(await page.locator('#skipOnboarding').innerText(), /keep current settings/i);
   assert.match(onboardingHelp, /Start with Windows/i);
