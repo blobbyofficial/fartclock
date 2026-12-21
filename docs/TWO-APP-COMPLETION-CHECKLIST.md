@@ -4,10 +4,10 @@
 
 **Audit date:** 21 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `d79ce7dfb31a7c2cbfc033dbe5a8c3f1b02cb829` (PRs #19, #20, #22, #24 and #26 merged into `development`; API capability boundaries, Villain trigger parity, onboarding/help, non-blocking shutdown and explicit first-run configuration are implemented)  
+**Audited application-code HEAD:** `87bdfc7413d9408929e46c4fef8bb60b4ef985f8` (PRs #19, #20, #22, #24, #26 and #28 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults and explicit trusted-device controls are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest audited CI:** PR #26 Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) — both passed on PR head `037b18c17b039c81b78577e35b1852a76f516364`, subsequently squash-merged as `d79ce7d`. PRs #19, #20, #22 and #24 Linux/Windows checks also passed before integration.  
-**Checklist count at this audit:** 196 completed, 240 open, 436 total (excluding the two checkbox examples in this legend).
+**Latest audited CI:** PR #28 Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) — both passed on PR head `d00e8d1ee59cb2669a4c20ebc8b5a521cb995b8e`, subsequently squash-merged as `87bdfc7`. PRs #19, #20, #22, #24 and #26 Linux/Windows checks also passed before integration.  
+**Checklist count at this audit:** 204 completed, 240 open, 444 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -113,6 +113,19 @@ This does not close the separate physical QA tasks for real Windows sign-out, sh
 - [x] PR #26 merged into `development` as `d79ce7d`; Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) passed.
 
 Physical fresh-account installation and first-run walkthrough on supported Windows versions remains a manual QA task; the installer workflow is automated Windows CI, not a substitute for owner-operated acceptance testing.
+---
+
+## Implementation batch — 21 December 2026 (explicit trusted-device actions)
+
+- [x] Add a visible Victim/Villain action guide explaining Rename (display label only), Revoke (one approval and session), Revoke all (all approvals and pending requests) and Reset trust store (recovery-only, irreversible, disables remote control and requires re-pairing).
+- [x] Clarify that disabling remote control blocks sessions but does not remove approvals; use Revoke to remove trust.
+- [x] Strengthen rename, single revoke, revoke-all and trust-reset confirmations with target, scope, session effect and reconnection requirements; add busy and error states for reset/revoke-all.
+- [x] Improve the trust-store storage warning and README; distinguish Villain's local Forget from host-side Log out/Revoke.
+- [x] Add backend reset regression for persisted empty/disabled trust store and cleared controller, pending request and heartbeat state.
+- [x] Add Chromium coverage for rename/revoke/revoke-all/reset cancellation and confirmation paths, plus embedded Victim/Villain source assertions.
+- [x] Keep canonical and embedded Victim HTML, CSS and JavaScript byte-for-byte identical. PR #28 merged as `87bdfc7`; Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) passed.
+
+Clear-history and destructive sound-action recovery remain a separate open item; the broader checklist line is intentionally not marked wholly complete.
 ---
 
 ## 0. Product definition and boundaries
@@ -281,7 +294,8 @@ Physical fresh-account installation and first-run walkthrough on supported Windo
 - [x] Make first-run configuration deliberate: explain and let users review startup, schedule, sound and optional triggers without enabling surprising behaviour. PR [#26](https://github.com/blobbyofficial/fartclock/pull/26) adds a live saved-settings summary, direct review routes, explicit keep/skip wording and no-save-on-navigation browser coverage. New installers leave Windows auto-start off until the user opts in; the installer smoke test checks this default and verifies enabled/disabled preferences survive upgrade and repair. Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) passed.
 - [ ] Verify every page has loading, empty, success, warning, disabled and error states.
 - [ ] Explain which settings apply locally and which may be changed by a paired controller.
-- [ ] Make reset, revoke, clear-history and destructive sound actions explicit, confirmed and recoverable where possible.
+- [x] Make device rename, single/all revocation, remote-access disable and trust-store recovery explicit, confirmed and tested. PR [#28](https://github.com/blobbyofficial/fartclock/pull/28) adds a visible action guide in Victim and Villain, precise confirmations and browser/backend regression coverage for cancellation, successful removal and trust-store recovery. Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) passed.
+- [ ] Complete the same explicit confirmation and recovery review for clear-history and destructive sound actions; preserve recoverability where appropriate.
 - [ ] Ensure the host status view always makes it clear whether the current browser is local or an authenticated remote session.
 - [ ] Verify the dashboard remains usable when Villain is offline, remote control is disabled or discovery is unavailable.
 - [ ] Test all form controls, validation messages, unsaved changes and save-failure recovery.
