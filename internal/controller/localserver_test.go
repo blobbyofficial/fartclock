@@ -115,7 +115,7 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 		{"dashboard.js","/api/local/pair/confirm"},
 		{"dashboard.js","data-controller-forget"},
 		{"dashboard.js","requires every controller to pair and be approved again"},
-		{"dashboard.js","device ID and credentials stay the same"},
+		{"dashboard.js","Forget this host from this Villain installation"},
 		{"dashboard.js","lastSuccessAt"},
 		{"dashboard.js","function renderEventTriggerControls(settings)"},
 		{"dashboard.js","eventTriggers.keyboard.enabled=s.keyboardEnabled"},
