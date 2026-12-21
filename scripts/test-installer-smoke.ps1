@@ -130,11 +130,16 @@ try {
         throw "FartClock shortcut does not target the installed host executable: $($shortcut.TargetPath)"
     }
 
-    $runEntry = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction Stop
-    $runCommand = [string]$runEntry.$runValueName
-    if ($runCommand -notlike "*$hostExe*" -or $runCommand -notlike '*--background*') {
-        throw "Per-user startup entry does not target the installed host in background mode: $runCommand"
+    $freshRunEntry = Get-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -ErrorAction SilentlyContinue
+    if ($null -ne $freshRunEntry) {
+        throw 'Fresh installation unexpectedly enabled Windows auto-start. New users must explicitly opt in.'
     }
+    Write-Host 'Fresh-install startup default passed: automatic Windows launch is off until the user opts in.' -ForegroundColor Green
+
+    # Simulate the user explicitly enabling Start with Windows in Startup
+    # settings. The failed-upgrade rollback test below must preserve this choice.
+    $runCommand = '"' + $hostExe + '" --background'
+    New-ItemProperty -LiteralPath $runKeyPath -Name $runValueName -Value $runCommand -PropertyType String -Force | Out-Null
 
     [IO.File]::WriteAllText($settingsSentinel, 'Installer must preserve this user-data file.')
     [IO.File]::WriteAllBytes($soundSentinel, [byte[]]@(0x52, 0x49, 0x46, 0x46))
