@@ -1,7 +1,10 @@
 package server
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"strings"
 	"sort"
 	"testing"
 
@@ -32,5 +35,32 @@ func TestVictimHandlerRegistryMatchesCapabilityMatrix(t *testing.T) {
 		t.Fatalf("Victim handlers and capability policies differ.
 registered: %#v
 policy: %#v", got, want)
+	}
+}
+
+func TestUnknownRemoteAPIRoutesFailClosed(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+
+	req := httptest.NewRequest(http.MethodGet, "https://fartclock.local:47823/api/internal/debug", nil)
+	req.RemoteAddr = "127.0.0.1:45678"
+	req.Header.Set("Origin", "https://fartclock.local:47823")
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusNotFound {
+		t.Fatalf("unlisted remote API route returned %d, want 404: %s", res.Code, res.Body.String())
+	}
+}
+
+func TestRemotePairingRoutesRequireHTTPS(t *testing.T) {
+	api := newPairingTestServer(t)
+	req := httptest.NewRequest(http.MethodPost, "http://fartclock.local:47821/api/pair/request", strings.NewReader(`{"name":"test controller"}`))
+	req.RemoteAddr = "127.0.0.1:45678"
+	req.Header.Set("Origin", "http://fartclock.local:47821")
+	req.Header.Set("Content-Type", "application/json")
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("unencrypted remote pairing request returned %d, want 403: %s", res.Code, res.Body.String())
 	}
 }
