@@ -384,10 +384,8 @@ func reportTrayActionFailure(message string, err error) {
 	windows.ShowMessage(message, "FartClock")
 }
 
-// hostDashboardURL always opens the host's own dashboard through loopback.
-// The dashboard uses its hostname to distinguish the local host UI from a
-// paired remote controller, so using the advertised .local name here would
- // incorrectly hide host-only controls such as the Windows startup setting.
+// hostDashboardURL opens Overview on the host's own dashboard through
+// loopback so first-run onboarding and normal controls are immediately visible.
 func hostDashboardURL(port int) string {
 	return fmt.Sprintf("http://127.0.0.1:%d/", port)
 }
@@ -397,9 +395,10 @@ func advertisedDashboardURL(host string, port int) string {
 	return fmt.Sprintf("http://%s:%d", host, port)
 }
 
-// hostDevicesURL deliberately targets loopback because device management is host-only.
+// hostDevicesURL deliberately targets loopback and opts into the host-only
+// Devices view because only a local host session may manage trusted devices.
 func hostDevicesURL(port int) string {
-	return fmt.Sprintf("http://localhost:%d/", port)
+	return fmt.Sprintf("http://localhost:%d/?view=devices", port)
 }
 
 func shutdownHTTP(s *http.Server) {

@@ -1019,8 +1019,10 @@
     $('updateStatus').textContent = 'Requesting cancellation of the update download…';
     updateInstallController.abort();
   });
-  // The tray's Manage devices action opens loopback. Land host-local sessions
-  // directly on Devices; LAN sessions continue through the normal overview and pairing gate.
-  switchView(isHostBrowser ? 'devices' : 'overview');
+  // Loopback sessions normally open Overview so first-run onboarding and
+  // playback controls are immediately visible. The tray's Manage devices
+  // command adds ?view=devices; remote sessions cannot request host-only views.
+  const requestedView = new URLSearchParams(location.search).get('view');
+  switchView(isHostBrowser && requestedView === 'devices' ? 'devices' : 'overview');
   refresh();
 })();

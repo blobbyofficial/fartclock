@@ -81,6 +81,19 @@ The network details below describe the current `development` source, not the pub
 - Uploaded sounds are local PCM WAV files only. Upload limits are 10 MB per file, 64 files and 100 MB total.
 - The local host dashboard and the Villain local interface do not require cloud accounts. Villain serves its own bundled interface from a loopback-only ephemeral port on the controller PC; it does not proxy arbitrary URLs and never loads the Victim's dashboard. Saved controller credentials are protected with Windows DPAPI. Host-side remote control defaults off, and disabling it or revoking a paired device must immediately deny subsequent requests. Do not forward any FartClock ports or expose them to the internet.
 
+
+## Windows and application event triggers
+
+The optional Windows and application event triggers are configured on the **Victim** computer. They all start off. Their detailed behaviour and limitations are documented in the [Windows and application event trigger guide](docs/WINDOWS-EVENT-TRIGGER-GUIDE.md).
+
+- **Startup and sign-in:** The separate **Start with Windows** preference controls whether FartClock launches automatically at sign-in. **The Grand Entrance** plays on that automatic launch; **The Main Character Arrives** is a separate sign-in sound on the same launch. Enabling both can intentionally play both sounds. Manual launches have their own optional trigger.
+- **Session lock and unlock:** Optional events fire on changes to the current Windows user session's locked/unlocked state.
+- **Idle and activity resumed:** The idle threshold defaults to five minutes and can be set from 30 seconds to 24 hours. Each trigger fires once when the state crosses the threshold. Monitoring uses only Windows' aggregate last-input time.
+- **Application start and exit:** Only executable names in the selected watch list are monitored. Exclusions win; the first process snapshot is a baseline. The monitor samples every two seconds only while an application event trigger and a watch list are enabled.
+- **Sign-out, shutdown and restart:** **The Final Fartwell** makes a best-effort attempt only after Windows confirms that the session is ending. Windows may stop the app or audio before the sound finishes; FartClock never delays shutdown.
+
+Every event still obeys master Disable, pause, quiet hours, single-playback, global rate limits and its own optional cooldown. Keyboard and idle monitoring do not record typed text or input coordinates; application monitoring does not collect window titles, command lines or document contents.
+
 ## Updates
 
 Update manifests are served from GitHub Pages. The dashboard offers three modes: manual checks; check at startup and wait for a dashboard confirmation; or automatically install a verified update during startup. Automatic installation is opt-in and may close/restart FartClock. Updates are not installed immediately when the mode is changed; the selected behaviour is applied on the next application start. The startup check runs asynchronously and does not block tray startup. The current installer is the only accepted update payload.

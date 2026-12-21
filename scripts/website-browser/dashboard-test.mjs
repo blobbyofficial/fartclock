@@ -59,6 +59,7 @@ const server = createServer(async (request, response) => {
 });
 
 const settings = {
+  onboardingCompleted: false,
   enabled: true,
   keyboardEnabled: false,
   keyboardKey: 'F8',
@@ -225,7 +226,7 @@ async function main() {
     if (method === 'GET' && pathname === '/api/state') {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
-      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: new URL(request.url()).hostname === '127.0.0.1', url: baseUrl };
+      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: !new URL(request.url()).hostname.includes('fartclock-remote.test'), url: baseUrl };
     } else if (method === 'GET' && pathname === '/api/host/startup') {
       payload = { enabled: startupEnabled };
     } else if (method === 'POST' && pathname === '/api/host/startup') {
@@ -365,7 +366,60 @@ async function main() {
     });
   });
 
+  const initialStateResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/state' && response.request().method() === 'GET';
+  });
+  const initialConnectionResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/connect' && response.request().method() === 'GET';
+  });
   await page.goto(baseUrl, { waitUntil: 'load' });
+  const initialState = await (await initialStateResponse).json();
+  const initialConnection = await (await initialConnectionResponse).json();
+  assert.equal(initialState.settings.onboardingCompleted, false,
+    'the dashboard browser fixture must represent an account that has not completed onboarding');
+  assert.equal(initialConnection.hostSession, true,
+    'the first-run browser must be recognised as a local Victim host session');
+
+  try {
+    await page.waitForFunction(() => {
+      const card = document.querySelector('#onboardingCard');
+      return card && !card.hidden;
+    }, null, {timeout: 10000});
+  assert.equal(await page.locator('#view-overview').evaluate(element => element.classList.contains('active')), true,
+    'the normal host dashboard URL should open Overview rather than Devices');
+
+  } catch (error) {
+    const debug = await page.evaluate(() => ({
+      onboardingHidden: document.querySelector('#onboardingCard')?.hidden,
+      sessionRole: document.querySelector('#sessionRole')?.textContent,
+      statusText: document.querySelector('#statusPill')?.textContent,
+      hostName: document.querySelector('#overviewHostName')?.textContent,
+      pageTitle: document.title
+    }));
+    throw new Error('First-run onboarding did not become visible: ' + JSON.stringify(debug) + '; ' + error.message);
+  }
+  const onboardingGuide = page.locator('.onboarding-event-guide');
+  const onboardingSummary = onboardingGuide.locator(':scope > summary');
+  assert.match(await onboardingSummary.innerText(), /Windows and application triggers/i);
+  assert.equal(await onboardingGuide.evaluate(element => element.open), false,
+    'detailed event help should start collapsed inside onboarding');
+  await onboardingSummary.click();
+  assert.equal(await onboardingGuide.evaluate(element => element.open), true,
+    'the first-run event help should expand from its visible summary');
+  const onboardingHelp = await onboardingGuide.innerText();
+  assert.match(onboardingHelp, /Start with Windows/i);
+  assert.match(onboardingHelp, /The Grand Entrance/i);
+  assert.match(onboardingHelp, /The Main Character Arrives/i);
+  assert.match(onboardingHelp, /same launch/i);
+  assert.match(onboardingHelp, /session changes between locked and unlocked/i);
+  assert.match(onboardingHelp, /five minutes by default/i);
+  assert.match(onboardingHelp, /aggregate last-input time/i);
+  assert.match(onboardingHelp, /executable names/i);
+  assert.match(onboardingHelp, /best-effort playback attempt/i);
+  assert.match(onboardingHelp, /never delays sign-out or shutdown/i);
+  console.log('PASS: first-run onboarding explains Windows/app event semantics and best-effort shutdown.');
 
   const triggerGrouping = await page.evaluate(() => {
     const section = document.querySelector('#view-triggers');
@@ -1126,6 +1180,15 @@ async function main() {
 
   // A paired controller uses a different hostname and must never call the
   // host-only device-management API, even though the host metadata is visible.
+  const devicesPage = await context.newPage();
+  await devicesPage.goto(baseUrl + '?view=devices', {waitUntil: 'load'});
+  await devicesPage.waitForFunction(() =>
+    document.querySelector('.nav-item[data-view="devices"]')?.classList.contains('active')
+  );
+  assert.equal(await devicesPage.locator('#view-overview').evaluate(element => element.classList.contains('active')), false,
+    'the explicit tray Devices URL should not open the Overview view');
+  await devicesPage.close();
+
   const hostDeviceRequestsBeforeRemote = hostDeviceRequests;
   const remotePage = await context.newPage();
   remotePage.on('pageerror', error => diagnostics.push('remote pageerror: ' + error.message));
