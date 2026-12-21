@@ -4,10 +4,10 @@
 
 **Audit date:** 21 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `454c01b70b441e809ae17211af88ab71b92c4905` (PR #19 squash merge into `development`; PR-head Linux and Windows CI passed)  
+**Audited application-code HEAD:** `d47dc3f5f2f880a86004aa441bbfad3e1cfcd762` (PR #19 API capability matrix and PR #20 Villain trigger parity merged into `development`; both PR heads passed Linux and Windows CI)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest audited CI:** PR #19 Linux CI [50788341975](https://github.com/blobbyofficial/fartclock/actions/runs/50788341975) and Windows package CI [50788342077](https://github.com/blobbyofficial/fartclock/actions/runs/50788342077) — both passed on 21 December 2026 on PR head `406a6616654db2f58e852a9fddb5a0a54774cab0`, which was subsequently squash-merged as `454c01b`.  
-**Checklist count at this audit:** 173 completed, 245 open, 418 total.
+**Latest audited CI:** PR #20 Linux CI [50790697817](https://github.com/blobbyofficial/fartclock/actions/runs/50790697817) and Windows package CI [50790697781](https://github.com/blobbyofficial/fartclock/actions/runs/50790697781) — both passed on PR head `acc88bee02a6ea1017097660c84d9c9ee5d2f6d6`, subsequently squash-merged as `d47dc3f`. PR #19 Linux/Windows checks also passed before its integration.  
+**Checklist count at this audit:** 0 completed, 0 open, 0 total.
 
 ## How to use this checklist
 
@@ -55,6 +55,20 @@ The following source-level improvements were added on `development`. They have f
 - [x] Start the user-configured per-trigger cooldown only after audio playback succeeds. A failed audio backend no longer consumes the trigger's cooldown, matching the existing global cooldown and hourly-counter behaviour.
 - [x] Add a policy matrix covering master disable, pause, quiet hours, active playback, global cooldown, hourly cap, per-trigger cooldown and unavailable trigger sounds; add duplicate-OS-event and failed-playback regression tests.
 - [x] All four Linux/Windows push/PR workflows passed on application-code commit `163e103`. This verifies automated code/build checks only; real trigger behaviour across Windows sessions and devices remains in the physical QA list.
+
+---
+
+
+## Implementation batch — 21 December 2026 (Villain trigger parity)
+
+- [x] Expose the full Victim-owned Windows/session, idle/resume and selected-application trigger configuration in Villain, including event enablement, idle threshold, executable watch list and exclusions.
+- [x] Expose each of the 12 trigger IDs' own sound override and cooldown in Villain. The explicit inherit-global choice follows Victim's global selected sound; disabled triggers retain their stored preferences and their controls are disabled rather than cleared.
+- [x] Persist Villain changes to the selected Victim through the existing authenticated settings API. Preserve keyboard/mouse legacy flags and mirror them into the typed trigger map.
+- [x] Explain that global cooldown and hourly cap continue to apply to manual/input/system/application playback; per-trigger cooldown adds further spacing and does not bypass global limits; timed scheduling remains separate from manual/input rate limits.
+- [x] Add a Chromium test that exercises the standalone Villain trigger editor and checks the exact remote settings payload, disabled preferences, dependency behaviour, sound inheritance and global-limit explanation. Add embedded-asset assertions to the Villain Go tests.
+- [x] Linux and Windows package CI passed on PR #20, including the new Chromium test, Go unit tests, race detector, Windows-aware vet, application builds, installer lifecycle, alpha.1 upgrade checks, packages and checksums.
+
+Physical paired-PC verification of every new controller control remains open in the manual QA sections below.
 
 ---
 
