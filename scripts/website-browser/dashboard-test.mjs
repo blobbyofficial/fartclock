@@ -367,6 +367,28 @@ async function main() {
 
   await page.goto(baseUrl, { waitUntil: 'load' });
 
+  await page.locator('#onboardingCard:not([hidden])').waitFor({state: 'visible', timeout: 10000});
+  const onboardingGuide = page.locator('.onboarding-event-guide');
+  const onboardingSummary = onboardingGuide.locator(':scope > summary');
+  assert.match(await onboardingSummary.innerText(), /Windows and application triggers/i);
+  assert.equal(await onboardingGuide.evaluate(element => element.open), false,
+    'detailed event help should start collapsed inside onboarding');
+  await onboardingSummary.click();
+  assert.equal(await onboardingGuide.evaluate(element => element.open), true,
+    'the first-run event help should expand from its visible summary');
+  const onboardingHelp = await onboardingGuide.innerText();
+  assert.match(onboardingHelp, /Start with Windows/i);
+  assert.match(onboardingHelp, /The Grand Entrance/i);
+  assert.match(onboardingHelp, /The Main Character Arrives/i);
+  assert.match(onboardingHelp, /same launch/i);
+  assert.match(onboardingHelp, /session becomes locked/i);
+  assert.match(onboardingHelp, /five minutes by default/i);
+  assert.match(onboardingHelp, /aggregate last-input time/i);
+  assert.match(onboardingHelp, /executable names/i);
+  assert.match(onboardingHelp, /best-effort playback attempt/i);
+  assert.match(onboardingHelp, /never delays sign-out or shutdown/i);
+  console.log('PASS: first-run onboarding explains Windows/app event semantics and best-effort shutdown.');
+
   const triggerGrouping = await page.evaluate(() => {
     const section = document.querySelector('#view-triggers');
     const labels = [...section.querySelectorAll('.trigger-category-heading')]
