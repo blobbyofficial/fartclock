@@ -100,12 +100,13 @@ begin
     False, False);
   StartupOptionsPage.Add('Start FartClock automatically when I sign in to Windows');
 
-  { New installations default to enabled. Upgrades mirror the current Run
-    entry so a preference changed in the dashboard or tray is preserved. }
+  { Automatic startup is an explicit opt-in on a fresh installation.
+    Upgrades mirror the current Run entry so an existing user preference
+    changed in the dashboard or tray is preserved. }
   if RegKeyExists(HKCU, PreviousInstallKey) then
     StartupOptionsPage.Values[0] := RegValueExists(HKCU, StartupRunKey, 'FartClock')
   else
-    StartupOptionsPage.Values[0] := True;
+    StartupOptionsPage.Values[0] := False;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
