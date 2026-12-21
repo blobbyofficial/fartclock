@@ -369,6 +369,56 @@
     }
   }
 
+  function renderOnboardingDefaults() {
+    if (!state) return;
+    const settings = state.settings || {};
+    const triggers = settings.eventTriggers || {};
+    const schedule = settings.hourlyEnabled
+      ? (settings.randomInterval
+        ? `On — random between ${formatDuration(settings.intervalMinMilliseconds)} and ${formatDuration(settings.intervalMaxMilliseconds)}`
+        : `On — every ${formatDuration(settings.intervalMilliseconds)}`)
+      : 'Off — no automatic timed playback';
+    const currentSound = settings.currentSound || state.currentSound || 'default.wav';
+    const enabledTriggers = [
+      settings.keyboardEnabled === true,
+      settings.mouseEnabled === true,
+      triggers.windowsStartup?.enabled === true,
+      triggers.windowsStartup?.enabled === true && triggers.manualLaunch?.enabled === true,
+      triggers.userSignIn?.enabled === true,
+      triggers.sessionLock?.enabled === true,
+      triggers.sessionUnlock?.enabled === true,
+      triggers.sessionEnding?.enabled === true,
+      triggers.idle?.enabled === true,
+      triggers.activityResumed?.enabled === true,
+      triggers.applicationStart?.enabled === true,
+      triggers.applicationExit?.enabled === true
+    ].filter(Boolean).length;
+    const hourlyLimit = Number(settings.maxPerHour || 0) > 0
+      ? `up to ${Number(settings.maxPerHour)} per hour`
+      : 'no hourly cap';
+    const cooldown = Number(settings.cooldownSeconds || 0) > 0
+      ? `${Number(settings.cooldownSeconds)}-second global cooldown for manual and event sounds`
+      : 'no global manual/event cooldown';
+    const effects = [
+      settings.tintEnabled === true
+        ? `screen tint on (${Number(settings.tintOpacity || 0)}% opacity during playback)`
+        : 'screen tint off',
+      settings.volumeProtection === true ? 'volume protection on' : 'volume protection off'
+    ].join('; ');
+
+    $('onboardingDefaultPlayback').textContent = state.enabled ? 'Enabled' : 'Disabled';
+    $('onboardingDefaultSchedule').textContent = schedule;
+    $('onboardingDefaultSound').textContent = currentSound;
+    $('onboardingDefaultStartup').textContent = startupEnabled === null
+      ? 'Checking Windows preference…'
+      : startupEnabled ? 'On — launches at sign-in' : 'Off — manual launch only';
+    $('onboardingDefaultTriggers').textContent = enabledTriggers === 0
+      ? 'None enabled — all 12 are off'
+      : `${enabledTriggers} of 12 enabled`;
+    $('onboardingDefaultLimits').textContent = `${hourlyLimit}; ${cooldown}`;
+    $('onboardingDefaultEffects').textContent = effects;
+  }
+
   async function completeOnboarding() {
     const buttons = [$('skipOnboarding'), $('finishOnboarding')];
     buttons.forEach(button => { button.disabled = true; });
@@ -391,6 +441,7 @@
   function render() {
     if (!state) return;
     $('onboardingCard').hidden = state.settings.onboardingCompleted === true;
+    renderOnboardingDefaults();
     updatePlaybackControls();
     $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
     $('statusPill').classList.toggle('off',!state.enabled);
@@ -595,10 +646,12 @@
       status.textContent = startupEnabled
         ? 'Enabled — FartClock will launch in the system tray when you sign in.'
         : 'Disabled — FartClock will only start when you launch it yourself.';
+      renderOnboardingDefaults();
     } catch (error) {
       startupEnabled = null;
       control.disabled = true;
       status.textContent = `Startup preference could not be read: ${error.message}`;
+      renderOnboardingDefaults();
     }
   }
 
@@ -619,10 +672,12 @@
       $('startupStatus').textContent = startupEnabled
         ? 'Enabled — FartClock will launch in the system tray when you sign in.'
         : 'Disabled — FartClock will only start when you launch it yourself.';
+      renderOnboardingDefaults();
       toast(startupEnabled ? 'FartClock will start when you sign in.' : 'Automatic startup disabled.');
     } catch (error) {
       control.checked = startupEnabled;
       $('startupStatus').textContent = `Could not change startup preference: ${error.message}`;
+      renderOnboardingDefaults();
       toast(error.message, true);
     } finally {
       startupRequestPending = false;
@@ -733,7 +788,9 @@
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
-  $('openOnboardingSoundLibrary').addEventListener('click',()=>switchView('sounds'));
+  document.querySelectorAll('[data-onboarding-review]').forEach(button => {
+    button.addEventListener('click', () => switchView(button.dataset.onboardingReview));
+  });
   $('skipOnboarding').addEventListener('click',completeOnboarding);
   $('finishOnboarding').addEventListener('click',completeOnboarding);
   $('startupEnabled').addEventListener('change',changeStartup);
