@@ -65,6 +65,17 @@
              <div><b>3. Test a sound</b><p>Open the Sound Library and use Preview. Preview does not change your selected sound, schedule or completed-playback totals.</p></div>
              <div><b>4. Connect another device</b><p>For remote control, enable it on the host in Trusted Devices, then pair the separate Villain app over secure HTTPS and approve the matching verification code on the host. No cloud account or public internet exposure is required.</p></div>
            </div>
+           <details class="onboarding-event-guide">
+             <summary>How do the optional Windows and application triggers work?</summary>
+             <div class="onboarding-event-guide-content">
+               <p><b>Windows start and sign-in:</b> “Start with Windows” in Startup settings controls whether FartClock launches automatically for this Windows account. “The Grand Entrance” plays when that automatic launch starts the app. “The Main Character Arrives” is a separate sign-in sound on the same launch; enabling both intentionally allows both sounds. Manual launches have their own separate option.</p>
+               <p><b>Lock and unlock:</b> These triggers respond when the current Windows user session changes between locked and unlocked. They do not record passwords, keystrokes or typed text.</p>
+               <p><b>Idle and activity resumed:</b> Choose an idle period (five minutes by default). The idle trigger fires once when Windows has reported no input for that long; the activity-resumed trigger fires once when activity returns. Only Windows’ aggregate last-input time is checked, not individual keys, text or mouse coordinates.</p>
+               <p><b>Application start and exit:</b> FartClock checks only the executable names you add to the watch list. Exclusions take priority. It does not collect window titles, command lines, documents or application content.</p>
+               <p><b>Sign-out and shutdown:</b> The session-ending trigger makes one best-effort playback attempt after Windows confirms that the session is ending. Windows may stop the app or audio before the sound finishes; FartClock never delays sign-out or shutdown.</p>
+               <p class="hint">Every event trigger is optional and off by default. The master Disable control, pause, quiet hours and playback limits still apply. These Windows events run on the Victim computer, even when you change their settings from Villain.</p>
+             </div>
+           </details>
            <div class="onboarding-actions"><button class="button button-outline" id="openOnboardingSoundLibrary" type="button">Open Sound Library</button><span class="hint">Startup-at-sign-in is optional and can be changed in Startup settings.</span><button class="button button-outline" id="skipOnboarding" type="button">Skip introduction</button><button class="button button-primary" id="finishOnboarding" type="button">Finish setup</button></div>
          </article>
         <div class="hero-panel">
