@@ -226,7 +226,7 @@ async function main() {
     if (method === 'GET' && pathname === '/api/state') {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
-      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: new URL(request.url()).hostname === '127.0.0.1', url: baseUrl };
+      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: !new URL(request.url()).hostname.includes('fartclock-remote.test'), url: baseUrl };
     } else if (method === 'GET' && pathname === '/api/host/startup') {
       payload = { enabled: startupEnabled };
     } else if (method === 'POST' && pathname === '/api/host/startup') {
@@ -370,12 +370,33 @@ async function main() {
     const url = new URL(response.url());
     return url.pathname === '/api/state' && response.request().method() === 'GET';
   });
+  const initialConnectionResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/connect' && response.request().method() === 'GET';
+  });
   await page.goto(baseUrl, { waitUntil: 'load' });
   const initialState = await (await initialStateResponse).json();
+  const initialConnection = await (await initialConnectionResponse).json();
   assert.equal(initialState.settings.onboardingCompleted, false,
     'the dashboard browser fixture must represent an account that has not completed onboarding');
+  assert.equal(initialConnection.hostSession, true,
+    'the first-run browser must be recognised as a local Victim host session');
 
-  await page.locator('#onboardingCard:not([hidden])').waitFor({state: 'visible', timeout: 10000});
+  try {
+    await page.waitForFunction(() => {
+      const card = document.querySelector('#onboardingCard');
+      return card && !card.hidden;
+    }, null, {timeout: 10000});
+  } catch (error) {
+    const debug = await page.evaluate(() => ({
+      onboardingHidden: document.querySelector('#onboardingCard')?.hidden,
+      sessionRole: document.querySelector('#sessionRole')?.textContent,
+      statusText: document.querySelector('#statusPill')?.textContent,
+      hostName: document.querySelector('#overviewHostName')?.textContent,
+      pageTitle: document.title
+    }));
+    throw new Error('First-run onboarding did not become visible: ' + JSON.stringify(debug) + '; ' + error.message);
+  }
   const onboardingGuide = page.locator('.onboarding-event-guide');
   const onboardingSummary = onboardingGuide.locator(':scope > summary');
   assert.match(await onboardingSummary.innerText(), /Windows and application triggers/i);
