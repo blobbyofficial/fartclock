@@ -957,7 +957,7 @@ async function main() {
   page.once('dialog', dialog => {
     assert.equal(dialog.type(), 'prompt');
     assert.match(dialog.message(), /Rename "Office laptop"\?/);
-    assert.match(dialog.message(), /display label only/i);
+    assert.match(dialog.message(), /changes only the display label/i);
     assert.match(dialog.message(), /device ID and credentials stay the same/i);
     dialog.dismiss();
   });
