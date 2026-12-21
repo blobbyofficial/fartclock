@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
-	"strings"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/blobbyofficial/fartclock/internal/apicapability"
@@ -32,9 +32,7 @@ func TestVictimHandlerRegistryMatchesCapabilityMatrix(t *testing.T) {
 	sort.Strings(got)
 	sort.Strings(want)
 	if !reflect.DeepEqual(got, want) {
-		t.Fatalf("Victim handlers and capability policies differ.
-registered: %#v
-policy: %#v", got, want)
+		t.Fatalf("Victim handlers and capability policies differ.\nregistered: %#v\npolicy: %#v", got, want)
 	}
 }
 
