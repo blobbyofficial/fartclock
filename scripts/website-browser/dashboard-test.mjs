@@ -125,6 +125,8 @@ let activityClearRequests = 0;
   let hostDeviceRequests = 0;
 let revokeAllRequests = 0;
 let revokeSingleRequests = 0;
+let trustStoreNeedsReset = false;
+let trustStoreResetRequests = 0;
 let soundUploadRequests = 0;
 let controllerRenameRequests = 0;
 let mockControllerName = 'Office laptop';
@@ -250,9 +252,16 @@ async function main() {
         remoteControlEnabled: false,
         pending: [],
         controllers: mockControllers.map(item => ({ ...item, name: item.id === mockControllerId ? mockControllerName : item.name })),
-        storageError: '',
+        storageError: trustStoreNeedsReset
+          ? 'The local controller trust data cannot be read. Resetting removes all paired controllers and pending requests and disables remote control.'
+          : '',
         storageWarning: ''
       };
+    } else if (method === 'POST' && pathname === '/api/host/reset') {
+      trustStoreResetRequests += 1;
+      trustStoreNeedsReset = false;
+      mockControllers = [];
+      payload = {ok: true};
     } else if (method === 'POST' && pathname === '/api/host/devices/revoke') {
       revokeSingleRequests += 1;
       const body = request.postDataJSON();
@@ -931,11 +940,31 @@ async function main() {
       view + ' view has form fields without accessible names: ' + JSON.stringify(audit.unnamedFields));
   }
 
-  // Host device management supports renaming without revoking or re-pairing.
+  // Host device management labels the scope of each action before it is used.
   await page.locator('.nav-item[data-view="devices"]').click();
+  const actionGuide = await page.locator('#deviceActionGuide').innerText();
+  assert.match(actionGuide, /Rename changes only the label/i);
+  assert.match(actionGuide, /Revoke removes one controller's approval/i);
+  assert.match(actionGuide, /Revoke all removes every controller approval and cancels all pending pairing requests/i);
+  assert.match(actionGuide, /Reset trust store is a recovery action/i);
+  assert.match(actionGuide, /disables remote control and requires every controller to pair again/i);
+  assert.match(actionGuide, /cannot be undone/i);
+
+  // Host device management supports renaming without revoking or re-pairing.
   const renameDeviceButton = page.locator('[data-rename-controller="' + mockControllerId + '"]');
   assert.equal(await renameDeviceButton.count(), 1,
     'host Devices page should provide a rename action for each trusted controller');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'prompt');
+    assert.match(dialog.message(), /Rename "Office laptop"\?/);
+    assert.match(dialog.message(), /display label only/i);
+    assert.match(dialog.message(), /device ID and credentials stay the same/i);
+    dialog.dismiss();
+  });
+  await renameDeviceButton.click();
+  assert.equal(controllerRenameRequests, 0,
+    'cancelling rename must not change the trusted-device label');
+  assert.match(await page.locator('#controllerList').textContent(), /Office laptop/);
   page.once('dialog', dialog => {
     assert.equal(dialog.type(), 'prompt');
     dialog.accept('Kitchen tablet');
@@ -949,6 +978,16 @@ async function main() {
   assert.match(await page.locator('#controllerList').textContent(), /Seen \d+ seconds ago|Seen just now/,
     'device presence should be described as recent authenticated activity, not a guaranteed live connection');
   const revokeSingleButton = page.locator('[data-revoke-controller="' + secondMockControllerId + '"]');
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /Revoke access for "Office desktop"\?/);
+    assert.match(dialog.message(), /ends its current remote session immediately/i);
+    assert.match(dialog.message(), /new pairing request and be approved again/i);
+    dialog.dismiss();
+  });
+  await revokeSingleButton.click();
+  assert.equal(revokeSingleRequests, 0,
+    'cancelling single-device revocation must leave its approval intact');
   page.once('dialog', dialog => {
     assert.equal(dialog.type(), 'confirm');
     dialog.accept();
@@ -968,6 +1007,9 @@ async function main() {
     'Revoke all should be available while a trusted device exists');
   page.once('dialog', dialog => {
     assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /Revoke all 1 paired device\(s\)\?/);
+    assert.match(dialog.message(), /Any pending pairing requests will also be cancelled/i);
+    assert.match(dialog.message(), /This cannot be undone/i);
     dialog.dismiss();
   });
   await revokeAllButton.click();
@@ -988,6 +1030,44 @@ async function main() {
     'confirming revoke-all should send exactly one host-only request');
   assert.equal(await revokeAllButton.isEnabled(), false,
     'Revoke all must be disabled once there are no trusted devices');
+
+  // A corrupt/unreadable trust store exposes a recovery-only reset action.
+  trustStoreNeedsReset = true;
+  await page.locator('#refreshDevices').click();
+  const resetTrustStoreButton = page.locator('#resetTrustStore');
+  await resetTrustStoreButton.waitFor({state: 'visible'});
+  const trustWarning = await page.locator('#trustStoreWarning').innerText();
+  assert.match(trustWarning, /cannot be read/i);
+  assert.match(trustWarning, /removes all paired controllers and pending requests/i);
+  assert.equal(trustStoreResetRequests, 0);
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /permanently removes every paired controller and pending pairing request/i);
+    assert.match(dialog.message(), /disables remote control/i);
+    assert.match(dialog.message(), /requires every controller to pair and be approved again/i);
+    assert.match(dialog.message(), /cannot be undone/i);
+    dialog.dismiss();
+  });
+  await resetTrustStoreButton.click();
+  assert.equal(trustStoreResetRequests, 0,
+    'cancelling trust-store recovery must not issue a reset request');
+  assert.equal(await resetTrustStoreButton.isVisible(), true,
+    'cancelling trust-store recovery must leave the recovery action available');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await resetTrustStoreButton.click();
+  await page.waitForFunction(() =>
+    document.querySelector('#trustStoreWarning')?.hidden === true &&
+    document.querySelector('#resetTrustStore')?.hidden === true &&
+    document.querySelector('#controllerList')?.textContent.includes('No paired devices.')
+  );
+  assert.equal(trustStoreResetRequests, 1,
+    'confirming trust-store recovery should send exactly one host-only reset request');
+  assert.match(await page.locator('#toast').innerText(), /remote control is disabled/i);
 
   // Sound uploads use the progress-aware request path and retain a useful
   // completion message after the library refresh has finished.
