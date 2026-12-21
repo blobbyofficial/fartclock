@@ -118,6 +118,15 @@
 
       <section class="view" id="view-triggers">
         <div class="section-intro"><div class="eyebrow">AUTOMATION</div><h2>What sets it off?</h2><p>Choose which events can trigger playback. Input detection does not record typed text or mouse coordinates.</p></div>
+        <div class="device-action-guide" id="deviceActionGuide" role="note" aria-label="What trusted-device actions change">
+          <strong>What each action changes</strong>
+          <ul>
+            <li><b>Rename</b> changes only the label shown here. The device ID, saved credentials and access stay the same.</li>
+            <li><b>Revoke</b> removes one controller's approval from this host and ends its current remote session. It must request pairing and be approved again before reconnecting.</li>
+            <li><b>Revoke all</b> removes every controller approval and cancels all pending pairing requests.</li>
+            <li><b>Reset trust store</b> is a recovery action shown only when local trust data cannot be read. It removes all approvals and pending requests, disables remote control and requires every controller to pair again. It cannot be undone.</li>
+          </ul>
+        </div>
         <div class="settings-grid">
           <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⌨</div><div><h3>Keyboard trigger</h3><p>Play when a selected key is pressed.</p></div><label class="switch"><input id="keyboardEnabled" aria-label="Enable keyboard trigger" type="checkbox"><span></span></label></div><div class="form-row"><label for="keyboardKey">Trigger key</label><select id="keyboardKey" class="select-input"><option value="F1">F1</option><option value="F2">F2</option><option value="F3">F3</option><option value="F4">F4</option><option value="F5">F5</option><option value="F6">F6</option><option value="F7">F7</option><option value="F8" selected>F8</option><option value="F9">F9</option><option value="F10">F10</option><option value="F11">F11</option><option value="F13">F13</option><option value="F14">F14</option><option value="F15">F15</option><option value="F16">F16</option><option value="F17">F17</option><option value="F18">F18</option><option value="F19">F19</option><option value="F20">F20</option><option value="F21">F21</option><option value="F22">F22</option><option value="F23">F23</option><option value="F24">F24</option></select></div><div class="hint">Only F1–F11 and F13–F24 are accepted. Windows reserves the selected function key while enabled; F12 is reserved by Windows. FartClock never records typed text.</div></article>
           <article class="panel setting-card"><div class="setting-title"><div class="setting-icon">⌁</div><div><h3>Mouse trigger</h3><p>Play when a mouse button is clicked.</p></div><label class="switch"><input id="mouseEnabled" aria-label="Enable mouse trigger" type="checkbox"><span></span></label></div><div class="form-row"><label for="mouseButton">Mouse button</label><select id="mouseButton" class="select-input"><option value="left">Left click</option><option value="right">Right click</option><option value="middle">Middle click</option></select></div><div class="hint">Avoid enabling this with a very short cooldown. Your desktop may become unbearable.</div></article>
@@ -197,7 +206,7 @@
             <p class="security-note" id="remoteControlUnavailable" role="status">The host's dedicated HTTPS controller service (TCP 47823) is unavailable. The local dashboard remains on HTTP; remote pairing and commands stay disabled until the secure service starts.</p>
             <p class="security-note" id="tlsIdentityFingerprint" hidden></p>
             <div id="trustStoreWarning" class="info-note" role="status" aria-live="polite" aria-atomic="true" hidden><b>Trust store needs attention.</b> Remote control is disabled until the local trust data is reset.</div>
-            <div class="form-footer"><span>Turning this off immediately blocks all remote sessions. Paired devices remain listed until revoked.</span><button class="button button-primary" id="saveRemoteControl" disabled>Save setting</button></div>
+            <div class="form-footer"><span>Saving this as Off blocks every remote session immediately but keeps approvals listed. Use Revoke to remove a device's approval.</span><button class="button button-primary" id="saveRemoteControl" disabled>Save setting</button></div>
             <button class="button button-outline" id="resetTrustStore" hidden>Reset trust store</button>
           </article>
           <article class="panel setting-card">

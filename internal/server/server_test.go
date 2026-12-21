@@ -1884,6 +1884,26 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		!strings.Contains(string(js), `$('hostIdentity').textContent`) {
 		t.Fatal("host Devices page does not display the installation identity from /api/connect")
 	}
+	if !strings.Contains(string(html), `id="deviceActionGuide"`) ||
+		!strings.Contains(string(html), "changes only the label shown here") ||
+		!strings.Contains(string(html), "removes every controller approval and cancels all pending pairing requests") ||
+		!strings.Contains(string(html), "is a recovery action shown only when local trust data cannot be read") {
+		t.Fatal("host Devices page does not explain the scope and consequences of trusted-device actions")
+	}
+	for _, warning := range []string{
+		"device ID and credentials stay the same",
+		"new pairing request and be approved again before reconnecting",
+		"pending pairing request(s) will also be cancelled",
+		"requires every controller to pair and be approved again",
+		"cannot be undone",
+	} {
+		if !strings.Contains(string(js), warning) {
+			t.Errorf("trusted-device action confirmation is missing %q", warning)
+		}
+	}
+	if !strings.Contains(string(css), ".device-action-guide") {
+		t.Fatal("trusted-device action guidance has no dedicated responsive styling")
+	}
 	if !strings.Contains(string(html), `id="overviewHostName"`) ||
 		!strings.Contains(string(js), `$('overviewHostName').textContent = displayName`) ||
 		!strings.Contains(string(js), `$('overviewRemoteControl').textContent`) ||

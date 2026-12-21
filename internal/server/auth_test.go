@@ -1053,6 +1053,63 @@ func TestTrustStoreResetRejectsMalformedPayloadBeforeResetting(t *testing.T) {
 }
 
 
+func TestTrustStoreResetClearsApprovalsPendingPairingsAndHeartbeats(t *testing.T) {
+	api := newPairingTestServer(t)
+	now := time.Now()
+	api.auth.mu.Lock()
+	api.auth.store = controllerStore{
+		Version:              1,
+		RemoteControlEnabled: true,
+		Controllers: []storedController{{
+			ID:         "0123456789abcdef0123456789abcdef",
+			Name:       "Kitchen tablet",
+			TokenHash:  strings.Repeat("a", 64),
+			CreatedAt:  now,
+			LastSeenAt: now,
+			ExpiresAt:  now.Add(24 * time.Hour),
+		}},
+	}
+	if err := api.auth.saveLocked(); err != nil {
+		api.auth.mu.Unlock()
+		t.Fatalf("save initial trust store: %v", err)
+	}
+	api.auth.loadErr = fmt.Errorf("simulated unreadable trust data")
+	api.auth.pending = map[string]*pendingPairing{
+		"pending-request":  {ID: "pending-request", Status: "pending"},
+		"approved-request": {ID: "approved-request", Status: "approved", Token: "temporary-token"},
+	}
+	api.auth.heartbeats = map[string]time.Time{
+		"0123456789abcdef0123456789abcdef": now,
+	}
+	api.auth.mu.Unlock()
+
+	res := hostRequest(t, api, http.MethodPost, "/api/host/reset", `{}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("trust-store reset returned %d: %s", res.Code, res.Body.String())
+	}
+
+	api.auth.mu.Lock()
+	if api.auth.loadErr != nil || api.auth.store.RemoteControlEnabled || len(api.auth.store.Controllers) != 0 {
+		t.Fatalf("reset left trust data enabled or present: loadErr=%v store=%#v", api.auth.loadErr, api.auth.store)
+	}
+	if len(api.auth.pending) != 0 || len(api.auth.heartbeats) != 0 {
+		t.Fatalf("reset retained pending or live state: pending=%d heartbeats=%d", len(api.auth.pending), len(api.auth.heartbeats))
+	}
+	api.auth.mu.Unlock()
+
+	data, err := os.ReadFile(api.auth.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted controllerStore
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		t.Fatalf("decode reset trust store: %v", err)
+	}
+	if persisted.Version != 1 || persisted.RemoteControlEnabled || len(persisted.Controllers) != 0 {
+		t.Fatalf("persisted trust store was not empty and disabled after reset: %#v", persisted)
+	}
+}
+
 func TestLogoutRejectsUnexpectedBody(t *testing.T) {
 	api := newPairingTestServer(t)
 	res := hostRequest(t, api, http.MethodPost, "/api/logout", `{}`)

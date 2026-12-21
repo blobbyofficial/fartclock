@@ -860,7 +860,7 @@
     const rename = event.target.closest('[data-rename-controller]');
     if (rename) {
       const currentName = rename.dataset.controllerName || '';
-      const requestedName = window.prompt('Rename this paired device (up to 48 characters):', currentName);
+      const requestedName = window.prompt(`Rename "${currentName}"? This changes only the display label; the device ID and credentials stay the same. Enter up to 48 characters:`, currentName);
       if (requestedName === null) return;
       if (!requestedName.trim()) {
         toast('Enter a name for this device.', true);
@@ -881,7 +881,8 @@
     }
     const button = event.target.closest('[data-revoke-controller]');
     if (!button) return;
-    if (!confirm('Revoke this device? Its current session will stop working immediately.')) return;
+    const deviceName = button.closest('.device-row')?.querySelector('.device-copy b')?.textContent?.trim() || 'this device';
+    if (!confirm(`Revoke access for "${deviceName}"? This ends its current remote session immediately. The device must send a new pairing request and be approved again before reconnecting.`)) return;
     try {
       await api('/api/host/devices/revoke', {
         method:'POST',
@@ -897,7 +898,12 @@
   $('revokeAllDevices').addEventListener('click', async () => {
     const button = $('revokeAllDevices');
     if (button.disabled) return;
-    if (!window.confirm('Revoke every paired device? All remote sessions will stop working immediately.')) return;
+    const controllerCount = document.querySelectorAll('#controllerList [data-revoke-controller]').length;
+    const pendingCount = document.querySelectorAll('#pendingPairings .device-row').length;
+    const pendingSummary = pendingCount > 0
+      ? `${pendingCount} pending pairing request(s) will also be cancelled.`
+      : 'Any pending pairing requests will also be cancelled.';
+    if (!window.confirm(`Revoke all ${controllerCount} paired device(s)? Every current remote session will stop immediately. ${pendingSummary} Each controller must pair and be approved again before reconnecting. This cannot be undone.`)) return;
     button.disabled = true;
     button.textContent = 'Revoking…';
     try {
@@ -914,7 +920,23 @@
       toast(error.message, true);
     }
   });
-  $('resetTrustStore').addEventListener('click',async()=>{if(!confirm('Reset the trust store? This removes all paired devices and leaves remote control disabled.'))return;try{await api('/api/host/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshHostDevices();toast('Trust store reset.');}catch(error){toast(error.message,true);}});
+  $('resetTrustStore').addEventListener('click', async () => {
+    const button = $('resetTrustStore');
+    if (button.hidden || button.disabled) return;
+    const confirmed = window.confirm('Reset the local trust store? This permanently removes every paired controller and pending pairing request, disables remote control, and requires every controller to pair and be approved again. Use this only to recover unreadable trust data. This cannot be undone.');
+    if (!confirmed) return;
+    button.disabled = true;
+    button.textContent = 'Resetting…';
+    try {
+      await api('/api/host/reset', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+      await refreshHostDevices();
+      toast('Trust store reset. Remote control is disabled; pair each controller again when ready.');
+    } catch (error) {
+      button.disabled = false;
+      button.textContent = 'Reset trust store';
+      toast(error.message, true);
+    }
+  });
   $('copyAddress').addEventListener('click',async()=>{if(!dashboardURL)return;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(dashboardURL);}else{const input=document.createElement('textarea');input.value=dashboardURL;input.setAttribute('readonly','');input.className='copy-fallback-input';document.body.appendChild(input);input.select();const copied=document.execCommand('copy');input.remove();if(!copied)throw new Error('copy unavailable');}toast('Dashboard address copied.');}catch{toast('Copy failed. Use the address shown here.',true);}}); $('refreshActivity').addEventListener('click',refresh);
   $('playButton').addEventListener('click',()=>command('play'));
   $('toggleButton').addEventListener('click',()=>command(state?.enabled?'disable':'enable'));

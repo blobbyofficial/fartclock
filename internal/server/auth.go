@@ -874,7 +874,7 @@ func (s *Server) hostDevices(w http.ResponseWriter, r *http.Request) {
 		response["tlsFingerprint"] = tlsFingerprint
 	}
 	if s.auth.loadErr != nil {
-		response["storageError"] = "controller trust data could not be read; reset it locally before enabling remote control"
+		response["storageError"] = "The local controller trust data cannot be read, so remote control is blocked. Resetting it removes every paired controller and pending pairing request, disables remote control and requires each device to pair again."
 	}
 	if pruneErr != nil {
 		response["storageWarning"] = "Expired controller entries could not be removed from disk; the host must resolve its storage issue before approving new devices."

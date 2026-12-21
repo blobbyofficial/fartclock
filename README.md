@@ -111,6 +111,19 @@ The optional Windows and application event triggers are configured on the **Vict
 
 Every event still obeys master Disable, pause, quiet hours, single-playback, global rate limits and its own optional cooldown. Keyboard and idle monitoring do not record typed text or input coordinates; application monitoring does not collect window titles, command lines or document contents.
 
+
+## Trusted devices, revocation and recovery
+
+Trusted-device actions are host-local controls in the Victim's **Devices** page:
+
+- **Rename** changes only the label shown on the host. It does not rotate the device ID, replace credentials or change access.
+- **Revoke** removes that controller's approval immediately and ends its current remote session. The controller must submit a new pairing request and receive host approval before reconnecting.
+- **Revoke all** removes every approved controller and cancels pending pairing requests. Every controller must pair and be approved again.
+- **Disable remote control** blocks remote sessions but leaves the approval list intact. Use **Revoke** or **Revoke all** when you intend to remove approvals.
+- **Reset trust store** is a recovery action shown only when the host cannot read its local trust data. It permanently clears all paired-controller approvals and pending requests, leaves remote control disabled and requires every controller to pair again. It cannot be undone; use it only when the trust data is unreadable or corrupt.
+
+In Villain, **Forget** removes only the saved credential from that Villain installation; it does not revoke the controller on the Victim host. Use **Log out** while connected to remove the host-side browser/controller credential, or revoke the device from the Victim's Devices page.
+
 ## Updates
 
 Update manifests are served from GitHub Pages. The dashboard offers three modes: manual checks; check at startup and wait for a dashboard confirmation; or automatically install a verified update during startup. Automatic installation is opt-in and may close/restart FartClock. Updates are not installed immediately when the mode is changed; the selected behaviour is applied on the next application start. The startup check runs asynchronously and does not block tray startup. The current installer is the only accepted update payload.
