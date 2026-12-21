@@ -454,16 +454,19 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			return
 		}
 
+		// Do not disclose host-local route methods to remote callers. The
+		// host-only capability is rejected regardless of the supplied method.
+		if policy.Access == apicapability.AccessHostLocal {
+			writeError(w, http.StatusForbidden, "this API operation is available only from the host computer")
+			return
+		}
+
 		if !apicapability.AllowsMethod(policy, r.Method) {
 			methodNotAllowed(w)
 			return
 		}
 
 		switch policy.Access {
-		case apicapability.AccessHostLocal:
-			writeError(w, http.StatusForbidden, "this API operation is available only from the host computer")
-			return
-
 		case apicapability.AccessRemotePairing:
 			// Pairing is the only deliberately unauthenticated remote surface.
 			// It remains HTTPS-only so the comparison code and credentials
