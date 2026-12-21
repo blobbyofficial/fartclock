@@ -101,12 +101,17 @@ func TestReturnedPoliciesCannotMutateCapabilityMatrix(t *testing.T) {
 	}
 }
 
-func TestSoundPrefixDoesNotMatchTheCollectionRoute(t *testing.T) {
-	if _, ok := Match(SurfaceVictim, "/api/sounds"); ok {
-		t.Fatal("sound collection route unexpectedly matched the item prefix")
+func TestSoundCollectionAndItemRoutesHaveDistinctPolicies(t *testing.T) {
+	collection, ok := Match(SurfaceVictim, "/api/sounds")
+	if !ok || collection.Prefix || collection.Access != AccessRemoteController ||
+		!AllowsMethod(collection, "GET") || !AllowsMethod(collection, "POST") ||
+		AllowsMethod(collection, "DELETE") {
+		t.Fatalf("sound collection route has an invalid policy: %#v, matched=%t", collection, ok)
 	}
-	policy, ok := Match(SurfaceVictim, "/api/sounds/custom.wav")
-	if !ok || !policy.Prefix || policy.Access != AccessRemoteController || !AllowsMethod(policy, "DELETE") {
-		t.Fatalf("sound item route has an invalid policy: %#v, matched=%t", policy, ok)
+
+	item, ok := Match(SurfaceVictim, "/api/sounds/custom.wav")
+	if !ok || !item.Prefix || item.Access != AccessRemoteController ||
+		!AllowsMethod(item, "DELETE") || AllowsMethod(item, "GET") {
+		t.Fatalf("sound item route has an invalid policy: %#v, matched=%t", item, ok)
 	}
 }
