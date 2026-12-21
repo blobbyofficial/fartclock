@@ -227,7 +227,7 @@
         ['userSignIn','The Main Character Arrives','Play when Windows signs this user in.'],
         ['sessionLock','Do Not Disturb','Play when this Windows session is locked.'],
         ['sessionUnlock','The Return From Exile','Play when this Windows session is unlocked.'],
-        ['sessionEnding','The Final Fartwell','Make one best-effort attempt when Windows confirms sign-out or shutdown.']
+        ['sessionEnding','The Final Fartwell','Make one best-effort attempt after Windows confirms sign-out or shutdown. Windows may stop FartClock or audio before it finishes; FartClock never delays shutdown.']
       ]},
       {title:'SYSTEM STATE',items:[
         ['idle','The Abandoned Throne','Play once after Windows reports no user input for the selected period.'],
