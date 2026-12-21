@@ -226,6 +226,7 @@ try {
 
   await setCheckbox('#keyboardEnabled');
   await page.locator('#keyboardKey').selectOption('F9');
+  await page.locator('.trigger-overrides-details > summary').click();
   const keyboardOverride = page.locator('[data-trigger-override="keyboard"]');
   assert.equal(await keyboardOverride.locator('select').isDisabled(), false);
   await keyboardOverride.locator('[data-trigger-sound]').selectOption('user.wav');
