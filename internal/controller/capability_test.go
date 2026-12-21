@@ -38,9 +38,7 @@ func TestVillainLocalRouteSwitchMatchesCapabilityMatrix(t *testing.T) {
 	sort.Strings(registered)
 	sort.Strings(want)
 	if !reflect.DeepEqual(registered, want) {
-		t.Fatalf("Villain local route switch and capability policies differ.
-registered: %#v
-policy: %#v", registered, want)
+		t.Fatalf("Villain local route switch and capability policies differ.\nregistered: %#v\npolicy: %#v", registered, want)
 	}
 }
 
