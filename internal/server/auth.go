@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/blobbyofficial/fartclock/internal/apicapability"
 	"github.com/blobbyofficial/fartclock/internal/pairingcode"
 )
 
@@ -425,9 +426,7 @@ func (s *Server) isHostLocalRequest(r *http.Request) bool {
 
 func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The Victim dashboard remains local to the host on both listeners.
-		// Remote Villain clients may use only the explicit, authenticated API
-		// routes over the separate TLS listener; they never receive this UI.
+		// The Victim dashboard and its assets are never sent to remote clients.
 		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") {
 			if !s.isHostLocalRequest(r) {
 				writeError(w, http.StatusForbidden, "the FartClock dashboard is available only on the host computer")
@@ -436,51 +435,75 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if strings.HasPrefix(r.URL.Path, "/api/host/") {
-			if !s.isHostLocalRequest(r) {
-				writeError(w, http.StatusForbidden, "host device management is available only from this computer")
+
+		// The host computer may use every registered handler, including the
+		// local-management and pairing routes. Remote requests are classified
+		// explicitly below; an unknown API path is denied by default.
+		if s.isHostLocalRequest(r) {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		policy, known := apicapability.Match(apicapability.SurfaceVictim, r.URL.Path)
+		if !known {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				writeError(w, http.StatusNotFound, "unknown API route")
 				return
 			}
 			next.ServeHTTP(w, r)
 			return
 		}
-		switch r.URL.Path {
-		case "/", "/api/connect", "/api/pair/request", "/api/pair/complete", "/api/pair/cancel":
+
+		if !apicapability.AllowsMethod(policy, r.Method) {
+			methodNotAllowed(w)
+			return
+		}
+
+		switch policy.Access {
+		case apicapability.AccessHostLocal:
+			writeError(w, http.StatusForbidden, "this API operation is available only from the host computer")
+			return
+
+		case apicapability.AccessRemotePairing:
+			// Pairing is the only deliberately unauthenticated remote surface.
+			// It remains HTTPS-only so the comparison code and credentials
+			// cannot be exposed over the Victim's plain-HTTP dashboard port.
+			if r.TLS == nil {
+				writeError(w, http.StatusForbidden, "remote pairing and discovery require HTTPS on the dedicated controller port")
+				return
+			}
 			next.ServeHTTP(w, r)
 			return
-		}
-		if strings.HasPrefix(r.URL.Path, "/assets/") || s.isHostLocalRequest(r) {
-			next.ServeHTTP(w, r)
+
+		case apicapability.AccessRemoteController:
+			// Never accept remote controller credentials over unencrypted HTTP.
+			if r.TLS == nil {
+				writeError(w, http.StatusForbidden, "remote controller requests must use the dedicated HTTPS endpoint on TCP 47823")
+				return
+			}
+			if !s.auth.remoteEnabled() {
+				writeError(w, http.StatusForbidden, "remote control is disabled on the host")
+				return
+			}
+			cookie, err := r.Cookie(controllerCookieName)
+			if err != nil {
+				writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
+				return
+			}
+			identity, ok := s.controllerIdentityForCredential(cookie.Value)
+			if !ok {
+				writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
+				return
+			}
+			ctx := context.WithValue(r.Context(), authenticatedControllerContextKey{}, identity)
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
+
+		default:
+			// Any capability added without a known enforcement rule is denied.
+			writeError(w, http.StatusForbidden, "API operation has no remote access policy")
 			return
 		}
-		if !strings.HasPrefix(r.URL.Path, "/api/") {
-			next.ServeHTTP(w, r)
-			return
-		}
-		// Never accept remote controller credentials over unencrypted HTTP.
-		// The local dashboard's HTTP listener does not carry remote commands;
-		// only the separate, certificate-pinned HTTPS listener reaches this
-		// authenticated controller/API path.
-		if r.TLS == nil {
-			writeError(w, http.StatusForbidden, "remote controller requests must use the dedicated HTTPS endpoint on TCP 47823")
-			return
-		}
-		if !s.auth.remoteEnabled() {
-			writeError(w, http.StatusForbidden, "remote control is disabled on the host")
-			return
-		}
-		cookie, err := r.Cookie(controllerCookieName)
-		if err != nil {
-			writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
-			return
-		}
-		identity, ok := s.controllerIdentityForCredential(cookie.Value)
-		if !ok {
-			writeError(w, http.StatusUnauthorized, "pair this device with the host before using the dashboard")
-			return
-		}
-		ctx := context.WithValue(r.Context(), authenticatedControllerContextKey{}, identity)
-		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
