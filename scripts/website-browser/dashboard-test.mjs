@@ -59,6 +59,7 @@ const server = createServer(async (request, response) => {
 });
 
 const settings = {
+  onboardingCompleted: false,
   enabled: true,
   keyboardEnabled: false,
   keyboardKey: 'F8',
@@ -365,7 +366,14 @@ async function main() {
     });
   });
 
+  const initialStateResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/state' && response.request().method() === 'GET';
+  });
   await page.goto(baseUrl, { waitUntil: 'load' });
+  const initialState = await (await initialStateResponse).json();
+  assert.equal(initialState.settings.onboardingCompleted, false,
+    'the dashboard browser fixture must represent an account that has not completed onboarding');
 
   await page.locator('#onboardingCard:not([hidden])').waitFor({state: 'visible', timeout: 10000});
   const onboardingGuide = page.locator('.onboarding-event-guide');
