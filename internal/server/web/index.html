@@ -59,6 +59,29 @@
          <article class="panel onboarding-card" id="onboardingCard" hidden aria-labelledby="onboardingTitle">
            <div class="panel-heading"><div><span class="eyebrow">FIRST-RUN GUIDE</span><h3 id="onboardingTitle">Welcome to FartClock</h3></div></div>
            <p class="onboarding-intro">FartClock runs quietly on this Windows computer. The dashboard is hosted locally by the same computer, and the tray icon is the quickest way to reopen it.</p>
+           <section class="onboarding-defaults" aria-labelledby="onboardingDefaultsTitle">
+             <div class="onboarding-defaults-heading">
+               <div><span class="eyebrow">CURRENT CONFIGURATION</span><h4 id="onboardingDefaultsTitle">What FartClock will do now</h4></div>
+               <p>These values reflect the settings currently saved on this computer. This guide does not change them.</p>
+             </div>
+             <dl class="onboarding-defaults-grid">
+               <div><dt>Master playback</dt><dd id="onboardingDefaultPlayback">Loading…</dd></div>
+               <div><dt>Timed schedule</dt><dd id="onboardingDefaultSchedule">Loading…</dd></div>
+               <div><dt>Selected sound</dt><dd id="onboardingDefaultSound">Loading…</dd></div>
+               <div><dt>Start with Windows</dt><dd id="onboardingDefaultStartup">Checking…</dd></div>
+               <div><dt>Optional event triggers</dt><dd id="onboardingDefaultTriggers">Loading…</dd></div>
+               <div><dt>Playback limits</dt><dd id="onboardingDefaultLimits">Loading…</dd></div>
+               <div><dt>Screen &amp; audio effects</dt><dd id="onboardingDefaultEffects">Loading…</dd></div>
+             </dl>
+             <p class="onboarding-defaults-note">On a fresh install, timed playback starts enabled for one sound every 60 minutes, using <code>default.wav</code>. Windows auto-start and optional event triggers start off. Screen tint starts on at low opacity. Review anything you want to change before finishing.</p>
+             <div class="onboarding-review-actions" aria-label="Review first-run settings">
+               <button class="button button-outline" type="button" data-onboarding-review="schedule">Review schedule</button>
+               <button class="button button-outline" type="button" data-onboarding-review="sounds">Review sound</button>
+               <button class="button button-outline" type="button" data-onboarding-review="triggers">Review triggers</button>
+               <button class="button button-outline" type="button" data-onboarding-review="startup">Review startup</button>
+               <button class="button button-outline" type="button" data-onboarding-review="effects">Review screen &amp; audio</button>
+             </div>
+           </section>
            <div class="onboarding-grid">
              <div><b>1. Keep control</b><p>Use the tray icon to reopen the dashboard. The Overview's Disable control remains available whenever you need to stop scheduled and event playback.</p></div>
              <div><b>2. Choose your triggers</b><p>Optional keyboard, mouse, Windows and application triggers start off. Configure them in Triggers; quiet hours and global playback limits still apply.</p></div>
@@ -76,7 +99,7 @@
                <p class="hint">Every event trigger is optional and off by default. The master Disable control, pause, quiet hours and playback limits still apply. These Windows events run on the Victim computer, even when you change their settings from Villain.</p>
              </div>
            </details>
-           <div class="onboarding-actions"><button class="button button-outline" id="openOnboardingSoundLibrary" type="button">Open Sound Library</button><span class="hint">Startup-at-sign-in is optional and can be changed in Startup settings.</span><button class="button button-outline" id="skipOnboarding" type="button">Skip introduction</button><button class="button button-primary" id="finishOnboarding" type="button">Finish setup</button></div>
+           <div class="onboarding-actions"><span class="hint">Review buttons only open a settings page. Nothing changes until you use that page's controls.</span><button class="button button-outline" id="skipOnboarding" type="button">Skip guide (keep current settings)</button><button class="button button-primary" id="finishOnboarding" type="button">Keep these settings</button></div>
          </article>
         <div class="hero-panel">
           <div class="hero-copy"><div class="eyebrow">THE IMPORTANT BUTTON</div><h2>Ready when<br>you are.</h2><p>One click. Immediate regret. Your system stays quietly in the tray until it is needed.</p>
