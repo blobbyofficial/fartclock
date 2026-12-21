@@ -413,7 +413,7 @@ async function main() {
   assert.match(onboardingHelp, /The Grand Entrance/i);
   assert.match(onboardingHelp, /The Main Character Arrives/i);
   assert.match(onboardingHelp, /same launch/i);
-  assert.match(onboardingHelp, /session becomes locked/i);
+  assert.match(onboardingHelp, /session changes between locked and unlocked/i);
   assert.match(onboardingHelp, /five minutes by default/i);
   assert.match(onboardingHelp, /aggregate last-input time/i);
   assert.match(onboardingHelp, /executable names/i);
