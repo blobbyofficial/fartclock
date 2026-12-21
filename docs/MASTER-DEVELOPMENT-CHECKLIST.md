@@ -124,7 +124,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Show controller Connecting, Connected, Reconnecting and Offline states.
 - [x] Add a clear user-facing explanation and retry action when the selected host is unreachable. Villain shows an accessible connection notice with checks for the host, remote-control setting and trusted network, plus an immediate authenticated heartbeat retry; automatic retries continue independently.
 - [x] Surface a restrained notification when a controller connection is lost and when it reconnects; notifications fire only on state transitions and do not repeat on each failed heartbeat.
-- [ ] Keep device renaming, revocation and trust-store actions explicit and understandable.
+- [x] Keep device renaming, revocation and trust-store actions explicit and understandable. Victim and Villain now explain the scope of Rename, Revoke, Revoke all, remote-access disable and recovery-only Reset trust store. Destructive confirmations identify the target, immediate session impact and re-pairing consequences; reset also has a busy/error state. Backend tests verify reset clears controllers, pending/approved requests and heartbeats, persists an empty disabled store; Chromium tests cover cancel and confirm paths for rename, revoke, revoke-all and trust reset. PR [#28](https://github.com/blobbyofficial/fartclock/pull/28) merged as `87bdfc7`; Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) passed.
 
 ### Mobile/accessibility/responsive
 
