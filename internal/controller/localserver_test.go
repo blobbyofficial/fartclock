@@ -99,7 +99,9 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 	if !strings.Contains(string(rootBody), "STANDALONE VILLAIN CONTROLLER") ||
 		!strings.Contains(string(rootBody), "/assets/controller-config.js") ||
 		!strings.Contains(string(rootBody), `id="controllerConnectionMeta"`) ||
-		!strings.Contains(string(rootBody), "Forget removes the saved credential") {
+		!strings.Contains(string(rootBody), "Forget removes the saved credential") ||
+		!strings.Contains(string(rootBody), `id="deviceActionGuide"`) ||
+		!strings.Contains(string(rootBody), "Reset trust store is a recovery action") {
 		t.Fatal("local server did not serve the expected standalone Villain UI")
 	}
 	var sessionCookie *http.Cookie
@@ -112,6 +114,8 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 		{"controller-config.js","FARTCLOCK_ROLE = 'controller'"},
 		{"dashboard.js","/api/local/pair/confirm"},
 		{"dashboard.js","data-controller-forget"},
+		{"dashboard.js","requires every controller to pair and be approved again"},
+		{"dashboard.js","device ID and credentials stay the same"},
 		{"dashboard.js","lastSuccessAt"},
 		{"dashboard.js","function renderEventTriggerControls(settings)"},
 		{"dashboard.js","eventTriggers.keyboard.enabled=s.keyboardEnabled"},
@@ -121,6 +125,7 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 		{"dashboard.css","trigger-override-row"},
 		{"dashboard.css","controller-host-list"},
 		{"dashboard.css","controller-host-actions"},
+		{"dashboard.css",".device-action-guide"},
 		{"icon.svg","<svg"},
 	}{
 		request,err:=http.NewRequest(http.MethodGet,local.URL()+"/assets/"+asset.name,nil)
