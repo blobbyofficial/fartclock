@@ -100,3 +100,13 @@ func TestReturnedPoliciesCannotMutateCapabilityMatrix(t *testing.T) {
 		t.Fatal("caller mutation introduced an API route")
 	}
 }
+
+func TestSoundPrefixDoesNotMatchTheCollectionRoute(t *testing.T) {
+	if _, ok := Match(SurfaceVictim, "/api/sounds"); ok {
+		t.Fatal("sound collection route unexpectedly matched the item prefix")
+	}
+	policy, ok := Match(SurfaceVictim, "/api/sounds/custom.wav")
+	if !ok || !policy.Prefix || policy.Access != AccessRemoteController || !AllowsMethod(policy, "DELETE") {
+		t.Fatalf("sound item route has an invalid policy: %#v, matched=%t", policy, ok)
+	}
+}
