@@ -788,7 +788,6 @@
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
-  $('openOnboardingSoundLibrary').addEventListener('click',()=>switchView('sounds'));
   document.querySelectorAll('[data-onboarding-review]').forEach(button => {
     button.addEventListener('click', () => switchView(button.dataset.onboardingReview));
   });
