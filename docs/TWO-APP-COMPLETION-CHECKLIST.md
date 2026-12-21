@@ -4,10 +4,10 @@
 
 **Audit date:** 21 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `f517c40da0ff6b106a3cf2f3104bbbb883805314` (PR #19 API capability matrix, PR #20 Villain trigger parity and PR #22 trigger onboarding/help merged into `development`; Linux and Windows CI passed)  
+**Audited application-code HEAD:** `f855600ceea356f6fe2fdd47f7046a0abf379bd8` (PRs #19, #20, #22 and #24 merged into `development`; API capability boundaries, Villain trigger parity, onboarding/help and non-blocking best-effort shutdown checks passed)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest audited CI:** PR #22 Linux CI [50794103390](https://github.com/blobbyofficial/fartclock/actions/runs/50794103390) and Windows package CI [50794103373](https://github.com/blobbyofficial/fartclock/actions/runs/50794103373) — both passed on PR head `b26b2d6ff16baff664e867c4e5bbb86845c39507`, subsequently squash-merged as `f517c40`. PR #19 and #20 Linux/Windows checks also passed before integration.  
-**Checklist count at this audit:** 187 completed, 242 open, 429 total (excluding the two checkbox examples in this legend).
+**Latest audited CI:** PR #24 Linux CI [50796197260](https://github.com/blobbyofficial/fartclock/actions/runs/50796197260) and Windows package CI [50796197192](https://github.com/blobbyofficial/fartclock/actions/runs/50796197192) — both passed on PR head `415baa08564e2a70cf7e98871717eb89082bfbde`, subsequently squash-merged as `f855600`. PRs #19, #20 and #22 Linux/Windows checks also passed before integration.  
+**Checklist count at this audit:** 188 completed, 241 open, 429 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -84,6 +84,21 @@ Physical paired-PC verification of every new controller control remains open in 
 - [x] PR #22 merged into `development` as `f517c40`; Linux CI [50794103390](https://github.com/blobbyofficial/fartclock/actions/runs/50794103390) and Windows package CI [50794103373](https://github.com/blobbyofficial/fartclock/actions/runs/50794103373) passed.
 
 Physical two-PC, Windows session, sleep/resume, shutdown and accessibility checks remain open in the manual QA sections. The separate shutdown/logoff acceptance item remains open for its own audit.
+
+---
+
+## Implementation batch — 21 December 2026 (session-ending trigger safety)
+
+The shutdown/logoff acceptance item has been verified and closed in source and automated checks:
+
+- Windows dispatches the `session_ending` event only from confirmed `WM_ENDSESSION`; a cancelled shutdown does not enqueue playback.
+- Dispatch is deliberately non-blocking. `sendTray` uses a non-blocking channel send; if the queue is full or unavailable, the best-effort event is dropped rather than delaying Windows.
+- Audio playback remains outside the Windows window procedure and is not awaited by shutdown handling.
+- Victim and Villain both warn that Windows may terminate FartClock or its audio output before the sound finishes; neither UI promises completion or suggests shutdown is delayed.
+- Windows regression tests cover confirmed/cancelled session-end dispatch and queue-full non-blocking behaviour. Chromium tests check both app warnings.
+- PR #24 merged into `development` as `f855600`; Linux CI [50796197260](https://github.com/blobbyofficial/fartclock/actions/runs/50796197260) and Windows package CI [50796197192](https://github.com/blobbyofficial/fartclock/actions/runs/50796197192) passed.
+
+This does not close the separate physical QA tasks for real Windows sign-out, shutdown and restart on supported hardware.
 
 ---
 
@@ -219,7 +234,7 @@ Physical two-PC, Windows session, sleep/resume, shutdown and accessibility check
 - [x] Add automated default-off, migration, invalid-value, debounce, cooldown, settings-change and event-attribution tests for every trigger. Config and core matrices cover all supported IDs, partial-file migration, unsafe overrides, queued and active playback changes, and distinct labels. All four push/PR CI workflows pass.
 - [x] Verify event attribution explains which trigger fired and why playback was blocked or skipped. Every typed trigger has a distinct Activity label; structured Activity rows show source, trigger, outcome and the reason supplied for policy blocks/skips.
 - [x] Explain the limitations of startup, sign-in, lock/unlock, idle and shutdown triggers during onboarding and in help. PR [#22](https://github.com/blobbyofficial/fartclock/pull/22) adds the Victim onboarding disclosure, README summary and `docs/WINDOWS-EVENT-TRIGGER-GUIDE.md`; it also fixes host-local first-run navigation so Overview opens by default and tray Manage devices explicitly opens the host-only Devices view. Linux and Windows CI passed.
-- [ ] Keep shutdown/logoff playback explicitly best-effort; never delay Windows shutdown or promise the sound will finish.
+- [x] Keep shutdown/logoff playback explicitly best-effort; never delay Windows shutdown or promise the sound will finish. `WM_ENDSESSION` only queues the event after Windows confirms the session is ending; the tray queue send never blocks and drops the event if full. Victim and Villain explain that Windows may stop audio before completion and FartClock never delays shutdown. PR [#24](https://github.com/blobbyofficial/fartclock/pull/24) adds Windows regression tests for cancelled/confirmed dispatch and full-queue non-blocking behaviour, plus Victim/Villain browser assertions. Linux CI [50796197260](https://github.com/blobbyofficial/fartclock/actions/runs/50796197260) and Windows package CI [50796197192](https://github.com/blobbyofficial/fartclock/actions/runs/50796197192) passed.
 
 ## Implementation batch — 20 December 2026 (complete typed-trigger configuration audit)
 
