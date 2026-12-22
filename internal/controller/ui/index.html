@@ -178,11 +178,11 @@
       </section>
 
       <section class="view" id="view-startup">
-        <div class="section-intro"><div class="eyebrow">WINDOWS PREFERENCE</div><h2>Startup behaviour</h2><p>Choose whether FartClock launches automatically after you sign in to this Windows account.</p></div>
+        <div class="section-intro"><div class="eyebrow">WINDOWS PREFERENCE</div><h2>Startup behaviour</h2><p id="startupPageDescription">Choose whether FartClock launches automatically after you sign in to this Windows account.</p></div>
         <article class="panel setting-card">
-          <div class="setting-title"><div class="setting-icon">↗</div><div><h3>Start with Windows</h3><p>Launch FartClock quietly in the notification area after sign-in.</p></div><label class="switch"><input id="startupEnabled" aria-label="Start FartClock when I sign in to Windows" type="checkbox" disabled><span></span></label></div>
+          <div class="setting-title"><div class="setting-icon">↗</div><div><h3 id="startupAppTitle">Start with Windows</h3><p id="startupAppDescription">Launch FartClock quietly in the notification area after sign-in.</p></div><label class="switch"><input id="startupEnabled" aria-label="Start FartClock when I sign in to Windows" type="checkbox" disabled><span></span></label></div>
           <div id="startupStatus" class="info-note" role="status" aria-live="polite" aria-atomic="true">Loading startup preference…</div>
-          <div class="hint">Turning this off does not close FartClock now. It only prevents automatic launch at your next sign-in.</div>
+          <div class="hint" id="startupHint">Turning this off does not close FartClock now. It only prevents automatic launch at your next sign-in.</div>
         </article>
       </section>
 
