@@ -146,7 +146,8 @@ const baseURL = 'http://127.0.0.1:' + address.port;
 
 const browser = await chromium.launch({headless: true});
 try {
-  const page = await browser.newPage();
+  const context = await browser.newContext({isMobile:true,hasTouch:true});
+  const page = await context.newPage();
   page.on('pageerror', error => { staticFailures.push({pageError: error.message}); });
   await page.route('**/api/**', async route => {
     const request = route.request();
@@ -197,6 +198,14 @@ try {
   });
 
   await page.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  const touchEnvironment = await page.evaluate(() => ({
+    coarsePointer: matchMedia('(pointer:coarse)').matches,
+    maxTouchPoints: navigator.maxTouchPoints
+  }));
+  assert.equal(touchEnvironment.coarsePointer, true,
+    'Villain dashboard tests must exercise coarse-pointer CSS rules');
+  assert.ok(touchEnvironment.maxTouchPoints > 0,
+    'Villain dashboard tests must expose touch input');
   await page.locator('#appShell:not([hidden])').waitFor({state: 'visible', timeout: 10000});
   await page.locator('.nav-item[data-view="triggers"]').click();
   await page.locator('[data-event-trigger-enabled="windowsStartup"]').waitFor({state: 'attached'});
