@@ -46,6 +46,7 @@ func run()error{
 	if err!=nil{return fmt.Errorf("load protected controller vault: %w",err)}
 	local,err:=controller.StartLocalServer(app)
 	if err!=nil{return err}
+	local.SetVersion(version)
 	defer func(){
 		ctx,cancel:=context.WithTimeout(context.Background(),3*time.Second)
 		defer cancel()
