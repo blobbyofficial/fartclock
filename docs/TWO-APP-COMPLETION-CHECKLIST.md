@@ -7,7 +7,7 @@
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 215 completed, 235 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 218 completed, 232 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -153,6 +153,19 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 
 ---
 
+## Implementation batch — 22 December 2026 (Villain startup and product identity)
+
+- [x] Add optional Villain start-at-sign-in with a separate HKCU Run value named `FartClock Villain`; it is off by default and never changes Victim's `FartClock` Run entry.
+- [x] Expose the same setting in Villain's local Startup page and notification-area menu. Startup launches the controller with `--background`, so the tray and local service start without opening a browser.
+- [x] Keep the Villain startup API behind the existing loopback, Host/Origin and local-session protections; add it to the API capability matrix and cover rejected cross-origin/unauthenticated requests, malformed payloads and unsupported methods.
+- [x] Add Windows regression coverage proving that the Villain Run value can be enabled/disabled without changing Victim's value, and Chromium coverage for the default-off state and on/off UI flow.
+- [x] Document turning startup off before removing or moving the portable application folder.
+- [x] Display the controller executable's own version in Villain; label the Updates page's version as the selected Victim host version. The local API obtains the controller version from the build before opening the listener.
+- [x] Align the public download label with “standalone FartClock Villain controller” and update site metadata/tests to match the Windows 11 x64 support policy.
+- [x] Linux CI [51078548979](https://github.com/blobbyofficial/fartclock/actions/runs/51078548979) and Windows package CI [51078549024](https://github.com/blobbyofficial/fartclock/actions/runs/51078549024) passed after the version-constructor change. The site copy update then passed Linux CI [51078828160](https://github.com/blobbyofficial/fartclock/actions/runs/51078828160) and Windows package CI [51078827941](https://github.com/blobbyofficial/fartclock/actions/runs/51078827941). These are hosted checks, not physical Windows sign-in QA.
+
+---
+
 ## 0. Product definition and boundaries
 
 ### Product split
@@ -166,8 +179,8 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Finalise and document the supported Windows versions, CPU architectures and minimum system requirements for both apps. See [system requirements](SYSTEM-REQUIREMENTS.md); the Victim installer requires Windows 11 build 22000 or later, and CI guards this minimum.
 - [x] Define a clear feature-ownership matrix: what belongs to the host, what the controller may operate remotely, and what must remain host-local. See [API capability and feature ownership matrix](API-CAPABILITY-MATRIX.md).
 - [x] Decide and document whether Villain remains a portable ZIP application or receives its own installer. Villain remains a portable ZIP for the initial standalone release; the package includes install, shortcut, manual update and removal instructions in `README.txt`. See [the portable package guide](VILLAIN-PORTABLE-README.txt).
-- [ ] Define whether Villain should offer optional start-at-sign-in. Keep this separate from Victim's startup preference.
-- [ ] Confirm the product naming, user-facing terminology and version display are consistent across both apps, the website and the packages.
+- [x] Define whether Villain should offer optional start-at-sign-in. It is optional and off by default, uses a distinct per-user `FartClock Villain` Run entry, and does not modify Victim's separate `FartClock` startup value. The Startup page and Villain tray menu both control it; launch uses `--background` to start quietly without opening a browser.
+- [x] Confirm product naming, user-facing terminology and version display are consistent across both apps, the website and the packages. The website names the separate Villain controller and states the Windows 11 x64 support target; the ZIP contains `FartClock-Villain.exe` and a matching `VERSION.txt`; the Villain sidebar shows the controller executable version while Updates explicitly labels the connected Victim's host version. Linux and Windows CI cover the relevant website, Go and browser regressions.
 
 ### Non-negotiable boundaries
 
@@ -379,7 +392,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [ ] Verify closing the browser does not silently terminate Villain or stop its authenticated connection worker.
 - [ ] Verify exiting Villain stops local listeners, heartbeat workers and pending requests cleanly.
 - [ ] Verify repeated launches, browser launch failure, default-browser changes and stale local sessions.
-- [ ] Decide whether Villain should have an optional Windows start-at-sign-in control and implement it only if it improves the intended experience.
+- [x] Decide whether Villain should have an optional Windows start-at-sign-in control and implement it only if it improves the intended experience. Implemented as an opt-in, per-user setting with separate Victim/Villain registry values, Startup page and tray control.
 - [ ] Decide and implement a clear Villain self-update experience; the Victim's remote update controls must not be mistaken for updating the Villain executable itself.
 
 ### 2.2 Host discovery and saved hosts
