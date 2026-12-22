@@ -842,7 +842,9 @@ async function main() {
     {label:'phone portrait 390px', width:390, height:844},
     {label:'phone landscape', width:844, height:390},
     {label:'tablet portrait', width:768, height:1024},
-    {label:'tablet landscape', width:1024, height:768}
+    {label:'tablet landscape', width:1024, height:768},
+    {label:'desktop standard', width:1280, height:900},
+    {label:'desktop wide', width:1920, height:1080}
   ];
   for (const viewport of responsiveViewports) {
     await page.setViewportSize({ width: viewport.width, height: viewport.height });
