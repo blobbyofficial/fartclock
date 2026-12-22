@@ -319,6 +319,9 @@ try {
     }));
     assert.ok(!dimensionsChanged || viewportEvents.resizeEvents > previousViewport.resizeEvents,
       viewport.label + ' must dispatch a resize event when its viewport dimensions change');
+    assert.ok(previousViewport.landscape === (viewport.width > viewport.height) ||
+      viewportEvents.orientationChanges > previousViewport.orientationChanges,
+      viewport.label + ' must dispatch a media-query orientation-change event when orientation changes');
     assert.equal(orientation, viewport.width > viewport.height,
       viewport.label + ' must use the matching CSS orientation');
     assert.equal(orientation, viewport.width > viewport.height,
