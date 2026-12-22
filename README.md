@@ -4,6 +4,10 @@ FartClock consists of two separate Windows applications: the Victim host, which 
 
 > **Development status:** preview `0.1.0-alpha.1` has been published and is explicitly unvalidated. Do not mistake current development builds or CI artifacts for validated public downloads. The standalone Villain controller and secure host transport are being developed on `development`; physical two-computer, Windows and network QA remain outstanding and must pass before a stable release.
 
+## Supported platforms
+
+Victim and Villain target currently serviced Windows 11 x64 releases. See [System requirements](docs/SYSTEM-REQUIREMENTS.md) for supported editions, hardware requirements, per-app needs and network boundaries.
+
 ## First alpha scope
 
 The published `0.1.0-alpha.1` preview is **host-only**: the Victim dashboard runs on the host computer, and its legacy Finder companion only discovers hosts. Finding a host does not grant access or control. The new Villain controller is a separate Windows application with its own tray, local interface server and bundled UI. It is not served by the Victim.
