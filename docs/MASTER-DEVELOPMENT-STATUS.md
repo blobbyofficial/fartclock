@@ -1,5 +1,12 @@
 # FartClock — Master Development Status
 
+**Latest two-app improvement batch — 22 December 2026:** PR [#36](https://github.com/blobbyofficial/fartclock/pull/36), branch `docs/system-requirements-windows11-x64`, targets `development` and remains open. This is proposed work on the PR branch; it is **not yet integrated into `development` or `main`**. Its scope includes the Windows 11 x64 support policy and installer floor, the portable Villain ZIP lifecycle guide and package validator, independent opt-in Villain sign-in startup, separate host/controller version labels, local-versus-remote settings ownership notices, and explicit Activity/sound deletion confirmation and failure recovery. The two-app completion checklist on that branch records **220 completed / 230 open (450 total)**; do not treat that branch-only count as a merged development-branch count.
+
+**Verification for PR #36 source head `f81c179f8fe0e3b985b1a7309478eef3ac7672b2`:** Linux CI [51080504989](https://github.com/blobbyofficial/fartclock/actions/runs/51080504989) and Windows package CI [51080504952](https://github.com/blobbyofficial/fartclock/actions/runs/51080504952) both passed. Linux included Chromium website and both dashboard suites, Go unit tests, static analysis, race detection, Windows x64 cross-build/icon verification and Windows-target static analysis. Windows included website/asset/importer checks, Go tests/vet, native Victim/Villain builds, installer/package validation, fresh install, upgrade/uninstall, data-preservation and SHA-256 checks. Physical Windows sign-in/audio/tray, ARM64, two-computer network/pairing, clean-machine and independent Defender/SmartScreen validation remain open and are not inferred from hosted CI.
+
+**Release and integration state:** PR #36 has not been merged. The published `v0.1.0-alpha.1`, `main`, release feeds and production website are unchanged. No alpha.2 candidate or new deployment has been created. Explicit owner approval remains required for merging to `main`, publishing or deploying.
+
+
 **Status:** Active development; `0.1.0-alpha.1` published with host-only scope; standalone Villain and HTTPS controller implemented on `development`  
 **Default/release-integration branch:** `main`  
 **Active development branch:** `development`  
