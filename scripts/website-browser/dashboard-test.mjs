@@ -167,7 +167,9 @@ async function main() {
 
   const baseUrl = 'http://127.0.0.1:' + address.port + '/';
   browser = await chromium.launch({ headless: true, args: ['--host-resolver-rules=MAP fartclock-remote.test 127.0.0.1'] });
-  const context = await browser.newContext();
+  // Emulate a real touch browser so pointer:coarse rules are exercised
+  // as well as the responsive viewport breakpoints.
+  const context = await browser.newContext({isMobile:true,hasTouch:true});
   const page = await context.newPage();
   page.on('request', request => {
     const url = new URL(request.url());
@@ -389,6 +391,14 @@ async function main() {
     return url.pathname === '/api/connect' && response.request().method() === 'GET';
   });
   await page.goto(baseUrl, { waitUntil: 'load' });
+  const touchEnvironment = await page.evaluate(() => ({
+    coarsePointer: matchMedia('(pointer:coarse)').matches,
+    maxTouchPoints: navigator.maxTouchPoints
+  }));
+  assert.equal(touchEnvironment.coarsePointer, true,
+    'Victim dashboard tests must exercise coarse-pointer CSS rules');
+  assert.ok(touchEnvironment.maxTouchPoints > 0,
+    'Victim dashboard tests must expose touch input');
   const initialState = await (await initialStateResponse).json();
   const initialConnection = await (await initialConnectionResponse).json();
   assert.equal(initialState.settings.onboardingCompleted, false,
@@ -867,9 +877,22 @@ async function main() {
             return {
               tag: element.tagName.toLowerCase(),
               id: element.id,
-              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0, 35),
+              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0,35),
               left: Math.round(rect.left * 100) / 100,
               right: Math.round(rect.right * 100) / 100
+            };
+          });
+        const tapTargets = [...document.querySelectorAll('button,select,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),textarea,label.switch')]
+          .filter(element => element.getClientRects().length &&
+            !element.closest('[hidden]') && getComputedStyle(element).visibility !== 'hidden')
+          .map(element => {
+            const rect = element.getBoundingClientRect();
+            return {
+              tag: element.tagName.toLowerCase(),
+              id: element.id,
+              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0,35),
+              width: Math.round(rect.width * 100) / 100,
+              height: Math.round(rect.height * 100) / 100
             };
           });
         return {
@@ -879,7 +902,8 @@ async function main() {
           bodyWidth: document.body.scrollWidth,
           activeView: activeView?.id,
           pageTitle: document.querySelector('#pageTitle')?.textContent,
-          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1)
+          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1),
+          tapTargets
         };
       });
       assert.ok(layout.documentWidth <= viewport.width,
@@ -888,6 +912,12 @@ async function main() {
         view + ' view makes the body wider than ' + viewport.label + ': ' + JSON.stringify(layout));
       assert.deepEqual(layout.outOfBoundsControls, [],
         view + ' view has controls outside ' + viewport.label + ': ' + JSON.stringify(layout.outOfBoundsControls));
+      for (const target of layout.tapTargets) {
+        assert.ok(target.height >= 44,
+          view + ' has a tap target below 44px at ' + viewport.label + ': ' + JSON.stringify(target));
+        assert.ok(target.width >= 40,
+          view + ' has a tap target narrower than 40px at ' + viewport.label + ': ' + JSON.stringify(target));
+      }
     }
 
     const touchTargets = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
