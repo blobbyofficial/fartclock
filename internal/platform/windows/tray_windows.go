@@ -58,6 +58,7 @@ const (
 	cmdVillainOpen   = 1101
 	cmdVillainScan   = 1102
 	cmdVillainExit   = 1103
+	cmdVillainStartup = 1104
 	mfChecked        = 0x0008
 )
 
@@ -428,6 +429,8 @@ func trayActionForCommand(command uintptr) string {
 			return "scan"
 		case cmdVillainExit:
 			return "exit"
+		case cmdVillainStartup:
+			return "toggle_startup"
 		default:
 			return ""
 		}
@@ -485,6 +488,11 @@ func showTrayMenu(hwnd uintptr) {
 	if activeTrayVillain {
 		appendItem(cmdVillainOpen, "Open FartClock Villain", false)
 		appendItem(cmdVillainScan, "Scan for FartClock hosts", false)
+		startupEnabled, startupErr := VillainStartupEnabled()
+		if startupErr != nil {
+			log.Printf("could not read Villain Windows startup preference: %v", startupErr)
+		}
+		appendItem(cmdVillainStartup, "Start Villain when I sign in", startupErr == nil && startupEnabled)
 		procAppendMenu.Call(menu, 0x0800, 0, 0)
 		appendItem(cmdVillainExit, "Exit FartClock Villain", false)
 		var cursor point
