@@ -45,6 +45,7 @@ type LocalServer struct {
 	heartbeatWake chan struct{}
 	villainStartupEnabled func() (bool, error)
 	setVillainStartupEnabled func(bool) error
+	villainVersion string
 }
 
 func StartLocalServer(app *Application) (*LocalServer,error) {
@@ -61,6 +62,7 @@ func StartLocalServer(app *Application) (*LocalServer,error) {
 		app:app,listener:listener,origin:origin,url:origin,sessionToken:token,
 		villainStartupEnabled: winplatform.VillainStartupEnabled,
 		setVillainStartupEnabled: winplatform.SetVillainStartupEnabled,
+		villainVersion: "0.0.0-dev",
 	}
 	heartbeatCtx, heartbeatCancel := context.WithCancel(context.Background())
 	local.heartbeatCancel = heartbeatCancel
@@ -80,6 +82,18 @@ func StartLocalServer(app *Application) (*LocalServer,error) {
 	}()
 	go local.heartbeatLoop(heartbeatCtx)
 	return local,nil
+}
+
+// SetVersion records the version of the standalone Villain executable.
+func (s *LocalServer) SetVersion(version string) {
+	if s == nil {
+		return
+	}
+	version = strings.TrimSpace(version)
+	if version == "" {
+		version = "0.0.0-dev"
+	}
+	s.villainVersion = version
 }
 
 func (s *LocalServer) URL()string{return s.url}
@@ -275,7 +289,9 @@ func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
 	switch r.URL.Path{
 	case "/api/local/status":
 		if r.Method!=http.MethodGet{localMethodNotAllowed(w);return}
-		writeLocalJSON(w,http.StatusOK,s.app.Status())
+		status := s.app.Status()
+		status["villainVersion"] = s.villainVersion
+		writeLocalJSON(w,http.StatusOK,status)
 		return
 	case "/api/local/startup":
 		switch r.Method {
