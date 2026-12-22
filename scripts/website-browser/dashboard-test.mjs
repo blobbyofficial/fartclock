@@ -122,12 +122,21 @@ let settingsWriteRequests = 0;
 let startupEnabled = false;
 let diagnosticsExportRequests = 0;
 let activityClearRequests = 0;
-  let hostDeviceRequests = 0;
+let rejectNextActivityClear = false;
+let expectingActivityClearFailure = false;
+let expectedActivityClearResponses = 0;
+let expectedActivityClearConsoleErrors = 0;
+let hostDeviceRequests = 0;
 let revokeAllRequests = 0;
 let revokeSingleRequests = 0;
 let trustStoreNeedsReset = false;
 let trustStoreResetRequests = 0;
 let soundUploadRequests = 0;
+let soundDeleteRequests = 0;
+let rejectNextSoundDelete = false;
+let expectingSoundDeleteFailure = false;
+let expectedSoundDeleteResponses = 0;
+let expectedSoundDeleteConsoleErrors = 0;
 let controllerRenameRequests = 0;
 let mockControllerName = 'Office laptop';
 let mockControllers = [
@@ -187,6 +196,12 @@ async function main() {
       expectedInvalidSoundConsoleErrors += 1;
       return;
     }
+    if ((expectingActivityClearFailure || expectingSoundDeleteFailure) &&
+        text.includes('status of 500 (Internal Server Error)')) {
+      if (expectingActivityClearFailure) expectedActivityClearConsoleErrors += 1;
+      if (expectingSoundDeleteFailure) expectedSoundDeleteConsoleErrors += 1;
+      return;
+    }
     if (expectingSimulatedUpdateFailure && text.includes('status of 500 (Internal Server Error)')) {
       expectedUpdateFailureConsoleErrors += 1;
       return;
@@ -208,6 +223,16 @@ async function main() {
     if (expectingInvalidSoundUpload && response.status() === 400 &&
         url.pathname === '/api/sounds' && response.request().method() === 'POST') {
       expectedInvalidSoundResponses += 1;
+      return;
+    }
+    if (expectingActivityClearFailure && response.status() === 500 &&
+        url.pathname === '/api/host/activity/clear' && response.request().method() === 'POST') {
+      expectedActivityClearResponses += 1;
+      return;
+    }
+    if (expectingSoundDeleteFailure && response.status() === 500 &&
+        url.pathname.startsWith('/api/sounds/') && response.request().method() === 'DELETE') {
+      expectedSoundDeleteResponses += 1;
       return;
     }
     if (response.status() >= 500) {
@@ -295,13 +320,39 @@ async function main() {
         status = 400;
         payload = { error: 'Only uncompressed PCM WAV files are supported.' };
       } else {
+        if (!state.sounds.some(sound => sound.name === 'progress-test.wav')) {
+          state.sounds.push({ name: 'progress-test.wav', size: 64, durationMs: 1200 });
+        }
         status = 201;
         payload = { name: 'progress-test.wav' };
       }
+    } else if (method === 'DELETE' && pathname.startsWith('/api/sounds/')) {
+      soundDeleteRequests += 1;
+      const name = decodeURIComponent(pathname.slice('/api/sounds/'.length));
+      if (rejectNextSoundDelete) {
+        rejectNextSoundDelete = false;
+        status = 500;
+        payload = { error: 'Simulated sound deletion failure.' };
+      } else if (name.toLowerCase() === 'default.wav' || name === state.currentSound) {
+        status = 400;
+        payload = { error: 'The built-in or selected sound cannot be deleted.' };
+      } else if (!state.sounds.some(sound => sound.name === name)) {
+        status = 404;
+        payload = { error: 'Sound not found.' };
+      } else {
+        state.sounds = state.sounds.filter(sound => sound.name !== name);
+        payload = { ok: true, state };
+      }
     } else if (method === 'POST' && pathname === '/api/host/activity/clear') {
       activityClearRequests += 1;
-      state.events = [];
-      payload = { ok: true };
+      if (rejectNextActivityClear) {
+        rejectNextActivityClear = false;
+        status = 500;
+        payload = { error: 'Simulated Activity clear failure.' };
+      } else {
+        state.events = [];
+        payload = { ok: true };
+      }
     } else if (method === 'GET' && pathname === '/api/host/diagnostics') {
       diagnosticsExportRequests += 1;
       payload = {
@@ -1145,6 +1196,41 @@ async function main() {
     'selecting a WAV should submit exactly one upload request');
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'upload progress should be hidden once the request completes');
+  assert.equal(await page.locator('[data-delete-sound="progress-test.wav"]').count(), 1,
+    'a successful upload should make the new sound available for deletion');
+
+  // Cancelling a destructive action must not send a request or alter the library.
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.dismiss();
+  });
+  await page.locator('[data-delete-sound="progress-test.wav"]').click();
+  assert.equal(soundDeleteRequests, 0, 'cancelled sound deletion must not reach the host');
+  assert.equal(await page.locator('[data-delete-sound="progress-test.wav"]').count(), 1,
+    'cancelling deletion must retain the sound');
+
+  // A failed deletion must leave the row in place and report that outcome.
+  rejectNextSoundDelete = true;
+  expectingSoundDeleteFailure = true;
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('[data-delete-sound="progress-test.wav"]').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Simulated sound deletion failure.'));
+  expectingSoundDeleteFailure = false;
+  assert.equal(soundDeleteRequests, 1);
+  assert.equal(expectedSoundDeleteResponses, 1);
+  assert.ok(expectedSoundDeleteConsoleErrors <= 1);
+  assert.equal(await page.locator('[data-delete-sound="progress-test.wav"]').count(), 1,
+    'failed deletion must keep the sound available');
+
+  // A confirmed successful deletion removes the user sound from the host library.
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('[data-delete-sound="progress-test.wav"]').click();
+  await page.locator('[data-delete-sound="progress-test.wav"]').waitFor({state: 'detached'});
+  assert.equal(soundDeleteRequests, 2, 'one failed and one successful delete should be sent');
+  assert.equal(state.sounds.some(sound => sound.name === 'progress-test.wav'), false,
+    'successful deletion should remove only the requested user sound');
+  assert.equal(await page.locator('[data-delete-sound="default.wav"]').count(), 0,
+    'the built-in default sound must never expose a delete button');
 
   expectingInvalidSoundUpload = true;
   await page.locator('#soundUpload').setInputFiles({
@@ -1273,18 +1359,47 @@ async function main() {
 
   assert.equal(await page.locator('#clearActivity').isVisible(), true,
     'host dashboard should show the clear Activity action');
+
+  // Cancellation must leave the Activity history and all other host state alone.
+  const historyBeforeCancel = state.events.length;
   page.once('dialog', dialog => {
     assert.equal(dialog.type(), 'confirm');
-    dialog.accept();
+    dialog.dismiss();
   });
+  await page.locator('#clearActivity').click();
+  assert.equal(activityClearRequests, 0, 'cancelled Activity clear must not call the host');
+  assert.equal(state.events.length, historyBeforeCancel, 'cancelled Activity clear must retain history');
+
+  // Failure feedback must not make the UI pretend that history was removed.
+  rejectNextActivityClear = true;
+  expectingActivityClearFailure = true;
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#clearActivity').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Simulated Activity clear failure.'));
+  expectingActivityClearFailure = false;
+  assert.equal(activityClearRequests, 1);
+  assert.equal(expectedActivityClearResponses, 1);
+  assert.ok(expectedActivityClearConsoleErrors <= 1);
+  assert.equal(state.events.length, historyBeforeCancel, 'failed Activity clear must leave host history intact');
+  assert.equal(await page.locator('#clearActivity').isDisabled(), false,
+    'Activity clear button must recover after a failed request');
+
+  // Successful clearing changes only the in-memory event list.
+  const enabledBeforeClear = state.enabled;
+  const totalBeforeClear = state.totalFarts;
+  const soundBeforeClear = state.currentSound;
+  page.once('dialog', dialog => dialog.accept());
   await page.locator('#clearActivity').click();
   await page.waitForFunction(() =>
     document.querySelector('#allEvents')?.textContent.includes('Nothing has happened yet.')
   );
-  assert.equal(activityClearRequests, 1,
-    'clearing Activity should send exactly one host-only request');
-  assert.equal(state.events.length, 0,
-    'clearing Activity should empty only the in-memory event list');
+  assert.equal(activityClearRequests, 2, 'one failed and one successful Activity clear should be sent');
+  assert.equal(state.events.length, 0, 'the in-memory Activity list should be cleared');
+  assert.equal(state.enabled, enabledBeforeClear, 'Activity clear must not alter master enablement');
+  assert.equal(state.totalFarts, totalBeforeClear, 'Activity clear must not alter playback totals');
+  assert.equal(state.currentSound, soundBeforeClear, 'Activity clear must not change the selected sound');
+  assert.equal(state.sounds.some(sound => sound.name === 'default.wav'), true,
+    'Activity clear must leave the sound library untouched');
 
   assert.equal(await page.locator('#exportDiagnostics').isVisible(), true,
     'host dashboard should show the diagnostics export action');
