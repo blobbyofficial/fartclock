@@ -48,8 +48,12 @@ type LocalServer struct {
 	villainVersion string
 }
 
-func StartLocalServer(app *Application) (*LocalServer,error) {
+func StartLocalServer(app *Application, versions ...string) (*LocalServer,error) {
 	if app==nil{return nil,errors.New("controller application is required")}
+	villainVersion := "0.0.0-dev"
+	if len(versions) > 0 && strings.TrimSpace(versions[0]) != "" {
+		villainVersion = strings.TrimSpace(versions[0])
+	}
 	listener,err:=net.Listen("tcp4","127.0.0.1:0")
 	if err!=nil{return nil,fmt.Errorf("start Villain local interface: %w",err)}
 	port:=listener.Addr().(*net.TCPAddr).Port
@@ -62,7 +66,7 @@ func StartLocalServer(app *Application) (*LocalServer,error) {
 		app:app,listener:listener,origin:origin,url:origin,sessionToken:token,
 		villainStartupEnabled: winplatform.VillainStartupEnabled,
 		setVillainStartupEnabled: winplatform.SetVillainStartupEnabled,
-		villainVersion: "0.0.0-dev",
+		villainVersion: villainVersion,
 	}
 	heartbeatCtx, heartbeatCancel := context.WithCancel(context.Background())
 	local.heartbeatCancel = heartbeatCancel
@@ -82,18 +86,6 @@ func StartLocalServer(app *Application) (*LocalServer,error) {
 	}()
 	go local.heartbeatLoop(heartbeatCtx)
 	return local,nil
-}
-
-// SetVersion records the version of the standalone Villain executable.
-func (s *LocalServer) SetVersion(version string) {
-	if s == nil {
-		return
-	}
-	version = strings.TrimSpace(version)
-	if version == "" {
-		version = "0.0.0-dev"
-	}
-	s.villainVersion = version
 }
 
 func (s *LocalServer) URL()string{return s.url}
