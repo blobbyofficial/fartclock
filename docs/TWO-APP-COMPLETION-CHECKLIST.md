@@ -7,7 +7,7 @@
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 218 completed, 232 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 220 completed, 230 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -163,6 +163,18 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Display the controller executable's own version in Villain; label the Updates page's version as the selected Victim host version. The local API obtains the controller version from the build before opening the listener.
 - [x] Align the public download label with “standalone FartClock Villain controller” and update site metadata/tests to match the Windows 11 x64 support policy.
 - [x] Linux CI [51078548979](https://github.com/blobbyofficial/fartclock/actions/runs/51078548979) and Windows package CI [51078549024](https://github.com/blobbyofficial/fartclock/actions/runs/51078549024) passed after the version-constructor change. The site copy update then passed Linux CI [51078828160](https://github.com/blobbyofficial/fartclock/actions/runs/51078828160) and Windows package CI [51078827941](https://github.com/blobbyofficial/fartclock/actions/runs/51078827941). These are hosted checks, not physical Windows sign-in QA.
+
+---
+
+## Implementation batch — 22 December 2026 (settings scope and destructive-action recovery)
+
+- [x] Clarify local-versus-remote settings ownership in both Overview pages. Victim explains host-local settings and paired-controller capability; Villain distinguishes settings applied to the selected Victim from its own Startup preference and saved-host list. The canonical Victim page was synchronised to the embedded dashboard.
+- [x] Cover both scope notices with Chromium assertions in the Victim dashboard and standalone Villain controller.
+- [x] Make Activity clearing confirmation explicit about scope: only the current in-memory Activity list is cleared; settings, playback totals and sound files are not changed.
+- [x] Make user-sound deletion confirmation explicit about the host-local file, irreversible removal and recovery by uploading the original WAV. On failure, the row remains visible and the UI states the file remains available.
+- [x] Add browser regressions for cancelling Activity clear and sound deletion (no request sent), simulated server failures (existing state remains visible and the controls recover), and successful operations.
+- [x] Extend core regression coverage to explicitly reject deletion of the built-in `default.wav`; existing tests also cover selected and currently previewed sounds.
+- [x] Linux CI [51080504989](https://github.com/blobbyofficial/fartclock/actions/runs/51080504989) and Windows package CI [51080504952](https://github.com/blobbyofficial/fartclock/actions/runs/51080504952) passed on the source head containing these changes.
 
 ---
 
@@ -331,9 +343,9 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Explain the local-host dashboard and secure Villain pairing at a basic level.
 - [x] Make first-run configuration deliberate: explain and let users review startup, schedule, sound and optional triggers without enabling surprising behaviour. PR [#26](https://github.com/blobbyofficial/fartclock/pull/26) adds a live saved-settings summary, direct review routes, explicit keep/skip wording and no-save-on-navigation browser coverage. New installers leave Windows auto-start off until the user opts in; the installer smoke test checks this default and verifies enabled/disabled preferences survive upgrade and repair. Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) passed.
 - [ ] Verify every page has loading, empty, success, warning, disabled and error states.
-- [ ] Explain which settings apply locally and which may be changed by a paired controller.
+- [x] Explain which settings apply locally and which may be changed by a paired controller. Victim Overview identifies host-owned settings and notes that trusted Villain controllers can change remote-enabled settings; Villain Overview states which pages modify the selected Victim and which settings/data remain local. Chromium tests assert both notices.
 - [x] Make device rename, single/all revocation, remote-access disable and trust-store recovery explicit, confirmed and tested. PR [#28](https://github.com/blobbyofficial/fartclock/pull/28) adds a visible action guide in Victim and Villain, precise confirmations and browser/backend regression coverage for cancellation, successful removal and trust-store recovery. Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) passed.
-- [ ] Complete the same explicit confirmation and recovery review for clear-history and destructive sound actions; preserve recoverability where appropriate.
+- [x] Complete the explicit confirmation and recovery review for clear-history and destructive sound actions. Activity clearing warns that it removes only the current in-memory event list and does not change playback totals, settings or sounds; failed requests prompt the user to refresh to verify the result. Sound deletion confirms the host-local target, irreversibility and re-upload recovery, reports failures without hiding the retained file, and retains backend protections for the built-in, selected and playing sound. Chromium tests cover cancel, failure and success paths; Go core tests explicitly verify built-in fallback protection.
 - [ ] Ensure the host status view always makes it clear whether the current browser is local or an authenticated remote session.
 - [ ] Verify the dashboard remains usable when Villain is offline, remote control is disabled or discovery is unavailable.
 - [ ] Test all form controls, validation messages, unsaved changes and save-failure recovery.
