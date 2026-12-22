@@ -138,7 +138,7 @@ input:disabled,select:disabled,textarea:disabled{cursor:not-allowed;opacity:.48}
   .brand{padding:0 4px 12px}
   .nav-label,.sidebar-bottom{display:none}
   .nav{min-width:0;max-width:100%;display:flex;overflow:auto;gap:5px}
-  .nav-item{white-space:nowrap;padding:9px 10px;font-size:11px}
+  .nav-item{white-space:nowrap;padding:9px 10px;font-size:11px;min-height:44px}
   .main{padding:0 16px 20px}
   .topbar{height:83px;margin-bottom:20px}
   .topbar h1{font-size:21px}
