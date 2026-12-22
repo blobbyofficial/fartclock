@@ -346,13 +346,29 @@ try {
               right: Math.round(rect.right * 100) / 100
             };
           });
+        const overflowingElements = [...document.querySelectorAll('body *')].map(element => {
+          const rect = element.getBoundingClientRect();
+          return {
+            tag: element.tagName.toLowerCase(),
+            id: element.id,
+            className: typeof element.className === 'string' ? element.className : '',
+            left: Math.round(rect.left * 100) / 100,
+            right: Math.round(rect.right * 100) / 100,
+            width: Math.round(rect.width * 100) / 100,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth
+          };
+        }).filter(item => item.right > innerWidth + 1 || item.left < -1)
+          .sort((a, b) => b.right - a.right)
+          .slice(0, 12);
         return {
           viewport: innerWidth,
           viewportHeight: innerHeight,
           documentWidth: document.documentElement.scrollWidth,
           bodyWidth: document.body.scrollWidth,
           activeView: activeView?.id,
-          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1)
+          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1),
+          overflowingElements
         };
       });
       assert.ok(layout.documentWidth <= viewport.width,
