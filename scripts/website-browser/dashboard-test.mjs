@@ -167,7 +167,9 @@ async function main() {
 
   const baseUrl = 'http://127.0.0.1:' + address.port + '/';
   browser = await chromium.launch({ headless: true, args: ['--host-resolver-rules=MAP fartclock-remote.test 127.0.0.1'] });
-  const context = await browser.newContext();
+  // Emulate a real touch browser so pointer:coarse rules are exercised
+  // as well as the responsive viewport breakpoints.
+  const context = await browser.newContext({isMobile:true,hasTouch:true});
   const page = await context.newPage();
   page.on('request', request => {
     const url = new URL(request.url());
@@ -389,6 +391,14 @@ async function main() {
     return url.pathname === '/api/connect' && response.request().method() === 'GET';
   });
   await page.goto(baseUrl, { waitUntil: 'load' });
+  const touchEnvironment = await page.evaluate(() => ({
+    coarsePointer: matchMedia('(pointer:coarse)').matches,
+    maxTouchPoints: navigator.maxTouchPoints
+  }));
+  assert.equal(touchEnvironment.coarsePointer, true,
+    'Victim dashboard tests must exercise coarse-pointer CSS rules');
+  assert.ok(touchEnvironment.maxTouchPoints > 0,
+    'Victim dashboard tests must expose touch input');
   const initialState = await (await initialStateResponse).json();
   const initialConnection = await (await initialConnectionResponse).json();
   assert.equal(initialState.settings.onboardingCompleted, false,
