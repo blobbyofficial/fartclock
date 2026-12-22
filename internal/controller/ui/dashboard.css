@@ -135,8 +135,12 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 .device-action-guide li b{color:var(--text)}
 @media(max-width:700px){.device-action-guide ul{grid-template-columns:1fr;gap:7px}}
 
-/* Keep paired duration controls readable on narrow landscape and tablet layouts. */
-@media(max-width:1120px){#view-schedule .form-row.two-fields{grid-template-columns:minmax(0,1fr)}}
+/* Keep schedule cards and paired duration controls readable on narrow
+   landscape and tablet layouts, where the desktop sidebar reduces content width. */
+@media(max-width:1120px){
+  #view-schedule .settings-grid{grid-template-columns:minmax(0,1fr)}
+  #view-schedule .form-row.two-fields{grid-template-columns:minmax(0,1fr)}
+}
 
 /* Wide but shallow windows need the compact navigation too; otherwise the
    desktop sidebar can be taller than the available landscape viewport. */
