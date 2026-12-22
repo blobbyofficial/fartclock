@@ -593,6 +593,10 @@ async function main() {
   );
   assert.equal(await page.locator('#sessionRole').textContent(), 'Local host session',
     'the dashboard should explicitly identify a local host session');
+  assert.equal(await page.locator('#sessionRole').getAttribute('role'), 'status',
+    'session classification should be exposed as a live status');
+  assert.equal(await page.locator('#sessionRole').getAttribute('aria-live'), 'polite',
+    'session classification changes should be announced politely');
   assert.equal(await page.locator('#overviewHostName').textContent(), 'Office desktop',
     'the Overview should show the Windows computer name rather than only the mDNS host');
   assert.equal(await page.locator('#overviewRemoteControl').textContent(), 'Disabled',
@@ -1467,7 +1471,7 @@ async function main() {
   remotePage.on('pageerror', error => diagnostics.push('remote pageerror: ' + error.message));
   await remotePage.goto('http://fartclock-remote.test:' + address.port + '/', { waitUntil: 'load' });
   await remotePage.waitForFunction(() =>
-    document.querySelector('#sessionRole')?.textContent === 'Paired remote controller' &&
+    document.querySelector('#sessionRole')?.textContent === 'Authenticated remote controller' &&
     document.querySelector('#overviewRemoteControl')?.textContent === 'Enabled'
   );
   assert.equal(await remotePage.locator('#overviewHostName').textContent(), 'Office desktop',
