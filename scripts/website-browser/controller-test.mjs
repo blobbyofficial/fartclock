@@ -11,6 +11,7 @@ const repositoryDirectory = path.resolve(scriptDirectory, '../..');
 const uiDirectory = path.join(repositoryDirectory, 'internal', 'controller', 'ui');
 const staticFailures = [];
 const apiRequests = [];
+let villainStartupEnabled = false;
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -159,6 +160,18 @@ try {
       body: JSON.stringify(body)
     });
 
+    if (url.pathname === '/api/local/startup' && method === 'GET') {
+      await json({enabled: villainStartupEnabled});
+      return;
+    }
+    if (url.pathname === '/api/local/startup' && method === 'POST') {
+      const requestBody = request.postDataJSON();
+      assert.equal(typeof requestBody.enabled, 'boolean', 'Villain startup API must receive an explicit boolean');
+      villainStartupEnabled = requestBody.enabled;
+      apiRequests[apiRequests.length - 1].enabled = villainStartupEnabled;
+      await json({enabled: villainStartupEnabled});
+      return;
+    }
     if (url.pathname === '/api/local/status') {
       await json({
         selectedHost: {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823},
@@ -198,6 +211,28 @@ try {
 
   await page.goto(baseURL, {waitUntil: 'domcontentloaded'});
   await page.locator('#appShell:not([hidden])').waitFor({state: 'visible', timeout: 10000});
+  const startupNavigation = page.locator('#startupNav');
+  await startupNavigation.waitFor({state: 'visible'});
+  await startupNavigation.click();
+  const startupSwitch = page.locator('#startupEnabled');
+  await startupSwitch.waitFor({state: 'visible'});
+  await page.waitForFunction(() => !document.querySelector('#startupEnabled')?.disabled);
+  assert.equal(await startupSwitch.isChecked(), false, 'Villain automatic startup must default off');
+  assert.equal(await page.locator('#startupAppTitle').innerText(), 'Start Villain with Windows');
+  await startupSwitch.check();
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
+    document.querySelector('#startupStatus')?.textContent.includes('without opening a browser'));
+  assert.equal(villainStartupEnabled, true, 'Villain startup setting should be enabled independently');
+  await startupSwitch.uncheck();
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
+    document.querySelector('#startupStatus')?.textContent.includes('will only start when you launch it yourself'));
+  assert.equal(villainStartupEnabled, false, 'Villain startup setting should be disabled again');
+  const startupWrites = apiRequests.filter(item => item.path === '/api/local/startup' && item.method === 'POST');
+  assert.deepEqual(startupWrites.map(item => item.enabled), [true, false],
+    'Villain startup page must persist explicit on/off choices through its local API');
+  assert.equal(apiRequests.some(item => item.path === '/api/host/startup'), false,
+    'Villain must never change the Victim startup preference');
+
   await page.locator('.nav-item[data-view="triggers"]').click();
   await page.locator('[data-event-trigger-enabled="windowsStartup"]').waitFor({state: 'attached'});
   const sessionEndingHelp = await page.locator('[data-event-trigger-row="sessionEnding"]').innerText();
