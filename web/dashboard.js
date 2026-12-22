@@ -18,28 +18,45 @@
   let hostDeviceRefreshSequence = 0;
   let startupEnabled = null;
   let startupRequestPending = false;
-  function isLoopbackHostname(hostname) {
-    const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-    if (host === 'localhost' || host === '::1') return true;
-    const octets = host.split('.');
-    if (octets.length !== 4 || octets[0] !== '127') return false;
-    return octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+  // Session role and host-only controls stay untrusted until the server
+  // classifies this request using the accepted socket's peer/local addresses.
+  let isHostBrowser = false;
+  let sessionModeVerified = false;
+  function setSessionStatusUnavailable() {
+    isHostBrowser = false;
+    sessionModeVerified = false;
+    $('sessionRole').textContent = 'Session status unavailable';
+    $('sessionRole').classList.remove('remote');
+    $('devicesNav').hidden = true;
+    $('startupNav').hidden = true;
+    $('logoutButton').hidden = true;
+    $('exportDiagnostics').hidden = true;
+    $('clearActivity').hidden = true;
   }
-  let isHostBrowser = isLoopbackHostname(location.hostname);
   function applySessionMode(hostSession) {
-    isHostBrowser = hostSession === true;
+    if (typeof hostSession !== 'boolean') {
+      setSessionStatusUnavailable();
+      return;
+    }
+    isHostBrowser = hostSession;
+    sessionModeVerified = true;
     $('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Authenticated remote controller';
     $('sessionRole').classList.toggle('remote', !isHostBrowser);
     $('devicesNav').hidden = !isHostBrowser;
     $('startupNav').hidden = !isHostBrowser;
     $('logoutButton').hidden = isHostBrowser;
+    $('exportDiagnostics').hidden = !isHostBrowser;
+    $('clearActivity').hidden = !isHostBrowser;
   }
   const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
-  applySessionMode(isHostBrowser);
-  // URL shape is only provisional. The server confirms whether this request is
-  // genuinely host-local before the dashboard labels a remote session as authenticated.
   $('sessionRole').textContent = 'Checking session…';
+  $('sessionRole').classList.remove('remote');
+  $('devicesNav').hidden = true;
+  $('startupNav').hidden = true;
+  $('logoutButton').hidden = true;
+  $('exportDiagnostics').hidden = true;
+  $('clearActivity').hidden = true;
 
   function toast(message, error=false) {
     // The dashboard can be initialised while its live-region node is not yet
@@ -702,27 +719,30 @@
         dashboardURL = connection.url || '';
         const displayName = connection.deviceName || connection.hostname || 'Host name unavailable';
         $('overviewHostName').textContent = displayName;
-        if (typeof connection.hostSession === 'boolean') {
-          applySessionMode(connection.hostSession);
-        }
+        applySessionMode(connection.hostSession);
         if ($('hostIdentity')) $('hostIdentity').textContent = connection.hostname || dashboardAddress;
       } catch {
         dashboardAddress = 'LAN address unavailable';
         dashboardURL = '';
         $('overviewHostName').textContent = 'Host name unavailable';
         if ($('hostIdentity')) $('hostIdentity').textContent = 'Installation identity unavailable';
-        $('sessionRole').textContent = 'Session status unavailable';
+        setSessionStatusUnavailable();
       }
       render();
-      $('logoutButton').hidden = isHostBrowser;
-      if (isHostBrowser) {
+      $('logoutButton').hidden = !sessionModeVerified || isHostBrowser;
+      if (sessionModeVerified && isHostBrowser) {
         await refreshStartup();
         await refreshHostDevices();
-      } else {
+      } else if (sessionModeVerified) {
         $('overviewRemoteControl').textContent = 'Enabled';
-        $('overviewRemoteControlDetail').textContent = 'This paired session is authorised';
+        $('overviewRemoteControlDetail').textContent = 'This authenticated controller session is authorised';
         $('overviewTrustedDevices').textContent = 'Host only';
         $('overviewTrustedDevicesDetail').textContent = 'View on the host computer';
+      } else {
+        $('overviewRemoteControl').textContent = 'Unavailable';
+        $('overviewRemoteControlDetail').textContent = 'The current session could not be confirmed';
+        $('overviewTrustedDevices').textContent = 'Unavailable';
+        $('overviewTrustedDevicesDetail').textContent = 'Session status unavailable';
       }
       try {
         const updateStatus = await api('/api/update/status');
