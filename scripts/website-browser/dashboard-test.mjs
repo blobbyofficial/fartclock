@@ -396,6 +396,11 @@ async function main() {
   assert.equal(initialConnection.hostSession, true,
     'the first-run browser must be recognised as a local Victim host session');
 
+  const hostScopeCopy = await page.locator('#hostSettingsScopeNotice').innerText();
+  assert.match(hostScopeCopy, /Settings here apply to this Victim host/i);
+  assert.match(hostScopeCopy, /trusted Villain controller can also change remote-enabled settings/i);
+  assert.match(hostScopeCopy, /Pairing approval and trusted-device management stay on this host/i);
+
   try {
     await page.waitForFunction(() => {
       const card = document.querySelector('#onboardingCard');
