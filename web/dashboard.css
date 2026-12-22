@@ -129,3 +129,17 @@ input:disabled,select:disabled,textarea:disabled{cursor:not-allowed;opacity:.48}
 
 /* Keep paired duration controls readable on narrow landscape and tablet layouts. */
 @media(max-width:1120px){#view-schedule .form-row.two-fields{grid-template-columns:minmax(0,1fr)}}
+
+/* Wide but shallow windows need the compact navigation too; otherwise the
+   desktop sidebar can be taller than the available landscape viewport. */
+@media(max-height:520px) and (min-width:821px){
+  .app-shell{grid-template-columns:minmax(0,1fr)}
+  .sidebar{min-width:0;height:auto;position:relative;padding:13px 15px;border-right:0;border-bottom:1px solid var(--line)}
+  .brand{padding:0 4px 12px}
+  .nav-label,.sidebar-bottom{display:none}
+  .nav{min-width:0;max-width:100%;display:flex;overflow:auto;gap:5px}
+  .nav-item{white-space:nowrap;padding:9px 10px;font-size:11px}
+  .main{padding:0 16px 20px}
+  .topbar{height:83px;margin-bottom:20px}
+  .topbar h1{font-size:21px}
+}
