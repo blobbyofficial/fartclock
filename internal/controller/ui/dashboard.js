@@ -20,6 +20,7 @@
   let hostDeviceRefreshSequence = 0;
   let startupEnabled = null;
   let startupRequestPending = false;
+  let controllerVersion = '';
   function isLoopbackHostname(hostname) {
     const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
     if (host === 'localhost' || host === '::1') return true;
@@ -40,6 +41,7 @@
   const startupApiPath = isControllerApp ? '/api/local/startup' : '/api/host/startup';
   $('startupEnabled').setAttribute('aria-label', 'Start ' + startupAppName + ' when I sign in to Windows');
   if (isControllerApp) {
+    $('installedVersionLabel').textContent = 'HOST VERSION';
     $('startupPageDescription').textContent = 'Choose whether Villain launches automatically after you sign in to this Windows account.';
     $('startupAppTitle').textContent = 'Start Villain with Windows';
     $('startupAppDescription').textContent = 'Launch FartClock Villain quietly in the notification area without opening a browser.';
@@ -487,6 +489,10 @@
     let retryDelay = 10000;
     try {
       const status = await api('/api/local/status');
+      if (typeof status.villainVersion === 'string' && status.villainVersion.trim()) {
+        controllerVersion = status.villainVersion.trim();
+        $('versionText').textContent = 'Villain v' + controllerVersion;
+      }
       if (!status.paired || !status.selectedHost) {
         showControllerGate('This controller is no longer paired with the selected host. Select the host and pair again.');
         return;
@@ -538,7 +544,10 @@
   function render() {
     if (!state) return;
     updatePlaybackControls();
-    $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
+    $('versionText').textContent = isControllerApp
+      ? (controllerVersion ? 'Villain v' + controllerVersion : 'Villain')
+      : `v${state.version}`;
+    $('installedVersion').textContent = isControllerApp ? `Host v${state.version}` : `v${state.version}`;
     if (isControllerApp) {
       renderControllerConnection(controllerConnectionState);
     } else {
