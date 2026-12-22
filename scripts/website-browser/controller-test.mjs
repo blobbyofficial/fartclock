@@ -290,6 +290,9 @@ try {
     {label:'phone landscape', width:844, height:390},
     {label:'tablet portrait', width:768, height:1024},
     {label:'tablet landscape', width:1024, height:768},
+    {label:'desktop at 125% zoom-equivalent CSS width', width:1024, height:720},
+    {label:'desktop at 150% zoom-equivalent CSS width', width:853, height:600},
+    {label:'desktop at 200% zoom-equivalent CSS width', width:640, height:450},
     {label:'desktop standard', width:1280, height:900},
     {label:'desktop wide', width:1920, height:1080}
   ];
