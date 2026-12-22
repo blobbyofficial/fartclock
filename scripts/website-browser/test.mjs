@@ -230,8 +230,8 @@ async function testReleaseStates(browser, baseUrl) {
       assert.equal(await victim.evaluate(element => element.tabIndex), 0);
       assert.ok((await victim.getAttribute('aria-label')).includes('7.6 MB'),
         'the accessible Victim label should include the real installer size');
-      assert.ok((await victim.getAttribute('title')).includes('Windows 10 or later'),
-        'the Victim download tooltip should include the supported Windows version');
+      assert.ok((await victim.getAttribute('title')).includes('Windows 11 x64'),
+        'the Victim download tooltip should match the supported Windows 11 x64 policy');
       assert.equal(await villain.getAttribute('aria-disabled'), 'true',
         'the legacy Finder must never be enabled as the Villain controller');
       assert.equal(await villain.getAttribute('href'), null);
