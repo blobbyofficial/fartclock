@@ -1164,6 +1164,12 @@
   // playback controls are immediately visible. The tray's Manage devices
   // command adds ?view=devices; remote sessions cannot request host-only views.
   const requestedView = new URLSearchParams(location.search).get('view');
-  switchView(isHostBrowser && requestedView === 'devices' ? 'devices' : 'overview');
-  refresh();
+  switchView('overview');
+  // Host-only deep links are applied only after /api/connect has verified
+  // the accepted socket is genuinely local to this Victim process.
+  refresh().then(() => {
+    if (sessionModeVerified && isHostBrowser && requestedView === 'devices') {
+      switchView('devices');
+    }
+  });
 })();
