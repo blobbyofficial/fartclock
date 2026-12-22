@@ -32,6 +32,10 @@
     $('logoutButton').hidden = true;
     $('exportDiagnostics').hidden = true;
     $('clearActivity').hidden = true;
+    $('overviewRemoteControl').textContent = 'Unavailable';
+    $('overviewRemoteControlDetail').textContent = 'The current session could not be confirmed';
+    $('overviewTrustedDevices').textContent = 'Unavailable';
+    $('overviewTrustedDevicesDetail').textContent = 'Session status unavailable';
   }
   function applySessionMode(hostSession) {
     if (typeof hostSession !== 'boolean') {
@@ -753,8 +757,15 @@
       } catch { /* older builds do not expose update status */ }
     }
     catch (error) {
-      if (!isHostBrowser && (error.status === 401 || error.status === 403)) { showPairingGate(error.message); return; }
-      toast(error.message,true); $('statusPill').classList.add('off'); $('statusPill').innerHTML='<i aria-hidden="true"></i> Disconnected';
+      const shouldShowPairingGate = !sessionModeVerified || !isHostBrowser;
+      setSessionStatusUnavailable();
+      if (shouldShowPairingGate && (error.status === 401 || error.status === 403)) {
+        showPairingGate(error.message);
+        return;
+      }
+      toast(error.message,true);
+      $('statusPill').classList.add('off');
+      $('statusPill').innerHTML='<i aria-hidden="true"></i> Disconnected';
     }
   }
   function scheduleUpdateStatusRefresh(attempt, maxAttempts = 8) {
