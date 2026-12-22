@@ -28,7 +28,7 @@
   let isHostBrowser = isLoopbackHostname(location.hostname);
   function applySessionMode(hostSession) {
     isHostBrowser = hostSession === true;
-    $('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller';
+    $('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Authenticated remote controller';
     $('sessionRole').classList.toggle('remote', !isHostBrowser);
     $('devicesNav').hidden = !isHostBrowser;
     $('startupNav').hidden = !isHostBrowser;
@@ -37,6 +37,9 @@
   const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
   applySessionMode(isHostBrowser);
+  // URL shape is only provisional. The server confirms whether this request is
+  // genuinely host-local before the dashboard labels a remote session as authenticated.
+  $('sessionRole').textContent = 'Checking session…';
 
   function toast(message, error=false) {
     // The dashboard can be initialised while its live-region node is not yet
@@ -708,6 +711,7 @@
         dashboardURL = '';
         $('overviewHostName').textContent = 'Host name unavailable';
         if ($('hostIdentity')) $('hostIdentity').textContent = 'Installation identity unavailable';
+        $('sessionRole').textContent = 'Session status unavailable';
       }
       render();
       $('logoutButton').hidden = isHostBrowser;
