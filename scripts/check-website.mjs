@@ -24,6 +24,7 @@ for (const text of [
   'favicon.ico?v=20261213-1',
   'font-size: 1.2em',
   'Villain is a standalone Windows controller',
+  'Download the standalone FartClock Villain controller.',
   'host owner must enable remote control'
 ]) {
   const source = [html, css, js].join('\n').toLowerCase();
