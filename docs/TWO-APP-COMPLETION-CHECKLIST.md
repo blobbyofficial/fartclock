@@ -7,7 +7,7 @@
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 212 completed, 238 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 215 completed, 235 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -165,7 +165,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Keep the browser as the Villain rendering surface by design; it must open the local Villain UI, never the Victim dashboard.
 - [x] Finalise and document the supported Windows versions, CPU architectures and minimum system requirements for both apps. See [system requirements](SYSTEM-REQUIREMENTS.md); the Victim installer requires Windows 11 build 22000 or later, and CI guards this minimum.
 - [x] Define a clear feature-ownership matrix: what belongs to the host, what the controller may operate remotely, and what must remain host-local. See [API capability and feature ownership matrix](API-CAPABILITY-MATRIX.md).
-- [ ] Decide and document whether Villain remains a portable ZIP application or receives its own installer. Whichever model is chosen must have a complete install, shortcut, update and removal experience.
+- [x] Decide and document whether Villain remains a portable ZIP application or receives its own installer. Villain remains a portable ZIP for the initial standalone release; the package includes install, shortcut, manual update and removal instructions in `README.txt`. See [the portable package guide](VILLAIN-PORTABLE-README.txt).
 - [ ] Define whether Villain should offer optional start-at-sign-in. Keep this separate from Victim's startup preference.
 - [ ] Confirm the product naming, user-facing terminology and version display are consistent across both apps, the website and the packages.
 
@@ -571,8 +571,8 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 
 - [x] Build a separate Villain executable.
 - [x] Build a separate `FartClock-Villain.zip` containing the controller executable, icon and version file.
-- [ ] Verify the ZIP contains everything required and no Victim binaries, installer files, developer tools or secrets.
-- [ ] Decide whether the portable ZIP is the final distribution model or whether a dedicated Villain installer is needed.
+- [x] Verify the ZIP contents through `scripts/check-release-packages.ps1`: the archive must contain exactly `FartClock-Villain.exe`, `assets/icon.ico`, `VERSION.txt` and `README.txt`, and must not contain the Victim executable or other files. Windows package CI passed.
+- [x] Decide whether the portable ZIP is the final distribution model or whether a dedicated Villain installer is needed. Keep the portable ZIP for the initial release; defer a separate installer until the product needs managed deployment or machine-wide integration.
 - [ ] Verify extraction to a normal user-writable folder, first launch, browser launch, tray behaviour and removal.
 - [ ] Verify Villain can be updated/replaced without corrupting its saved-host vault.
 - [ ] Document how users back up, move or remove Villain's saved hosts and credentials.
@@ -617,7 +617,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Document trigger behaviour, defaults, privacy limits and shutdown/logoff limitations. See [Windows and application event trigger guide](WINDOWS-EVENT-TRIGGER-GUIDE.md), README's event-trigger section and the expandable first-run onboarding guide. Shutdown/logoff is documented as best-effort and never delaying Windows.
 - [ ] Document sound-library limits, storage paths, preservation and cleanup.
 - [ ] Document Villain's browser-based loopback UI and clarify that it is not the Victim dashboard.
-- [ ] Document the Villain ZIP/installer choice and safe removal/reinstallation.
+- [x] Document the Villain ZIP choice, installation, shortcut creation, manual in-place update, removal, retained user data and explicit host-side revocation distinction in `VILLAIN-PORTABLE-README.txt`.
 - [ ] Keep the master development checklist and status page current.
 - [ ] Remove stale Finder instructions only when they are genuinely superseded; preserve accurate references to the legacy alpha.1 Finder package.
 - [ ] Keep secrets, private keys, local settings, user audio, build output and development artifacts out of public releases.
