@@ -31,14 +31,18 @@
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent2);outline-offset:3px}
 .switch input:focus-visible+span{outline:3px solid var(--accent2);outline-offset:3px}
 button:disabled{cursor:not-allowed;opacity:.58;transform:none}
-@media(max-width:480px){
-  .button,.mini-button,.icon-button,.nav-item,.text-button{min-height:44px}
+/* Provide comfortable controls on narrow screens and whenever the
+   primary input is touch. The switch track stays compact inside its 44px hit area. */
+@media(max-width:1120px),(pointer:coarse){
+  .button,.mini-button,.icon-button,.nav-item,.text-button{min-height:44px;min-width:44px}
+  .icon-button{width:44px;height:44px}
   .switch{width:48px;height:44px}
   .switch span{top:8px;bottom:8px}
   .switch span:before{width:20px;height:20px;left:4px;top:4px}
   .switch input:checked+span:before{transform:translateX(20px)}
   .text-input,.select-input,.textarea-input,.colour-input{min-height:44px}
   .form-row input[type=range]{min-height:44px}
+  .onboarding-actions button,.onboarding-review-actions button{min-height:44px}
 }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
@@ -157,3 +161,16 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 }
 
 @media(max-width:820px){.nav-item{min-height:44px}}
+
+/* Keep onboarding actions at the same minimum target size as other touch controls. */
+@media(max-width:1120px),(pointer:coarse){
+  .onboarding-card .onboarding-actions button,
+  .onboarding-review-actions button{min-height:44px}
+}
+
+/* Larger touch actions need their own row so filenames retain a useful
+   wrapping width on very narrow phones. */
+@media(max-width:480px){
+  .sound-row{grid-template-columns:38px minmax(0,1fr);gap:10px}
+  .sound-actions{grid-column:2;justify-content:flex-start;flex-wrap:wrap}
+}
