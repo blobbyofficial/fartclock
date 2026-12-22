@@ -1910,17 +1910,21 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		!strings.Contains(string(js), `$('overviewTrustedDevices').textContent`) {
 		t.Fatal("Overview does not display the host computer name, remote-access state and trusted-device count")
 	}
-	if !strings.Contains(string(html), `id="sessionRole"`) ||
-		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller'`) {
-		t.Fatal("dashboard does not distinguish host-computer and remote-controller sessions")
+	if !strings.Contains(string(html), `id="sessionRole" class="session-role" role="status" aria-live="polite"`) ||
+		!strings.Contains(string(js), `let isHostBrowser = false`) ||
+		!strings.Contains(string(js), `let sessionModeVerified = false`) ||
+		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Authenticated remote controller'`) ||
+		!strings.Contains(string(js), `applySessionMode(connection.hostSession)`) ||
+		!strings.Contains(string(js), `setSessionStatusUnavailable()`) {
+		t.Fatal("dashboard does not wait for server-confirmed local or authenticated remote session classification")
 	}
 	if !strings.Contains(string(js), "const requestedView = new URLSearchParams(location.search).get('view')") ||
 		!strings.Contains(string(js), "switchView(isHostBrowser && requestedView === 'devices' ? 'devices' : 'overview')") {
 		t.Fatal("dashboard must open Overview by default and allow the host-only Devices view only through its explicit local route")
 	}
-	if !strings.Contains(string(js), "function isLoopbackHostname(hostname)") ||
-		!strings.Contains(string(js), "octets[0] !== '127'") {
-		t.Fatal("dashboard host detection does not match the server's full IPv4 loopback range")
+	if strings.Contains(string(js), "function isLoopbackHostname(hostname)") ||
+		strings.Contains(string(js), "let isHostBrowser = isLoopbackHostname(") {
+		t.Fatal("dashboard must not infer host-local authorization from the browser URL")
 	}
 	for _, id := range []string{
 		"keyboardEnabled", "mouseEnabled", "hourlyEnabled", "randomInterval",
