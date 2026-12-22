@@ -13,7 +13,7 @@ func TestRemoteHostDashboardExplainsVillainController(t *testing.T) {
 	req.RemoteAddr = "192.168.1.25:45678"
 
 	response := httptest.NewRecorder()
-	api.Handler().ServeHTTP(response, req)
+	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })).ServeHTTP(response, req)
 
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("remote host dashboard returned %d, want 403: %s", response.Code, response.Body.String())
