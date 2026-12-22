@@ -13,7 +13,7 @@ The ZIP contains:
 
 System requirements
 -------------------
-Use a currently serviced Windows 11 x64 release. Windows on ARM64 is not an officially supported configuration; x64 emulation may work but has not been validated. See the project's SYSTEM-REQUIREMENTS.md for the full policy.
+Use a currently serviced Windows 11 x64 release. Windows on ARM64 is not an officially supported configuration; x64 emulation may work but has not been validated. See the project's System requirements page: https://github.com/blobbyofficial/fartclock/blob/development/docs/SYSTEM-REQUIREMENTS.md
 
 Install
 -------
