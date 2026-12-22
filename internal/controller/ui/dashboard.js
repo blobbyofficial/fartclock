@@ -35,7 +35,16 @@
   const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
   $('devicesNav').hidden = !isHostBrowser;
-  $('startupNav').hidden = !isHostBrowser;
+  $('startupNav').hidden = !isHostBrowser && !isControllerApp;
+  const startupAppName = isControllerApp ? 'FartClock Villain' : 'FartClock';
+  const startupApiPath = isControllerApp ? '/api/local/startup' : '/api/host/startup';
+  $('startupEnabled').setAttribute('aria-label', 'Start ' + startupAppName + ' when I sign in to Windows');
+  if (isControllerApp) {
+    $('startupPageDescription').textContent = 'Choose whether Villain launches automatically after you sign in to this Windows account.';
+    $('startupAppTitle').textContent = 'Start Villain with Windows';
+    $('startupAppDescription').textContent = 'Launch FartClock Villain quietly in the notification area without opening a browser.';
+    $('startupHint').textContent = 'This setting applies only to Villain, not the Victim host. Turn it off before deleting the portable application folder so Windows does not retain a stale startup entry.';
+  }
   $('logoutButton').hidden = isHostBrowser;
   $('disconnectButton').hidden = !isControllerApp;
 
@@ -88,7 +97,7 @@
     });
     $('pageTitle').textContent = pageNames[name];
     if (name === 'activity') renderEvents('allEvents', state?.events || []);
-    if (name === 'startup' && isHostBrowser) refreshStartup();
+    if (name === 'startup' && (isHostBrowser || isControllerApp)) refreshStartup();
     if (deviceRefreshTimer !== null) {
       clearTimeout(deviceRefreshTimer);
       deviceRefreshTimer = null;
@@ -837,17 +846,19 @@
     } catch (error) { if (!silent) toast(error.message, true); }
   }
   async function refreshStartup() {
-    if (!isHostBrowser || startupRequestPending) return;
+    if ((!isHostBrowser && !isControllerApp) || startupRequestPending) return;
     const control = $('startupEnabled');
     const status = $('startupStatus');
     try {
-      const result = await api('/api/host/startup');
+      const result = await api(startupApiPath);
       startupEnabled = result.enabled === true;
       control.checked = startupEnabled;
       control.disabled = false;
       status.textContent = startupEnabled
-        ? 'Enabled — FartClock will launch in the system tray when you sign in.'
-        : 'Disabled — FartClock will only start when you launch it yourself.';
+        ? (isControllerApp
+          ? 'Enabled — FartClock Villain will launch in the notification area without opening a browser when you sign in.'
+          : 'Enabled — FartClock will launch in the system tray when you sign in.')
+        : `Disabled — ${startupAppName} will only start when you launch it yourself.`;
     } catch (error) {
       startupEnabled = null;
       control.disabled = true;
@@ -856,13 +867,13 @@
   }
 
   async function changeStartup() {
-    if (!isHostBrowser || startupRequestPending || startupEnabled === null) return;
+    if ((!isHostBrowser && !isControllerApp) || startupRequestPending || startupEnabled === null) return;
     const control = $('startupEnabled');
     const requested = control.checked;
     startupRequestPending = true;
     control.disabled = true;
     try {
-      const result = await api('/api/host/startup', {
+      const result = await api(startupApiPath, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({enabled: requested})
@@ -870,9 +881,11 @@
       startupEnabled = result.enabled === true;
       control.checked = startupEnabled;
       $('startupStatus').textContent = startupEnabled
-        ? 'Enabled — FartClock will launch in the system tray when you sign in.'
-        : 'Disabled — FartClock will only start when you launch it yourself.';
-      toast(startupEnabled ? 'FartClock will start when you sign in.' : 'Automatic startup disabled.');
+        ? (isControllerApp
+          ? 'Enabled — FartClock Villain will launch in the notification area without opening a browser when you sign in.'
+          : 'Enabled — FartClock will launch in the system tray when you sign in.')
+        : `Disabled — ${startupAppName} will only start when you launch it yourself.`;
+      toast(startupEnabled ? startupAppName + ' will start when you sign in.' : 'Automatic startup disabled.');
     } catch (error) {
       control.checked = startupEnabled;
       $('startupStatus').textContent = `Could not change startup preference: ${error.message}`;
@@ -899,10 +912,8 @@
       }
       render();
       $('logoutButton').hidden = isHostBrowser;
-      if (isHostBrowser) {
-        await refreshStartup();
-        await refreshHostDevices();
-      }
+      if (isHostBrowser || isControllerApp) await refreshStartup();
+      if (isHostBrowser) await refreshHostDevices();
       try {
         const updateStatus = await api('/api/update/status');
         renderUpdateStatus(updateStatus);
@@ -1006,7 +1017,7 @@
   $('refreshBtn').addEventListener('click',refresh);
   if ($('retryControllerConnection')) $('retryControllerConnection').addEventListener('click',retryControllerConnection);
   $('startupEnabled').addEventListener('change',changeStartup);
-  window.addEventListener('focus', () => { if (isHostBrowser) refreshStartup(); });
+  window.addEventListener('focus', () => { if (isHostBrowser || isControllerApp) refreshStartup(); });
   $('pairButton').addEventListener('click',requestPairing);
   if (isControllerApp) {
     $('controllerScan').addEventListener('click',scanControllerHosts);
