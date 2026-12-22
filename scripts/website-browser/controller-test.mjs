@@ -282,11 +282,48 @@ try {
     {label:'tablet portrait', width:768, height:1024},
     {label:'tablet landscape', width:1024, height:768},
     {label:'desktop standard', width:1280, height:900},
-    {label:'desktop wide', width:1920, height:1080}
+    {label:'desktop wide', width:1920, height:1080},
+    {label:'125% zoom-equivalent CSS viewport', width:1024, height:720},
+    {label:'150% zoom-equivalent CSS viewport', width:853, height:600},
+    {label:'200% zoom-equivalent CSS viewport', width:640, height:450}
   ];
+  await page.evaluate(() => {
+    window.__fartClockViewportAudit = {resizeEvents: 0, orientationChanges: 0};
+    window.addEventListener('resize', () => window.__fartClockViewportAudit.resizeEvents++);
+    window.matchMedia('(orientation: landscape)').addEventListener('change', () => {
+      window.__fartClockViewportAudit.orientationChanges++;
+    });
+  });
   for (const viewport of responsiveViewports) {
+    const previousViewport = await page.evaluate(() => ({
+      width: innerWidth,
+      height: innerHeight,
+      landscape: matchMedia('(orientation: landscape)').matches,
+      resizeEvents: window.__fartClockViewportAudit.resizeEvents,
+      orientationChanges: window.__fartClockViewportAudit.orientationChanges
+    }));
     await page.setViewportSize({width:viewport.width,height:viewport.height});
+    const dimensionsChanged = previousViewport.width !== viewport.width || previousViewport.height !== viewport.height;
+    if (dimensionsChanged) {
+      await page.waitForFunction(previous => window.__fartClockViewportAudit.resizeEvents > previous.resizeEvents,
+        previousViewport);
+    }
     const orientation = await page.evaluate(() => matchMedia('(orientation: landscape)').matches);
+    if (previousViewport.landscape !== (viewport.width > viewport.height)) {
+      await page.waitForFunction(previous => window.__fartClockViewportAudit.orientationChanges > previous.orientationChanges,
+        previousViewport);
+    }
+    const viewportEvents = await page.evaluate(() => ({
+      resizeEvents: window.__fartClockViewportAudit.resizeEvents,
+      orientationChanges: window.__fartClockViewportAudit.orientationChanges
+    }));
+    assert.ok(!dimensionsChanged || viewportEvents.resizeEvents > previousViewport.resizeEvents,
+      viewport.label + ' must dispatch a resize event when its viewport dimensions change');
+    assert.ok(previousViewport.landscape === (viewport.width > viewport.height) ||
+      viewportEvents.orientationChanges > previousViewport.orientationChanges,
+      viewport.label + ' must dispatch a media-query orientation-change event when orientation changes');
+    assert.equal(orientation, viewport.width > viewport.height,
+      viewport.label + ' must use the matching CSS orientation');
     assert.equal(orientation, viewport.width > viewport.height,
       viewport.label + ' must use the matching CSS orientation');
     for (const view of availableViews) {
@@ -309,13 +346,29 @@ try {
               right: Math.round(rect.right * 100) / 100
             };
           });
+        const overflowingElements = [...document.querySelectorAll('body *')].map(element => {
+          const rect = element.getBoundingClientRect();
+          return {
+            tag: element.tagName.toLowerCase(),
+            id: element.id,
+            className: typeof element.className === 'string' ? element.className : '',
+            left: Math.round(rect.left * 100) / 100,
+            right: Math.round(rect.right * 100) / 100,
+            width: Math.round(rect.width * 100) / 100,
+            scrollWidth: element.scrollWidth,
+            clientWidth: element.clientWidth
+          };
+        }).filter(item => item.right > innerWidth + 1 || item.left < -1)
+          .sort((a, b) => b.right - a.right)
+          .slice(0, 12);
         return {
           viewport: innerWidth,
           viewportHeight: innerHeight,
           documentWidth: document.documentElement.scrollWidth,
           bodyWidth: document.body.scrollWidth,
           activeView: activeView?.id,
-          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1)
+          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1),
+          overflowingElements
         };
       });
       assert.ok(layout.documentWidth <= viewport.width,
@@ -338,10 +391,49 @@ try {
     }
   }
 
+  // Emulate device-pixel ratios from 1x through 2x. This checks CSS layout
+  // at increased DPR but does not replace native Windows display-scaling QA.
+  const dprSession = await page.context().newCDPSession(page);
+  try {
+    for (const dpr of [1, 1.25, 1.5, 2]) {
+      await dprSession.send('Emulation.setDeviceMetricsOverride', {
+        width: 1280,
+        height: 900,
+        deviceScaleFactor: dpr,
+        mobile: false
+      });
+      await page.waitForFunction(expected => Math.abs(window.devicePixelRatio - expected) < 0.01, dpr);
+      const metrics = await page.evaluate(() => ({
+        devicePixelRatio,
+        viewportWidth: innerWidth,
+        viewportHeight: innerHeight
+      }));
+      assert.ok(Math.abs(metrics.devicePixelRatio - dpr) < 0.01,
+        'Chromium should report the emulated ' + dpr + 'x device-pixel ratio: ' + JSON.stringify(metrics));
+      for (const view of availableViews) {
+        await page.locator('.nav-item[data-view="' + view + '"]').click();
+        const layout = await page.evaluate(() => ({
+          viewport: innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          bodyWidth: document.body.scrollWidth,
+          navHeight: Math.min(...[...document.querySelectorAll('.nav-item:not([hidden])')]
+            .map(item => item.getBoundingClientRect().height))
+        }));
+        assert.ok(layout.documentWidth <= layout.viewport && layout.bodyWidth <= layout.viewport,
+          view + ' view overflows at emulated DPR ' + dpr + ': ' + JSON.stringify(layout));
+        assert.ok(layout.navHeight >= 44,
+          view + ' navigation targets shrink below 44 CSS px at emulated DPR ' + dpr);
+      }
+    }
+  } finally {
+    await dprSession.send('Emulation.clearDeviceMetricsOverride');
+    await dprSession.detach();
+  }
+
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');
   assert.deepEqual(staticFailures, [], 'Villain dashboard must load without browser errors or missing assets');
-  console.log('PASS: Villain layouts remain usable without horizontal overflow at phone, tablet and landscape viewports.');
+  console.log('PASS: Villain layout, resize/orientation events and DPR 1x–2x emulation across phone, tablet, landscape and desktop viewports.');
   console.log('Villain controller trigger settings, inheritance, cooldowns and remote persistence passed.');
 } finally {
   await browser.close();
