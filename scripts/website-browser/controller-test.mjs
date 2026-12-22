@@ -175,6 +175,7 @@ try {
     if (url.pathname === '/api/local/status') {
       await json({
         selectedHost: {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823},
+        villainVersion: '0.4.2-test',
         paired: true,
         connectionState: 'connected',
         lastAttemptAt: new Date().toISOString(),
@@ -211,6 +212,10 @@ try {
 
   await page.goto(baseURL, {waitUntil: 'domcontentloaded'});
   await page.locator('#appShell:not([hidden])').waitFor({state: 'visible', timeout: 10000});
+  await page.waitForFunction(() => document.querySelector('#versionText')?.textContent === 'Villain v0.4.2-test');
+  assert.equal(await page.locator('#installedVersionLabel').innerText(), 'HOST VERSION',
+    'Villain updates must identify the remote host version rather than its own executable version');
+  assert.equal(await page.locator('#installedVersion').innerText(), 'Host v0.2.0-dev');
   const startupNavigation = page.locator('#startupNav');
   await startupNavigation.waitFor({state: 'visible'});
   await startupNavigation.click();
