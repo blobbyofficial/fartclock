@@ -817,7 +817,7 @@
   $('clearActivity').hidden = !isHostBrowser;
   $('clearActivity').addEventListener('click', async () => {
     if (!isHostBrowser) return;
-    if (!window.confirm('Clear the current Activity history from this FartClock session? This cannot be undone.')) return;
+    if (!window.confirm('Clear Activity history from this host? This removes only the in-memory event list for this FartClock session. Playback totals, settings and sound files will not change. This cannot be undone.')) return;
     const button = $('clearActivity');
     button.disabled = true;
     try {
@@ -827,7 +827,7 @@
       renderEvents('recentEvents', []);
       toast('Activity history cleared.');
     } catch (error) {
-      toast(error.message, true);
+      toast('Could not confirm Activity clearing. Refresh the Activity page to check whether the request completed. ' + error.message, true);
     } finally {
       button.disabled = false;
     }
@@ -1025,7 +1025,30 @@
       input.value = '';
     }
   });
-  $('soundList').addEventListener('click',async event=>{const preview=event.target.closest('[data-preview-sound]');const select=event.target.closest('[data-select-sound]');const del=event.target.closest('[data-delete-sound]');if(preview)await command('previewSound',{name:preview.dataset.previewSound});if(select)await command('selectSound',{name:select.dataset.selectSound});if(del){if(!confirm(`Delete ${del.dataset.deleteSound}?`))return;try{await api(`/api/sounds/${encodeURIComponent(del.dataset.deleteSound)}`,{method:'DELETE'});await refresh();toast('Sound deleted.');}catch(error){toast(error.message,true);}}});
+  $('soundList').addEventListener('click', async event => {
+    const preview = event.target.closest('[data-preview-sound]');
+    const select = event.target.closest('[data-select-sound]');
+    const del = event.target.closest('[data-delete-sound]');
+    if (preview) await command('previewSound', {name: preview.dataset.previewSound});
+    if (select) await command('selectSound', {name: select.dataset.selectSound});
+    if (!del) return;
+
+    const soundName = del.dataset.deleteSound;
+    if (!window.confirm(
+      `Delete "${soundName}" from this computer? This cannot be undone. You can add it again by uploading the original WAV file. The built-in default and any selected or playing sound are protected.`
+    )) return;
+
+    del.disabled = true;
+    try {
+      await api(`/api/sounds/${encodeURIComponent(soundName)}`, {method: 'DELETE'});
+      await refresh();
+      toast(`Deleted "${soundName}" from this computer.`);
+    } catch (error) {
+      toast(`Could not delete "${soundName}". It remains in your sound library. ${error.message}`, true);
+    } finally {
+      del.disabled = false;
+    }
+  });
   $('checkUpdates').addEventListener('click',async()=>{
     pendingUpdate=false;
     $('installUpdate').disabled=true;
