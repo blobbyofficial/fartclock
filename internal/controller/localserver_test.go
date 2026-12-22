@@ -188,6 +188,57 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 	if cancelled.StatusCode!=http.StatusOK{t.Fatalf("local pairing cancel returned %d, want 200",cancelled.StatusCode)}
 }
 
+func TestLocalServerStatusIncludesVillainExecutableVersion(t *testing.T) {
+	app, err := NewApplication(t.TempDir() + "/vault.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := StartLocalServer(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = local.Close(nil) })
+	local.SetVersion("0.4.2-test")
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	root, err := client.Get(local.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Body.Close()
+	var sessionCookie *http.Cookie
+	for _, cookie := range root.Cookies() {
+		if cookie.Name == localSessionCookie {
+			sessionCookie = cookie
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("local UI did not establish a session")
+	}
+
+	request, err := http.NewRequest(http.MethodGet, local.URL()+"/api/local/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.AddCookie(sessionCookie)
+	request.Header.Set("Origin", local.URL())
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var status map[string]any
+	if err := json.NewDecoder(response.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status response=%d, want 200", response.StatusCode)
+	}
+	if status["villainVersion"] != "0.4.2-test" {
+		t.Fatalf("villainVersion=%#v, want 0.4.2-test", status["villainVersion"])
+	}
+}
+
 func TestLocalServerStartupPreferenceIsIndependentAndSessionProtected(t *testing.T) {
 	app, err := NewApplication(t.TempDir() + "/vault.bin")
 	if err != nil {
