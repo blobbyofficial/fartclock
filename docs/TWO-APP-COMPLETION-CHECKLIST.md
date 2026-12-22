@@ -7,7 +7,7 @@
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 211 completed, 239 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 212 completed, 238 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -142,6 +142,17 @@ Clear-history and destructive sound-action recovery remain a separate open item;
 Automated browser coverage does not replace real Windows hardware testing of touch input, physical portrait/landscape rotation, 100–200% OS DPI scaling, browser zoom, text enlargement or assistive technology. Those remain separate open QA items.
 ---
 
+## Implementation batch — 22 December 2026 (Windows platform and system requirements)
+
+- [x] Define the supported OS policy for both applications: currently serviced Windows 11 client editions; Windows 10, Windows Server and Windows IoT are not supported targets.
+- [x] Define the architecture boundary: native x64/AMD64 is supported; 32-bit x86 is unsupported; Windows ARM64 is explicitly best-effort only because the current build is x64 and native/physical ARM64 validation is absent.
+- [x] Document the Windows 11 hardware baseline, per-application requirements, audio/browser/network dependencies, and Victim/Villain port boundaries in `docs/SYSTEM-REQUIREMENTS.md`.
+- [x] Raise the Victim installer's `MinVersion` to `10.0.22000` and update `scripts/check-installer.ps1` to prevent a silent reversion to the previous Windows 10 minimum. Inno Setup supports build-number checks in this directive.
+- [x] Link the requirements document from the README.
+- [x] PR [#36](https://github.com/blobbyofficial/fartclock/pull/36) Linux CI [51053271946](https://github.com/blobbyofficial/fartclock/actions/runs/51053271946) and Windows package CI [51053272085](https://github.com/blobbyofficial/fartclock/actions/runs/51053272085) passed. Physical Windows, ARM64 and paired-computer verification remain separate manual QA; no such tests are claimed here.
+
+---
+
 ## 0. Product definition and boundaries
 
 ### Product split
@@ -152,7 +163,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Keep Villain useful as a standalone controller without Victim's dashboard, files or process installed on the controller computer.
 - [x] Bundle the Villain UI and serve it from Villain's own loopback-only local server.
 - [x] Keep the browser as the Villain rendering surface by design; it must open the local Villain UI, never the Victim dashboard.
-- [ ] Finalise and document the supported Windows versions, CPU architectures and minimum system requirements for both apps.
+- [x] Finalise and document the supported Windows versions, CPU architectures and minimum system requirements for both apps. See [system requirements](SYSTEM-REQUIREMENTS.md); the Victim installer requires Windows 11 build 22000 or later, and CI guards this minimum.
 - [x] Define a clear feature-ownership matrix: what belongs to the host, what the controller may operate remotely, and what must remain host-local. See [API capability and feature ownership matrix](API-CAPABILITY-MATRIX.md).
 - [ ] Decide and document whether Villain remains a portable ZIP application or receives its own installer. Whichever model is chosen must have a complete install, shortcut, update and removal experience.
 - [ ] Define whether Villain should offer optional start-at-sign-in. Keep this separate from Victim's startup preference.
