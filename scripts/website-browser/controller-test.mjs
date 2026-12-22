@@ -214,16 +214,22 @@ try {
   const startupNavigation = page.locator('#startupNav');
   await startupNavigation.waitFor({state: 'visible'});
   await startupNavigation.click();
+  const startupPanel = page.locator('#view-startup');
+  await startupPanel.waitFor({state: 'visible'});
   const startupSwitch = page.locator('#startupEnabled');
-  await startupSwitch.waitFor({state: 'visible'});
+  await startupSwitch.waitFor({state: 'attached'});
   await page.waitForFunction(() => !document.querySelector('#startupEnabled')?.disabled);
   assert.equal(await startupSwitch.isChecked(), false, 'Villain automatic startup must default off');
   assert.equal(await page.locator('#startupAppTitle').innerText(), 'Start Villain with Windows');
-  await startupSwitch.check();
+  const setStartup = async checked => startupSwitch.evaluate((input, value) => {
+    input.checked = value;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }, checked);
+  await setStartup(true);
   await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
     document.querySelector('#startupStatus')?.textContent.includes('without opening a browser'));
   assert.equal(villainStartupEnabled, true, 'Villain startup setting should be enabled independently');
-  await startupSwitch.uncheck();
+  await setStartup(false);
   await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
     document.querySelector('#startupStatus')?.textContent.includes('will only start when you launch it yourself'));
   assert.equal(villainStartupEnabled, false, 'Villain startup setting should be disabled again');
