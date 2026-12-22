@@ -193,12 +193,11 @@ func TestLocalServerStatusIncludesVillainExecutableVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	local, err := StartLocalServer(app)
+	local, err := StartLocalServer(app, "0.4.2-test")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = local.Close(nil) })
-	local.SetVersion("0.4.2-test")
 
 	client := &http.Client{Timeout: 2 * time.Second}
 	root, err := client.Get(local.URL())
