@@ -68,11 +68,12 @@ This fits the current architecture: Villain is a per-user desktop process with n
 The supported portable workflow is documented in [the package README](VILLAIN-PORTABLE-README.txt), and that same `README.txt` is included in each Villain ZIP. It covers extraction into a stable per-user folder, Start Menu/Desktop shortcuts, manual in-place ZIP updates, ordinary program removal, optional local-data removal, and the important distinction between deleting a local credential and revoking host-side trust.
 
 - Install into `%LOCALAPPDATA%\\Programs\\FartClock\\Villain`; no administrator access is required.
-- Create shortcuts manually; the ZIP does not add registry entries or a startup task.
-- Updates are manual: exit Villain and replace the package files at the same path. The existing shortcut and separately stored vault remain intact.
-- Removing the application deletes its folder and shortcuts. User data is retained by default; local vault removal is an explicit separate step.
+- Create shortcuts manually; the ZIP itself does not add registry entries or a startup task.
+- Offer optional **Start Villain when I sign in**, disabled by default. It is a per-user HKCU Run value named `FartClock Villain`, separate from Victim's `FartClock` entry. The command uses the installed executable path with `--background`, so Villain creates its tray/local service without automatically opening a browser. The setting is controllable from the local Startup page and the tray menu; no administrator access is required.
+- Updates are manual: exit Villain and replace the package files at the same path. The existing shortcut and separately stored vault remain intact; the optional Run entry continues to point to the stable executable path.
+- Removing the application deletes its folder and shortcuts. Users must disable the Villain Run entry first so Windows does not retain a stale path. User data is retained by default; local vault removal is an explicit separate step.
 - Deleting the Villain vault does not revoke approval on a Victim host. The host owner must revoke it, or the controller must use Log out while connected.
-- Automatic Villain updating and optional start-at-sign-in are not part of this distribution decision; start-at-sign-in remains a separate checklist item.
+- Automatic Villain updating is not part of this distribution decision. Optional start-at-sign-in is implemented but remains off until the user explicitly enables it.
 
 Revisit the decision if the product later needs machine-wide deployment, managed start-at-sign-in, signed automatic updates, or an installer-based support experience. Any change must update the ZIP/installer contract and its lifecycle tests together.
 
