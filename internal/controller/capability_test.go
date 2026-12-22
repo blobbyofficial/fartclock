@@ -13,6 +13,7 @@ func TestVillainLocalRouteSwitchMatchesCapabilityMatrix(t *testing.T) {
 	// capability decision whenever an operation is added, removed or renamed.
 	registered := []string{
 		"/api/local/status",
+		"/api/local/startup",
 		"/api/local/heartbeat",
 		"/api/local/scan",
 		"/api/local/select",
