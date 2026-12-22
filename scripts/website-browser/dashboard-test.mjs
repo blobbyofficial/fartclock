@@ -881,6 +881,9 @@ async function main() {
     }));
     assert.ok(!dimensionsChanged || viewportEvents.resizeEvents > previousViewport.resizeEvents,
       viewport.label + ' must dispatch a resize event when its viewport dimensions change');
+    assert.ok(previousViewport.landscape === (viewport.width > viewport.height) ||
+      viewportEvents.orientationChanges > previousViewport.orientationChanges,
+      viewport.label + ' must dispatch a media-query orientation-change event when orientation changes');
     assert.equal(orientation, viewport.width > viewport.height,
       viewport.label + ' must use the matching CSS orientation');
     assert.equal(orientation, viewport.width > viewport.height,
@@ -1434,6 +1437,7 @@ async function main() {
 
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
+  console.log('PASS: Victim orientation/resize events, zoom-equivalent CSS widths, DPR 1x–2x emulation and all-view phone/tablet/desktop layout.');
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
   await context.close();
 }
