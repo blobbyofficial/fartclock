@@ -38,6 +38,8 @@ Use and exit
 ------------
 Open Villain from its shortcut or executable. To close it fully before an update or removal, open its notification-area icon menu and choose Exit. Closing the browser tab alone does not exit the controller process.
 
+Villain offers an optional **Start Villain when I sign in** setting in its Startup page and notification-area menu. It is off by default. Turning it on creates a per-user Windows startup entry for Villain only; it does not change Victim's startup preference and does not require administrator access. At sign-in Villain starts quietly in the notification area with no browser window opened.
+
 Update
 ------
 Villain's ZIP is updated manually; it does not currently have an automatic in-app updater.
@@ -54,9 +56,10 @@ Replacing the ZIP does not overwrite this folder or its DPAPI-protected controll
 
 Remove the application
 ----------------------
-1. Exit Villain from its notification-area menu.
-2. Delete the FartClock Villain shortcut from the personal Start Menu folder opened with shell:Programs, and delete any Desktop shortcut you created.
-3. Delete the application folder:
+1. Open Villain's Startup page or notification-area menu and turn **Start Villain when I sign in** off. Confirm the setting shows Disabled.
+2. Exit Villain from its notification-area menu.
+3. Delete the FartClock Villain shortcut from the personal Start Menu folder opened with shell:Programs, and delete any Desktop shortcut you created.
+4. Delete the application folder:
    %LOCALAPPDATA%\Programs\FartClock\Villain
 
 This removes the program files but deliberately leaves controller data and logs under %APPDATA% so a later reinstall can reuse them.
@@ -72,7 +75,7 @@ Important: deleting this local folder does NOT revoke the controller's approval 
 
 Portable package scope
 ----------------------
-The portable package does not register automatic startup, install a service, modify system-wide settings, or add an automatic updater. Optional Villain start-at-sign-in remains a separate product decision and is not implied by this package.
+The portable package does not register automatic startup by itself, install a service, modify system-wide settings, or add an automatic updater. Users can explicitly opt in to per-user start-at-sign-in from Villain's Startup page or tray menu. The preference is off by default and should be disabled before deleting or moving the application folder.
 
 For support and current release status, use the FartClock repository:
 https://github.com/blobbyofficial/fartclock
