@@ -213,6 +213,12 @@ try {
   await page.goto(baseURL, {waitUntil: 'domcontentloaded'});
   await page.locator('#appShell:not([hidden])').waitFor({state: 'visible', timeout: 10000});
   await page.waitForFunction(() => document.querySelector('#versionText')?.textContent === 'Villain v0.4.2-test');
+
+  const scopeCopy = await page.locator('#controllerSettingsScopeNotice').innerText();
+  assert.match(scopeCopy, /Controlling the selected Victim host/i);
+  assert.match(scopeCopy, /Schedule, Triggers, Sound Library and Screen & audio changes are applied there/i);
+  assert.match(scopeCopy, /This Startup setting and your saved-host list belong to Villain on this computer/i);
+  assert.match(scopeCopy, /Pairing approval and trusted-device management stay on Victim/i);
   assert.equal(await page.locator('#installedVersionLabel').innerText(), 'HOST VERSION',
     'Villain updates must identify the remote host version rather than its own executable version');
   assert.equal(await page.locator('#installedVersion').innerText(), 'Host v0.2.0-dev');
