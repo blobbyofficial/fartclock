@@ -305,7 +305,7 @@ func TestLocalServerStartupPreferenceIsIndependentAndSessionProtected(t *testing
 		t.Fatalf("disable startup result=%#v status=%d enabled=%t setCalls=%d", disabledState, disabled.StatusCode, enabled, setCalls)
 	}
 
-	unsupported := request(http.MethodDelete, "/api/local/startup", "", "", true)
+	unsupported := request(http.MethodDelete, "/api/local/startup", "", local.URL(), true)
 	_ = unsupported.Body.Close()
 	if unsupported.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("DELETE startup returned %d, want 405", unsupported.StatusCode)
