@@ -8,6 +8,10 @@ FartClock consists of two separate Windows applications: the Victim host, which 
 
 Victim and Villain target currently serviced Windows 11 x64 releases. See [System requirements](docs/SYSTEM-REQUIREMENTS.md) for supported editions, hardware requirements, per-app needs and network boundaries.
 
+## FartClock Villain distribution
+
+Villain will remain a **portable ZIP** for its initial standalone release; it does not have a separate installer or automatic updater. The package includes its own `README.txt` with installation, shortcut, manual update and removal instructions. See [the portable package guide](docs/VILLAIN-PORTABLE-README.txt). The controller's saved hosts and protected vault remain in the current user's application-data folder when the program ZIP is replaced or removed.
+
 ## First alpha scope
 
 The published `0.1.0-alpha.1` preview is **host-only**: the Victim dashboard runs on the host computer, and its legacy Finder companion only discovers hosts. Finding a host does not grant access or control. The new Villain controller is a separate Windows application with its own tray, local interface server and bundled UI. It is not served by the Victim.
