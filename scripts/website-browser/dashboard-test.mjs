@@ -121,6 +121,8 @@ let playRequests = 0;
 let settingsWriteRequests = 0;
 let startupEnabled = false;
 let diagnosticsExportRequests = 0;
+let holdInitialConnect = true;
+let releaseInitialConnect = null;
 let activityClearRequests = 0;
 let rejectNextActivityClear = false;
 let expectingActivityClearFailure = false;
@@ -258,6 +260,10 @@ async function main() {
     if (method === 'GET' && pathname === '/api/state') {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
+      if (holdInitialConnect) {
+        holdInitialConnect = false;
+        await new Promise(resolve => { releaseInitialConnect = resolve; });
+      }
       payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: !new URL(request.url()).hostname.includes('fartclock-remote.test'), url: baseUrl };
     } else if (method === 'GET' && pathname === '/api/host/startup') {
       payload = { enabled: startupEnabled };
@@ -440,6 +446,20 @@ async function main() {
     return url.pathname === '/api/connect' && response.request().method() === 'GET';
   });
   await page.goto(baseUrl, { waitUntil: 'load' });
+  for (let attempt = 0; attempt < 40 && !releaseInitialConnect; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(typeof releaseInitialConnect, 'function',
+    'the initial /api/connect request should be held until session controls are checked');
+  assert.equal(await page.locator('#sessionRole').textContent(), 'Checking session…',
+    'the dashboard must not guess local or remote role from the URL');
+  assert.equal(await page.locator('#devicesNav').isHidden(), true,
+    'host-only device controls must stay hidden until the server classifies the session');
+  assert.equal(await page.locator('#startupNav').isHidden(), true,
+    'host-only startup controls must stay hidden until the server classifies the session');
+  assert.equal(await page.locator('#logoutButton').isHidden(), true,
+    'logout must stay hidden until an authenticated remote session is confirmed');
+  releaseInitialConnect();
   const initialState = await (await initialStateResponse).json();
   const initialConnection = await (await initialConnectionResponse).json();
   assert.equal(initialState.settings.onboardingCompleted, false,
@@ -593,6 +613,12 @@ async function main() {
   );
   assert.equal(await page.locator('#sessionRole').textContent(), 'Local host session',
     'the dashboard should explicitly identify a local host session');
+  assert.equal(await page.locator('#devicesNav').isHidden(), false,
+    'the server-confirmed local host session should expose trusted-device controls');
+  assert.equal(await page.locator('#startupNav').isHidden(), false,
+    'the server-confirmed local host session should expose startup settings');
+  assert.equal(await page.locator('#logoutButton').isHidden(), true,
+    'a local host session should not show the remote controller logout button');
   assert.equal(await page.locator('#sessionRole').getAttribute('role'), 'status',
     'session classification should be exposed as a live status');
   assert.equal(await page.locator('#sessionRole').getAttribute('aria-live'), 'polite',
@@ -1478,6 +1504,12 @@ async function main() {
     'paired controllers should see the name of the host computer they control');
   assert.equal(await remotePage.locator('#overviewTrustedDevices').textContent(), 'Host only',
     'trusted-device inventory must remain host-only');
+  assert.equal(await remotePage.locator('#logoutButton').isHidden(), false,
+    'an authenticated remote controller session should show Log out');
+  assert.equal(await remotePage.locator('#devicesNav').isHidden(), true,
+    'an authenticated remote controller session must not expose host-only device management');
+  assert.equal(await remotePage.locator('#startupNav').isHidden(), true,
+    'an authenticated remote controller session must not expose host-only startup settings');
   assert.equal(hostDeviceRequests, hostDeviceRequestsBeforeRemote,
     'a paired remote controller must not request the host-only device-management endpoint');
   await remotePage.close();
