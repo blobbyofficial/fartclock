@@ -4,10 +4,10 @@
 
 **Audit date:** 22 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
+**Audited application-code HEAD:** `412542a1b626c08cc4039aaee7a6332e5ea77e37` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 211 completed, 239 open, 450 total (excluding the two checkbox examples in this legend).
+**Latest audited CI:** PR #37 Linux CI [51054253332](https://github.com/blobbyofficial/fartclock/actions/runs/51054253332) and Windows package CI [51054253298](https://github.com/blobbyofficial/fartclock/actions/runs/51054253298) — both passed on PR head `d081332224e5ddc12b30c7a436bb9df078654b9c`, subsequently squash-merged as `412542a`. PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) also passed; earlier responsive workflows are recorded in the implementation batches.
+**Checklist count at this audit:** 217 completed, 239 open, 456 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -139,6 +139,16 @@ Clear-history and destructive sound-action recovery remain a separate open item;
 
 - [x] Fix the remaining 844×390 Schedule overflow discovered by the new all-view sweep: stack the Schedule settings-card grid and nested duration controls below 1120 px in both apps; keep Victim canonical/embedded CSS in byte-for-byte parity. PR #34 merged as `922311d`; Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) passed.
 
+
+## Implementation batch — 22 December 2026 (responsive touch-target sizing)
+
+- [x] Extend 44 px target sizing from small phones to narrow/tablet layouts and any coarse-pointer browser. Buttons, mini-buttons, icon/text buttons, navigation controls, switches and form fields receive a minimum 44 px height and 40 px width; icon buttons are square at 44×44 px and switches expose a 48×44 px hit area.
+- [x] Override smaller onboarding/review-button declarations so they cannot shrink touch controls back to 34–36 px.
+- [x] On 320–480 px screens, move Sound Library actions beneath the filename, preserving a readable text column when the action targets become larger; apply the same layout to Victim and Villain.
+- [x] Run Chromium tests with `isMobile` and `hasTouch`, assert a coarse pointer and nonzero touch points, then measure every visible button, select, relevant input, textarea and switch in every dashboard view at all eight viewport profiles. Assert minimum 44 px height/40 px width.
+- [x] Keep canonical and embedded Victim CSS byte-for-byte identical. PR #37 merged as `412542a`; Linux CI [51054253332](https://github.com/blobbyofficial/fartclock/actions/runs/51054253332) and Windows package CI [51054253298](https://github.com/blobbyofficial/fartclock/actions/runs/51054253298) passed.
+
+Physical Windows touch comfort, real device input, DPI scaling, browser zoom and enlarged text remain open manual QA.
 Automated browser coverage does not replace real Windows hardware testing of touch input, physical portrait/landscape rotation, 100–200% OS DPI scaling, browser zoom, text enlargement or assistive technology. Those remain separate open QA items.
 ---
 
@@ -512,7 +522,8 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [ ] Test keyboard-only navigation, visible focus, logical tab order, screen-reader names and accessible status announcements.
 - [ ] Test reduced-motion preferences and ensure no important state relies only on animation or colour.
 - [ ] Verify text/control contrast in rendered states, including disabled, hover, error and warning states.
-- [ ] Ensure buttons and touch targets are comfortably usable and forms do not overflow.
+- [x] Implement 44 px touch hit areas (40 px minimum width) for Victim and Villain dashboard controls on narrow/coarse-pointer layouts; ensure icon buttons, switches and onboarding actions follow the rule. Add responsive Sound Library action wrapping so larger buttons do not break filename layout. Touch-emulated Chromium tests verify the coarse-pointer environment and check every visible interactive target on all dashboard views across eight phone/tablet/desktop viewports. PR [#37](https://github.com/blobbyofficial/fartclock/pull/37) merged as `412542a`; Linux CI [51054253332](https://github.com/blobbyofficial/fartclock/actions/runs/51054253332) and Windows package CI [51054253298](https://github.com/blobbyofficial/fartclock/actions/runs/51054253298) passed.
+- [ ] Physically verify touch-target comfort and form usability on supported Windows touch devices; test real touch input, browser zoom, 100–200% OS DPI scaling and enlarged text. Browser emulation is not a substitute for this hardware QA.
 - [ ] Test long host names, device names, sound names, paths, versions and error messages.
 - [ ] Verify no console errors, broken icons, missing assets or browser cache issues.
 - [ ] Make loading states meaningful and bounded; never leave a spinner running forever after a failed request.
