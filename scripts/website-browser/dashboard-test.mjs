@@ -123,6 +123,7 @@ let startupEnabled = false;
 let diagnosticsExportRequests = 0;
 let holdInitialConnect = true;
 let releaseInitialConnect = null;
+let failNextConnect = false;
 let activityClearRequests = 0;
 let rejectNextActivityClear = false;
 let expectingActivityClearFailure = false;
@@ -264,7 +265,13 @@ async function main() {
         holdInitialConnect = false;
         await new Promise(resolve => { releaseInitialConnect = resolve; });
       }
-      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: !new URL(request.url()).hostname.includes('fartclock-remote.test'), url: baseUrl };
+      if (failNextConnect) {
+        failNextConnect = false;
+        status = 503;
+        payload = { error: 'Simulated session classification failure.' };
+      } else {
+        payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: !new URL(request.url()).hostname.includes('fartclock-remote.test'), url: baseUrl };
+      }
     } else if (method === 'GET' && pathname === '/api/host/startup') {
       payload = { enabled: startupEnabled };
     } else if (method === 'POST' && pathname === '/api/host/startup') {
@@ -1513,6 +1520,22 @@ async function main() {
   assert.equal(hostDeviceRequests, hostDeviceRequestsBeforeRemote,
     'a paired remote controller must not request the host-only device-management endpoint');
   await remotePage.close();
+
+  failNextConnect = true;
+  const unclassifiedPage = await context.newPage();
+  await unclassifiedPage.goto(baseUrl, {waitUntil: 'load'});
+  await unclassifiedPage.waitForFunction(() =>
+    document.querySelector('#sessionRole')?.textContent === 'Session status unavailable'
+  );
+  assert.equal(await unclassifiedPage.locator('#overviewRemoteControl').textContent(), 'Unavailable',
+    'a failed host-local classification must not imply remote authorisation');
+  assert.equal(await unclassifiedPage.locator('#devicesNav').isHidden(), true,
+    'unclassified sessions must keep host-only device controls hidden');
+  assert.equal(await unclassifiedPage.locator('#startupNav').isHidden(), true,
+    'unclassified sessions must keep host-only startup controls hidden');
+  assert.equal(await unclassifiedPage.locator('#logoutButton').isHidden(), true,
+    'unclassified sessions must not show a remote logout action');
+  await unclassifiedPage.close();
 
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
