@@ -159,3 +159,10 @@ input:disabled,select:disabled,textarea:disabled{cursor:not-allowed;opacity:.48}
   .onboarding-card .onboarding-actions button,
   .onboarding-review-actions button{min-height:44px}
 }
+
+/* Larger touch actions need their own row so filenames retain a useful
+   wrapping width on very narrow phones. */
+@media(max-width:480px){
+  .sound-row{grid-template-columns:38px minmax(0,1fr);gap:10px}
+  .sound-actions{grid-column:2;justify-content:flex-start;flex-wrap:wrap}
+}
