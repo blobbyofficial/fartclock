@@ -309,13 +309,27 @@ try {
               right: Math.round(rect.right * 100) / 100
             };
           });
+        const tapTargets = [...document.querySelectorAll('button,select,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),textarea,label.switch')]
+          .filter(element => element.getClientRects().length &&
+            !element.closest('[hidden]') && getComputedStyle(element).visibility !== 'hidden')
+          .map(element => {
+            const rect = element.getBoundingClientRect();
+            return {
+              tag: element.tagName.toLowerCase(),
+              id: element.id,
+              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0,35),
+              width: Math.round(rect.width * 100) / 100,
+              height: Math.round(rect.height * 100) / 100
+            };
+          });
         return {
           viewport: innerWidth,
           viewportHeight: innerHeight,
           documentWidth: document.documentElement.scrollWidth,
           bodyWidth: document.body.scrollWidth,
           activeView: activeView?.id,
-          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1)
+          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1),
+          tapTargets
         };
       });
       assert.ok(layout.documentWidth <= viewport.width,
@@ -324,6 +338,14 @@ try {
         view + ' view makes the body wider than ' + viewport.label + ': ' + JSON.stringify(layout));
       assert.deepEqual(layout.outOfBoundsControls, [],
         view + ' view has controls outside ' + viewport.label + ': ' + JSON.stringify(layout.outOfBoundsControls));
+      if (viewport.width <= 1120) {
+        for (const target of layout.tapTargets) {
+          assert.ok(target.height >= 44,
+            view + ' has a tap target below 44px at ' + viewport.label + ': ' + JSON.stringify(target));
+          assert.ok(target.width >= 40,
+            view + ' has a tap target narrower than 40px at ' + viewport.label + ': ' + JSON.stringify(target));
+        }
+      }
     }
 
     const navigationTargets = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
