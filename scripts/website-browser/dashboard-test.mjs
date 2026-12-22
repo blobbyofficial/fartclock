@@ -912,13 +912,11 @@ async function main() {
         view + ' view makes the body wider than ' + viewport.label + ': ' + JSON.stringify(layout));
       assert.deepEqual(layout.outOfBoundsControls, [],
         view + ' view has controls outside ' + viewport.label + ': ' + JSON.stringify(layout.outOfBoundsControls));
-      if (viewport.width <= 1120) {
-        for (const target of layout.tapTargets) {
-          assert.ok(target.height >= 44,
-            view + ' has a tap target below 44px at ' + viewport.label + ': ' + JSON.stringify(target));
-          assert.ok(target.width >= 40,
-            view + ' has a tap target narrower than 40px at ' + viewport.label + ': ' + JSON.stringify(target));
-        }
+      for (const target of layout.tapTargets) {
+        assert.ok(target.height >= 44,
+          view + ' has a tap target below 44px at ' + viewport.label + ': ' + JSON.stringify(target));
+        assert.ok(target.width >= 40,
+          view + ' has a tap target narrower than 40px at ' + viewport.label + ': ' + JSON.stringify(target));
       }
     }
 
