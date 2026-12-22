@@ -935,6 +935,100 @@ async function main() {
     }
   }
 
+  // Exercise live window resizing without a reload: orientation changes
+  // must reflow the active view while keeping controls inside the new viewport.
+  const liveResizeSequence = [
+    {label:'portrait',width:390,height:844},
+    {label:'landscape',width:844,height:390},
+    {label:'tablet portrait',width:768,height:1024},
+    {label:'tablet landscape',width:1024,height:768},
+    {label:'narrow window',width:640,height:450},
+    {label:'desktop',width:1280,height:900}
+  ];
+  for (const view of availableViews.filter(name =>
+    ['overview','triggers','schedule','sounds','activity','devices'].includes(name))) {
+    await page.locator('.nav-item[data-view="' + view + '"]').click();
+    for (const size of liveResizeSequence) {
+      await page.setViewportSize({width:size.width,height:size.height});
+      const resized = await page.evaluate(() => {
+        const active = document.querySelector('.view.active');
+        const controls = [...(active?.querySelectorAll('button,input,select,textarea') || [])]
+          .filter(element => element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden')
+          .map(element => {
+            const rect = element.getBoundingClientRect();
+            return {id:element.id,left:rect.left,right:rect.right};
+          });
+        return {
+          width:innerWidth,
+          height:innerHeight,
+          landscape:matchMedia('(orientation: landscape)').matches,
+          documentWidth:document.documentElement.scrollWidth,
+          bodyWidth:document.body.scrollWidth,
+          outside:controls.filter(item => item.left < -1 || item.right > innerWidth + 1)
+        };
+      });
+      assert.equal(resized.width,size.width,view + ' did not adopt resized width ' + size.label);
+      assert.equal(resized.height,size.height,view + ' did not adopt resized height ' + size.label);
+      assert.equal(resized.landscape,size.width > size.height,
+        view + ' orientation did not update during a live resize to ' + size.label);
+      assert.ok(resized.documentWidth <= size.width,
+        view + ' overflows after live resize to ' + size.label + ': ' + JSON.stringify(resized));
+      assert.ok(resized.bodyWidth <= size.width,
+        view + ' body overflows after live resize to ' + size.label);
+      assert.deepEqual(resized.outside,[],
+        view + ' has out-of-bounds controls after live resize to ' + size.label);
+    }
+  }
+
+  // Device-scale-factor emulation checks CSS layout at 100–200% pixel density.
+  // It is a browser simulation, not a claim that Windows OS DPI has been tested.
+  const scaleSession = await context.newCDPSession(page);
+  for (const deviceScaleFactor of [1,1.25,1.5,2]) {
+    await scaleSession.send('Emulation.setDeviceMetricsOverride',{
+      width:844,height:390,deviceScaleFactor,mobile:true
+    });
+    const scaleMetrics = await page.evaluate(() => ({
+      ratio:devicePixelRatio,
+      width:innerWidth,
+      height:innerHeight,
+      landscape:matchMedia('(orientation: landscape)').matches
+    }));
+    assert.ok(Math.abs(scaleMetrics.ratio-deviceScaleFactor)<0.01,
+      'deviceScaleFactor should emulate ' + deviceScaleFactor + 'x but was ' + scaleMetrics.ratio);
+    assert.equal(scaleMetrics.width,844,'DPI emulation must preserve the intended CSS viewport width');
+    assert.equal(scaleMetrics.height,390,'DPI emulation must preserve the intended CSS viewport height');
+    assert.equal(scaleMetrics.landscape,true,'DPI emulation must preserve landscape orientation');
+    await page.locator('.nav-item[data-view="schedule"]').click();
+    const scaleLayout = await page.evaluate(() => ({
+      documentWidth:document.documentElement.scrollWidth,
+      bodyWidth:document.body.scrollWidth,
+      viewWidth:document.querySelector('#view-schedule')?.getBoundingClientRect().width
+    }));
+    assert.ok(scaleLayout.documentWidth<=844 && scaleLayout.bodyWidth<=844,
+      'Schedule must not overflow at device scale factor ' + deviceScaleFactor + ': ' + JSON.stringify(scaleLayout));
+  }
+  await scaleSession.send('Emulation.clearDeviceMetricsOverride');
+  await scaleSession.detach();
+  await page.setViewportSize({width:1280,height:900});
+
+  // Mobile page-scale factors exercise pinch-zoom behaviour. This is distinct
+  // from desktop browser chrome zoom, which still needs a physical check.
+  const zoomSession = await context.newCDPSession(page);
+  for (const pageScaleFactor of [1,1.25,1.5,2]) {
+    await zoomSession.send('Emulation.setPageScaleFactor',{pageScaleFactor});
+    const zoomMetrics = await page.evaluate(() => ({
+      scale:visualViewport.scale,
+      width:visualViewport.width,
+      height:visualViewport.height
+    }));
+    assert.ok(Math.abs(zoomMetrics.scale-pageScaleFactor)<0.02,
+      'pinch-zoom emulation should reach ' + pageScaleFactor + 'x but was ' + zoomMetrics.scale);
+    assert.ok(zoomMetrics.width>0 && zoomMetrics.height>0,
+      'visual viewport must remain valid at pinch scale ' + pageScaleFactor);
+  }
+  await zoomSession.send('Emulation.setPageScaleFactor',{pageScaleFactor:1});
+  await zoomSession.detach();
+
   // Keyboard navigation must move through the sidebar in document order,
   // expose the focus ring and activate the selected view with Enter.
   await page.setViewportSize({ width: 1280, height: 900 });
