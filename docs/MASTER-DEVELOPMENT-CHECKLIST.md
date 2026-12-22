@@ -3,7 +3,7 @@
 **Status:** Active implementation backlog  
 **Active branch:** `development`  
 **Integration PR:** [#16](https://github.com/blobbyofficial/fartclock/pull/16) → `main`  
-**Last consolidated:** 21 December 2026
+**Last consolidated:** 22 December 2026
 
 This is the single consolidated feature-development queue for FartClock. It combines the unfinished product work and proposed features recorded in `MASTER-DEVELOPER-ASSIGNMENT.md`, `MASTER-DEVELOPMENT-STATUS.md`, `PROJECT-READINESS-CHECKLIST.md`, `VILLAIN-APP-ARCHITECTURE.md`, `UI-UX-DESIGN-SYSTEM.md`, and the release documentation. It also makes a small number of directly useful improvements explicit where the existing documents only described them generally.
 
@@ -128,7 +128,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ### Mobile/accessibility/responsive
 
-- [ ] Verify 320 px, 360 px, 390 px, tablet and landscape layouts.
+- [x] Verify 320 px, 360 px, 390 px, tablet and landscape layouts in both Victim and Villain. Every visible dashboard view is exercised at 320×740, 360×800, 390×844, 844×390, 768×1024, 1024×768, 1280×900 and 1920×1080; tests assert matching orientation, no document/body horizontal overflow, no visible controls outside the viewport and 44 px minimum navigation hit areas. PRs [#30](https://github.com/blobbyofficial/fartclock/pull/30) and [#31](https://github.com/blobbyofficial/fartclock/pull/31) merged as `1e80114` and `86e65be`; Linux CI [51043791552](https://github.com/blobbyofficial/fartclock/actions/runs/51043791552), [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51043791551](https://github.com/blobbyofficial/fartclock/actions/runs/51043791551), [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) all passed. This is automated browser viewport coverage, not physical touch/DPI verification.
 - [ ] Verify portrait/landscape orientation and window resize/zoom/DPI behaviour.
 - [ ] Keep buttons comfortably tappable (target 40–44 CSS px where layout permits).
 - [ ] Verify uploads on supported mobile browsers.

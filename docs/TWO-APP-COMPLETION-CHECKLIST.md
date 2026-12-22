@@ -2,12 +2,12 @@
 
 > **Goal:** deliver two complete, independently runnable Windows applications: **FartClock Victim** (the host) and **FartClock Villain** (the controller). Both must be understandable, dependable products with separate lifecycles and packages. A second executable or a matching dashboard is not, by itself, proof that the second app is finished.
 
-**Audit date:** 21 December 2026  
+**Audit date:** 22 December 2026  
 **Active development branch:** `development`  
-**Audited application-code HEAD:** `87bdfc7413d9408929e46c4fef8bb60b4ef985f8` (PRs #19, #20, #22, #24, #26 and #28 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults and explicit trusted-device controls are implemented)  
+**Audited application-code HEAD:** `86e65be9678687f8eb74b792a36da1476a5605ab` (PRs #19, #20, #22, #24, #26, #28, #30 and #31 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and eight-profile Victim/Villain responsive browser coverage are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
-**Latest audited CI:** PR #28 Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) — both passed on PR head `d00e8d1ee59cb2669a4c20ebc8b5a521cb995b8e`, subsequently squash-merged as `87bdfc7`. PRs #19, #20, #22, #24 and #26 Linux/Windows checks also passed before integration.  
-**Checklist count at this audit:** 204 completed, 240 open, 444 total (excluding the two checkbox examples in this legend).
+**Latest audited CI:** PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) — both passed on PR head `6eb207f2b1bd0e78670ef549d3743286a454d839`, subsequently squash-merged as `86e65be`. PR #30's CSS/responsive fixes also passed Linux CI [51043791552](https://github.com/blobbyofficial/fartclock/actions/runs/51043791552) and Windows package CI [51043791551](https://github.com/blobbyofficial/fartclock/actions/runs/51043791551); earlier PR checks are recorded in the implementation batches.  
+**Checklist count at this audit:** 210 completed, 239 open, 449 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -126,6 +126,17 @@ Physical fresh-account installation and first-run walkthrough on supported Windo
 - [x] Keep canonical and embedded Victim HTML, CSS and JavaScript byte-for-byte identical. PR #28 merged as `87bdfc7`; Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) passed.
 
 Clear-history and destructive sound-action recovery remain a separate open item; the broader checklist line is intentionally not marked wholly complete.
+---
+
+## Implementation batch — 22 December 2026 (responsive Victim/Villain dashboard coverage)
+
+- [x] Add all-view Chromium sweeps for Victim and standalone Villain at phone portrait 320×740, 360×800 and 390×844; phone landscape 844×390; tablet portrait 768×1024; tablet landscape 1024×768; standard desktop 1280×900; and wide desktop 1920×1080.
+- [x] At every profile, verify the CSS orientation matches the viewport, the document/body do not horizontally overflow, active-view controls remain within the viewport and navigation targets are at least 44 px high.
+- [x] Fix issues found by the expanded sweep: stack nested random-interval controls before they overflow, use a compact horizontal sidebar for wide but shallow landscape windows, and enforce 44 px navigation target height across all widths.
+- [x] Keep canonical Victim CSS and embedded Victim CSS synchronised; share the responsive layout rules with Villain.
+- [x] PR #30 merged as `1e80114` (six phone/tablet/landscape profiles) and PR #31 merged as `86e65be` (adds standard/wide desktop). Linux CI [51043791552](https://github.com/blobbyofficial/fartclock/actions/runs/51043791552), [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51043791551](https://github.com/blobbyofficial/fartclock/actions/runs/51043791551), [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) all passed.
+
+Automated browser coverage does not replace real Windows hardware testing of touch input, physical portrait/landscape rotation, 100–200% OS DPI scaling, browser zoom, text enlargement or assistive technology. Those remain separate open QA items.
 ---
 
 ## 0. Product definition and boundaries
@@ -493,7 +504,7 @@ Clear-history and destructive sound-action recovery remain a separate open item;
 - [x] Establish a shared dark UI design baseline and original self-contained icon set.
 - [x] Add basic Chromium dashboard coverage for navigation and key interactive flows.
 - [ ] Review every screen in both apps at normal desktop size and narrow window sizes.
-- [ ] Test 320 px, 360 px, 390 px, tablet, landscape and desktop widths.
+- [x] Test 320 px, 360 px, 390 px, tablet, landscape and desktop widths in both Victim and Villain. The browser suites visit every visible dashboard view at 320×740, 360×800, 390×844, 844×390, 768×1024, 1024×768, 1280×900 and 1920×1080 and assert orientation, no horizontal overflow, control bounds and 44 px navigation targets. PRs [#30](https://github.com/blobbyofficial/fartclock/pull/30) and [#31](https://github.com/blobbyofficial/fartclock/pull/31) plus Linux/Windows workflows [51043791552](https://github.com/blobbyofficial/fartclock/actions/runs/51043791552), [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930), [51043791551](https://github.com/blobbyofficial/fartclock/actions/runs/51043791551) and [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) passed. Physical device and DPI testing remains separate.
 - [ ] Test Windows display scaling, 100–200% DPI, browser zoom, text enlargement and resized windows.
 - [ ] Test keyboard-only navigation, visible focus, logical tab order, screen-reader names and accessible status announcements.
 - [ ] Test reduced-motion preferences and ensure no important state relies only on animation or colour.
