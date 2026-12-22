@@ -429,7 +429,7 @@ func (s *Server) authenticationRequired(next http.Handler) http.Handler {
 		// The Victim dashboard and its assets are never sent to remote clients.
 		if r.URL.Path == "/" || strings.HasPrefix(r.URL.Path, "/assets/") {
 			if !s.isHostLocalRequest(r) {
-				writeError(w, http.StatusForbidden, "the FartClock dashboard is available only on the host computer")
+				writeError(w, http.StatusForbidden, "This is the host-only HTTP dashboard. To control this computer from another device, launch FartClock-Villain.exe on that device; it connects securely over the host controller service on TCP 47823. Do not open this dashboard URL remotely.")
 				return
 			}
 			next.ServeHTTP(w, r)
