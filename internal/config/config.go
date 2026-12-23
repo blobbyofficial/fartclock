@@ -96,8 +96,9 @@ type Settings struct {
 	TintFadeOutMS      int      `json:"tintFadeOutMs"`
 	TintMonitor        string   `json:"tintMonitor"`
 	UpdateMode         string   `json:"updateMode"` // manual, startup (ask), auto (install verified updates at startup)
-	UpdateChannel      string   `json:"updateChannel"`
-	HTTPPort           int      `json:"httpPort"`
+	UpdateChannel         string `json:"updateChannel"`
+	UpdateChannelExplicit bool   `json:"updateChannelExplicit"`
+	HTTPPort              int    `json:"httpPort"`
 	// Startup and LAN dashboard are intentionally not user-disableable.
 }
 
@@ -115,6 +116,34 @@ func Defaults() Settings {
 		TintFadeInMS: 100, TintFadeOutMS: 1200, TintMonitor: "all",
 		UpdateMode: "manual", UpdateChannel: "stable", HTTPPort: DefaultHTTPPort,
 	}
+}
+
+
+// ApplyBuildUpdateChannelDefault selects the matching release channel for a
+// fresh or legacy installation. Prerelease builds use the preview feed; stable
+// builds use the stable feed. A channel explicitly selected in the dashboard is
+// never overwritten. Older settings that already selected preview are treated
+// as explicit, while the old implicit stable default is migrated for alpha builds.
+func (s *Settings) ApplyBuildUpdateChannelDefault(isPreviewBuild bool) bool {
+	if s == nil || s.UpdateChannelExplicit {
+		return false
+	}
+	if s.UpdateChannel != "" && s.UpdateChannel != "stable" && s.UpdateChannel != "preview" {
+		return false
+	}
+	if s.UpdateChannel == "preview" {
+		s.UpdateChannelExplicit = true
+		return true
+	}
+	defaultChannel := "stable"
+	if isPreviewBuild {
+		defaultChannel = "preview"
+	}
+	if s.UpdateChannel == defaultChannel {
+		return false
+	}
+	s.UpdateChannel = defaultChannel
+	return true
 }
 
 func validateExecutableNameList(names []string, field string) error {
