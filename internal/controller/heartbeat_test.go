@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -141,6 +142,72 @@ func TestHeartbeatDistinguishesHostRemoteControlDisabledAndReenabled(t *testing.
 	}
 }
 
+
+func TestHeartbeatMarksTransportOutageWithoutDiscardingPairingAndRecovers(t *testing.T) {
+	online := false
+	client := &HostClient{
+		advertisement: discovery.Advertisement{
+			Name: "Test host", TLSName: "fartclock-test.local", HTTPSPort: 47823,
+		},
+		fingerprint: strings.Repeat("A", 64),
+		token:       strings.Repeat("t", 64),
+		httpClient: &http.Client{
+			Transport: heartbeatTestRoundTripper(func(request *http.Request) (*http.Response, error) {
+				if request.Method != http.MethodPost || request.URL.Path != "/api/heartbeat" {
+					t.Errorf("unexpected heartbeat request: %s %s", request.Method, request.URL.Path)
+				}
+				if !online {
+					return nil, errors.New("simulated host network outage")
+				}
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Header:     make(http.Header),
+					Body:       io.NopCloser(strings.NewReader(`{"ok":true,"connected":true}`)),
+					Request:    request,
+				}, nil
+			}),
+		},
+	}
+	lastSuccess := time.Now().UTC().Add(-time.Minute)
+	app := &Application{
+		vault:          NewVault(),
+		selected:       client,
+		selectedAd:     discovery.Advertisement{ID: "0123456789abcdef01234567"},
+		selectedPaired: true,
+		connected:      true,
+		lastHeartbeatAt: lastSuccess,
+	}
+
+	if err := app.Heartbeat(context.Background()); err == nil {
+		t.Fatal("heartbeat unexpectedly succeeded while the host was unreachable")
+	}
+	status := app.Status()
+	connection := status["connection"].(map[string]any)
+	if connection["connected"] != false || connection["remoteControlDisabled"] != false ||
+		connection["heartbeatFailures"] != 1 || status["paired"] != true {
+		t.Fatalf("network failure should mark the host offline without discarding pairing: status=%#v", status)
+	}
+	if connection["lastSuccessAt"] != heartbeatTimestamp(lastSuccess) {
+		t.Fatalf("network failure must retain the last successful host-check time: %#v", connection)
+	}
+	if connection["lastAttemptAt"] == "" {
+		t.Fatalf("network failure did not record the attempted heartbeat: %#v", connection)
+	}
+
+	online = true
+	if err := app.Heartbeat(context.Background()); err != nil {
+		t.Fatalf("heartbeat did not recover after the host became reachable: %v", err)
+	}
+	status = app.Status()
+	connection = status["connection"].(map[string]any)
+	if connection["connected"] != true || connection["remoteControlDisabled"] != false ||
+		connection["heartbeatFailures"] != 0 || status["paired"] != true {
+		t.Fatalf("successful heartbeat did not restore the paired connection: status=%#v", status)
+	}
+	if connection["lastSuccessAt"] == heartbeatTimestamp(lastSuccess) {
+		t.Fatalf("successful heartbeat did not advance the last-success timestamp: %#v", connection)
+	}
+}
 
 func TestHeartbeatWakeRunsImmediateCheckAfterHostSelection(t *testing.T) {
 	attempted := make(chan struct{}, 1)
