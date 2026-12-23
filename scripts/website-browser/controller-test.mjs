@@ -642,6 +642,35 @@ try {
   assert.equal(settings.tintEnabled, false,
     'the browser fixture should restore the original effect setting after the retry test');
 
+  // The remote controller must protect the user from silently losing an
+  // unsaved draft when moving to another settings section.
+  await tintEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.dismiss();
+  });
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  assert.equal(await page.locator('#view-effects').evaluate(el => el.classList.contains('active')), true,
+    'cancelling the discard prompt must keep Villain on the edited section');
+  assert.equal(await tintEnabled.isChecked(), true,
+    'cancelling navigation must retain the remote settings draft');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  await page.waitForFunction(() => document.querySelector('#view-triggers')?.classList.contains('active'));
+  assert.equal(settings.tintEnabled, false,
+    'discarding a remote draft must not change the selected Victim host settings');
+  await page.locator('.nav-item[data-view="effects"]').click();
+  assert.equal(await tintEnabled.isChecked(), false,
+    'confirmed discard must restore the last host-saved effect setting');
+
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');
   assert.deepEqual(staticFailures, [], 'Villain dashboard must load without browser errors or missing assets');
