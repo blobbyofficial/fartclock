@@ -5,6 +5,13 @@ const html = await readFile('docs/index.html', 'utf8');
 const css = await readFile('docs/site.css', 'utf8');
 const js = await readFile('docs/site.js', 'utf8');
 
+assert.match(html, /id="installerMeta">Windows 11 x64 · Setup\.exe<\/p>/,
+  'Victim website metadata must match the Windows 11 x64 support policy.');
+assert.match(html, /id="finderMeta">Windows 11 x64 · ZIP package<\/p>/,
+  'Villain website metadata must match the Windows 11 x64 support policy.');
+assert.doesNotMatch(html, /Windows 10 or later/i,
+  'The website must not advertise Windows 10 as a supported target.');
+
 for (const text of [
   'Are you the ',
   '>victim</a>',
@@ -17,6 +24,7 @@ for (const text of [
   'favicon.ico?v=20261213-1',
   'font-size: 1.2em',
   'Villain is a standalone Windows controller',
+  'Download the standalone FartClock Villain controller.',
   'host owner must enable remote control'
 ]) {
   const source = [html, css, js].join('\n').toLowerCase();

@@ -94,7 +94,8 @@
           <div><b id="controllerConnectionNoticeTitle">Reconnecting to host</b><p id="controllerConnectionNoticeText">FartClock is retrying the secure connection automatically.</p></div>
           <button class="button button-outline" id="retryControllerConnection" type="button">Retry now</button>
         </div>
-        <div class="hero-panel">
+<div class="info-note settings-scope-notice" id="controllerSettingsScopeNotice" role="note"><b>Controlling the selected Victim host:</b> Schedule, Triggers, Sound Library and Screen &amp; audio changes are applied there. This Startup setting and your saved-host list belong to Villain on this computer. Pairing approval and trusted-device management stay on Victim.</div>
+                <div class="hero-panel">
           <div class="hero-copy"><div class="eyebrow">THE IMPORTANT BUTTON</div><h2>Ready when<br>you are.</h2><p>One click. Immediate regret. Your system stays quietly in the tray until it is needed.</p>
             <div class="hero-actions"><button class="button button-primary button-large" id="playButton"><span aria-hidden="true">▶</span> <span id="playButtonLabel">PLAY FART</span></button><button class="button button-quiet" id="toggleButton">Disable farting</button></div>
           </div>
@@ -178,19 +179,29 @@
       </section>
 
       <section class="view" id="view-startup">
-        <div class="section-intro"><div class="eyebrow">WINDOWS PREFERENCE</div><h2>Startup behaviour</h2><p>Choose whether FartClock launches automatically after you sign in to this Windows account.</p></div>
+        <div class="section-intro"><div class="eyebrow">WINDOWS PREFERENCE</div><h2>Startup behaviour</h2><p id="startupPageDescription">Choose whether FartClock launches automatically after you sign in to this Windows account.</p></div>
         <article class="panel setting-card">
-          <div class="setting-title"><div class="setting-icon">↗</div><div><h3>Start with Windows</h3><p>Launch FartClock quietly in the notification area after sign-in.</p></div><label class="switch"><input id="startupEnabled" aria-label="Start FartClock when I sign in to Windows" type="checkbox" disabled><span></span></label></div>
+          <div class="setting-title"><div class="setting-icon">↗</div><div><h3 id="startupAppTitle">Start with Windows</h3><p id="startupAppDescription">Launch FartClock quietly in the notification area after sign-in.</p></div><label class="switch"><input id="startupEnabled" aria-label="Start FartClock when I sign in to Windows" type="checkbox" disabled><span></span></label></div>
           <div id="startupStatus" class="info-note" role="status" aria-live="polite" aria-atomic="true">Loading startup preference…</div>
-          <div class="hint">Turning this off does not close FartClock now. It only prevents automatic launch at your next sign-in.</div>
+          <div class="hint" id="startupHint">Turning this off does not close FartClock now. It only prevents automatic launch at your next sign-in.</div>
         </article>
       </section>
 
       <section class="view" id="view-updates">
-        <div class="section-intro"><div class="eyebrow">MAINTENANCE</div><h2>Keep FartClock fresh.</h2><p>Updates are downloaded from the project release feed and verified with SHA-256 before installation.</p></div>
-        <article class="panel update-card"><div class="update-icon">↻</div><div class="update-copy"><span class="eyebrow">INSTALLED VERSION</span><h3 id="installedVersion">Checking…</h3><p id="updateStatus" role="status" aria-live="polite" aria-atomic="true">Check the release feed for a newer version.</p><div class="update-actions"><button class="button button-primary" id="checkUpdates">Check for updates</button><button class="button button-outline" id="installUpdate" disabled>Download & install</button></div></div></article>
-        <div class="settings-grid update-settings"><article class="panel setting-card"><h3>Update checks</h3><p>Choose manual checks, startup checks with confirmation, or automatic verified installation at startup. Automatic installation is optional and should only be enabled if you are comfortable with silent app restarts.</p><div class="form-row"><label for="updateMode">Update behaviour</label><select id="updateMode" class="select-input"><option value="manual">Manual only</option><option value="startup">Check at startup · ask before installing</option><option value="auto">Check and automatically install at startup</option></select></div></article><article class="panel setting-card"><h3>Release channel</h3><p>Preview builds can be less stable than normal releases.</p><div class="form-row"><label for="updateChannel">Channel</label><select id="updateChannel" class="select-input"><option value="stable">Stable</option><option value="preview">Preview</option></select></div></article></div>
-        <div class="form-footer"><span>Every installer is checked against its published SHA-256 digest before launch. Automatic installation only runs when you explicitly select it above.</span><button class="button button-primary" id="saveUpdates">Save update preferences</button></div>
+        <div class="section-intro"><div class="eyebrow">VICTIM HOST MAINTENANCE</div><h2>Update the connected host.</h2><p>These controls check and install updates for the selected FartClock Victim computer. They do not update FartClock Villain on this computer.</p></div>
+        <article class="panel update-card"><div class="update-icon">↻</div><div class="update-copy"><span class="eyebrow" id="installedVersionLabel">INSTALLED VERSION</span><h3 id="installedVersion">Checking…</h3><p id="updateStatus" role="status" aria-live="polite" aria-atomic="true">Check the release feed for a newer version.</p><div class="update-actions"><button class="button button-primary" id="checkUpdates">Check for updates</button><button class="button button-outline" id="installUpdate" disabled>Download & install</button></div></div></article>
+        <div class="settings-grid update-settings"><article class="panel setting-card"><h3>Victim update checks</h3><p>Choose how the connected Victim computer checks for updates: manually, at startup with confirmation, or automatic verified installation at startup. Automatic installation can restart the Victim host application.</p><div class="form-row"><label for="updateMode">Update behaviour</label><select id="updateMode" class="select-input"><option value="manual">Manual only</option><option value="startup">Check at startup · ask before installing</option><option value="auto">Check and automatically install at startup</option></select></div></article><article class="panel setting-card"><h3>Victim release channel</h3><p>This selects the Stable or Preview feed used by the connected Victim host. It does not change Villain's own version or update source.</p><div class="form-row"><label for="updateChannel">Channel</label><select id="updateChannel" class="select-input"><option value="stable">Stable</option><option value="preview">Preview</option></select></div></article></div>
+        <div class="form-footer"><span>The Victim host verifies the installer SHA-256 digest before launch. Automatic installation only runs when you explicitly select it above.</span><button class="button button-primary" id="saveUpdates">Save Victim update preferences</button></div>
+        <article class="panel update-card villain-self-update" id="villainSelfUpdateNote">
+          <div class="update-icon">ZIP</div>
+          <div class="update-copy">
+            <span class="eyebrow">THIS CONTROLLER · MANUAL UPDATE</span>
+            <h3>Update FartClock Villain</h3>
+            <p>Villain is updated separately from the connected Victim. Download the latest <strong>FartClock-Villain.zip</strong> from the project releases, verify its SHA-256 checksum, exit Villain from its notification-area menu, then replace the files in the same <code>%LOCALAPPDATA%\\Programs\\FartClock\\Villain</code> folder and start Villain again.</p>
+            <p>Your saved hosts, protected credentials and local logs are stored separately under <code>%APPDATA%\\FartClock\\Villain</code>. Replacing the ZIP does not remove them.</p>
+            <a class="button button-outline" id="villainReleasesLink" href="https://github.com/blobbyofficial/fartclock/releases" target="_blank" rel="noopener noreferrer">View FartClock releases</a>
+          </div>
+        </article>
       </section>
 
       <section class="view" id="view-activity">

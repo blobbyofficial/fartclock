@@ -115,6 +115,7 @@ jobs:
           New-Item -ItemType Directory -Force build/villain-package/assets | Out-Null
           Copy-Item build/installer/FartClock-Setup.exe build/FartClock-Setup.exe
           Copy-Item assets/icon.ico build/villain-package/assets/icon.ico
+          Copy-Item docs/VILLAIN-PORTABLE-README.txt build/villain-package/README.txt
           Copy-Item build/FartClock-Villain.exe build/villain-package/FartClock-Villain.exe
           '0.0.0-dev' | Set-Content build/villain-package/VERSION.txt -NoNewline -Encoding ascii
           Compress-Archive -Path build/villain-package/* -DestinationPath build/FartClock-Villain.zip -Force

@@ -17,9 +17,9 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $VillainPackagePath).Path)
 try {
     $entries = @($archive.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | ForEach-Object { $_.FullName } | Sort-Object)
-    $expected = @('FartClock-Villain.exe', 'assets/icon.ico', 'VERSION.txt') | Sort-Object
+    $expected = @('FartClock-Villain.exe', 'assets/icon.ico', 'VERSION.txt', 'README.txt') | Sort-Object
     if ($entries.Count -ne $expected.Count) {
-        throw "Villain ZIP must contain the Villain executable, icon and VERSION.txt only. Found: $($entries -join ', ')"
+        throw "Villain ZIP must contain the Villain executable, icon, VERSION.txt and portable README.txt only. Found: $($entries -join ', ')"
     }
     for ($index = 0; $index -lt $expected.Count; $index++) {
         if ($entries[$index] -ne $expected[$index]) {
@@ -28,6 +28,27 @@ try {
     }
     if ($entries -contains 'FartClock.exe') {
         throw 'Villain ZIP must not contain the Victim host executable.'
+    }
+
+
+    $readmeEntry = $archive.GetEntry('README.txt')
+    if ($null -eq $readmeEntry) {
+        throw 'Villain ZIP is missing its portable README.txt.'
+    }
+    $readmeReader = [System.IO.StreamReader]::new($readmeEntry.Open())
+    try {
+        $portableReadme = $readmeReader.ReadToEnd()
+    }
+    finally {
+        $readmeReader.Dispose()
+    }
+    if ([string]::IsNullOrWhiteSpace($portableReadme)) {
+        throw 'Villain ZIP README.txt must not be empty.'
+    }
+    foreach ($requiredText in @('Start Menu shortcut', 'Update', 'Remove the application', '%APPDATA%\FartClock\Villain', 'does NOT revoke')) {
+        if ($portableReadme -notmatch [regex]::Escape($requiredText)) {
+            throw "Villain ZIP README.txt is missing required portable lifecycle guidance: $requiredText"
+        }
     }
 
     $versionEntry = $archive.GetEntry('VERSION.txt')

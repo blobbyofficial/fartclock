@@ -59,6 +59,25 @@ The standalone Villain process sends a dedicated authenticated heartbeat to the 
 
 The Villain's local service owns the heartbeat worker, so the connection indicator continues updating when the local browser tab is closed. A four-second request timeout prevents a stalled network from holding up the worker. The UI distinguishes connecting/reconnecting from offline, and credential rejection returns the controller to its pairing gate. These source-level protections still require physical two-PC Windows/network QA, including sleep/resume and firewall changes.
 
+## Distribution decision — portable ZIP
+
+**Decision (22 December 2026): keep Villain as a portable ZIP for the initial standalone release; do not add a second Windows installer at this stage.**
+
+This fits the current architecture: Villain is a per-user desktop process with no Windows service, driver, machine-wide integration or administrator-only operation. Its DPAPI-protected controller vault and logs live separately under the current user's configuration directory, so replacing or removing the program files does not have to alter saved controller data. A second installer would duplicate lifecycle and rollback machinery without currently providing a required host capability.
+
+The supported portable workflow is documented in [the package README](VILLAIN-PORTABLE-README.txt), and that same `README.txt` is included in each Villain ZIP. It covers extraction into a stable per-user folder, Start Menu/Desktop shortcuts, manual in-place ZIP updates, ordinary program removal, optional local-data removal, and the important distinction between deleting a local credential and revoking host-side trust.
+
+- Install into `%LOCALAPPDATA%\\Programs\\FartClock\\Villain`; no administrator access is required.
+- Create shortcuts manually; the ZIP itself does not add registry entries or a startup task.
+- Offer optional **Start Villain when I sign in**, disabled by default. It is a per-user HKCU Run value named `FartClock Villain`, separate from Victim's `FartClock` entry. The command uses the installed executable path with `--background`, so Villain creates its tray/local service without automatically opening a browser. The setting is controllable from the local Startup page and the tray menu; no administrator access is required.
+- Updates are manual: exit Villain and replace the package files at the same path. The existing shortcut and separately stored vault remain intact; the optional Run entry continues to point to the stable executable path.
+- The Villain Updates page is a remote host-management surface: it checks and installs updates for the selected Victim host only. It must label the host version and must not imply that it updates Villain locally. Villain's own release channel is the separate manual ZIP workflow in `VILLAIN-PORTABLE-README.txt`.
+- Removing the application deletes its folder and shortcuts. Users must disable the Villain Run entry first so Windows does not retain a stale path. User data is retained by default; local vault removal is an explicit separate step.
+- Deleting the Villain vault does not revoke approval on a Victim host. The host owner must revoke it, or the controller must use Log out while connected.
+- Automatic Villain updating is not part of this distribution decision. Optional start-at-sign-in is implemented but remains off until the user explicitly enables it.
+
+Revisit the decision if the product later needs machine-wide deployment, managed start-at-sign-in, signed automatic updates, or an installer-based support experience. Any change must update the ZIP/installer contract and its lifecycle tests together.
+
 ## Packaging and release
 
 - Replace the discovery-only Finder product identity with the standalone Villain controller identity.

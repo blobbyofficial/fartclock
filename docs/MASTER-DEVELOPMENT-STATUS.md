@@ -1,5 +1,13 @@
 # FartClock — Master Development Status
 
+**Latest two-app improvement batch — 23 December 2026:** PR [#36](https://github.com/blobbyofficial/fartclock/pull/36), branch `docs/system-requirements-windows11-x64`, targets `development` and remains open. It is proposed work on the PR branch, **not yet integrated into `development` or `main`**. Recent changes include server-confirmed fail-closed session classification, offline/disabled/discovery recovery, local-only Forget and conservative offline Logout, Victim/Villain update ownership, settings-save retry handling, and unsaved-draft navigation protection in both apps. The branch checklist remains **225 completed / 225 open (450 total)**; the count is branch-only.
+
+**Latest verification for PR #36 source head `d8250e782a69e6a4dc808a338dfafbe08d5a6968`:** Linux CI [51305837667](https://github.com/blobbyofficial/fartclock/actions/runs/51305837667) and Windows package CI [51305837795](https://github.com/blobbyofficial/fartclock/actions/runs/51305837795) both passed. Linux included the public website and Victim/Villain Chromium suites, Go tests, static analysis, race detector, Windows x64 cross-build/icon check and Windows-target static analysis. Windows included asset parity, Go tests/vet, native app builds, sound-library lifecycle, installer compilation, fresh install, upgrade/uninstall, data-preservation and package/checksum verification. Browser coverage now checks failed settings saves, successful retry, and cancel/accept handling for unsaved settings drafts.
+
+**Still outstanding:** physical Windows sign-in/tray/audio behaviour, sleep/hibernate/timezone/WTS, ARM64, real two-computer discovery/pairing/revocation/outage recovery, clean-machine testing, DPI/multi-monitor checks and independent Defender/SmartScreen review. Hosted CI does not certify those hardware/network behaviours.
+
+**Release and integration state:** PR #36 remains open, targeting `development`; it is not merged. No new release, deployment or update-feed publication is included. Explicit owner approval remains required before merging to `main`, publishing or deploying.
+
 **Status:** Active development; `0.1.0-alpha.1` published with host-only scope; standalone Villain and HTTPS controller implemented on `development`  
 **Default/release-integration branch:** `main`  
 **Active development branch:** `development`  

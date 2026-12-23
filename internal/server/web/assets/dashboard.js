@@ -18,25 +18,49 @@
   let hostDeviceRefreshSequence = 0;
   let startupEnabled = null;
   let startupRequestPending = false;
-  function isLoopbackHostname(hostname) {
-    const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
-    if (host === 'localhost' || host === '::1') return true;
-    const octets = host.split('.');
-    if (octets.length !== 4 || octets[0] !== '127') return false;
-    return octets.every(part => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+  // Session role and host-only controls stay untrusted until the server
+  // classifies this request using the accepted socket's peer/local addresses.
+  let isHostBrowser = false;
+  let sessionModeVerified = false;
+  function setSessionStatusUnavailable() {
+    isHostBrowser = false;
+    sessionModeVerified = false;
+    $('sessionRole').textContent = 'Session status unavailable';
+    $('sessionRole').classList.remove('remote');
+    $('devicesNav').hidden = true;
+    $('startupNav').hidden = true;
+    $('logoutButton').hidden = true;
+    $('exportDiagnostics').hidden = true;
+    $('clearActivity').hidden = true;
+    $('overviewRemoteControl').textContent = 'Unavailable';
+    $('overviewRemoteControlDetail').textContent = 'The current session could not be confirmed';
+    $('overviewTrustedDevices').textContent = 'Unavailable';
+    $('overviewTrustedDevicesDetail').textContent = 'Session status unavailable';
   }
-  let isHostBrowser = isLoopbackHostname(location.hostname);
   function applySessionMode(hostSession) {
-    isHostBrowser = hostSession === true;
-    $('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller';
+    if (typeof hostSession !== 'boolean') {
+      setSessionStatusUnavailable();
+      return;
+    }
+    isHostBrowser = hostSession;
+    sessionModeVerified = true;
+    $('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Authenticated remote controller';
     $('sessionRole').classList.toggle('remote', !isHostBrowser);
     $('devicesNav').hidden = !isHostBrowser;
     $('startupNav').hidden = !isHostBrowser;
     $('logoutButton').hidden = isHostBrowser;
+    $('exportDiagnostics').hidden = !isHostBrowser;
+    $('clearActivity').hidden = !isHostBrowser;
   }
   const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
-  applySessionMode(isHostBrowser);
+  $('sessionRole').textContent = 'Checking session…';
+  $('sessionRole').classList.remove('remote');
+  $('devicesNav').hidden = true;
+  $('startupNav').hidden = true;
+  $('logoutButton').hidden = true;
+  $('exportDiagnostics').hidden = true;
+  $('clearActivity').hidden = true;
 
   function toast(message, error=false) {
     // The dashboard can be initialised while its live-region node is not yet
@@ -75,8 +99,19 @@
     }
     return data;
   }
+  const unsavedSettingsSections = new Set();
+  function hasUnsavedSettings(section) {
+    return unsavedSettingsSections.has(section);
+  }
+
   function switchView(name) {
     if (!views.includes(name)) return;
+    const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
+    if (currentView && currentView !== name && hasUnsavedSettings(currentView)) {
+      if (!window.confirm('You have unsaved changes in this section. Leave and discard them?')) return false;
+      unsavedSettingsSections.delete(currentView);
+      render();
+    }
     document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === `view-${name}`));
     document.querySelectorAll('.nav-item').forEach(el => {
       const active = el.dataset.view === name;
@@ -708,26 +743,30 @@
         dashboardURL = connection.url || '';
         const displayName = connection.deviceName || connection.hostname || 'Host name unavailable';
         $('overviewHostName').textContent = displayName;
-        if (typeof connection.hostSession === 'boolean') {
-          applySessionMode(connection.hostSession);
-        }
+        applySessionMode(connection.hostSession);
         if ($('hostIdentity')) $('hostIdentity').textContent = connection.hostname || dashboardAddress;
       } catch {
         dashboardAddress = 'LAN address unavailable';
         dashboardURL = '';
         $('overviewHostName').textContent = 'Host name unavailable';
         if ($('hostIdentity')) $('hostIdentity').textContent = 'Installation identity unavailable';
+        setSessionStatusUnavailable();
       }
       render();
-      $('logoutButton').hidden = isHostBrowser;
-      if (isHostBrowser) {
+      $('logoutButton').hidden = !sessionModeVerified || isHostBrowser;
+      if (sessionModeVerified && isHostBrowser) {
         await refreshStartup();
         await refreshHostDevices();
-      } else {
+      } else if (sessionModeVerified) {
         $('overviewRemoteControl').textContent = 'Enabled';
-        $('overviewRemoteControlDetail').textContent = 'This paired session is authorised';
+        $('overviewRemoteControlDetail').textContent = 'This authenticated controller session is authorised';
         $('overviewTrustedDevices').textContent = 'Host only';
         $('overviewTrustedDevicesDetail').textContent = 'View on the host computer';
+      } else {
+        $('overviewRemoteControl').textContent = 'Unavailable';
+        $('overviewRemoteControlDetail').textContent = 'The current session could not be confirmed';
+        $('overviewTrustedDevices').textContent = 'Unavailable';
+        $('overviewTrustedDevicesDetail').textContent = 'Session status unavailable';
       }
       try {
         const updateStatus = await api('/api/update/status');
@@ -738,8 +777,15 @@
       } catch { /* older builds do not expose update status */ }
     }
     catch (error) {
-      if (!isHostBrowser && (error.status === 401 || error.status === 403)) { showPairingGate(error.message); return; }
-      toast(error.message,true); $('statusPill').classList.add('off'); $('statusPill').innerHTML='<i aria-hidden="true"></i> Disconnected';
+      const shouldShowPairingGate = !sessionModeVerified || !isHostBrowser;
+      setSessionStatusUnavailable();
+      if (shouldShowPairingGate && (error.status === 401 || error.status === 403)) {
+        showPairingGate(error.message);
+        return;
+      }
+      toast(error.message,true);
+      $('statusPill').classList.add('off');
+      $('statusPill').innerHTML='<i aria-hidden="true"></i> Disconnected';
     }
   }
   function scheduleUpdateStatusRefresh(attempt, maxAttempts = 8) {
@@ -795,9 +841,23 @@
     return s;
   }
   async function saveSettings(section) {
-    try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; render(); toast('Settings saved on this computer.'); }
-    catch(error){toast(error.message,true);}
+    try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; unsavedSettingsSections.delete(section); render(); toast('Settings saved on this computer.'); }
+    catch(error){toast('Settings were not saved. Your edits remain in the form so you can retry, or refresh to discard them. '+error.message,true);}
   }
+  window.addEventListener('beforeunload', event => {
+    const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
+    if (!currentView || !hasUnsavedSettings(currentView)) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  document.querySelectorAll('.view input, .view select, .view textarea').forEach(control => {
+    const view = control.closest('.view');
+    const section = view?.id.replace(/^view-/, '');
+    if (!['triggers','schedule','effects','updates'].includes(section)) return;
+    const markDirty = () => unsavedSettingsSections.add(section);
+    control.addEventListener('input', markDirty);
+    control.addEventListener('change', markDirty);
+  });
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
@@ -826,7 +886,7 @@
   $('clearActivity').hidden = !isHostBrowser;
   $('clearActivity').addEventListener('click', async () => {
     if (!isHostBrowser) return;
-    if (!window.confirm('Clear the current Activity history from this FartClock session? This cannot be undone.')) return;
+    if (!window.confirm('Clear Activity history from this host? This removes only the in-memory event list for this FartClock session. Playback totals, settings and sound files will not change. This cannot be undone.')) return;
     const button = $('clearActivity');
     button.disabled = true;
     try {
@@ -836,7 +896,7 @@
       renderEvents('recentEvents', []);
       toast('Activity history cleared.');
     } catch (error) {
-      toast(error.message, true);
+      toast('Could not confirm Activity clearing. Refresh the Activity page to check whether the request completed. ' + error.message, true);
     } finally {
       button.disabled = false;
     }
@@ -1034,7 +1094,30 @@
       input.value = '';
     }
   });
-  $('soundList').addEventListener('click',async event=>{const preview=event.target.closest('[data-preview-sound]');const select=event.target.closest('[data-select-sound]');const del=event.target.closest('[data-delete-sound]');if(preview)await command('previewSound',{name:preview.dataset.previewSound});if(select)await command('selectSound',{name:select.dataset.selectSound});if(del){if(!confirm(`Delete ${del.dataset.deleteSound}?`))return;try{await api(`/api/sounds/${encodeURIComponent(del.dataset.deleteSound)}`,{method:'DELETE'});await refresh();toast('Sound deleted.');}catch(error){toast(error.message,true);}}});
+  $('soundList').addEventListener('click', async event => {
+    const preview = event.target.closest('[data-preview-sound]');
+    const select = event.target.closest('[data-select-sound]');
+    const del = event.target.closest('[data-delete-sound]');
+    if (preview) await command('previewSound', {name: preview.dataset.previewSound});
+    if (select) await command('selectSound', {name: select.dataset.selectSound});
+    if (!del) return;
+
+    const soundName = del.dataset.deleteSound;
+    if (!window.confirm(
+      `Delete "${soundName}" from this computer? This cannot be undone. You can add it again by uploading the original WAV file. The built-in default and any selected or playing sound are protected.`
+    )) return;
+
+    del.disabled = true;
+    try {
+      await api(`/api/sounds/${encodeURIComponent(soundName)}`, {method: 'DELETE'});
+      await refresh();
+      toast(`Deleted "${soundName}" from this computer.`);
+    } catch (error) {
+      toast(`Could not delete "${soundName}". It remains in your sound library. ${error.message}`, true);
+    } finally {
+      del.disabled = false;
+    }
+  });
   $('checkUpdates').addEventListener('click',async()=>{
     pendingUpdate=false;
     $('installUpdate').disabled=true;
@@ -1115,6 +1198,12 @@
   // playback controls are immediately visible. The tray's Manage devices
   // command adds ?view=devices; remote sessions cannot request host-only views.
   const requestedView = new URLSearchParams(location.search).get('view');
-  switchView(isHostBrowser && requestedView === 'devices' ? 'devices' : 'overview');
-  refresh();
+  switchView('overview');
+  // Host-only deep links are applied only after /api/connect has verified
+  // the accepted socket is genuinely local to this Victim process.
+  refresh().then(() => {
+    if (sessionModeVerified && isHostBrowser && requestedView === 'devices') {
+      switchView('devices');
+    }
+  });
 })();

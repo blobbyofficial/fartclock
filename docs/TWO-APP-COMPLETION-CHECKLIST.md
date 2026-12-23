@@ -7,7 +7,7 @@
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 211 completed, 239 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 225 completed, 225 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -142,6 +142,83 @@ Clear-history and destructive sound-action recovery remain a separate open item;
 Automated browser coverage does not replace real Windows hardware testing of touch input, physical portrait/landscape rotation, 100–200% OS DPI scaling, browser zoom, text enlargement or assistive technology. Those remain separate open QA items.
 ---
 
+## Implementation batch — 22 December 2026 (Windows platform and system requirements)
+
+- [x] Define the supported OS policy for both applications: currently serviced Windows 11 client editions; Windows 10, Windows Server and Windows IoT are not supported targets.
+- [x] Define the architecture boundary: native x64/AMD64 is supported; 32-bit x86 is unsupported; Windows ARM64 is explicitly best-effort only because the current build is x64 and native/physical ARM64 validation is absent.
+- [x] Document the Windows 11 hardware baseline, per-application requirements, audio/browser/network dependencies, and Victim/Villain port boundaries in `docs/SYSTEM-REQUIREMENTS.md`.
+- [x] Raise the Victim installer's `MinVersion` to `10.0.22000` and update `scripts/check-installer.ps1` to prevent a silent reversion to the previous Windows 10 minimum. Inno Setup supports build-number checks in this directive.
+- [x] Link the requirements document from the README.
+- [x] PR [#36](https://github.com/blobbyofficial/fartclock/pull/36) Linux CI [51053271946](https://github.com/blobbyofficial/fartclock/actions/runs/51053271946) and Windows package CI [51053272085](https://github.com/blobbyofficial/fartclock/actions/runs/51053272085) passed. Physical Windows, ARM64 and paired-computer verification remain separate manual QA; no such tests are claimed here.
+
+---
+
+## Implementation batch — 22 December 2026 (Villain startup and product identity)
+
+- [x] Add optional Villain start-at-sign-in with a separate HKCU Run value named `FartClock Villain`; it is off by default and never changes Victim's `FartClock` Run entry.
+- [x] Expose the same setting in Villain's local Startup page and notification-area menu. Startup launches the controller with `--background`, so the tray and local service start without opening a browser.
+- [x] Keep the Villain startup API behind the existing loopback, Host/Origin and local-session protections; add it to the API capability matrix and cover rejected cross-origin/unauthenticated requests, malformed payloads and unsupported methods.
+- [x] Add Windows regression coverage proving that the Villain Run value can be enabled/disabled without changing Victim's value, and Chromium coverage for the default-off state and on/off UI flow.
+- [x] Document turning startup off before removing or moving the portable application folder.
+- [x] Display the controller executable's own version in Villain; label the Updates page's version as the selected Victim host version. The local API obtains the controller version from the build before opening the listener.
+- [x] Align the public download label with “standalone FartClock Villain controller” and update site metadata/tests to match the Windows 11 x64 support policy.
+- [x] Linux CI [51078548979](https://github.com/blobbyofficial/fartclock/actions/runs/51078548979) and Windows package CI [51078549024](https://github.com/blobbyofficial/fartclock/actions/runs/51078549024) passed after the version-constructor change. The site copy update then passed Linux CI [51078828160](https://github.com/blobbyofficial/fartclock/actions/runs/51078828160) and Windows package CI [51078827941](https://github.com/blobbyofficial/fartclock/actions/runs/51078827941). These are hosted checks, not physical Windows sign-in QA.
+
+---
+
+## Implementation batch — 22 December 2026 (settings scope and destructive-action recovery)
+
+- [x] Clarify local-versus-remote settings ownership in both Overview pages. Victim explains host-local settings and paired-controller capability; Villain distinguishes settings applied to the selected Victim from its own Startup preference and saved-host list. The canonical Victim page was synchronised to the embedded dashboard.
+- [x] Cover both scope notices with Chromium assertions in the Victim dashboard and standalone Villain controller.
+- [x] Make Activity clearing confirmation explicit about scope: only the current in-memory Activity list is cleared; settings, playback totals and sound files are not changed.
+- [x] Make user-sound deletion confirmation explicit about the host-local file, irreversible removal and recovery by uploading the original WAV. On failure, the row remains visible and the UI states the file remains available.
+- [x] Add browser regressions for cancelling Activity clear and sound deletion (no request sent), simulated server failures (existing state remains visible and the controls recover), and successful operations.
+- [x] Extend core regression coverage to explicitly reject deletion of the built-in `default.wav`; existing tests also cover selected and currently previewed sounds.
+- [x] Linux CI [51080504989](https://github.com/blobbyofficial/fartclock/actions/runs/51080504989) and Windows package CI [51080504952](https://github.com/blobbyofficial/fartclock/actions/runs/51080504952) passed on the source head containing these changes.
+
+---
+
+## Implementation batch — 23 December 2026 (session trust, offline recovery and update ownership)
+
+- [x] Replace URL-derived session trust with server-confirmed Victim session classification. The dashboard is fail-closed while checking or when classification fails; only a confirmed local session receives Devices/Startup/diagnostics/Activity-clear controls, and only an authenticated remote session receives Logout.
+- [x] Defer the tray's Devices deep link until the server confirms the browser is local to the Victim host.
+- [x] Exercise both apps' phone/tablet/landscape layouts with coarse-pointer touch emulation and 44px/40px tap-target assertions. The new Villain manual-update panel and long Windows paths wrap on narrow screens.
+- [x] Add Villain offline/disabled/discovery browser coverage: offline notice and manual retry, distinct remote-disabled state, recovery without losing pairing, and a failed discovery scan which retains a saved secure host.
+- [x] Add a Go heartbeat transport-outage/recovery test. The failed check marks the host offline, retains pairing and last-success time, records the attempt, and a later successful heartbeat restores connected state.
+- [x] Clarify update ownership in Villain: its Updates page checks/installs the selected Victim's verified Stable/Preview updates; Villain itself is updated manually from the standalone ZIP. Document checksum, exit, stable-path replacement, restart and retained vault/log data. Browser tests assert both workflows are distinct.
+- [x] Make offline Logout conservative: when Victim does not confirm the request, Villain keeps the saved credential and explains that host-side approval status is unknown. Add a Go regression covering retained pairing and credentials.
+- [x] Verify Forget remains local-only for an unreachable selected host and does not send a remote request. Make the success message reiterate that Victim-side approval remains until separately revoked.
+- [x] Add pairing-cancel outage coverage: local pending request is cleared but the result correctly reports that Victim could not be notified. The UI distinguishes host-notified cancellation from local-only cancellation.
+- [x] CI on source head `a7f466c5c4dc109c28e5427f688d60f2362c167e`: Linux [51300293394](https://github.com/blobbyofficial/fartclock/actions/runs/51300293394) and Windows package [51300293365](https://github.com/blobbyofficial/fartclock/actions/runs/51300293365) both passed. Linux included all three Chromium suites, Go unit tests, static analysis, race detection, Windows x64 cross-build/icon checks and Windows-target static analysis. Windows included Go tests/vet, native app builds, installer compilation, fresh install, upgrade/uninstall, user-data handling and package/checksum generation.
+
+---
+
+## Implementation batch — 23 December 2026 (settings-save failure recovery)
+
+- [x] Make failed settings saves explicit in both Victim and Villain. The UI now explains that the server did not confirm the save, keeps the edited form values available for retry, and tells the user that refreshing discards the draft.
+- [x] Add a Victim Chromium regression that simulates a 500 response for trigger settings, asserts the persisted host settings remain unchanged while the edited checkbox stays checked, verifies the Save button recovers, retries successfully and restores the fixture.
+- [x] Add the equivalent Villain Chromium regression for remote Screen & audio settings, proving a failed host save does not mutate the host's saved settings and that the same draft can be retried.
+- [x] Keep canonical Victim dashboard script and embedded executable copy byte-for-byte identical; the Windows asset gate caught and corrected one missed sync before the passing run.
+- [x] Linux CI [51303172956](https://github.com/blobbyofficial/fartclock/actions/runs/51303172956) and Windows package CI [51303172970](https://github.com/blobbyofficial/fartclock/actions/runs/51303172970) passed on PR source head `19850a8d8e8a2fb746103dd904384fd5ef8d5e8a`. Linux included the website and both dashboard Chromium suites, Go tests, static analysis, race detector, Windows x64 cross-build/icon verification and Windows-target static analysis. Windows included asset parity, Go tests/vet, native builds, installer lifecycle, upgrade/uninstall, data-preservation and package/checksum verification.
+
+> The broader checklist item “Verify every page has loading, empty, success, warning, disabled and error states” remains open. These tests close the specific settings-save failure/retry path but do not claim full state coverage for every form and page.
+
+---
+
+## Implementation batch — 23 December 2026 (unsaved-settings navigation protection)
+
+- [x] Track actual user edits in Victim and Villain settings sections (Triggers, Schedule, Screen & audio, Updates) rather than inferring dirty state from default/normalised form values.
+- [x] Before switching away from an edited section, ask whether to discard the draft. Cancelling keeps the user on the same page with the draft intact; confirming discard rerenders from the last saved settings and continues navigation.
+- [x] Warn before closing or refreshing a browser page with an unsaved settings draft.
+- [x] Clear the dirty marker only after a successful save or an explicit discard. A failed save retains the draft and the earlier retry behaviour remains in place.
+- [x] Add browser coverage in both Victim and Villain for cancel-and-stay, accept-and-discard, and restoring the last saved setting on re-entry.
+- [x] Sync the canonical Victim dashboard JavaScript to its embedded executable copy.
+- [x] Linux CI [51305837667](https://github.com/blobbyofficial/fartclock/actions/runs/51305837667) and Windows package CI [51305837795](https://github.com/blobbyofficial/fartclock/actions/runs/51305837795) passed on source head `d8250e782a69e6a4dc808a338dfafbe08d5a6968`. Linux includes all browser suites, Go tests, static analysis, race detector and Windows cross-build checks; Windows includes native builds, installer lifecycle, upgrade/uninstall, data preservation and package/checksum validation.
+
+> The broader requirement to test every control, validation message and all page states remains open. This batch specifically covers settings draft loss and save recovery; it is not a claim that every field's validation behaviour has been exhausted.
+
+---
+
 ## 0. Product definition and boundaries
 
 ### Product split
@@ -152,11 +229,11 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Keep Villain useful as a standalone controller without Victim's dashboard, files or process installed on the controller computer.
 - [x] Bundle the Villain UI and serve it from Villain's own loopback-only local server.
 - [x] Keep the browser as the Villain rendering surface by design; it must open the local Villain UI, never the Victim dashboard.
-- [ ] Finalise and document the supported Windows versions, CPU architectures and minimum system requirements for both apps.
+- [x] Finalise and document the supported Windows versions, CPU architectures and minimum system requirements for both apps. See [system requirements](SYSTEM-REQUIREMENTS.md); the Victim installer requires Windows 11 build 22000 or later, and CI guards this minimum.
 - [x] Define a clear feature-ownership matrix: what belongs to the host, what the controller may operate remotely, and what must remain host-local. See [API capability and feature ownership matrix](API-CAPABILITY-MATRIX.md).
-- [ ] Decide and document whether Villain remains a portable ZIP application or receives its own installer. Whichever model is chosen must have a complete install, shortcut, update and removal experience.
-- [ ] Define whether Villain should offer optional start-at-sign-in. Keep this separate from Victim's startup preference.
-- [ ] Confirm the product naming, user-facing terminology and version display are consistent across both apps, the website and the packages.
+- [x] Decide and document whether Villain remains a portable ZIP application or receives its own installer. Villain remains a portable ZIP for the initial standalone release; the package includes install, shortcut, manual update and removal instructions in `README.txt`. See [the portable package guide](VILLAIN-PORTABLE-README.txt).
+- [x] Define whether Villain should offer optional start-at-sign-in. It is optional and off by default, uses a distinct per-user `FartClock Villain` Run entry, and does not modify Victim's separate `FartClock` startup value. The Startup page and Villain tray menu both control it; launch uses `--background` to start quietly without opening a browser.
+- [x] Confirm product naming, user-facing terminology and version display are consistent across both apps, the website and the packages. The website names the separate Villain controller and states the Windows 11 x64 support target; the ZIP contains `FartClock-Villain.exe` and a matching `VERSION.txt`; the Villain sidebar shows the controller executable version while Updates explicitly labels the connected Victim's host version. Linux and Windows CI cover the relevant website, Go and browser regressions.
 
 ### Non-negotiable boundaries
 
@@ -307,11 +384,11 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Explain the local-host dashboard and secure Villain pairing at a basic level.
 - [x] Make first-run configuration deliberate: explain and let users review startup, schedule, sound and optional triggers without enabling surprising behaviour. PR [#26](https://github.com/blobbyofficial/fartclock/pull/26) adds a live saved-settings summary, direct review routes, explicit keep/skip wording and no-save-on-navigation browser coverage. New installers leave Windows auto-start off until the user opts in; the installer smoke test checks this default and verifies enabled/disabled preferences survive upgrade and repair. Linux CI [50801349799](https://github.com/blobbyofficial/fartclock/actions/runs/50801349799) and Windows package CI [50801349604](https://github.com/blobbyofficial/fartclock/actions/runs/50801349604) passed.
 - [ ] Verify every page has loading, empty, success, warning, disabled and error states.
-- [ ] Explain which settings apply locally and which may be changed by a paired controller.
+- [x] Explain which settings apply locally and which may be changed by a paired controller. Victim Overview identifies host-owned settings and notes that trusted Villain controllers can change remote-enabled settings; Villain Overview states which pages modify the selected Victim and which settings/data remain local. Chromium tests assert both notices.
 - [x] Make device rename, single/all revocation, remote-access disable and trust-store recovery explicit, confirmed and tested. PR [#28](https://github.com/blobbyofficial/fartclock/pull/28) adds a visible action guide in Victim and Villain, precise confirmations and browser/backend regression coverage for cancellation, successful removal and trust-store recovery. Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) passed.
-- [ ] Complete the same explicit confirmation and recovery review for clear-history and destructive sound actions; preserve recoverability where appropriate.
-- [ ] Ensure the host status view always makes it clear whether the current browser is local or an authenticated remote session.
-- [ ] Verify the dashboard remains usable when Villain is offline, remote control is disabled or discovery is unavailable.
+- [x] Complete the explicit confirmation and recovery review for clear-history and destructive sound actions. Activity clearing warns that it removes only the current in-memory event list and does not change playback totals, settings or sounds; failed requests prompt the user to refresh to verify the result. Sound deletion confirms the host-local target, irreversibility and re-upload recovery, reports failures without hiding the retained file, and retains backend protections for the built-in, selected and playing sound. Chromium tests cover cancel, failure and success paths; Go core tests explicitly verify built-in fallback protection.
+- [x] Ensure the host status view always makes it clear whether the current browser is local or an authenticated remote session. Victim starts with `Checking session…`, then labels `Local host session` or `Authenticated remote controller` only from the server's `hostSession` result. Host-only controls and remote logout are hidden until that classification succeeds; a failed classification displays an unavailable state and remains fail-closed. Chromium coverage checks local, remote, unclassified and deep-link behaviour.
+- [x] Verify the dashboard remains usable when Villain is offline, remote control is disabled or discovery is unavailable. Villain's Chromium suite covers offline status and retry, the distinct host-owner-disabled state, reconnection without losing the saved pairing, and discovery failure while a saved secure host remains visible and selectable. A Go heartbeat regression checks a real transport error, preservation of pairing/last-success time and subsequent recovery.
 - [ ] Test all form controls, validation messages, unsaved changes and save-failure recovery.
 
 ### 1.5 Audio, sound library and effects
@@ -368,8 +445,8 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [ ] Verify closing the browser does not silently terminate Villain or stop its authenticated connection worker.
 - [ ] Verify exiting Villain stops local listeners, heartbeat workers and pending requests cleanly.
 - [ ] Verify repeated launches, browser launch failure, default-browser changes and stale local sessions.
-- [ ] Decide whether Villain should have an optional Windows start-at-sign-in control and implement it only if it improves the intended experience.
-- [ ] Decide and implement a clear Villain self-update experience; the Victim's remote update controls must not be mistaken for updating the Villain executable itself.
+- [x] Decide whether Villain should have an optional Windows start-at-sign-in control and implement it only if it improves the intended experience. Implemented as an opt-in, per-user setting with separate Victim/Villain registry values, Startup page and tray control.
+- [x] Decide and implement a clear Villain self-update experience. The initial Villain release remains a portable ZIP with manual replacement at the stable per-user path. Villain's Updates page is explicitly labelled as managing the selected Victim host; a separate panel links to releases and explains checksum verification, exit/replace/restart and retained vault/log data. Browser coverage asserts that distinction.
 
 ### 2.2 Host discovery and saved hosts
 
@@ -402,7 +479,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [ ] Verify a pairing request cannot be completed after its request ID, source IP or expiry context changes.
 - [x] Replace an existing protected Villain vault through a same-directory backup/rollback path; preserve corrupt primary data and recover a valid backup on the next load. Windows-only tests cover overwriting an existing vault, simulated interrupted replacement and corrupt-primary restoration.
 - [ ] Verify failed vault writes cannot leave an untracked valid host credential.
-- [ ] Verify logout, forget-host and cancellation give accurate results when the host is offline or revocation fails.
+- [x] Verify logout, forget-host and cancellation give accurate results when the host is offline or revocation fails. If Victim does not confirm Logout, Villain keeps the saved credential and explicitly says host-side approval status is unknown; Forget is local-only and warns that it does not revoke Victim trust. Go tests prove failed Logout retains the pairing, offline Forget performs no network request, and failed pair-cancel notification is reported as local-only while clearing Villain's pending request. Chromium covers failed offline Logout and local-only Forget.
 - [ ] Test DPAPI data across Windows restarts, user sign-out, user-profile migration, backup/restore and damaged vault files.
 - [ ] Verify no token, private key, verification code or reusable session credential enters browser storage, localStorage, URLs, clipboard, logs or support exports.
 
@@ -560,8 +637,8 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 
 - [x] Build a separate Villain executable.
 - [x] Build a separate `FartClock-Villain.zip` containing the controller executable, icon and version file.
-- [ ] Verify the ZIP contains everything required and no Victim binaries, installer files, developer tools or secrets.
-- [ ] Decide whether the portable ZIP is the final distribution model or whether a dedicated Villain installer is needed.
+- [x] Verify the ZIP contents through `scripts/check-release-packages.ps1`: the archive must contain exactly `FartClock-Villain.exe`, `assets/icon.ico`, `VERSION.txt` and `README.txt`, and must not contain the Victim executable or other files. Windows package CI passed.
+- [x] Decide whether the portable ZIP is the final distribution model or whether a dedicated Villain installer is needed. Keep the portable ZIP for the initial release; defer a separate installer until the product needs managed deployment or machine-wide integration.
 - [ ] Verify extraction to a normal user-writable folder, first launch, browser launch, tray behaviour and removal.
 - [ ] Verify Villain can be updated/replaced without corrupting its saved-host vault.
 - [ ] Document how users back up, move or remove Villain's saved hosts and credentials.
@@ -573,7 +650,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Validate package contents and checksums in CI.
 - [x] Keep preview and stable updater feeds separate.
 - [x] Keep release creation behind the two-stage owner-controlled prepare/publish workflow.
-- [ ] Define how each app checks for and installs its own updates; do not confuse updating Victim remotely with updating Villain locally.
+- [x] Define how each app checks for and installs its own updates. Victim uses its verified Stable/Preview installer feeds; Villain remains a manual ZIP replacement for the initial release. Villain's remote Updates view explicitly operates on the selected Victim host and separately describes the local Villain ZIP workflow. The explicit channel choice is persisted on Victim.
 - [ ] Verify both apps report their own version and update channel accurately.
 - [ ] Verify package hashes, release assets, manifests, website links and release notes all match the exact same source/version.
 - [ ] Verify failed downloads and failed updates leave the relevant app recoverable.
@@ -606,7 +683,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Document trigger behaviour, defaults, privacy limits and shutdown/logoff limitations. See [Windows and application event trigger guide](WINDOWS-EVENT-TRIGGER-GUIDE.md), README's event-trigger section and the expandable first-run onboarding guide. Shutdown/logoff is documented as best-effort and never delaying Windows.
 - [ ] Document sound-library limits, storage paths, preservation and cleanup.
 - [ ] Document Villain's browser-based loopback UI and clarify that it is not the Victim dashboard.
-- [ ] Document the Villain ZIP/installer choice and safe removal/reinstallation.
+- [x] Document the Villain ZIP choice, installation, shortcut creation, manual in-place update, removal, retained user data and explicit host-side revocation distinction in `VILLAIN-PORTABLE-README.txt`.
 - [ ] Keep the master development checklist and status page current.
 - [ ] Remove stale Finder instructions only when they are genuinely superseded; preserve accurate references to the legacy alpha.1 Finder package.
 - [ ] Keep secrets, private keys, local settings, user audio, build output and development artifacts out of public releases.

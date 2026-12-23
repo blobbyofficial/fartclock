@@ -11,6 +11,19 @@ const repositoryDirectory = path.resolve(scriptDirectory, '../..');
 const uiDirectory = path.join(repositoryDirectory, 'internal', 'controller', 'ui');
 const staticFailures = [];
 const apiRequests = [];
+let villainStartupEnabled = false;
+let mockPaired = true;
+let mockConnection = {
+  connected: true,
+  remoteControlDisabled: false,
+  heartbeatFailures: 0,
+  lastAttemptAt: new Date().toISOString(),
+  lastSuccessAt: new Date().toISOString()
+};
+let mockDiscoveryFailure = false;
+let mockSavedHostPresent = true;
+let mockLogoutRequests = 0;
+let rejectNextSettingsSave = false;
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -149,7 +162,7 @@ try {
   const context = await browser.newContext({isMobile:true,hasTouch:true});
   const page = await context.newPage();
   page.on('pageerror', error => { staticFailures.push({pageError: error.message}); });
-  await page.route('**/api/**', async route => {
+  await context.route('**/api/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
@@ -160,13 +173,56 @@ try {
       body: JSON.stringify(body)
     });
 
+    if (url.pathname === '/api/local/startup' && method === 'GET') {
+      await json({enabled: villainStartupEnabled});
+      return;
+    }
+    if (url.pathname === '/api/local/startup' && method === 'POST') {
+      const requestBody = request.postDataJSON();
+      assert.equal(typeof requestBody.enabled, 'boolean', 'Villain startup API must receive an explicit boolean');
+      villainStartupEnabled = requestBody.enabled;
+      apiRequests[apiRequests.length - 1].enabled = villainStartupEnabled;
+      await json({enabled: villainStartupEnabled});
+      return;
+    }
     if (url.pathname === '/api/local/status') {
       await json({
-        selectedHost: {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823},
-        paired: true,
-        connectionState: 'connected',
-        lastAttemptAt: new Date().toISOString(),
-        lastSuccessAt: new Date().toISOString()
+        selectedHost: mockPaired
+          ? {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823}
+          : null,
+        villainVersion: '0.4.2-test',
+        paired: mockPaired,
+        connection: {...mockConnection}
+      });
+      return;
+    }
+    if (url.pathname === '/api/logout' && method === 'POST') {
+      mockLogoutRequests += 1;
+      await route.fulfill({
+        status: 502,
+        contentType: 'application/json',
+        body: JSON.stringify({error: 'Victim did not confirm logout. Villain has kept the saved pairing and local credential; the host-side approval status is unknown until it can be checked again.'})
+      });
+      return;
+    }
+    if (url.pathname === '/api/local/forget' && method === 'POST') {
+      const requestBody = request.postDataJSON();
+      assert.equal(requestBody.id, 'test-host');
+      mockSavedHostPresent = false;
+      mockPaired = false;
+      await json({ok: true});
+      return;
+    }
+    if (url.pathname === '/api/local/scan' && method === 'POST') {
+      await json({
+        hosts: [],
+        savedHosts: mockSavedHostPresent ? [{
+          id: 'test-host', name: 'Test host', address: '127.0.0.1',
+          version: '0.2.0-dev', httpsPort: 47823,
+          tlsName: 'test-host.local', tlsFingerprint: 'test-fingerprint',
+          paired: true
+        }] : [],
+        error: mockDiscoveryFailure ? 'Simulated discovery service unavailable.' : ''
       });
       return;
     }
@@ -185,12 +241,39 @@ try {
     if (url.pathname === '/api/settings' && method === 'POST') {
       const requestBody = request.postDataJSON();
       apiRequests[apiRequests.length - 1].settings = requestBody.settings;
+      if (rejectNextSettingsSave) {
+        rejectNextSettingsSave = false;
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({error: 'Simulated remote settings save failure.'})
+        });
+        return;
+      }
+      if (requestBody.settings.intervalMinMilliseconds > requestBody.settings.intervalMaxMilliseconds) {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({error: 'random interval must be between 1 millisecond and the maximum supported timer duration, with maximum greater than or equal to minimum'})
+        });
+        return;
+      }
       Object.assign(settings, requestBody.settings);
       state.settings = settings;
       await json({settings});
       return;
     }
     if (url.pathname === '/api/local/heartbeat' && method === 'POST') {
+      if (!mockConnection.connected || mockConnection.remoteControlDisabled) {
+        await route.fulfill({
+          status: 502,
+          contentType: 'application/json',
+          body: JSON.stringify({error: mockConnection.remoteControlDisabled
+            ? 'The host owner has disabled remote control.'
+            : 'The paired host could not be reached.'})
+        });
+        return;
+      }
       await json({ok: true});
       return;
     }
@@ -207,6 +290,54 @@ try {
   assert.ok(touchEnvironment.maxTouchPoints > 0,
     'Villain dashboard tests must expose touch input');
   await page.locator('#appShell:not([hidden])').waitFor({state: 'visible', timeout: 10000});
+  await page.waitForFunction(() => document.querySelector('#versionText')?.textContent === 'Villain v0.4.2-test');
+
+  const scopeCopy = await page.locator('#controllerSettingsScopeNotice').innerText();
+  assert.match(scopeCopy, /Controlling the selected Victim host/i);
+  assert.match(scopeCopy, /Schedule, Triggers, Sound Library and Screen & audio changes are applied there/i);
+  assert.match(scopeCopy, /This Startup setting and your saved-host list belong to Villain on this computer/i);
+  assert.match(scopeCopy, /Pairing approval and trusted-device management stay on Victim/i);
+  assert.equal(await page.locator('#installedVersionLabel').innerText(), 'HOST VERSION',
+    'Villain updates must identify the remote host version rather than its own executable version');
+  assert.match(await page.locator('#view-updates').innerText(),
+    /These controls check and install updates for the selected FartClock Victim computer/i);
+  assert.match(await page.locator('#view-updates').innerText(),
+    /They do not update FartClock Villain on this computer/i);
+  assert.match(await page.locator('#villainSelfUpdateNote').innerText(),
+    /Download the latest FartClock-Villain\.zip.*verify its SHA-256 checksum.*exit Villain.*replace the files in the same/i);
+  assert.match(await page.locator('#villainSelfUpdateNote').innerText(),
+    /saved hosts, protected credentials and local logs are stored separately/i);
+  assert.equal(await page.locator('#villainReleasesLink').getAttribute('href'),
+    'https://github.com/blobbyofficial/fartclock/releases');
+  assert.equal(await page.locator('#installedVersion').innerText(), 'Host v0.2.0-dev');
+  const startupNavigation = page.locator('#startupNav');
+  await startupNavigation.waitFor({state: 'visible'});
+  await startupNavigation.click();
+  const startupPanel = page.locator('#view-startup');
+  await startupPanel.waitFor({state: 'visible'});
+  const startupSwitch = page.locator('#startupEnabled');
+  await startupSwitch.waitFor({state: 'attached'});
+  await page.waitForFunction(() => !document.querySelector('#startupEnabled')?.disabled);
+  assert.equal(await startupSwitch.isChecked(), false, 'Villain automatic startup must default off');
+  assert.equal(await page.locator('#startupAppTitle').innerText(), 'Start Villain with Windows');
+  const setStartup = async checked => startupSwitch.evaluate((input, value) => {
+    input.checked = value;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }, checked);
+  await setStartup(true);
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
+    document.querySelector('#startupStatus')?.textContent.includes('without opening a browser'));
+  assert.equal(villainStartupEnabled, true, 'Villain startup setting should be enabled independently');
+  await setStartup(false);
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
+    document.querySelector('#startupStatus')?.textContent.includes('will only start when you launch it yourself'));
+  assert.equal(villainStartupEnabled, false, 'Villain startup setting should be disabled again');
+  const startupWrites = apiRequests.filter(item => item.path === '/api/local/startup' && item.method === 'POST');
+  assert.deepEqual(startupWrites.map(item => item.enabled), [true, false],
+    'Villain startup page must persist explicit on/off choices through its local API');
+  assert.equal(apiRequests.some(item => item.path === '/api/host/startup'), false,
+    'Villain must never change the Victim startup preference');
+
   await page.locator('.nav-item[data-view="triggers"]').click();
   await page.locator('[data-event-trigger-enabled="windowsStartup"]').waitFor({state: 'attached'});
   const sessionEndingHelp = await page.locator('[data-event-trigger-row="sessionEnding"]').innerText();
@@ -366,6 +497,276 @@ try {
         target.view + ' navigation target is only ' + target.height + 'px high in ' + viewport.label);
     }
   }
+
+  // Keep the notice in its actual Overview view while exercising the
+  // changing connection state; the other views intentionally hide it.
+  await page.locator('.nav-item[data-view="overview"]').click();
+
+  // Prolonged host outage: keep the saved pairing and give the user a
+  // clear offline state plus an explicit retry action.
+  mockConnection = {
+    connected: false, remoteControlDisabled: false, heartbeatFailures: 4,
+    lastAttemptAt: new Date().toISOString(), lastSuccessAt: new Date(Date.now() - 90000).toISOString()
+  };
+  await page.waitForFunction(() => {
+    const notice = document.querySelector('#controllerConnectionNotice');
+    return notice && !notice.hidden && notice.getClientRects().length > 0 &&
+      document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Host is unreachable';
+  }, null, {timeout: 20000});
+  assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
+    /host is running and both devices can reach each other/i);
+  assert.equal(await page.locator('#logoutButton').isHidden(), false,
+    'an offline host must not silently erase the controller session or hide its logout action');
+  await page.locator('#logoutButton').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Victim did not confirm logout')
+  );
+  assert.equal(mockLogoutRequests, 1, 'offline logout should make one remote revocation attempt');
+  assert.equal(mockPaired, true, 'an unconfirmed logout must retain the local paired session');
+  assert.equal(await page.locator('#statusPill').textContent().then(s => s.includes('Host offline')), true,
+    'failed logout must leave the host visibly offline rather than pretend it was revoked');
+  await page.locator('#retryControllerConnection').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Host is unreachable' &&
+    document.querySelector('#retryControllerConnection')?.disabled === false
+  );
+
+  // A host-side 403 is a policy state, not a network outage. Pairing is kept
+  // and the UI explains that the host owner must re-enable remote control.
+  mockConnection.remoteControlDisabled = true;
+  await page.locator('#retryControllerConnection').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Remote control is disabled on the host' &&
+    document.querySelector('#retryControllerConnection')?.disabled === false
+  );
+  assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
+    /host owner has turned remote control off/i);
+  assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
+    /saved pairing remains on this computer/i);
+
+  // Re-enabling remote access restores the existing pairing without requiring
+  // another pairing flow or discarding saved-host data.
+  mockConnection.connected = true;
+  mockConnection.remoteControlDisabled = false;
+  mockConnection.heartbeatFailures = 0;
+  mockConnection.lastAttemptAt = new Date().toISOString();
+  mockConnection.lastSuccessAt = new Date().toISOString();
+  await page.locator('#retryControllerConnection').click();
+  try {
+    await page.waitForFunction(() =>
+      document.querySelector('#statusPill')?.textContent.includes('Host connected') &&
+      document.querySelector('#controllerConnectionNotice')?.hidden === true,
+      null, {timeout: 10000}
+    );
+  } catch (error) {
+    const uiState = await page.evaluate(() => ({
+      appShellHidden: document.querySelector('#appShell')?.hidden,
+      activeView: document.querySelector('.view.active')?.id,
+      statusText: document.querySelector('#statusPill')?.textContent,
+      statusClasses: document.querySelector('#statusPill')?.className,
+      noticeHidden: document.querySelector('#controllerConnectionNotice')?.hidden,
+      noticeTitle: document.querySelector('#controllerConnectionNoticeTitle')?.textContent,
+      noticeText: document.querySelector('#controllerConnectionNoticeText')?.textContent,
+      retryDisabled: document.querySelector('#retryControllerConnection')?.disabled
+    }));
+    throw new Error('Villain did not render the recovered host state. Mock connection=' +
+      JSON.stringify(mockConnection) + ' UI=' + JSON.stringify(uiState) + ' ' + error.message);
+  }
+  assert.equal(mockPaired, true, 'recovery must retain the original paired session');
+
+  // Discovery failure must not erase the saved-host list. A saved but
+  // undiscovered secure host remains visible and can be retried later.
+  mockPaired = false;
+  mockDiscoveryFailure = true;
+  const discoveryPage = await context.newPage();
+  discoveryPage.on('pageerror', error => staticFailures.push('discovery pageerror: ' + error.message));
+  await discoveryPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  await discoveryPage.waitForFunction(() =>
+    document.querySelector('#controllerStatus')?.textContent.includes('Simulated discovery service unavailable.')
+  );
+  assert.equal(await discoveryPage.locator('#controllerGate').isHidden(), false,
+    'an unpaired controller should remain on its host-selection gate when discovery fails');
+  assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
+    /Saved device · not discovered/i);
+  assert.equal(await discoveryPage.locator('[data-controller-select="test-host"]').isDisabled(), false,
+    'saved secure host must remain selectable after a failed discovery scan');
+  assert.equal(await discoveryPage.locator('#controllerScan').isDisabled(), false,
+    'discovery scan control must recover after a failed scan');
+  await discoveryPage.locator('#controllerScan').click();
+  await discoveryPage.waitForFunction(() =>
+    document.querySelector('#controllerStatus')?.textContent.includes('Simulated discovery service unavailable.')
+  );
+  assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
+    /Saved device · not discovered/i);
+  discoveryPage.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /does not revoke this controller on the Victim host/i);
+    dialog.accept();
+  });
+  await discoveryPage.locator('[data-controller-forget="test-host"]').click();
+  await discoveryPage.waitForFunction(() =>
+    !document.querySelector('#controllerHostList')?.textContent.includes('Test host')
+  );
+  assert.equal(mockLogoutRequests, 1,
+    'Forgetting an offline saved host must not be reported as a remote logout or revocation');
+  assert.equal(await discoveryPage.locator('#controllerScan').isDisabled(), false);
+  await discoveryPage.close();
+
+  // Remote settings save failure must preserve the editable draft and
+  // make retry possible without changing the host's saved settings.
+  await page.locator('.nav-item[data-view="effects"]').click();
+  const tintEnabled = page.locator('#tintEnabled');
+  assert.equal(await tintEnabled.isChecked(), false, 'the remote settings fixture starts with tint disabled');
+  await tintEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  rejectNextSettingsSave = true;
+  await page.locator('#saveEffects').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Settings were not saved') &&
+    document.querySelector('#toast')?.textContent.includes('Simulated remote settings save failure.')
+  );
+  assert.equal(await tintEnabled.isChecked(), true,
+    "failed remote save should retain the user's edited effect setting in the form");
+  assert.equal(settings.tintEnabled, false,
+    'failed remote save must not mutate the Victim host saved settings');
+  assert.equal(await page.locator('#saveEffects').isDisabled(), false,
+    'remote settings save must remain available for retry');
+
+  await page.locator('#saveEffects').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Settings saved on this computer.'));
+  assert.equal(settings.tintEnabled, true,
+    'retrying the remote settings save should persist the retained draft');
+  await tintEnabled.evaluate(input => {
+    input.checked = false;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  const restoreEffectsResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
+  await page.locator('#saveEffects').click();
+  await restoreEffectsResponse;
+  assert.equal(settings.tintEnabled, false,
+    'the browser fixture should restore the original effect setting after the retry test');
+
+  // The remote controller must protect the user from silently losing an
+  // unsaved draft when moving to another settings section.
+  await tintEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.dismiss();
+  });
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  assert.equal(await page.locator('#view-effects').evaluate(el => el.classList.contains('active')), true,
+    'cancelling the discard prompt must keep Villain on the edited section');
+  assert.equal(await tintEnabled.isChecked(), true,
+    'cancelling navigation must retain the remote settings draft');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  await page.waitForFunction(() => document.querySelector('#view-triggers')?.classList.contains('active'));
+  assert.equal(settings.tintEnabled, false,
+    'discarding a remote draft must not change the selected Victim host settings');
+  await page.locator('.nav-item[data-view="effects"]').click();
+  assert.equal(await tintEnabled.isChecked(), false,
+    'confirmed discard must restore the last host-saved effect setting');
+
+  // Remote schedule validation must reject invalid timer durations before
+  // sending them to the Victim host and keep the editable value visible.
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  const intervalValue = page.locator('#intervalValue');
+  const intervalUnit = page.locator('#intervalUnit');
+  const originalIntervalValue = await intervalValue.inputValue();
+  const originalIntervalUnit = await intervalUnit.inputValue();
+  const savedIntervalBeforeInvalid = settings.intervalMilliseconds;
+  const settingsWritesBeforeInvalidDuration = apiRequests.filter(item =>
+    item.path === '/api/settings' && item.method === 'POST'
+  ).length;
+  await intervalValue.fill('0');
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Enter a valid interval of at least 1 millisecond.')
+  );
+  assert.equal(apiRequests.filter(item => item.path === '/api/settings' && item.method === 'POST').length,
+    settingsWritesBeforeInvalidDuration,
+    'invalid schedule input must not be sent to the Victim host');
+  assert.equal(await intervalValue.inputValue(), '0',
+    'invalid remote duration draft must remain visible for correction');
+  assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
+    'invalid remote duration input must not change the Victim settings');
+
+  await intervalValue.fill(originalIntervalValue);
+  await intervalUnit.selectOption(originalIntervalUnit);
+  const restoredScheduleResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
+  await page.locator('#saveSchedule').click();
+  await restoredScheduleResponse;
+  assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
+    'correcting the duration should restore the prior saved interval');
+
+  const randomIntervalToggle = page.locator('#randomInterval');
+  const minValue = page.locator('#intervalMinValue');
+  const minUnit = page.locator('#intervalMinUnit');
+  const maxValue = page.locator('#intervalMaxValue');
+  const maxUnit = page.locator('#intervalMaxUnit');
+  const savedRandomInterval = settings.randomInterval;
+  const savedMin = settings.intervalMinMilliseconds;
+  const savedMax = settings.intervalMaxMilliseconds;
+  const originalMinValue = await minValue.inputValue();
+  const originalMinUnit = await minUnit.inputValue();
+  const originalMaxValue = await maxValue.inputValue();
+  const originalMaxUnit = await maxUnit.inputValue();
+  await randomIntervalToggle.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await minUnit.selectOption('ms');
+  await maxUnit.selectOption('ms');
+  await minValue.fill('2');
+  await maxValue.fill('1');
+  const settingsWritesBeforeInvalidRange = apiRequests.filter(item =>
+    item.path === '/api/settings' && item.method === 'POST'
+  ).length;
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('maximum greater than or equal to minimum')
+  );
+  assert.equal(apiRequests.filter(item => item.path === '/api/settings' && item.method === 'POST').length,
+    settingsWritesBeforeInvalidRange + 1,
+    'reversed remote random interval bounds should reach server validation');
+  assert.equal(settings.intervalMinMilliseconds, savedMin,
+    'rejected remote minimum must not change persisted host settings');
+  assert.equal(settings.intervalMaxMilliseconds, savedMax,
+    'rejected remote maximum must not change persisted host settings');
+  assert.equal(await minValue.inputValue(), '2');
+  assert.equal(await maxValue.inputValue(), '1',
+    'reversed remote bounds should remain visible for correction');
+
+  await randomIntervalToggle.evaluate((input, value) => {
+    input.checked = value;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }, savedRandomInterval);
+  await minValue.fill(originalMinValue);
+  await minUnit.selectOption(originalMinUnit);
+  await maxValue.fill(originalMaxValue);
+  await maxUnit.selectOption(originalMaxUnit);
+  const restoredRandomResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
+  await page.locator('#saveSchedule').click();
+  await restoredRandomResponse;
+  assert.equal(settings.intervalMinMilliseconds, savedMin);
+  assert.equal(settings.intervalMaxMilliseconds, savedMax);
+  assert.equal(settings.randomInterval, savedRandomInterval);
 
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');

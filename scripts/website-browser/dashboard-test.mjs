@@ -119,15 +119,34 @@ const state = {
 
 let playRequests = 0;
 let settingsWriteRequests = 0;
+let rejectNextSettingsSave = false;
+let expectingSettingsSaveFailure = false;
+let expectedSettingsSaveResponses = 0;
+let expectedSettingsSaveConsoleErrors = 0;
+let expectingSettingsValidationFailure = false;
+let expectedSettingsValidationResponses = 0;
+let expectedSettingsValidationConsoleErrors = 0;
 let startupEnabled = false;
 let diagnosticsExportRequests = 0;
+let holdInitialConnect = true;
+let releaseInitialConnect = null;
+let failNextConnect = false;
 let activityClearRequests = 0;
-  let hostDeviceRequests = 0;
+let rejectNextActivityClear = false;
+let expectingActivityClearFailure = false;
+let expectedActivityClearResponses = 0;
+let expectedActivityClearConsoleErrors = 0;
+let hostDeviceRequests = 0;
 let revokeAllRequests = 0;
 let revokeSingleRequests = 0;
 let trustStoreNeedsReset = false;
 let trustStoreResetRequests = 0;
 let soundUploadRequests = 0;
+let soundDeleteRequests = 0;
+let rejectNextSoundDelete = false;
+let expectingSoundDeleteFailure = false;
+let expectedSoundDeleteResponses = 0;
+let expectedSoundDeleteConsoleErrors = 0;
 let controllerRenameRequests = 0;
 let mockControllerName = 'Office laptop';
 let mockControllers = [
@@ -189,6 +208,20 @@ async function main() {
       expectedInvalidSoundConsoleErrors += 1;
       return;
     }
+    if (expectingSettingsSaveFailure && text.includes('status of 500 (Internal Server Error)')) {
+      expectedSettingsSaveConsoleErrors += 1;
+      return;
+    }
+    if (expectingSettingsValidationFailure && text.includes('status of 400 (Bad Request)')) {
+      expectedSettingsValidationConsoleErrors += 1;
+      return;
+    }
+    if ((expectingActivityClearFailure || expectingSoundDeleteFailure) &&
+        text.includes('status of 500 (Internal Server Error)')) {
+      if (expectingActivityClearFailure) expectedActivityClearConsoleErrors += 1;
+      if (expectingSoundDeleteFailure) expectedSoundDeleteConsoleErrors += 1;
+      return;
+    }
     if (expectingSimulatedUpdateFailure && text.includes('status of 500 (Internal Server Error)')) {
       expectedUpdateFailureConsoleErrors += 1;
       return;
@@ -212,6 +245,26 @@ async function main() {
       expectedInvalidSoundResponses += 1;
       return;
     }
+    if (expectingSettingsSaveFailure && response.status() === 500 &&
+        url.pathname === '/api/settings' && response.request().method() === 'POST') {
+      expectedSettingsSaveResponses += 1;
+      return;
+    }
+    if (expectingSettingsValidationFailure && response.status() === 400 &&
+        url.pathname === '/api/settings' && response.request().method() === 'POST') {
+      expectedSettingsValidationResponses += 1;
+      return;
+    }
+    if (expectingActivityClearFailure && response.status() === 500 &&
+        url.pathname === '/api/host/activity/clear' && response.request().method() === 'POST') {
+      expectedActivityClearResponses += 1;
+      return;
+    }
+    if (expectingSoundDeleteFailure && response.status() === 500 &&
+        url.pathname.startsWith('/api/sounds/') && response.request().method() === 'DELETE') {
+      expectedSoundDeleteResponses += 1;
+      return;
+    }
     if (response.status() >= 500) {
       if (expectingSimulatedPlayFailure && response.status() === 500 &&
           url.pathname === '/api/command' && response.request().method() === 'POST') {
@@ -232,10 +285,34 @@ async function main() {
     let status = 200;
     let payload;
 
-    if (method === 'GET' && pathname === '/api/state') {
+    if (method === 'POST' && pathname === '/api/settings') {
+      const body = request.postDataJSON();
+      if (rejectNextSettingsSave) {
+        rejectNextSettingsSave = false;
+        status = 500;
+        payload = {error: 'Simulated settings save failure.'};
+      } else if ((body.settings?.intervalMinMilliseconds ?? 0) > (body.settings?.intervalMaxMilliseconds ?? Number.MAX_SAFE_INTEGER)) {
+        status = 400;
+        payload = {error: 'random interval must be between 1 millisecond and the maximum supported timer duration, with maximum greater than or equal to minimum'};
+      } else {
+        Object.assign(settings, body.settings || {});
+        state.settings = settings;
+        payload = {settings};
+      }
+    } else if (method === 'GET' && pathname === '/api/state') {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
-      payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: !new URL(request.url()).hostname.includes('fartclock-remote.test'), url: baseUrl };
+      if (holdInitialConnect) {
+        holdInitialConnect = false;
+        await new Promise(resolve => { releaseInitialConnect = resolve; });
+      }
+      if (failNextConnect) {
+        failNextConnect = false;
+        status = 503;
+        payload = { error: 'Simulated session classification failure.' };
+      } else {
+        payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: !new URL(request.url()).hostname.includes('fartclock-remote.test'), url: baseUrl };
+      }
     } else if (method === 'GET' && pathname === '/api/host/startup') {
       payload = { enabled: startupEnabled };
     } else if (method === 'POST' && pathname === '/api/host/startup') {
@@ -297,13 +374,39 @@ async function main() {
         status = 400;
         payload = { error: 'Only uncompressed PCM WAV files are supported.' };
       } else {
+        if (!state.sounds.some(sound => sound.name === 'progress-test.wav')) {
+          state.sounds.push({ name: 'progress-test.wav', size: 64, durationMs: 1200 });
+        }
         status = 201;
         payload = { name: 'progress-test.wav' };
       }
+    } else if (method === 'DELETE' && pathname.startsWith('/api/sounds/')) {
+      soundDeleteRequests += 1;
+      const name = decodeURIComponent(pathname.slice('/api/sounds/'.length));
+      if (rejectNextSoundDelete) {
+        rejectNextSoundDelete = false;
+        status = 500;
+        payload = { error: 'Simulated sound deletion failure.' };
+      } else if (name.toLowerCase() === 'default.wav' || name === state.currentSound) {
+        status = 400;
+        payload = { error: 'The built-in or selected sound cannot be deleted.' };
+      } else if (!state.sounds.some(sound => sound.name === name)) {
+        status = 404;
+        payload = { error: 'Sound not found.' };
+      } else {
+        state.sounds = state.sounds.filter(sound => sound.name !== name);
+        payload = { ok: true, state };
+      }
     } else if (method === 'POST' && pathname === '/api/host/activity/clear') {
       activityClearRequests += 1;
-      state.events = [];
-      payload = { ok: true };
+      if (rejectNextActivityClear) {
+        rejectNextActivityClear = false;
+        status = 500;
+        payload = { error: 'Simulated Activity clear failure.' };
+      } else {
+        state.events = [];
+        payload = { ok: true };
+      }
     } else if (method === 'GET' && pathname === '/api/host/diagnostics') {
       diagnosticsExportRequests += 1;
       payload = {
@@ -399,12 +502,31 @@ async function main() {
     'Victim dashboard tests must exercise coarse-pointer CSS rules');
   assert.ok(touchEnvironment.maxTouchPoints > 0,
     'Victim dashboard tests must expose touch input');
+  for (let attempt = 0; attempt < 40 && !releaseInitialConnect; attempt += 1) {
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+  assert.equal(typeof releaseInitialConnect, 'function',
+    'the initial /api/connect request should be held until session controls are checked');
+  assert.equal(await page.locator('#sessionRole').textContent(), 'Checking session…',
+    'the dashboard must not guess local or remote role from the URL');
+  assert.equal(await page.locator('#devicesNav').isHidden(), true,
+    'host-only device controls must stay hidden until the server classifies the session');
+  assert.equal(await page.locator('#startupNav').isHidden(), true,
+    'host-only startup controls must stay hidden until the server classifies the session');
+  assert.equal(await page.locator('#logoutButton').isHidden(), true,
+    'logout must stay hidden until an authenticated remote session is confirmed');
+  releaseInitialConnect();
   const initialState = await (await initialStateResponse).json();
   const initialConnection = await (await initialConnectionResponse).json();
   assert.equal(initialState.settings.onboardingCompleted, false,
     'the dashboard browser fixture must represent an account that has not completed onboarding');
   assert.equal(initialConnection.hostSession, true,
     'the first-run browser must be recognised as a local Victim host session');
+
+  const hostScopeCopy = await page.locator('#hostSettingsScopeNotice').innerText();
+  assert.match(hostScopeCopy, /Settings here apply to this Victim host/i);
+  assert.match(hostScopeCopy, /trusted Villain controller can also change remote-enabled settings/i);
+  assert.match(hostScopeCopy, /Pairing approval and trusted-device management stay on this host/i);
 
   try {
     await page.waitForFunction(() => {
@@ -547,6 +669,16 @@ async function main() {
   );
   assert.equal(await page.locator('#sessionRole').textContent(), 'Local host session',
     'the dashboard should explicitly identify a local host session');
+  assert.equal(await page.locator('#devicesNav').isHidden(), false,
+    'the server-confirmed local host session should expose trusted-device controls');
+  assert.equal(await page.locator('#startupNav').isHidden(), false,
+    'the server-confirmed local host session should expose startup settings');
+  assert.equal(await page.locator('#logoutButton').isHidden(), true,
+    'a local host session should not show the remote controller logout button');
+  assert.equal(await page.locator('#sessionRole').getAttribute('role'), 'status',
+    'session classification should be exposed as a live status');
+  assert.equal(await page.locator('#sessionRole').getAttribute('aria-live'), 'polite',
+    'session classification changes should be announced politely');
   assert.equal(await page.locator('#overviewHostName').textContent(), 'Office desktop',
     'the Overview should show the Windows computer name rather than only the mDNS host');
   assert.equal(await page.locator('#overviewRemoteControl').textContent(), 'Disabled',
@@ -666,6 +798,13 @@ async function main() {
   assert.equal(await mouseButton.isDisabled(), true,
     'disabling the mouse trigger should disable its button selector again');
 
+  // The fixture intentionally changed trigger controls without saving; accept
+  // the new discard prompt before moving to the next settings section.
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.accept();
+  });
   await page.locator('.nav-item[data-view="schedule"]').click();
   const scheduleAccuracyNote = page.locator('#scheduleAccuracyNote');
   await scheduleAccuracyNote.waitFor({ state: 'visible' });
@@ -877,7 +1016,7 @@ async function main() {
             return {
               tag: element.tagName.toLowerCase(),
               id: element.id,
-              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0,35),
+              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0, 35),
               left: Math.round(rect.left * 100) / 100,
               right: Math.round(rect.right * 100) / 100
             };
@@ -1170,6 +1309,41 @@ async function main() {
     'selecting a WAV should submit exactly one upload request');
   assert.equal(await page.locator('#uploadProgress').isHidden(), true,
     'upload progress should be hidden once the request completes');
+  assert.equal(await page.locator('[data-delete-sound="progress-test.wav"]').count(), 1,
+    'a successful upload should make the new sound available for deletion');
+
+  // Cancelling a destructive action must not send a request or alter the library.
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.dismiss();
+  });
+  await page.locator('[data-delete-sound="progress-test.wav"]').click();
+  assert.equal(soundDeleteRequests, 0, 'cancelled sound deletion must not reach the host');
+  assert.equal(await page.locator('[data-delete-sound="progress-test.wav"]').count(), 1,
+    'cancelling deletion must retain the sound');
+
+  // A failed deletion must leave the row in place and report that outcome.
+  rejectNextSoundDelete = true;
+  expectingSoundDeleteFailure = true;
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('[data-delete-sound="progress-test.wav"]').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Simulated sound deletion failure.'));
+  expectingSoundDeleteFailure = false;
+  assert.equal(soundDeleteRequests, 1);
+  assert.equal(expectedSoundDeleteResponses, 1);
+  assert.ok(expectedSoundDeleteConsoleErrors <= 1);
+  assert.equal(await page.locator('[data-delete-sound="progress-test.wav"]').count(), 1,
+    'failed deletion must keep the sound available');
+
+  // A confirmed successful deletion removes the user sound from the host library.
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('[data-delete-sound="progress-test.wav"]').click();
+  await page.locator('[data-delete-sound="progress-test.wav"]').waitFor({state: 'detached'});
+  assert.equal(soundDeleteRequests, 2, 'one failed and one successful delete should be sent');
+  assert.equal(state.sounds.some(sound => sound.name === 'progress-test.wav'), false,
+    'successful deletion should remove only the requested user sound');
+  assert.equal(await page.locator('[data-delete-sound="default.wav"]').count(), 0,
+    'the built-in default sound must never expose a delete button');
 
   expectingInvalidSoundUpload = true;
   await page.locator('#soundUpload').setInputFiles({
@@ -1298,18 +1472,47 @@ async function main() {
 
   assert.equal(await page.locator('#clearActivity').isVisible(), true,
     'host dashboard should show the clear Activity action');
+
+  // Cancellation must leave the Activity history and all other host state alone.
+  const historyBeforeCancel = state.events.length;
   page.once('dialog', dialog => {
     assert.equal(dialog.type(), 'confirm');
-    dialog.accept();
+    dialog.dismiss();
   });
+  await page.locator('#clearActivity').click();
+  assert.equal(activityClearRequests, 0, 'cancelled Activity clear must not call the host');
+  assert.equal(state.events.length, historyBeforeCancel, 'cancelled Activity clear must retain history');
+
+  // Failure feedback must not make the UI pretend that history was removed.
+  rejectNextActivityClear = true;
+  expectingActivityClearFailure = true;
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#clearActivity').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Simulated Activity clear failure.'));
+  expectingActivityClearFailure = false;
+  assert.equal(activityClearRequests, 1);
+  assert.equal(expectedActivityClearResponses, 1);
+  assert.ok(expectedActivityClearConsoleErrors <= 1);
+  assert.equal(state.events.length, historyBeforeCancel, 'failed Activity clear must leave host history intact');
+  assert.equal(await page.locator('#clearActivity').isDisabled(), false,
+    'Activity clear button must recover after a failed request');
+
+  // Successful clearing changes only the in-memory event list.
+  const enabledBeforeClear = state.enabled;
+  const totalBeforeClear = state.totalFarts;
+  const soundBeforeClear = state.currentSound;
+  page.once('dialog', dialog => dialog.accept());
   await page.locator('#clearActivity').click();
   await page.waitForFunction(() =>
     document.querySelector('#allEvents')?.textContent.includes('Nothing has happened yet.')
   );
-  assert.equal(activityClearRequests, 1,
-    'clearing Activity should send exactly one host-only request');
-  assert.equal(state.events.length, 0,
-    'clearing Activity should empty only the in-memory event list');
+  assert.equal(activityClearRequests, 2, 'one failed and one successful Activity clear should be sent');
+  assert.equal(state.events.length, 0, 'the in-memory Activity list should be cleared');
+  assert.equal(state.enabled, enabledBeforeClear, 'Activity clear must not alter master enablement');
+  assert.equal(state.totalFarts, totalBeforeClear, 'Activity clear must not alter playback totals');
+  assert.equal(state.currentSound, soundBeforeClear, 'Activity clear must not change the selected sound');
+  assert.equal(state.sounds.some(sound => sound.name === 'default.wav'), true,
+    'Activity clear must leave the sound library untouched');
 
   assert.equal(await page.locator('#exportDiagnostics').isVisible(), true,
     'host dashboard should show the diagnostics export action');
@@ -1377,16 +1580,196 @@ async function main() {
   remotePage.on('pageerror', error => diagnostics.push('remote pageerror: ' + error.message));
   await remotePage.goto('http://fartclock-remote.test:' + address.port + '/', { waitUntil: 'load' });
   await remotePage.waitForFunction(() =>
-    document.querySelector('#sessionRole')?.textContent === 'Paired remote controller' &&
+    document.querySelector('#sessionRole')?.textContent === 'Authenticated remote controller' &&
     document.querySelector('#overviewRemoteControl')?.textContent === 'Enabled'
   );
   assert.equal(await remotePage.locator('#overviewHostName').textContent(), 'Office desktop',
     'paired controllers should see the name of the host computer they control');
   assert.equal(await remotePage.locator('#overviewTrustedDevices').textContent(), 'Host only',
     'trusted-device inventory must remain host-only');
+  assert.equal(await remotePage.locator('#logoutButton').isHidden(), false,
+    'an authenticated remote controller session should show Log out');
+  assert.equal(await remotePage.locator('#devicesNav').isHidden(), true,
+    'an authenticated remote controller session must not expose host-only device management');
+  assert.equal(await remotePage.locator('#startupNav').isHidden(), true,
+    'an authenticated remote controller session must not expose host-only startup settings');
   assert.equal(hostDeviceRequests, hostDeviceRequestsBeforeRemote,
     'a paired remote controller must not request the host-only device-management endpoint');
   await remotePage.close();
+
+  failNextConnect = true;
+  const unclassifiedPage = await context.newPage();
+  await unclassifiedPage.goto(baseUrl, {waitUntil: 'load'});
+  await unclassifiedPage.waitForFunction(() =>
+    document.querySelector('#sessionRole')?.textContent === 'Session status unavailable'
+  );
+  assert.equal(await unclassifiedPage.locator('#overviewRemoteControl').textContent(), 'Unavailable',
+    'a failed host-local classification must not imply remote authorisation');
+  assert.equal(await unclassifiedPage.locator('#devicesNav').isHidden(), true,
+    'unclassified sessions must keep host-only device controls hidden');
+  assert.equal(await unclassifiedPage.locator('#startupNav').isHidden(), true,
+    'unclassified sessions must keep host-only startup controls hidden');
+  assert.equal(await unclassifiedPage.locator('#logoutButton').isHidden(), true,
+    'unclassified sessions must not show a remote logout action');
+  await unclassifiedPage.close();
+
+  // A failed settings write must keep the editable draft visible and
+  // permit a later retry without changing the persisted host settings.
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  const keyboardEnabled = page.locator('#keyboardEnabled');
+  await keyboardEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  rejectNextSettingsSave = true;
+  expectingSettingsSaveFailure = true;
+  await page.locator('#saveTriggers').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Settings were not saved') &&
+    document.querySelector('#toast')?.textContent.includes('Simulated settings save failure.')
+  );
+  expectingSettingsSaveFailure = false;
+  assert.equal(expectedSettingsSaveResponses, 1);
+  assert.ok(expectedSettingsSaveConsoleErrors <= 1);
+  assert.equal(await keyboardEnabled.isChecked(), true,
+    "failed save should retain the user's edited trigger value in the form");
+  assert.equal(settings.keyboardEnabled, false,
+    'failed save must not mutate the persisted host settings');
+  assert.equal(await page.locator('#saveTriggers').isDisabled(), false,
+    'save must remain available for retry after a server failure');
+
+  await page.locator('#saveTriggers').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Settings saved on this computer.'));
+  assert.equal(settings.keyboardEnabled, true,
+    'a successful retry should persist the retained trigger draft');
+  await keyboardEnabled.evaluate(input => {
+    input.checked = false;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  const restoreTriggerResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
+  await page.locator('#saveTriggers').click();
+  await restoreTriggerResponse;
+  assert.equal(settings.keyboardEnabled, false,
+    'the browser fixture should restore the original trigger setting after the retry test');
+
+  // Navigation must not silently throw away a dirty settings form.
+  await keyboardEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.dismiss();
+  });
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  assert.equal(await page.locator('#view-triggers').evaluate(el => el.classList.contains('active')), true,
+    'cancelling the discard prompt must keep the user on the edited section');
+  assert.equal(await keyboardEnabled.isChecked(), true,
+    'cancelling navigation must retain the unsaved form draft');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  await page.waitForFunction(() => document.querySelector('#view-schedule')?.classList.contains('active'));
+  assert.equal(settings.keyboardEnabled, false,
+    'discarding a draft must not change the persisted host setting');
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  assert.equal(await keyboardEnabled.isChecked(), false,
+    'confirmed discard must restore the last saved trigger setting');
+
+  // Invalid duration input must be rejected locally before any settings
+  // request is sent, while preserving the user's value for correction.
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  const intervalValue = page.locator('#intervalValue');
+  const intervalUnit = page.locator('#intervalUnit');
+  const originalIntervalValue = await intervalValue.inputValue();
+  const originalIntervalUnit = await intervalUnit.inputValue();
+  const savedIntervalBeforeInvalid = settings.intervalMilliseconds;
+  const writesBeforeInvalidDuration = settingsWriteRequests;
+  await intervalValue.fill('0');
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Enter a valid interval of at least 1 millisecond.')
+  );
+  assert.equal(settingsWriteRequests, writesBeforeInvalidDuration,
+    'an invalid interval should be rejected before posting settings');
+  assert.equal(await intervalValue.inputValue(), '0',
+    'the invalid draft should remain visible so the user can correct it');
+  assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
+    'invalid duration input must not mutate the persisted settings');
+
+  await intervalValue.fill(originalIntervalValue);
+  await intervalUnit.selectOption(originalIntervalUnit);
+  const restoredScheduleResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
+  await page.locator('#saveSchedule').click();
+  await restoredScheduleResponse;
+  assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
+    'correcting the duration should restore the prior saved interval');
+
+  const randomIntervalToggle = page.locator('#randomInterval');
+  const minValue = page.locator('#intervalMinValue');
+  const minUnit = page.locator('#intervalMinUnit');
+  const maxValue = page.locator('#intervalMaxValue');
+  const maxUnit = page.locator('#intervalMaxUnit');
+  const savedRandomInterval = settings.randomInterval;
+  const savedMin = settings.intervalMinMilliseconds;
+  const savedMax = settings.intervalMaxMilliseconds;
+  const originalMinValue = await minValue.inputValue();
+  const originalMinUnit = await minUnit.inputValue();
+  const originalMaxValue = await maxValue.inputValue();
+  const originalMaxUnit = await maxUnit.inputValue();
+  await randomIntervalToggle.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await minUnit.selectOption('ms');
+  await maxUnit.selectOption('ms');
+  await minValue.fill('2');
+  await maxValue.fill('1');
+  const writesBeforeInvalidRange = settingsWriteRequests;
+  expectingSettingsValidationFailure = true;
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('maximum greater than or equal to minimum')
+  );
+  expectingSettingsValidationFailure = false;
+  assert.equal(expectedSettingsValidationResponses, 1,
+    'reversed interval bounds should produce exactly one expected validation response');
+  assert.ok(expectedSettingsValidationConsoleErrors <= 1,
+    'the expected validation response should not mask unrelated console errors');
+  assert.equal(settingsWriteRequests, writesBeforeInvalidRange + 1,
+    'reversed random interval bounds should reach server-side settings validation');
+  assert.equal(settings.intervalMinMilliseconds, savedMin,
+    'rejected random minimum must not change persisted settings');
+  assert.equal(settings.intervalMaxMilliseconds, savedMax,
+    'rejected random maximum must not change persisted settings');
+  assert.equal(await minValue.inputValue(), '2');
+  assert.equal(await maxValue.inputValue(), '1',
+    'reversed bounds should remain visible so the user can correct them');
+
+  await randomIntervalToggle.evaluate((input, value) => {
+    input.checked = value;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }, savedRandomInterval);
+  await minValue.fill(originalMinValue);
+  await minUnit.selectOption(originalMinUnit);
+  await maxValue.fill(originalMaxValue);
+  await maxUnit.selectOption(originalMaxUnit);
+  const restoredRandomResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
+  await page.locator('#saveSchedule').click();
+  await restoredRandomResponse;
+  assert.equal(settings.intervalMinMilliseconds, savedMin);
+  assert.equal(settings.intervalMaxMilliseconds, savedMax);
+  assert.equal(settings.randomInterval, savedRandomInterval);
 
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 

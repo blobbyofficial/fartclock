@@ -20,6 +20,7 @@
   let hostDeviceRefreshSequence = 0;
   let startupEnabled = null;
   let startupRequestPending = false;
+  let controllerVersion = '';
   function isLoopbackHostname(hostname) {
     const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
     if (host === 'localhost' || host === '::1') return true;
@@ -35,7 +36,17 @@
   const views = ['overview','triggers','schedule','sounds','effects','startup','updates','activity','devices'];
   const pageNames = {overview:'Overview',triggers:'Triggers',schedule:'Schedule',sounds:'Sound library',effects:'Screen & audio',startup:'Startup',updates:'Updates',activity:'Activity',devices:'Trusted devices'};
   $('devicesNav').hidden = !isHostBrowser;
-  $('startupNav').hidden = !isHostBrowser;
+  $('startupNav').hidden = !isHostBrowser && !isControllerApp;
+  const startupAppName = isControllerApp ? 'FartClock Villain' : 'FartClock';
+  const startupApiPath = isControllerApp ? '/api/local/startup' : '/api/host/startup';
+  $('startupEnabled').setAttribute('aria-label', 'Start ' + startupAppName + ' when I sign in to Windows');
+  if (isControllerApp) {
+    $('installedVersionLabel').textContent = 'HOST VERSION';
+    $('startupPageDescription').textContent = 'Choose whether Villain launches automatically after you sign in to this Windows account.';
+    $('startupAppTitle').textContent = 'Start Villain with Windows';
+    $('startupAppDescription').textContent = 'Launch FartClock Villain quietly in the notification area without opening a browser.';
+    $('startupHint').textContent = 'This setting applies only to Villain, not the Victim host. Turn it off before deleting the portable application folder so Windows does not retain a stale startup entry.';
+  }
   $('logoutButton').hidden = isHostBrowser;
   $('disconnectButton').hidden = !isControllerApp;
 
@@ -77,8 +88,19 @@
     }
     return data;
   }
+  const unsavedSettingsSections = new Set();
+  function hasUnsavedSettings(section) {
+    return unsavedSettingsSections.has(section);
+  }
+
   function switchView(name) {
     if (!views.includes(name)) return;
+    const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
+    if (currentView && currentView !== name && hasUnsavedSettings(currentView)) {
+      if (!window.confirm('You have unsaved changes in this section. Leave and discard them?')) return false;
+      unsavedSettingsSections.delete(currentView);
+      render();
+    }
     document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === `view-${name}`));
     document.querySelectorAll('.nav-item').forEach(el => {
       const active = el.dataset.view === name;
@@ -88,7 +110,7 @@
     });
     $('pageTitle').textContent = pageNames[name];
     if (name === 'activity') renderEvents('allEvents', state?.events || []);
-    if (name === 'startup' && isHostBrowser) refreshStartup();
+    if (name === 'startup' && (isHostBrowser || isControllerApp)) refreshStartup();
     if (deviceRefreshTimer !== null) {
       clearTimeout(deviceRefreshTimer);
       deviceRefreshTimer = null;
@@ -478,6 +500,10 @@
     let retryDelay = 10000;
     try {
       const status = await api('/api/local/status');
+      if (typeof status.villainVersion === 'string' && status.villainVersion.trim()) {
+        controllerVersion = status.villainVersion.trim();
+        $('versionText').textContent = 'Villain v' + controllerVersion;
+      }
       if (!status.paired || !status.selectedHost) {
         showControllerGate('This controller is no longer paired with the selected host. Select the host and pair again.');
         return;
@@ -529,7 +555,10 @@
   function render() {
     if (!state) return;
     updatePlaybackControls();
-    $('versionText').textContent=`v${state.version}`; $('installedVersion').textContent=`v${state.version}`;
+    $('versionText').textContent = isControllerApp
+      ? (controllerVersion ? 'Villain v' + controllerVersion : 'Villain')
+      : `v${state.version}`;
+    $('installedVersion').textContent = isControllerApp ? `Host v${state.version}` : `v${state.version}`;
     if (isControllerApp) {
       renderControllerConnection(controllerConnectionState);
     } else {
@@ -557,7 +586,16 @@
     const result=status.result || {};
     pendingUpdate=!!result.available;
     $('installUpdate').disabled=!pendingUpdate;
-    $('updateStatus').textContent=result.available?`Version ${result.latest} is available. ${result.notes||''}`:`You're up to date (${result.current||state?.version||''}).`;
+    const channelName = result.channel === 'preview' ? 'Preview' : 'Stable';
+    if (!result.feedPublished) {
+      $('updateStatus').textContent = result.channel === 'preview'
+        ? `No Preview releases have been published yet. Connected Victim version: ${result.current||state?.version||''}.`
+        : `No Stable releases have been published yet. This preview host should use the Preview channel. Connected Victim version: ${result.current||state?.version||''}.`;
+    } else {
+      $('updateStatus').textContent = result.available
+        ? `Victim version ${result.latest} is available on the ${channelName} channel. ${result.notes||''}`
+        : `Connected Victim is up to date (${result.current||state?.version||''}) on the ${channelName} channel.`;
+    }
   }
   function showControllerGate(message) {
     stopControllerStatusRefresh();
@@ -837,17 +875,19 @@
     } catch (error) { if (!silent) toast(error.message, true); }
   }
   async function refreshStartup() {
-    if (!isHostBrowser || startupRequestPending) return;
+    if ((!isHostBrowser && !isControllerApp) || startupRequestPending) return;
     const control = $('startupEnabled');
     const status = $('startupStatus');
     try {
-      const result = await api('/api/host/startup');
+      const result = await api(startupApiPath);
       startupEnabled = result.enabled === true;
       control.checked = startupEnabled;
       control.disabled = false;
       status.textContent = startupEnabled
-        ? 'Enabled — FartClock will launch in the system tray when you sign in.'
-        : 'Disabled — FartClock will only start when you launch it yourself.';
+        ? (isControllerApp
+          ? 'Enabled — FartClock Villain will launch in the notification area without opening a browser when you sign in.'
+          : 'Enabled — FartClock will launch in the system tray when you sign in.')
+        : `Disabled — ${startupAppName} will only start when you launch it yourself.`;
     } catch (error) {
       startupEnabled = null;
       control.disabled = true;
@@ -856,13 +896,13 @@
   }
 
   async function changeStartup() {
-    if (!isHostBrowser || startupRequestPending || startupEnabled === null) return;
+    if ((!isHostBrowser && !isControllerApp) || startupRequestPending || startupEnabled === null) return;
     const control = $('startupEnabled');
     const requested = control.checked;
     startupRequestPending = true;
     control.disabled = true;
     try {
-      const result = await api('/api/host/startup', {
+      const result = await api(startupApiPath, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({enabled: requested})
@@ -870,9 +910,11 @@
       startupEnabled = result.enabled === true;
       control.checked = startupEnabled;
       $('startupStatus').textContent = startupEnabled
-        ? 'Enabled — FartClock will launch in the system tray when you sign in.'
-        : 'Disabled — FartClock will only start when you launch it yourself.';
-      toast(startupEnabled ? 'FartClock will start when you sign in.' : 'Automatic startup disabled.');
+        ? (isControllerApp
+          ? 'Enabled — FartClock Villain will launch in the notification area without opening a browser when you sign in.'
+          : 'Enabled — FartClock will launch in the system tray when you sign in.')
+        : `Disabled — ${startupAppName} will only start when you launch it yourself.`;
+      toast(startupEnabled ? startupAppName + ' will start when you sign in.' : 'Automatic startup disabled.');
     } catch (error) {
       control.checked = startupEnabled;
       $('startupStatus').textContent = `Could not change startup preference: ${error.message}`;
@@ -899,10 +941,8 @@
       }
       render();
       $('logoutButton').hidden = isHostBrowser;
-      if (isHostBrowser) {
-        await refreshStartup();
-        await refreshHostDevices();
-      }
+      if (isHostBrowser || isControllerApp) await refreshStartup();
+      if (isHostBrowser) await refreshHostDevices();
       try {
         const updateStatus = await api('/api/update/status');
         renderUpdateStatus(updateStatus);
@@ -994,19 +1034,33 @@
     }
     if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
     if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
-    if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }
+    if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; s.updateChannelExplicit=true; }
     return s;
   }
   async function saveSettings(section) {
-    try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; render(); toast('Settings saved on this computer.'); }
-    catch(error){toast(error.message,true);}
+    try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; unsavedSettingsSections.delete(section); render(); toast('Settings saved on this computer.'); }
+    catch(error){toast('Settings were not saved. Your edits remain in the form so you can retry, or refresh to discard them. '+error.message,true);}
   }
+  window.addEventListener('beforeunload', event => {
+    const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
+    if (!currentView || !hasUnsavedSettings(currentView)) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
+  document.querySelectorAll('.view input, .view select, .view textarea').forEach(control => {
+    const view = control.closest('.view');
+    const section = view?.id.replace(/^view-/, '');
+    if (!['triggers','schedule','effects','updates'].includes(section)) return;
+    const markDirty = () => unsavedSettingsSections.add(section);
+    control.addEventListener('input', markDirty);
+    control.addEventListener('change', markDirty);
+  });
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
   if ($('retryControllerConnection')) $('retryControllerConnection').addEventListener('click',retryControllerConnection);
   $('startupEnabled').addEventListener('change',changeStartup);
-  window.addEventListener('focus', () => { if (isHostBrowser) refreshStartup(); });
+  window.addEventListener('focus', () => { if (isHostBrowser || isControllerApp) refreshStartup(); });
   $('pairButton').addEventListener('click',requestPairing);
   if (isControllerApp) {
     $('controllerScan').addEventListener('click',scanControllerHosts);
@@ -1021,7 +1075,7 @@
           $('controllerSelected').hidden=true;
           $('controllerPairVerify').hidden=true;
           await scanControllerHosts();
-          toast('Saved host forgotten from this Villain installation.');
+          toast('Saved host forgotten from this Villain installation. Any host-side approval remains until revoked on Victim.');
         }catch(error){
           forget.disabled=false;
           toast(error.message,true);

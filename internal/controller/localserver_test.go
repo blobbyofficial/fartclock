@@ -101,6 +101,7 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 		!strings.Contains(string(rootBody), `id="controllerConnectionMeta"`) ||
 		!strings.Contains(string(rootBody), "Forget removes the saved credential") ||
 		!strings.Contains(string(rootBody), `id="deviceActionGuide"`) ||
+		!strings.Contains(string(rootBody), `data-view="startup"`) ||
 		!strings.Contains(string(rootBody), "is a recovery action shown only when local trust data cannot be read") {
 		t.Fatal("local server did not serve the expected standalone Villain UI")
 	}
@@ -117,6 +118,8 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 		{"dashboard.js","requires every controller to pair and be approved again"},
 		{"dashboard.js","Forget this host from this Villain installation"},
 		{"dashboard.js","lastSuccessAt"},
+		{"dashboard.js","/api/local/startup"},
+		{"dashboard.js","FartClock Villain will launch in the notification area without opening a browser"},
 		{"dashboard.js","function renderEventTriggerControls(settings)"},
 		{"dashboard.js","eventTriggers.keyboard.enabled=s.keyboardEnabled"},
 		{"dashboard.js","data-trigger-override"},
@@ -183,6 +186,180 @@ func TestLocalServerRequiresLoopbackAndSession(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	defer cancelled.Body.Close()
 	if cancelled.StatusCode!=http.StatusOK{t.Fatalf("local pairing cancel returned %d, want 200",cancelled.StatusCode)}
+}
+
+func TestLocalServerStatusIncludesVillainExecutableVersion(t *testing.T) {
+	app, err := NewApplication(t.TempDir() + "/vault.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := StartLocalServer(app, "0.4.2-test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = local.Close(nil) })
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	root, err := client.Get(local.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Body.Close()
+	var sessionCookie *http.Cookie
+	for _, cookie := range root.Cookies() {
+		if cookie.Name == localSessionCookie {
+			sessionCookie = cookie
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("local UI did not establish a session")
+	}
+
+	request, err := http.NewRequest(http.MethodGet, local.URL()+"/api/local/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.AddCookie(sessionCookie)
+	request.Header.Set("Origin", local.URL())
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	var status map[string]any
+	if err := json.NewDecoder(response.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("status response=%d, want 200", response.StatusCode)
+	}
+	if status["villainVersion"] != "0.4.2-test" {
+		t.Fatalf("villainVersion=%#v, want 0.4.2-test", status["villainVersion"])
+	}
+}
+
+func TestLocalServerStartupPreferenceIsIndependentAndSessionProtected(t *testing.T) {
+	app, err := NewApplication(t.TempDir() + "/vault.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	local, err := StartLocalServer(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = local.Close(nil) })
+
+	enabled := false
+	setCalls := 0
+	local.villainStartupEnabled = func() (bool, error) { return enabled, nil }
+	local.setVillainStartupEnabled = func(value bool) error {
+		setCalls++
+		enabled = value
+		return nil
+	}
+
+	client := &http.Client{Timeout: 2 * time.Second}
+	root, err := client.Get(local.URL())
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = root.Body.Close()
+	if root.StatusCode != http.StatusOK {
+		t.Fatalf("local UI returned %d", root.StatusCode)
+	}
+	var sessionCookie *http.Cookie
+	for _, cookie := range root.Cookies() {
+		if cookie.Name == localSessionCookie {
+			sessionCookie = cookie
+		}
+	}
+	if sessionCookie == nil {
+		t.Fatal("local UI did not establish a session")
+	}
+
+	request := func(method, route, body, origin string, authenticated bool) *http.Response {
+		t.Helper()
+		req, requestErr := http.NewRequest(method, local.URL()+route, strings.NewReader(body))
+		if requestErr != nil {
+			t.Fatal(requestErr)
+		}
+		if authenticated {
+			req.AddCookie(sessionCookie)
+		}
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+			req.Header.Set("Content-Type", "application/json")
+		}
+		response, requestErr := client.Do(req)
+		if requestErr != nil {
+			t.Fatal(requestErr)
+		}
+		return response
+	}
+
+	initial := request(http.MethodGet, "/api/local/startup", "", "", true)
+	var initialState map[string]bool
+	if err := json.NewDecoder(initial.Body).Decode(&initialState); err != nil {
+		_ = initial.Body.Close()
+		t.Fatal(err)
+	}
+	_ = initial.Body.Close()
+	if initial.StatusCode != http.StatusOK || initialState["enabled"] {
+		t.Fatalf("initial Villain startup state=%#v status=%d, want disabled", initialState, initial.StatusCode)
+	}
+
+	unauthenticated := request(http.MethodGet, "/api/local/startup", "", "", false)
+	_ = unauthenticated.Body.Close()
+	if unauthenticated.StatusCode != http.StatusForbidden {
+		t.Fatalf("unauthenticated startup read returned %d, want 403", unauthenticated.StatusCode)
+	}
+
+	wrongOrigin := request(http.MethodPost, "/api/local/startup", `{"enabled":true}`, "http://attacker.invalid", true)
+	_ = wrongOrigin.Body.Close()
+	if wrongOrigin.StatusCode != http.StatusForbidden || setCalls != 0 {
+		t.Fatalf("cross-origin startup change status=%d setCalls=%d; want 403 and no write", wrongOrigin.StatusCode, setCalls)
+	}
+
+	// The controller cannot call the Victim's host-only startup endpoint.
+	hostRoute := request(http.MethodGet, "/api/host/startup", "", "", true)
+	_ = hostRoute.Body.Close()
+	if hostRoute.StatusCode != http.StatusNotFound {
+		t.Fatalf("Villain host-startup route returned %d, want 404", hostRoute.StatusCode)
+	}
+
+	changed := request(http.MethodPost, "/api/local/startup", `{"enabled":true}`, local.URL(), true)
+	var changedState map[string]bool
+	if err := json.NewDecoder(changed.Body).Decode(&changedState); err != nil {
+		_ = changed.Body.Close()
+		t.Fatal(err)
+	}
+	_ = changed.Body.Close()
+	if changed.StatusCode != http.StatusOK || !changedState["enabled"] || !enabled || setCalls != 1 {
+		t.Fatalf("enable startup result=%#v status=%d enabled=%t setCalls=%d", changedState, changed.StatusCode, enabled, setCalls)
+	}
+
+	malformed := request(http.MethodPost, "/api/local/startup", `{}`, local.URL(), true)
+	_ = malformed.Body.Close()
+	if malformed.StatusCode != http.StatusBadRequest || !enabled || setCalls != 1 {
+		t.Fatalf("missing enabled field status=%d enabled=%t setCalls=%d", malformed.StatusCode, enabled, setCalls)
+	}
+
+	disabled := request(http.MethodPost, "/api/local/startup", `{"enabled":false}`, local.URL(), true)
+	var disabledState map[string]bool
+	if err := json.NewDecoder(disabled.Body).Decode(&disabledState); err != nil {
+		_ = disabled.Body.Close()
+		t.Fatal(err)
+	}
+	_ = disabled.Body.Close()
+	if disabled.StatusCode != http.StatusOK || disabledState["enabled"] || enabled || setCalls != 2 {
+		t.Fatalf("disable startup result=%#v status=%d enabled=%t setCalls=%d", disabledState, disabled.StatusCode, enabled, setCalls)
+	}
+
+	unsupported := request(http.MethodDelete, "/api/local/startup", "", local.URL(), true)
+	_ = unsupported.Body.Close()
+	if unsupported.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("DELETE startup returned %d, want 405", unsupported.StatusCode)
+	}
 }
 
 func TestLocalServerRejectsHostHeaderAndRemotePeer(t *testing.T) {
