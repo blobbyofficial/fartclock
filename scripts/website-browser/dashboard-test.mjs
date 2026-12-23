@@ -1667,6 +1667,31 @@ async function main() {
   await page.locator('.nav-item[data-view="triggers"]').click();
   assert.equal(await keyboardEnabled.isChecked(), false,
     'confirmed discard must restore the last saved trigger setting');
+
+  // Invalid duration input must be rejected locally before any settings
+  // request is sent, while preserving the user's value for correction.
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  const intervalValue = page.locator('#intervalValue');
+  const intervalUnit = page.locator('#intervalUnit');
+  const originalIntervalValue = await intervalValue.inputValue();
+  const originalIntervalUnit = await intervalUnit.inputValue();
+  const writesBeforeInvalidDuration = settingsWriteRequests;
+  await intervalValue.fill('0');
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Enter a valid interval of at least 1 millisecond.')
+  );
+  assert.equal(settingsWriteRequests, writesBeforeInvalidDuration,
+    'an invalid interval should be rejected before posting settings');
+  assert.equal(await intervalValue.inputValue(), '0',
+    'the invalid draft should remain visible so the user can correct it');
+  assert.equal(settings.intervalMilliseconds, 3600000,
+    'invalid duration input must not mutate the persisted settings');
+
+  await intervalValue.fill(originalIntervalValue);
+  await intervalUnit.selectOption(originalIntervalUnit);
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() => settings.intervalMilliseconds === 3600000);
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
