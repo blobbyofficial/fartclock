@@ -42,7 +42,10 @@ Villain offers an optional **Start Villain when I sign in** setting in its Start
 
 Update
 ------
-Villain's ZIP is updated manually; it does not currently have an automatic in-app updater.
+Villain's **Updates** page controls update checks and the release channel for the selected Victim host only. Its version label is the connected host version. Checking for or installing an update there does not replace the Villain executable running on this computer.
+
+Villain itself is updated manually; it does not currently have an automatic in-app updater.
+
 
 1. Download the new FartClock-Villain.zip and its matching SHA256SUMS.txt from the same release. Verify the ZIP checksum.
 2. Exit Villain from its notification-area menu.
