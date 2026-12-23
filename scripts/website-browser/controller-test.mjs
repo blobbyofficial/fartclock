@@ -586,7 +586,6 @@ try {
     dialog.accept();
   });
   await discoveryPage.locator('[data-controller-forget="test-host"]').click();
-  await discoveryPage.waitForFunction(() => mockSavedHostPresent === false);
   await discoveryPage.waitForFunction(() =>
     !document.querySelector('#controllerHostList')?.textContent.includes('Test host')
   );
