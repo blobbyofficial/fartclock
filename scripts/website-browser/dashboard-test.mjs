@@ -275,7 +275,6 @@ async function main() {
 
     if (method === 'POST' && pathname === '/api/settings') {
       const body = request.postDataJSON();
-      settingsWriteRequests += 1;
       if (rejectNextSettingsSave) {
         rejectNextSettingsSave = false;
         status = 500;
