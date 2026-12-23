@@ -7,7 +7,7 @@
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 220 completed, 230 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 225 completed, 225 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -175,6 +175,21 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Add browser regressions for cancelling Activity clear and sound deletion (no request sent), simulated server failures (existing state remains visible and the controls recover), and successful operations.
 - [x] Extend core regression coverage to explicitly reject deletion of the built-in `default.wav`; existing tests also cover selected and currently previewed sounds.
 - [x] Linux CI [51080504989](https://github.com/blobbyofficial/fartclock/actions/runs/51080504989) and Windows package CI [51080504952](https://github.com/blobbyofficial/fartclock/actions/runs/51080504952) passed on the source head containing these changes.
+
+---
+
+## Implementation batch — 23 December 2026 (session trust, offline recovery and update ownership)
+
+- [x] Replace URL-derived session trust with server-confirmed Victim session classification. The dashboard is fail-closed while checking or when classification fails; only a confirmed local session receives Devices/Startup/diagnostics/Activity-clear controls, and only an authenticated remote session receives Logout.
+- [x] Defer the tray's Devices deep link until the server confirms the browser is local to the Victim host.
+- [x] Exercise both apps' phone/tablet/landscape layouts with coarse-pointer touch emulation and 44px/40px tap-target assertions. The new Villain manual-update panel and long Windows paths wrap on narrow screens.
+- [x] Add Villain offline/disabled/discovery browser coverage: offline notice and manual retry, distinct remote-disabled state, recovery without losing pairing, and a failed discovery scan which retains a saved secure host.
+- [x] Add a Go heartbeat transport-outage/recovery test. The failed check marks the host offline, retains pairing and last-success time, records the attempt, and a later successful heartbeat restores connected state.
+- [x] Clarify update ownership in Villain: its Updates page checks/installs the selected Victim's verified Stable/Preview updates; Villain itself is updated manually from the standalone ZIP. Document checksum, exit, stable-path replacement, restart and retained vault/log data. Browser tests assert both workflows are distinct.
+- [x] Make offline Logout conservative: when Victim does not confirm the request, Villain keeps the saved credential and explains that host-side approval status is unknown. Add a Go regression covering retained pairing and credentials.
+- [x] Verify Forget remains local-only for an unreachable selected host and does not send a remote request. Make the success message reiterate that Victim-side approval remains until separately revoked.
+- [x] Add pairing-cancel outage coverage: local pending request is cleared but the result correctly reports that Victim could not be notified. The UI distinguishes host-notified cancellation from local-only cancellation.
+- [x] CI on source head `a7f466c5c4dc109c28e5427f688d60f2362c167e`: Linux [51300293394](https://github.com/blobbyofficial/fartclock/actions/runs/51300293394) and Windows package [51300293365](https://github.com/blobbyofficial/fartclock/actions/runs/51300293365) both passed. Linux included all three Chromium suites, Go unit tests, static analysis, race detection, Windows x64 cross-build/icon checks and Windows-target static analysis. Windows included Go tests/vet, native app builds, installer compilation, fresh install, upgrade/uninstall, user-data handling and package/checksum generation.
 
 ---
 
@@ -346,8 +361,8 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Explain which settings apply locally and which may be changed by a paired controller. Victim Overview identifies host-owned settings and notes that trusted Villain controllers can change remote-enabled settings; Villain Overview states which pages modify the selected Victim and which settings/data remain local. Chromium tests assert both notices.
 - [x] Make device rename, single/all revocation, remote-access disable and trust-store recovery explicit, confirmed and tested. PR [#28](https://github.com/blobbyofficial/fartclock/pull/28) adds a visible action guide in Victim and Villain, precise confirmations and browser/backend regression coverage for cancellation, successful removal and trust-store recovery. Linux CI [50857561868](https://github.com/blobbyofficial/fartclock/actions/runs/50857561868) and Windows package CI [50857561914](https://github.com/blobbyofficial/fartclock/actions/runs/50857561914) passed.
 - [x] Complete the explicit confirmation and recovery review for clear-history and destructive sound actions. Activity clearing warns that it removes only the current in-memory event list and does not change playback totals, settings or sounds; failed requests prompt the user to refresh to verify the result. Sound deletion confirms the host-local target, irreversibility and re-upload recovery, reports failures without hiding the retained file, and retains backend protections for the built-in, selected and playing sound. Chromium tests cover cancel, failure and success paths; Go core tests explicitly verify built-in fallback protection.
-- [ ] Ensure the host status view always makes it clear whether the current browser is local or an authenticated remote session.
-- [ ] Verify the dashboard remains usable when Villain is offline, remote control is disabled or discovery is unavailable.
+- [x] Ensure the host status view always makes it clear whether the current browser is local or an authenticated remote session. Victim starts with `Checking session…`, then labels `Local host session` or `Authenticated remote controller` only from the server's `hostSession` result. Host-only controls and remote logout are hidden until that classification succeeds; a failed classification displays an unavailable state and remains fail-closed. Chromium coverage checks local, remote, unclassified and deep-link behaviour.
+- [x] Verify the dashboard remains usable when Villain is offline, remote control is disabled or discovery is unavailable. Villain's Chromium suite covers offline status and retry, the distinct host-owner-disabled state, reconnection without losing the saved pairing, and discovery failure while a saved secure host remains visible and selectable. A Go heartbeat regression checks a real transport error, preservation of pairing/last-success time and subsequent recovery.
 - [ ] Test all form controls, validation messages, unsaved changes and save-failure recovery.
 
 ### 1.5 Audio, sound library and effects
@@ -405,7 +420,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [ ] Verify exiting Villain stops local listeners, heartbeat workers and pending requests cleanly.
 - [ ] Verify repeated launches, browser launch failure, default-browser changes and stale local sessions.
 - [x] Decide whether Villain should have an optional Windows start-at-sign-in control and implement it only if it improves the intended experience. Implemented as an opt-in, per-user setting with separate Victim/Villain registry values, Startup page and tray control.
-- [ ] Decide and implement a clear Villain self-update experience; the Victim's remote update controls must not be mistaken for updating the Villain executable itself.
+- [x] Decide and implement a clear Villain self-update experience. The initial Villain release remains a portable ZIP with manual replacement at the stable per-user path. Villain's Updates page is explicitly labelled as managing the selected Victim host; a separate panel links to releases and explains checksum verification, exit/replace/restart and retained vault/log data. Browser coverage asserts that distinction.
 
 ### 2.2 Host discovery and saved hosts
 
@@ -438,7 +453,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [ ] Verify a pairing request cannot be completed after its request ID, source IP or expiry context changes.
 - [x] Replace an existing protected Villain vault through a same-directory backup/rollback path; preserve corrupt primary data and recover a valid backup on the next load. Windows-only tests cover overwriting an existing vault, simulated interrupted replacement and corrupt-primary restoration.
 - [ ] Verify failed vault writes cannot leave an untracked valid host credential.
-- [ ] Verify logout, forget-host and cancellation give accurate results when the host is offline or revocation fails.
+- [x] Verify logout, forget-host and cancellation give accurate results when the host is offline or revocation fails. If Victim does not confirm Logout, Villain keeps the saved credential and explicitly says host-side approval status is unknown; Forget is local-only and warns that it does not revoke Victim trust. Go tests prove failed Logout retains the pairing, offline Forget performs no network request, and failed pair-cancel notification is reported as local-only while clearing Villain's pending request. Chromium covers failed offline Logout and local-only Forget.
 - [ ] Test DPAPI data across Windows restarts, user sign-out, user-profile migration, backup/restore and damaged vault files.
 - [ ] Verify no token, private key, verification code or reusable session credential enters browser storage, localStorage, URLs, clipboard, logs or support exports.
 
@@ -609,7 +624,7 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Validate package contents and checksums in CI.
 - [x] Keep preview and stable updater feeds separate.
 - [x] Keep release creation behind the two-stage owner-controlled prepare/publish workflow.
-- [ ] Define how each app checks for and installs its own updates; do not confuse updating Victim remotely with updating Villain locally.
+- [x] Define how each app checks for and installs its own updates. Victim uses its verified Stable/Preview installer feeds; Villain remains a manual ZIP replacement for the initial release. Villain's remote Updates view explicitly operates on the selected Victim host and separately describes the local Villain ZIP workflow. The explicit channel choice is persisted on Victim.
 - [ ] Verify both apps report their own version and update channel accurately.
 - [ ] Verify package hashes, release assets, manifests, website links and release notes all match the exact same source/version.
 - [ ] Verify failed downloads and failed updates leave the relevant app recoverable.
