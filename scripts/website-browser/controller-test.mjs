@@ -451,17 +451,21 @@ try {
     }
   }
 
+  // Keep the notice in its actual Overview view while exercising the
+  // changing connection state; the other views intentionally hide it.
+  await page.locator('.nav-item[data-view="overview"]').click();
+
   // Prolonged host outage: keep the saved pairing and give the user a
   // clear offline state plus an explicit retry action.
   mockConnection = {
     connected: false, remoteControlDisabled: false, heartbeatFailures: 4,
     lastAttemptAt: new Date().toISOString(), lastSuccessAt: new Date(Date.now() - 90000).toISOString()
   };
-  await page.waitForFunction(() =>
-    document.querySelector('#controllerConnectionNotice')?.hidden === false &&
-    document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Host is unreachable',
-    null, {timeout: 20000}
-  );
+  await page.waitForFunction(() => {
+    const notice = document.querySelector('#controllerConnectionNotice');
+    return notice && !notice.hidden && notice.getClientRects().length > 0 &&
+      document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Host is unreachable';
+  }, null, {timeout: 20000});
   assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
     /host is running and both devices can reach each other/i);
   assert.equal(await page.locator('#logoutButton').isHidden(), false,
