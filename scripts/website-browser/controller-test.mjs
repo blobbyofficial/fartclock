@@ -250,6 +250,14 @@ try {
         });
         return;
       }
+      if (requestBody.settings.intervalMinMilliseconds > requestBody.settings.intervalMaxMilliseconds) {
+        await route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({error: 'random interval must be between 1 millisecond and the maximum supported timer duration, with maximum greater than or equal to minimum'})
+        });
+        return;
+      }
       Object.assign(settings, requestBody.settings);
       state.settings = settings;
       await json({settings});
@@ -704,6 +712,61 @@ try {
   await restoredScheduleResponse;
   assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
     'correcting the duration should restore the prior saved interval');
+
+  const randomIntervalToggle = page.locator('#randomInterval');
+  const minValue = page.locator('#intervalMinValue');
+  const minUnit = page.locator('#intervalMinUnit');
+  const maxValue = page.locator('#intervalMaxValue');
+  const maxUnit = page.locator('#intervalMaxUnit');
+  const savedRandomInterval = settings.randomInterval;
+  const savedMin = settings.intervalMinMilliseconds;
+  const savedMax = settings.intervalMaxMilliseconds;
+  const originalMinValue = await minValue.inputValue();
+  const originalMinUnit = await minUnit.inputValue();
+  const originalMaxValue = await maxValue.inputValue();
+  const originalMaxUnit = await maxUnit.inputValue();
+  await randomIntervalToggle.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await minUnit.selectOption('ms');
+  await maxUnit.selectOption('ms');
+  await minValue.fill('2');
+  await maxValue.fill('1');
+  const settingsWritesBeforeInvalidRange = apiRequests.filter(item =>
+    item.path === '/api/settings' && item.method === 'POST'
+  ).length;
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('maximum greater than or equal to minimum')
+  );
+  assert.equal(apiRequests.filter(item => item.path === '/api/settings' && item.method === 'POST').length,
+    settingsWritesBeforeInvalidRange + 1,
+    'reversed remote random interval bounds should reach server validation');
+  assert.equal(settings.intervalMinMilliseconds, savedMin,
+    'rejected remote minimum must not change persisted host settings');
+  assert.equal(settings.intervalMaxMilliseconds, savedMax,
+    'rejected remote maximum must not change persisted host settings');
+  assert.equal(await minValue.inputValue(), '2');
+  assert.equal(await maxValue.inputValue(), '1',
+    'reversed remote bounds should remain visible for correction');
+
+  await randomIntervalToggle.evaluate((input, value) => {
+    input.checked = value;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }, savedRandomInterval);
+  await minValue.fill(originalMinValue);
+  await minUnit.selectOption(originalMinUnit);
+  await maxValue.fill(originalMaxValue);
+  await maxUnit.selectOption(originalMaxUnit);
+  const restoredRandomResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
+  await page.locator('#saveSchedule').click();
+  await restoredRandomResponse;
+  assert.equal(settings.intervalMinMilliseconds, savedMin);
+  assert.equal(settings.intervalMaxMilliseconds, savedMax);
+  assert.equal(settings.randomInterval, savedRandomInterval);
 
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');
