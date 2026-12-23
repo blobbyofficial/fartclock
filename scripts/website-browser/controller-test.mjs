@@ -634,8 +634,13 @@ try {
     input.checked = false;
     input.dispatchEvent(new Event('change', {bubbles: true}));
   });
+  const restoreEffectsResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
   await page.locator('#saveEffects').click();
-  await page.waitForFunction(() => settings.tintEnabled === false);
+  await restoreEffectsResponse;
+  assert.equal(settings.tintEnabled, false,
+    'the browser fixture should restore the original effect setting after the retry test');
 
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');
