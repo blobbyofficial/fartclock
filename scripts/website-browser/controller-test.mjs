@@ -23,6 +23,7 @@ let mockConnection = {
 let mockDiscoveryFailure = false;
 let mockSavedHostPresent = true;
 let mockLogoutRequests = 0;
+let rejectNextSettingsSave = false;
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -240,6 +241,15 @@ try {
     if (url.pathname === '/api/settings' && method === 'POST') {
       const requestBody = request.postDataJSON();
       apiRequests[apiRequests.length - 1].settings = requestBody.settings;
+      if (rejectNextSettingsSave) {
+        rejectNextSettingsSave = false;
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({error: 'Simulated remote settings save failure.'})
+        });
+        return;
+      }
       Object.assign(settings, requestBody.settings);
       state.settings = settings;
       await json({settings});
@@ -593,6 +603,39 @@ try {
     'Forgetting an offline saved host must not be reported as a remote logout or revocation');
   assert.equal(await discoveryPage.locator('#controllerScan').isDisabled(), false);
   await discoveryPage.close();
+
+  // Remote settings save failure must preserve the editable draft and
+  // make retry possible without changing the host's saved settings.
+  await page.locator('.nav-item[data-view="effects"]').click();
+  const tintEnabled = page.locator('#tintEnabled');
+  assert.equal(await tintEnabled.isChecked(), false, 'the remote settings fixture starts with tint disabled');
+  await tintEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  rejectNextSettingsSave = true;
+  await page.locator('#saveEffects').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Settings were not saved') &&
+    document.querySelector('#toast')?.textContent.includes('Simulated remote settings save failure.')
+  );
+  assert.equal(await tintEnabled.isChecked(), true,
+    'failed remote save should retain the user's edited effect setting in the form');
+  assert.equal(settings.tintEnabled, false,
+    'failed remote save must not mutate the Victim host saved settings');
+  assert.equal(await page.locator('#saveEffects').isDisabled(), false,
+    'remote settings save must remain available for retry');
+
+  await page.locator('#saveEffects').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Settings saved on this computer.'));
+  assert.equal(settings.tintEnabled, true,
+    'retrying the remote settings save should persist the retained draft');
+  await tintEnabled.evaluate(input => {
+    input.checked = false;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await page.locator('#saveEffects').click();
+  await page.waitForFunction(() => settings.tintEnabled === false);
 
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');
