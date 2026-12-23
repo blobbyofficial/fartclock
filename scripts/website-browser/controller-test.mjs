@@ -21,6 +21,8 @@ let mockConnection = {
   lastSuccessAt: new Date().toISOString()
 };
 let mockDiscoveryFailure = false;
+let mockSavedHostPresent = true;
+let mockLogoutRequests = 0;
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -193,15 +195,32 @@ try {
       });
       return;
     }
+    if (url.pathname === '/api/logout' && method === 'POST') {
+      mockLogoutRequests += 1;
+      await route.fulfill({
+        status: 502,
+        contentType: 'application/json',
+        body: JSON.stringify({error: 'Victim did not confirm logout. Villain has kept the saved pairing and local credential; the host-side approval status is unknown until it can be checked again.'})
+      });
+      return;
+    }
+    if (url.pathname === '/api/local/forget' && method === 'POST') {
+      const requestBody = request.postDataJSON();
+      assert.equal(requestBody.id, 'test-host');
+      mockSavedHostPresent = false;
+      mockPaired = false;
+      await json({ok: true});
+      return;
+    }
     if (url.pathname === '/api/local/scan' && method === 'POST') {
       await json({
         hosts: [],
-        savedHosts: [{
+        savedHosts: mockSavedHostPresent ? [{
           id: 'test-host', name: 'Test host', address: '127.0.0.1',
           version: '0.2.0-dev', httpsPort: 47823,
           tlsName: 'test-host.local', tlsFingerprint: 'test-fingerprint',
           paired: true
-        }],
+        }] : [],
         error: mockDiscoveryFailure ? 'Simulated discovery service unavailable.' : ''
       });
       return;
@@ -480,6 +499,14 @@ try {
     /host is running and both devices can reach each other/i);
   assert.equal(await page.locator('#logoutButton').isHidden(), false,
     'an offline host must not silently erase the controller session or hide its logout action');
+  await page.locator('#logoutButton').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Victim did not confirm logout')
+  );
+  assert.equal(mockLogoutRequests, 1, 'offline logout should make one remote revocation attempt');
+  assert.equal(mockPaired, true, 'an unconfirmed logout must retain the local paired session');
+  assert.equal(await page.locator('#statusPill').textContent().then(s => s.includes('Host offline')), true,
+    'failed logout must leave the host visibly offline rather than pretend it was revoked');
   await page.locator('#retryControllerConnection').click();
   await page.waitForFunction(() =>
     document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Host is unreachable' &&
@@ -553,6 +580,19 @@ try {
   );
   assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
     /Saved device · not discovered/i);
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /does not revoke this controller on the Victim host/i);
+    dialog.accept();
+  });
+  await discoveryPage.locator('[data-controller-forget="test-host"]').click();
+  await discoveryPage.waitForFunction(() => mockSavedHostPresent === false);
+  await discoveryPage.waitForFunction(() =>
+    !document.querySelector('#controllerHostList')?.textContent.includes('Test host')
+  );
+  assert.equal(mockLogoutRequests, 1,
+    'Forgetting an offline saved host must not be reported as a remote logout or revocation');
+  assert.equal(await discoveryPage.locator('#controllerScan').isDisabled(), false);
   await discoveryPage.close();
 
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
