@@ -507,10 +507,26 @@ try {
   mockConnection.lastAttemptAt = new Date().toISOString();
   mockConnection.lastSuccessAt = new Date().toISOString();
   await page.locator('#retryControllerConnection').click();
-  await page.waitForFunction(() =>
-    document.querySelector('#statusPill')?.textContent.includes('Host connected') &&
-    document.querySelector('#controllerConnectionNotice')?.hidden === true
-  );
+  try {
+    await page.waitForFunction(() =>
+      document.querySelector('#statusPill')?.textContent.includes('Host connected') &&
+      document.querySelector('#controllerConnectionNotice')?.hidden === true,
+      null, {timeout: 10000}
+    );
+  } catch (error) {
+    const uiState = await page.evaluate(() => ({
+      appShellHidden: document.querySelector('#appShell')?.hidden,
+      activeView: document.querySelector('.view.active')?.id,
+      statusText: document.querySelector('#statusPill')?.textContent,
+      statusClasses: document.querySelector('#statusPill')?.className,
+      noticeHidden: document.querySelector('#controllerConnectionNotice')?.hidden,
+      noticeTitle: document.querySelector('#controllerConnectionNoticeTitle')?.textContent,
+      noticeText: document.querySelector('#controllerConnectionNoticeText')?.textContent,
+      retryDisabled: document.querySelector('#retryControllerConnection')?.disabled
+    }));
+    throw new Error('Villain did not render the recovered host state. Mock connection=' +
+      JSON.stringify(mockConnection) + ' UI=' + JSON.stringify(uiState) + ' ' + error.message);
+  }
   assert.equal(mockPaired, true, 'recovery must retain the original paired session');
 
   // Discovery failure must not erase the saved-host list. A saved but
