@@ -784,6 +784,13 @@ async function main() {
   assert.equal(await mouseButton.isDisabled(), true,
     'disabling the mouse trigger should disable its button selector again');
 
+  // The fixture intentionally changed trigger controls without saving; accept
+  // the new discard prompt before moving to the next settings section.
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.accept();
+  });
   await page.locator('.nav-item[data-view="schedule"]').click();
   const scheduleAccuracyNote = page.locator('#scheduleAccuracyNote');
   await scheduleAccuracyNote.waitFor({ state: 'visible' });
