@@ -437,7 +437,9 @@ func (a *Application) Logout(ctx context.Context)error{
 	paired:=a.selectedPaired
 	a.mu.Unlock()
 	if client==nil||!paired{return errors.New("no paired host is selected")}
-	if err:=client.Logout(ctx);err!=nil{return err}
+	if err:=client.Logout(ctx);err!=nil {
+		return fmt.Errorf("Victim did not confirm logout. Villain has kept the saved pairing and local credential; the host-side approval status is unknown until it can be checked again. Forget only removes the credential from this computer and does not revoke approval on Victim: %w", err)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.vault.Remove(ad.ID)
