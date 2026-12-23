@@ -305,6 +305,42 @@ func TestForgetHostCanRemoveAnOfflineSelectedHostLocallyOnly(t *testing.T) {
 	}
 }
 
+func TestCancelPairingDuringHostOutageIsReportedAsLocalOnly(t *testing.T) {
+	const id = "0123456789abcdef01234567"
+	client := &HostClient{
+		advertisement: discovery.Advertisement{
+			Name: "Office PC", TLSName: "fartclock-test.local", HTTPSPort: 47823,
+		},
+		fingerprint: strings.Repeat("a", 64),
+		token: strings.Repeat("b", 64),
+		httpClient: &http.Client{Transport: heartbeatTestRoundTripper(func(request *http.Request) (*http.Response, error) {
+			if request.Method != http.MethodPost || request.URL.Path != "/api/pair/cancel" {
+				t.Errorf("unexpected pairing cancellation request: %s %s", request.Method, request.URL.Path)
+			}
+			return nil, errors.New("simulated unreachable Victim")
+		})},
+	}
+	app := &Application{
+		vault: NewVault(),
+		selected: client,
+		selectedAd: discovery.Advertisement{ID: id},
+		pairing: &PairingProgress{
+			Session: PairingSession{RequestID: "pending-request"},
+			ExpiresAt: time.Now().Add(time.Minute),
+		},
+	}
+	if hostNotified := app.CancelPairing(context.Background()); hostNotified {
+		t.Fatal("pairing cancellation claimed that the unreachable host was notified")
+	}
+	if app.pairing != nil {
+		t.Fatal("local pending pairing request was not cleared after cancellation")
+	}
+	status := app.Status()
+	if status["selectedHost"] == nil {
+		t.Fatal("cancelling the pending request unexpectedly discarded the selected host")
+	}
+}
+
 func TestHeartbeatWakeRunsImmediateCheckAfterHostSelection(t *testing.T) {
 	attempted := make(chan struct{}, 1)
 	client := &HostClient{
