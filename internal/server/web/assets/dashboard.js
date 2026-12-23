@@ -99,8 +99,35 @@
     }
     return data;
   }
+  function hasUnsavedSettings(section) {
+    if (!state?.settings || !['triggers','schedule','effects','updates'].includes(section)) return false;
+    try {
+      const draft = collectSettings(section);
+      const saved = state.settings;
+      const keys = {
+        triggers: ['keyboardEnabled','keyboardKey','mouseEnabled','mouseButton','eventTriggers','triggerScope','allowedApps','excludedApps','applicationTriggerApps','applicationTriggerExcludedApps'],
+        schedule: ['hourlyEnabled','intervalMilliseconds','randomInterval','intervalMinMilliseconds','intervalMaxMilliseconds','maxPerHour','cooldownSeconds','quietHoursEnabled','quietStart','quietEnd'],
+        effects: ['tintEnabled','tintColour','tintOpacity','tintFadeInMs','tintFadeOutMs','tintMonitor','volumeProtection'],
+        updates: ['updateMode','updateChannel','updateChannelExplicit']
+      }[section];
+      if (section === 'updates' && draft.updateChannel === saved.updateChannel) {
+        draft.updateChannelExplicit = saved.updateChannelExplicit;
+      }
+      return keys.some(key => JSON.stringify(draft[key]) !== JSON.stringify(saved[key]));
+    } catch {
+      // Invalid/incomplete input is still an unsaved draft and must not be
+      // silently discarded by ordinary navigation.
+      return true;
+    }
+  }
+
   function switchView(name) {
     if (!views.includes(name)) return;
+    const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
+    if (currentView && currentView !== name && hasUnsavedSettings(currentView)) {
+      if (!window.confirm('You have unsaved changes in this section. Leave and discard them?')) return false;
+      render();
+    }
     document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === `view-${name}`));
     document.querySelectorAll('.nav-item').forEach(el => {
       const active = el.dataset.view === name;
@@ -833,6 +860,12 @@
     try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; render(); toast('Settings saved on this computer.'); }
     catch(error){toast('Settings were not saved. Your edits remain in the form so you can retry, or refresh to discard them. '+error.message,true);}
   }
+  window.addEventListener('beforeunload', event => {
+    const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
+    if (!currentView || !hasUnsavedSettings(currentView)) return;
+    event.preventDefault();
+    event.returnValue = '';
+  });
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
   $('refreshBtn').addEventListener('click',refresh);
