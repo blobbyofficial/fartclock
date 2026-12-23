@@ -1,9 +1,9 @@
 {
-  "version": "0.0.0",
+  "version": "0.1.0-alpha.2",
   "channel": "preview",
-  "published": false,
-  "installerUrl": "",
-  "sha256": "",
-  "notes": "No preview release has been published.",
-  "publishedAt": ""
+  "published": true,
+  "installerUrl": "https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.2/FartClock-Setup.exe",
+  "sha256": "29729070b6aa7ef09ae8f3e6c7d56ddbd9d34d6564a420aede1fe88b91f8c862",
+  "notes": "FartClock 0.1.0-alpha.2. See the GitHub release notes for details.",
+  "publishedAt": "2026-12-23T08:47:00.000Z"
 }
