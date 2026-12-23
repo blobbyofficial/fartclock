@@ -205,6 +205,20 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 
 ---
 
+## Implementation batch — 23 December 2026 (unsaved-settings navigation protection)
+
+- [x] Track actual user edits in Victim and Villain settings sections (Triggers, Schedule, Screen & audio, Updates) rather than inferring dirty state from default/normalised form values.
+- [x] Before switching away from an edited section, ask whether to discard the draft. Cancelling keeps the user on the same page with the draft intact; confirming discard rerenders from the last saved settings and continues navigation.
+- [x] Warn before closing or refreshing a browser page with an unsaved settings draft.
+- [x] Clear the dirty marker only after a successful save or an explicit discard. A failed save retains the draft and the earlier retry behaviour remains in place.
+- [x] Add browser coverage in both Victim and Villain for cancel-and-stay, accept-and-discard, and restoring the last saved setting on re-entry.
+- [x] Sync the canonical Victim dashboard JavaScript to its embedded executable copy.
+- [x] Linux CI [51305837667](https://github.com/blobbyofficial/fartclock/actions/runs/51305837667) and Windows package CI [51305837795](https://github.com/blobbyofficial/fartclock/actions/runs/51305837795) passed on source head `d8250e782a69e6a4dc808a338dfafbe08d5a6968`. Linux includes all browser suites, Go tests, static analysis, race detector and Windows cross-build checks; Windows includes native builds, installer lifecycle, upgrade/uninstall, data preservation and package/checksum validation.
+
+> The broader requirement to test every control, validation message and all page states remains open. This batch specifically covers settings draft loss and save recovery; it is not a claim that every field's validation behaviour has been exhausted.
+
+---
+
 ## 0. Product definition and boundaries
 
 ### Product split
