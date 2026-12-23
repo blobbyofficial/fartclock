@@ -538,7 +538,16 @@
     const result=status.result || {};
     pendingUpdate=!!result.available;
     $('installUpdate').disabled=!pendingUpdate;
-    $('updateStatus').textContent=result.available?`Version ${result.latest} is available. ${result.notes||''}`:`You're up to date (${result.current||state?.version||''}).`;
+    const channelName = result.channel === 'preview' ? 'Preview' : 'Stable';
+    if (!result.feedPublished) {
+      $('updateStatus').textContent = result.channel === 'preview'
+        ? `No Preview releases have been published yet. Installed version: ${result.current||state?.version||''}.`
+        : `No Stable releases have been published yet. This alpha build needs the Preview channel to receive alpha updates. Installed version: ${result.current||state?.version||''}.`;
+    } else {
+      $('updateStatus').textContent = result.available
+        ? `Version ${result.latest} is available on the ${channelName} channel. ${result.notes||''}`
+        : `You're up to date (${result.current||state?.version||''}) on the ${channelName} channel.`;
+    }
   }
   function showPairingGate(message='Pair this browser with the FartClock host to continue.') {
     $('appShell').hidden = true;
@@ -817,7 +826,7 @@
     if(section==='triggers') { s.keyboardEnabled=$('keyboardEnabled').checked; s.keyboardKey=$('keyboardKey').value.trim()||'F8'; s.mouseEnabled=$('mouseEnabled').checked; s.mouseButton=$('mouseButton').value; s.eventTriggers={...(s.eventTriggers||{}),windowsStartup:{...(s.eventTriggers?.windowsStartup||{}),enabled:$('startupTriggerEnabled').checked},manualLaunch:{...(s.eventTriggers?.manualLaunch||{}),enabled:$('startupTriggerOnManualLaunch').checked},userSignIn:{...(s.eventTriggers?.userSignIn||{}),enabled:$('userSignInTriggerEnabled').checked},sessionLock:{...(s.eventTriggers?.sessionLock||{}),enabled:$('sessionLockTriggerEnabled').checked},sessionUnlock:{...(s.eventTriggers?.sessionUnlock||{}),enabled:$('sessionUnlockTriggerEnabled').checked},sessionEnding:{...(s.eventTriggers?.sessionEnding||{}),enabled:$('sessionEndingTriggerEnabled').checked},idle:{...(s.eventTriggers?.idle||{}),enabled:$('idleTriggerEnabled').checked,thresholdSeconds:Number($('idleAfterSeconds').value)},activityResumed:{...(s.eventTriggers?.activityResumed||{}),enabled:$('activityResumedTriggerEnabled').checked},applicationStart:{...(s.eventTriggers?.applicationStart||{}),enabled:$('applicationStartTriggerEnabled').checked},applicationExit:{...(s.eventTriggers?.applicationExit||{}),enabled:$('applicationExitTriggerEnabled').checked}}; s.applicationTriggerApps=$('applicationTriggerApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.applicationTriggerExcludedApps=$('applicationTriggerExcludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); document.querySelectorAll('[data-trigger-override]').forEach(row => { const id=row.dataset.triggerOverride; const trigger={...(s.eventTriggers[id]||{})}; trigger.sound=row.querySelector('[data-trigger-sound]').value; trigger.cooldownSeconds=Number(row.querySelector('[data-trigger-cooldown]').value); s.eventTriggers[id]=trigger; }); s.triggerScope=$('triggerScope').value; s.allowedApps=$('allowedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); s.excludedApps=$('excludedApps').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean); }
     if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
     if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
-    if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }
+    if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; s.updateChannelExplicit=true; }
     return s;
   }
   async function saveSettings(section) {
