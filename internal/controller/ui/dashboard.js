@@ -575,7 +575,16 @@
     const result=status.result || {};
     pendingUpdate=!!result.available;
     $('installUpdate').disabled=!pendingUpdate;
-    $('updateStatus').textContent=result.available?`Version ${result.latest} is available. ${result.notes||''}`:`You're up to date (${result.current||state?.version||''}).`;
+    const channelName = result.channel === 'preview' ? 'Preview' : 'Stable';
+    if (!result.feedPublished) {
+      $('updateStatus').textContent = result.channel === 'preview'
+        ? `No Preview releases have been published yet. Connected Victim version: ${result.current||state?.version||''}.`
+        : `No Stable releases have been published yet. This preview host should use the Preview channel. Connected Victim version: ${result.current||state?.version||''}.`;
+    } else {
+      $('updateStatus').textContent = result.available
+        ? `Victim version ${result.latest} is available on the ${channelName} channel. ${result.notes||''}`
+        : `Connected Victim is up to date (${result.current||state?.version||''}) on the ${channelName} channel.`;
+    }
   }
   function showControllerGate(message) {
     stopControllerStatusRefresh();
@@ -1014,7 +1023,7 @@
     }
     if(section==='schedule') { s.hourlyEnabled=$('hourlyEnabled').checked; s.intervalMilliseconds=readDuration('intervalValue','intervalUnit'); s.randomInterval=$('randomInterval').checked; s.intervalMinMilliseconds=readDuration('intervalMinValue','intervalMinUnit'); s.intervalMaxMilliseconds=readDuration('intervalMaxValue','intervalMaxUnit'); s.maxPerHour=Number($('maxPerHour').value); s.cooldownSeconds=Number($('cooldownSeconds').value); s.quietHoursEnabled=$('quietHoursEnabled').checked; s.quietStart=$('quietStart').value; s.quietEnd=$('quietEnd').value; }
     if(section==='effects') { s.tintEnabled=$('tintEnabled').checked; s.tintColour=$('tintColour').value; s.tintOpacity=Number($('tintOpacity').value); s.tintFadeInMs=Number($('tintFadeIn').value); s.tintFadeOutMs=Number($('tintFadeOut').value); s.tintMonitor=$('tintMonitor').value; s.volumeProtection=$('volumeProtection').checked; }
-    if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; }
+    if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; s.updateChannelExplicit=true; }
     return s;
   }
   async function saveSettings(section) {
