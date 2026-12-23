@@ -620,7 +620,7 @@ try {
     document.querySelector('#toast')?.textContent.includes('Simulated remote settings save failure.')
   );
   assert.equal(await tintEnabled.isChecked(), true,
-    'failed remote save should retain the user's edited effect setting in the form');
+    "failed remote save should retain the user's edited effect setting in the form");
   assert.equal(settings.tintEnabled, false,
     'failed remote save must not mutate the Victim host saved settings');
   assert.equal(await page.locator('#saveEffects').isDisabled(), false,
