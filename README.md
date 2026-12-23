@@ -10,7 +10,7 @@ Victim and Villain target currently serviced Windows 11 x64 releases. See [Syste
 
 ## FartClock Villain distribution
 
-Villain will remain a **portable ZIP** for its initial standalone release; it does not have a separate installer or automatic updater. The package includes its own `README.txt` with installation, shortcut, manual update and removal instructions. See [the portable package guide](docs/VILLAIN-PORTABLE-README.txt). Optional Villain start-at-sign-in is off by default and can be enabled separately from the Victim setting; disable it before removing or moving the portable folder. The controller's saved hosts and protected vault remain in the current user's application-data folder when the program ZIP is replaced or removed.
+Villain will remain a **portable ZIP** for its initial standalone release; it does not have a separate installer or automatic updater. The package includes its own `README.txt` with installation, shortcut, manual update and removal instructions. See [the portable package guide](docs/VILLAIN-PORTABLE-README.txt). Optional Villain start-at-sign-in is off by default and can be enabled separately from the Victim setting; disable it before removing or moving the portable folder. The controller's saved hosts and protected vault remain in the current user's application-data folder when the program ZIP is replaced or removed. The Updates page inside Villain manages the connected Victim host, not Villain itself.
 
 ## First alpha scope
 
