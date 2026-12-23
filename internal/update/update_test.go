@@ -168,8 +168,12 @@ func TestCheckManifestValidatesPublishedUpdate(t *testing.T) {
 		SHA256:       strings.Repeat("a", 64), Notes: "Improved updater tests",
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.Header.Get("User-Agent") != "FartClock-Updater/1.0" {
-			t.Errorf("unexpected manifest request: method=%s user-agent=%q", r.Method, r.Header.Get("User-Agent"))
+		if r.Method != http.MethodGet || r.Header.Get("User-Agent") != "FartClock-Updater/1.0" ||
+			r.Header.Get("Accept") != "application/json" ||
+			r.Header.Get("Cache-Control") != "no-cache" ||
+			r.Header.Get("Pragma") != "no-cache" {
+			t.Errorf("unexpected manifest request: method=%s user-agent=%q accept=%q cache-control=%q pragma=%q",
+				r.Method, r.Header.Get("User-Agent"), r.Header.Get("Accept"), r.Header.Get("Cache-Control"), r.Header.Get("Pragma"))
 		}
 		_ = json.NewEncoder(w).Encode(payload)
 	}))
@@ -179,8 +183,32 @@ func TestCheckManifestValidatesPublishedUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.Available || result.Latest != payload.Version || result.Manifest.SHA256 != payload.SHA256 {
+	if !result.Available || result.Latest != payload.Version || result.Manifest.SHA256 != payload.SHA256 ||
+		result.Channel != "preview" || !result.FeedPublished {
 		t.Fatalf("unexpected update result: %+v", result)
+	}
+}
+
+func TestCheckManifestReportsUnpublishedFeedInsteadOfTreatingItAsCurrentRelease(t *testing.T) {
+	payload := Manifest{
+		Version: "0.0.0", Channel: "stable", Published: false,
+		Notes: "No stable release has been published.",
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cache-Control") != "no-cache" {
+			t.Errorf("update feed request is cacheable: Cache-Control=%q", r.Header.Get("Cache-Control"))
+		}
+		_ = json.NewEncoder(w).Encode(payload)
+	}))
+	defer server.Close()
+
+	result, err := checkManifest(context.Background(), "0.1.0-alpha.2", "stable", server.URL, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Available || result.FeedPublished || result.Channel != "stable" ||
+		result.Current != "0.1.0-alpha.2" || result.Manifest.Published {
+		t.Fatalf("unpublished feed was reported as a published current release: %+v", result)
 	}
 }
 
