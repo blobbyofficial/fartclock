@@ -262,6 +262,16 @@ try {
   assert.match(scopeCopy, /Pairing approval and trusted-device management stay on Victim/i);
   assert.equal(await page.locator('#installedVersionLabel').innerText(), 'HOST VERSION',
     'Villain updates must identify the remote host version rather than its own executable version');
+  assert.match(await page.locator('#view-updates').innerText(),
+    /These controls check and install updates for the selected FartClock Victim computer/i);
+  assert.match(await page.locator('#view-updates').innerText(),
+    /They do not update FartClock Villain on this computer/i);
+  assert.match(await page.locator('#villainSelfUpdateNote').innerText(),
+    /Download the latest FartClock-Villain\.zip.*verify its SHA-256 checksum.*exit Villain.*replace the files in the same/i);
+  assert.match(await page.locator('#villainSelfUpdateNote').innerText(),
+    /saved hosts, protected credentials and local logs are stored separately/i);
+  assert.equal(await page.locator('#villainReleasesLink').getAttribute('href'),
+    'https://github.com/blobbyofficial/fartclock/releases');
   assert.equal(await page.locator('#installedVersion').innerText(), 'Host v0.2.0-dev');
   const startupNavigation = page.locator('#startupNav');
   await startupNavigation.waitFor({state: 'visible'});
