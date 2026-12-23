@@ -25,6 +25,42 @@ func TestDefaultsValidateAndRoundTrip(t *testing.T) {
 	}
 }
 
+func TestApplyBuildUpdateChannelDefault(t *testing.T) {
+	tests := []struct {
+		name             string
+		initial          string
+		explicit         bool
+		previewBuild     bool
+		want             string
+		wantExplicit     bool
+		wantChanged      bool
+	}{
+		{"fresh alpha install follows preview feed", "stable", false, true, "preview", false, true},
+		{"fresh stable install follows stable feed", "stable", false, false, "stable", false, false},
+		{"legacy implicit stable migrates on alpha", "stable", false, true, "preview", false, true},
+		{"legacy preview choice remains selected", "preview", false, true, "preview", true, true},
+		{"explicit stable choice is preserved on alpha", "stable", true, true, "stable", true, false},
+		{"explicit preview choice is preserved on stable", "preview", true, false, "preview", true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			settings := Defaults()
+			settings.UpdateChannel = tt.initial
+			settings.UpdateChannelExplicit = tt.explicit
+			changed := settings.ApplyBuildUpdateChannelDefault(tt.previewBuild)
+			if settings.UpdateChannel != tt.want {
+				t.Fatalf("channel=%q, want %q", settings.UpdateChannel, tt.want)
+			}
+			if settings.UpdateChannelExplicit != tt.wantExplicit {
+				t.Fatalf("explicit=%v, want %v", settings.UpdateChannelExplicit, tt.wantExplicit)
+			}
+			if changed != tt.wantChanged {
+				t.Fatalf("changed=%v, want %v", changed, tt.wantChanged)
+			}
+		})
+	}
+}
+
 func TestRejectsPathTraversalSound(t *testing.T) {
 	s := Defaults()
 	s.CurrentSound = "..\\startup.exe"
