@@ -97,6 +97,9 @@ func run() error {
 		log.Print(warning)
 		startupWarnings = append(startupWarnings, warning)
 	}
+	if settings.ApplyBuildUpdateChannelDefault(strings.Contains(version, "-")) {
+		log.Printf("defaulted update channel to %s for build %s", settings.UpdateChannel, version)
+	}
 	settings.HTTPPort = config.DefaultHTTPPort
 	if err := config.Save(settingsPath, settings); err != nil {
 		return err
