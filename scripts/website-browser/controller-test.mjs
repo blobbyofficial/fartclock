@@ -12,6 +12,15 @@ const uiDirectory = path.join(repositoryDirectory, 'internal', 'controller', 'ui
 const staticFailures = [];
 const apiRequests = [];
 let villainStartupEnabled = false;
+let mockPaired = true;
+let mockConnection = {
+  connected: true,
+  remoteControlDisabled: false,
+  heartbeatFailures: 0,
+  lastAttemptAt: new Date().toISOString(),
+  lastSuccessAt: new Date().toISOString()
+};
+let mockDiscoveryFailure = false;
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -175,12 +184,25 @@ try {
     }
     if (url.pathname === '/api/local/status') {
       await json({
-        selectedHost: {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823},
+        selectedHost: mockPaired
+          ? {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823}
+          : null,
         villainVersion: '0.4.2-test',
-        paired: true,
-        connectionState: 'connected',
-        lastAttemptAt: new Date().toISOString(),
-        lastSuccessAt: new Date().toISOString()
+        paired: mockPaired,
+        connection: {...mockConnection}
+      });
+      return;
+    }
+    if (url.pathname === '/api/local/scan' && method === 'POST') {
+      await json({
+        hosts: [],
+        savedHosts: [{
+          id: 'test-host', name: 'Test host', address: '127.0.0.1',
+          version: '0.2.0-dev', httpsPort: 47823,
+          tlsName: 'test-host.local', tlsFingerprint: 'test-fingerprint',
+          paired: true
+        }],
+        error: mockDiscoveryFailure ? 'Simulated discovery service unavailable.' : ''
       });
       return;
     }
@@ -205,6 +227,16 @@ try {
       return;
     }
     if (url.pathname === '/api/local/heartbeat' && method === 'POST') {
+      if (!mockConnection.connected || mockConnection.remoteControlDisabled) {
+        await route.fulfill({
+          status: 502,
+          contentType: 'application/json',
+          body: JSON.stringify({error: mockConnection.remoteControlDisabled
+            ? 'The host owner has disabled remote control.'
+            : 'The paired host could not be reached.'})
+        });
+        return;
+      }
       await json({ok: true});
       return;
     }
@@ -418,6 +450,80 @@ try {
         target.view + ' navigation target is only ' + target.height + 'px high in ' + viewport.label);
     }
   }
+
+  // Prolonged host outage: keep the saved pairing and give the user a
+  // clear offline state plus an explicit retry action.
+  mockConnection = {
+    connected: false, remoteControlDisabled: false, heartbeatFailures: 4,
+    lastAttemptAt: new Date().toISOString(), lastSuccessAt: new Date(Date.now() - 90000).toISOString()
+  };
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerConnectionNotice')?.hidden === false &&
+    document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Host is unreachable',
+    null, {timeout: 20000}
+  );
+  assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
+    /host is running and both devices can reach each other/i);
+  assert.equal(await page.locator('#logoutButton').isHidden(), false,
+    'an offline host must not silently erase the controller session or hide its logout action');
+  await page.locator('#retryControllerConnection').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Host is unreachable' &&
+    document.querySelector('#retryControllerConnection')?.disabled === false
+  );
+
+  // A host-side 403 is a policy state, not a network outage. Pairing is kept
+  // and the UI explains that the host owner must re-enable remote control.
+  mockConnection.remoteControlDisabled = true;
+  await page.locator('#retryControllerConnection').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerConnectionNoticeTitle')?.textContent === 'Remote control is disabled on the host' &&
+    document.querySelector('#retryControllerConnection')?.disabled === false
+  );
+  assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
+    /host owner has turned remote control off/i);
+  assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
+    /saved pairing remains on this computer/i);
+
+  // Re-enabling remote access restores the existing pairing without requiring
+  // another pairing flow or discarding saved-host data.
+  mockConnection.connected = true;
+  mockConnection.remoteControlDisabled = false;
+  mockConnection.heartbeatFailures = 0;
+  mockConnection.lastAttemptAt = new Date().toISOString();
+  mockConnection.lastSuccessAt = new Date().toISOString();
+  await page.locator('#retryControllerConnection').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#statusPill')?.textContent.includes('Host connected') &&
+    document.querySelector('#controllerConnectionNotice')?.hidden === true
+  );
+  assert.equal(mockPaired, true, 'recovery must retain the original paired session');
+
+  // Discovery failure must not erase the saved-host list. A saved but
+  // undiscovered secure host remains visible and can be retried later.
+  mockPaired = false;
+  mockDiscoveryFailure = true;
+  const discoveryPage = await context.newPage();
+  discoveryPage.on('pageerror', error => staticFailures.push('discovery pageerror: ' + error.message));
+  await discoveryPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  await discoveryPage.waitForFunction(() =>
+    document.querySelector('#controllerStatus')?.textContent.includes('Simulated discovery service unavailable.')
+  );
+  assert.equal(await discoveryPage.locator('#controllerGate').isHidden(), false,
+    'an unpaired controller should remain on its host-selection gate when discovery fails');
+  assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
+    /Saved device · not discovered/i);
+  assert.equal(await discoveryPage.locator('[data-controller-select="test-host"]').isDisabled(), false,
+    'saved secure host must remain selectable after a failed discovery scan');
+  assert.equal(await discoveryPage.locator('#controllerScan').isDisabled(), false,
+    'discovery scan control must recover after a failed scan');
+  await discoveryPage.locator('#controllerScan').click();
+  await discoveryPage.waitForFunction(() =>
+    document.querySelector('#controllerStatus')?.textContent.includes('Simulated discovery service unavailable.')
+  );
+  assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
+    /Saved device · not discovered/i);
+  await discoveryPage.close();
 
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');
