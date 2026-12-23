@@ -1611,7 +1611,7 @@ async function main() {
   assert.equal(expectedSettingsSaveResponses, 1);
   assert.ok(expectedSettingsSaveConsoleErrors <= 1);
   assert.equal(await keyboardEnabled.isChecked(), true,
-    'failed save should retain the user's edited trigger value in the form');
+    "failed save should retain the user's edited trigger value in the form");
   assert.equal(settings.keyboardEnabled, false,
     'failed save must not mutate the persisted host settings');
   assert.equal(await page.locator('#saveTriggers').isDisabled(), false,
