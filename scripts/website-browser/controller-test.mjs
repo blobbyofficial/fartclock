@@ -678,6 +678,7 @@ try {
   const intervalUnit = page.locator('#intervalUnit');
   const originalIntervalValue = await intervalValue.inputValue();
   const originalIntervalUnit = await intervalUnit.inputValue();
+  const savedIntervalBeforeInvalid = settings.intervalMilliseconds;
   const settingsWritesBeforeInvalidDuration = apiRequests.filter(item =>
     item.path === '/api/settings' && item.method === 'POST'
   ).length;
@@ -691,13 +692,13 @@ try {
     'invalid schedule input must not be sent to the Victim host');
   assert.equal(await intervalValue.inputValue(), '0',
     'invalid remote duration draft must remain visible for correction');
-  assert.equal(settings.intervalMilliseconds, 3600000,
+  assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
     'invalid remote duration input must not change the Victim settings');
 
   await intervalValue.fill(originalIntervalValue);
   await intervalUnit.selectOption(originalIntervalUnit);
   await page.locator('#saveSchedule').click();
-  await page.waitForFunction(() => settings.intervalMilliseconds === 3600000);
+  await page.waitForFunction(value => settings.intervalMilliseconds === value, savedIntervalBeforeInvalid);
 
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');
