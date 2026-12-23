@@ -193,6 +193,18 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 
 ---
 
+## Implementation batch — 23 December 2026 (settings-save failure recovery)
+
+- [x] Make failed settings saves explicit in both Victim and Villain. The UI now explains that the server did not confirm the save, keeps the edited form values available for retry, and tells the user that refreshing discards the draft.
+- [x] Add a Victim Chromium regression that simulates a 500 response for trigger settings, asserts the persisted host settings remain unchanged while the edited checkbox stays checked, verifies the Save button recovers, retries successfully and restores the fixture.
+- [x] Add the equivalent Villain Chromium regression for remote Screen & audio settings, proving a failed host save does not mutate the host's saved settings and that the same draft can be retried.
+- [x] Keep canonical Victim dashboard script and embedded executable copy byte-for-byte identical; the Windows asset gate caught and corrected one missed sync before the passing run.
+- [x] Linux CI [51303172956](https://github.com/blobbyofficial/fartclock/actions/runs/51303172956) and Windows package CI [51303172970](https://github.com/blobbyofficial/fartclock/actions/runs/51303172970) passed on PR source head `19850a8d8e8a2fb746103dd904384fd5ef8d5e8a`. Linux included the website and both dashboard Chromium suites, Go tests, static analysis, race detector, Windows x64 cross-build/icon verification and Windows-target static analysis. Windows included asset parity, Go tests/vet, native builds, installer lifecycle, upgrade/uninstall, data-preservation and package/checksum verification.
+
+> The broader checklist item “Verify every page has loading, empty, success, warning, disabled and error states” remains open. These tests close the specific settings-save failure/retry path but do not claim full state coverage for every form and page.
+
+---
+
 ## 0. Product definition and boundaries
 
 ### Product split
