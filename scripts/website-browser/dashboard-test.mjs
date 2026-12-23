@@ -280,6 +280,9 @@ async function main() {
         rejectNextSettingsSave = false;
         status = 500;
         payload = {error: 'Simulated settings save failure.'};
+      } else if ((body.settings?.intervalMinMilliseconds ?? 0) > (body.settings?.intervalMaxMilliseconds ?? Number.MAX_SAFE_INTEGER)) {
+        status = 400;
+        payload = {error: 'random interval must be between 1 millisecond and the maximum supported timer duration, with maximum greater than or equal to minimum'};
       } else {
         Object.assign(settings, body.settings || {});
         state.settings = settings;
@@ -1698,6 +1701,59 @@ async function main() {
   await restoredScheduleResponse;
   assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
     'correcting the duration should restore the prior saved interval');
+
+  const randomIntervalToggle = page.locator('#randomInterval');
+  const minValue = page.locator('#intervalMinValue');
+  const minUnit = page.locator('#intervalMinUnit');
+  const maxValue = page.locator('#intervalMaxValue');
+  const maxUnit = page.locator('#intervalMaxUnit');
+  const savedRandomInterval = settings.randomInterval;
+  const savedMin = settings.intervalMinMilliseconds;
+  const savedMax = settings.intervalMaxMilliseconds;
+  const originalMinValue = await minValue.inputValue();
+  const originalMinUnit = await minUnit.inputValue();
+  const originalMaxValue = await maxValue.inputValue();
+  const originalMaxUnit = await maxUnit.inputValue();
+  await randomIntervalToggle.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await minUnit.selectOption('ms');
+  await maxUnit.selectOption('ms');
+  await minValue.fill('2');
+  await maxValue.fill('1');
+  const writesBeforeInvalidRange = settingsWriteRequests;
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('maximum greater than or equal to minimum')
+  );
+  assert.equal(settingsWriteRequests, writesBeforeInvalidRange + 1,
+    'reversed random interval bounds should reach server-side settings validation');
+  assert.equal(settings.intervalMinMilliseconds, savedMin,
+    'rejected random minimum must not change persisted settings');
+  assert.equal(settings.intervalMaxMilliseconds, savedMax,
+    'rejected random maximum must not change persisted settings');
+  assert.equal(await minValue.inputValue(), '2');
+  assert.equal(await maxValue.inputValue(), '1',
+    'reversed bounds should remain visible so the user can correct them');
+
+  await randomIntervalToggle.evaluate((input, value) => {
+    input.checked = value;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }, savedRandomInterval);
+  await minValue.fill(originalMinValue);
+  await minUnit.selectOption(originalMinUnit);
+  await maxValue.fill(originalMaxValue);
+  await maxUnit.selectOption(originalMaxUnit);
+  const restoredRandomResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
+  await page.locator('#saveSchedule').click();
+  await restoredRandomResponse;
+  assert.equal(settings.intervalMinMilliseconds, savedMin);
+  assert.equal(settings.intervalMaxMilliseconds, savedMax);
+  assert.equal(settings.randomInterval, savedRandomInterval);
+
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
