@@ -119,6 +119,10 @@ const state = {
 
 let playRequests = 0;
 let settingsWriteRequests = 0;
+let rejectNextSettingsSave = false;
+let expectingSettingsSaveFailure = false;
+let expectedSettingsSaveResponses = 0;
+let expectedSettingsSaveConsoleErrors = 0;
 let startupEnabled = false;
 let diagnosticsExportRequests = 0;
 let holdInitialConnect = true;
@@ -201,6 +205,10 @@ async function main() {
       expectedInvalidSoundConsoleErrors += 1;
       return;
     }
+    if (expectingSettingsSaveFailure && text.includes('status of 500 (Internal Server Error)')) {
+      expectedSettingsSaveConsoleErrors += 1;
+      return;
+    }
     if ((expectingActivityClearFailure || expectingSoundDeleteFailure) &&
         text.includes('status of 500 (Internal Server Error)')) {
       if (expectingActivityClearFailure) expectedActivityClearConsoleErrors += 1;
@@ -228,6 +236,11 @@ async function main() {
     if (expectingInvalidSoundUpload && response.status() === 400 &&
         url.pathname === '/api/sounds' && response.request().method() === 'POST') {
       expectedInvalidSoundResponses += 1;
+      return;
+    }
+    if (expectingSettingsSaveFailure && response.status() === 500 &&
+        url.pathname === '/api/settings' && response.request().method() === 'POST') {
+      expectedSettingsSaveResponses += 1;
       return;
     }
     if (expectingActivityClearFailure && response.status() === 500 &&
@@ -260,7 +273,19 @@ async function main() {
     let status = 200;
     let payload;
 
-    if (method === 'GET' && pathname === '/api/state') {
+    if (method === 'POST' && pathname === '/api/settings') {
+      const body = request.postDataJSON();
+      settingsWriteRequests += 1;
+      if (rejectNextSettingsSave) {
+        rejectNextSettingsSave = false;
+        status = 500;
+        payload = {error: 'Simulated settings save failure.'};
+      } else {
+        Object.assign(settings, body.settings || {});
+        state.settings = settings;
+        payload = {settings};
+      }
+    } else if (method === 'GET' && pathname === '/api/state') {
       payload = state;
     } else if (method === 'GET' && pathname === '/api/connect') {
       if (holdInitialConnect) {
@@ -1567,6 +1592,41 @@ async function main() {
     'unclassified sessions must not show a remote logout action');
   await unclassifiedPage.close();
 
+  // A failed settings write must keep the editable draft visible and
+  // permit a later retry without changing the persisted host settings.
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  const keyboardEnabled = page.locator('#keyboardEnabled');
+  await keyboardEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  rejectNextSettingsSave = true;
+  expectingSettingsSaveFailure = true;
+  await page.locator('#saveTriggers').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Settings were not saved') &&
+    document.querySelector('#toast')?.textContent.includes('Simulated settings save failure.')
+  );
+  expectingSettingsSaveFailure = false;
+  assert.equal(expectedSettingsSaveResponses, 1);
+  assert.ok(expectedSettingsSaveConsoleErrors <= 1);
+  assert.equal(await keyboardEnabled.isChecked(), true,
+    'failed save should retain the user's edited trigger value in the form');
+  assert.equal(settings.keyboardEnabled, false,
+    'failed save must not mutate the persisted host settings');
+  assert.equal(await page.locator('#saveTriggers').isDisabled(), false,
+    'save must remain available for retry after a server failure');
+
+  await page.locator('#saveTriggers').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent.includes('Settings saved on this computer.'));
+  assert.equal(settings.keyboardEnabled, true,
+    'a successful retry should persist the retained trigger draft');
+  await keyboardEnabled.evaluate(input => {
+    input.checked = false;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await page.locator('#saveTriggers').click();
+  await page.waitForFunction(() => settings.keyboardEnabled === false);
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
