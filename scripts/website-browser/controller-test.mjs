@@ -161,7 +161,7 @@ try {
   const context = await browser.newContext({isMobile:true,hasTouch:true});
   const page = await context.newPage();
   page.on('pageerror', error => { staticFailures.push({pageError: error.message}); });
-  await page.route('**/api/**', async route => {
+  await context.route('**/api/**', async route => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
