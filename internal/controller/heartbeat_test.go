@@ -209,6 +209,102 @@ func TestHeartbeatMarksTransportOutageWithoutDiscardingPairingAndRecovers(t *tes
 	}
 }
 
+func TestLogoutFailureKeepsSavedPairingAndExplainsUnknownHostApproval(t *testing.T) {
+	const id = "0123456789abcdef01234567"
+	host := SavedHost{
+		ID: id, Name: "Office PC", Address: "192.168.1.20",
+		HTTPSPort: 47823, TLSName: discovery.HostnameForID(id),
+		Fingerprint: strings.Repeat("a", 64), Token: strings.Repeat("b", 64),
+	}
+	vault := NewVault()
+	if err := vault.Upsert(host); err != nil {
+		t.Fatal(err)
+	}
+	client := &HostClient{
+		advertisement: discovery.Advertisement{Name: host.Name, TLSName: host.TLSName, HTTPSPort: host.HTTPSPort},
+		fingerprint: host.Fingerprint,
+		token: host.Token,
+		httpClient: &http.Client{Transport: heartbeatTestRoundTripper(func(request *http.Request) (*http.Response, error) {
+			if request.Method != http.MethodPost || request.URL.Path != "/api/logout" {
+				t.Errorf("unexpected logout request: %s %s", request.Method, request.URL.Path)
+			}
+			return nil, errors.New("simulated unreachable Victim")
+		})},
+	}
+	app := &Application{
+		vaultPath: t.TempDir() + "/vault.bin",
+		vault: vault,
+		selected: client,
+		selectedAd: discovery.Advertisement{ID: id},
+		selectedPaired: true,
+	}
+	if err := app.Logout(context.Background()); err == nil {
+		t.Fatal("logout unexpectedly succeeded while Victim was unreachable")
+	} else {
+		for _, expected := range []string{
+			"Victim did not confirm logout",
+			"kept the saved pairing and local credential",
+			"host-side approval status is unknown",
+			"does not revoke approval on Victim",
+		} {
+			if !strings.Contains(err.Error(), expected) {
+				t.Errorf("logout failure does not explain %q: %v", expected, err)
+			}
+		}
+	}
+	if saved, ok := app.vault.Find(id); !ok || saved != host {
+		t.Fatalf("failed remote logout did not retain the local pairing: %#v, %v", saved, ok)
+	}
+	status := app.Status()
+	if status["paired"] != true || status["selectedHost"] == nil {
+		t.Fatalf("failed remote logout unexpectedly discarded the selected pairing: %#v", status)
+	}
+}
+
+func TestForgetHostCanRemoveAnOfflineSelectedHostLocallyOnly(t *testing.T) {
+	const id = "0123456789abcdef01234567"
+	host := SavedHost{
+		ID: id, Name: "Office PC", Address: "192.168.1.20",
+		HTTPSPort: 47823, TLSName: discovery.HostnameForID(id),
+		Fingerprint: strings.Repeat("a", 64), Token: strings.Repeat("b", 64),
+	}
+	vault := NewVault()
+	if err := vault.Upsert(host); err != nil {
+		t.Fatal(err)
+	}
+	var networkRequests atomic.Int32
+	client := &HostClient{
+		advertisement: discovery.Advertisement{Name: host.Name, TLSName: host.TLSName, HTTPSPort: host.HTTPSPort},
+		fingerprint: host.Fingerprint,
+		token: host.Token,
+		httpClient: &http.Client{Transport: heartbeatTestRoundTripper(func(request *http.Request) (*http.Response, error) {
+			networkRequests.Add(1)
+			return nil, errors.New("simulated unreachable Victim")
+		})},
+	}
+	app := &Application{
+		vaultPath: "unused",
+		vault: vault,
+		selected: client,
+		selectedAd: discovery.Advertisement{ID: id},
+		selectedPaired: true,
+		persistVault: func(_ string, _ *Vault) error { return nil },
+	}
+	if err := app.ForgetHost(id); err != nil {
+		t.Fatalf("forget an offline selected host locally: %v", err)
+	}
+	if _, ok := app.vault.Find(id); ok {
+		t.Fatal("forgotten offline host credential remains in the local vault")
+	}
+	if networkRequests.Load() != 0 {
+		t.Fatalf("local Forget unexpectedly contacted Victim %d time(s)", networkRequests.Load())
+	}
+	status := app.Status()
+	if status["paired"] != false || status["selectedHost"] != nil {
+		t.Fatalf("forgetting the selected offline host did not clear local selection: %#v", status)
+	}
+}
+
 func TestHeartbeatWakeRunsImmediateCheckAfterHostSelection(t *testing.T) {
 	attempted := make(chan struct{}, 1)
 	client := &HostClient{
