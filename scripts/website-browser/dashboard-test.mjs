@@ -1632,6 +1632,34 @@ async function main() {
   await restoreTriggerResponse;
   assert.equal(settings.keyboardEnabled, false,
     'the browser fixture should restore the original trigger setting after the retry test');
+
+  // Navigation must not silently throw away a dirty settings form.
+  await keyboardEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.dismiss();
+  });
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  assert.equal(await page.locator('#view-triggers').evaluate(el => el.classList.contains('active')), true,
+    'cancelling the discard prompt must keep the user on the edited section');
+  assert.equal(await keyboardEnabled.isChecked(), true,
+    'cancelling navigation must retain the unsaved form draft');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  await page.waitForFunction(() => document.querySelector('#view-schedule')?.classList.contains('active'));
+  assert.equal(settings.keyboardEnabled, false,
+    'discarding a draft must not change the persisted host setting');
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  assert.equal(await keyboardEnabled.isChecked(), false,
+    'confirmed discard must restore the last saved trigger setting');
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
