@@ -123,6 +123,9 @@ let rejectNextSettingsSave = false;
 let expectingSettingsSaveFailure = false;
 let expectedSettingsSaveResponses = 0;
 let expectedSettingsSaveConsoleErrors = 0;
+let expectingSettingsValidationFailure = false;
+let expectedSettingsValidationResponses = 0;
+let expectedSettingsValidationConsoleErrors = 0;
 let startupEnabled = false;
 let diagnosticsExportRequests = 0;
 let holdInitialConnect = true;
@@ -209,6 +212,10 @@ async function main() {
       expectedSettingsSaveConsoleErrors += 1;
       return;
     }
+    if (expectingSettingsValidationFailure && text.includes('status of 400 (Bad Request)')) {
+      expectedSettingsValidationConsoleErrors += 1;
+      return;
+    }
     if ((expectingActivityClearFailure || expectingSoundDeleteFailure) &&
         text.includes('status of 500 (Internal Server Error)')) {
       if (expectingActivityClearFailure) expectedActivityClearConsoleErrors += 1;
@@ -241,6 +248,11 @@ async function main() {
     if (expectingSettingsSaveFailure && response.status() === 500 &&
         url.pathname === '/api/settings' && response.request().method() === 'POST') {
       expectedSettingsSaveResponses += 1;
+      return;
+    }
+    if (expectingSettingsValidationFailure && response.status() === 400 &&
+        url.pathname === '/api/settings' && response.request().method() === 'POST') {
+      expectedSettingsValidationResponses += 1;
       return;
     }
     if (expectingActivityClearFailure && response.status() === 500 &&
@@ -1722,10 +1734,16 @@ async function main() {
   await minValue.fill('2');
   await maxValue.fill('1');
   const writesBeforeInvalidRange = settingsWriteRequests;
+  expectingSettingsValidationFailure = true;
   await page.locator('#saveSchedule').click();
   await page.waitForFunction(() =>
     document.querySelector('#toast')?.textContent.includes('maximum greater than or equal to minimum')
   );
+  expectingSettingsValidationFailure = false;
+  assert.equal(expectedSettingsValidationResponses, 1,
+    'reversed interval bounds should produce exactly one expected validation response');
+  assert.ok(expectedSettingsValidationConsoleErrors <= 1,
+    'the expected validation response should not mask unrelated console errors');
   assert.equal(settingsWriteRequests, writesBeforeInvalidRange + 1,
     'reversed random interval bounds should reach server-side settings validation');
   assert.equal(settings.intervalMinMilliseconds, savedMin,
