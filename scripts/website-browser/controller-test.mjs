@@ -580,7 +580,7 @@ try {
   );
   assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
     /Saved device · not discovered/i);
-  page.once('dialog', dialog => {
+  discoveryPage.once('dialog', dialog => {
     assert.equal(dialog.type(), 'confirm');
     assert.match(dialog.message(), /does not revoke this controller on the Victim host/i);
     dialog.accept();
