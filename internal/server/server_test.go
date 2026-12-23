@@ -1919,8 +1919,11 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		t.Fatal("dashboard does not wait for server-confirmed local or authenticated remote session classification")
 	}
 	if !strings.Contains(string(js), "const requestedView = new URLSearchParams(location.search).get('view')") ||
-		!strings.Contains(string(js), "switchView(isHostBrowser && requestedView === 'devices' ? 'devices' : 'overview')") {
-		t.Fatal("dashboard must open Overview by default and allow the host-only Devices view only through its explicit local route")
+		!strings.Contains(string(js), "switchView('overview')") ||
+		!strings.Contains(string(js), "refresh().then(() => {") ||
+		!strings.Contains(string(js), "if (sessionModeVerified && isHostBrowser && requestedView === 'devices')") ||
+		!strings.Contains(string(js), "switchView('devices')") {
+		t.Fatal("dashboard must open Overview first and apply the host-only Devices route only after server-confirmed local session classification")
 	}
 	if strings.Contains(string(js), "function isLoopbackHostname(hostname)") ||
 		strings.Contains(string(js), "let isHostBrowser = isLoopbackHostname(") {
