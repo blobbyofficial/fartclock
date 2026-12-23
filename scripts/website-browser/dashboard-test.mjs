@@ -1691,8 +1691,13 @@ async function main() {
 
   await intervalValue.fill(originalIntervalValue);
   await intervalUnit.selectOption(originalIntervalUnit);
+  const restoredScheduleResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
   await page.locator('#saveSchedule').click();
-  await page.waitForFunction(value => settings.intervalMilliseconds === value, savedIntervalBeforeInvalid);
+  await restoredScheduleResponse;
+  assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
+    'correcting the duration should restore the prior saved interval');
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
