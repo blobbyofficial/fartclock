@@ -671,6 +671,34 @@ try {
   assert.equal(await tintEnabled.isChecked(), false,
     'confirmed discard must restore the last host-saved effect setting');
 
+  // Remote schedule validation must reject invalid timer durations before
+  // sending them to the Victim host and keep the editable value visible.
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  const intervalValue = page.locator('#intervalValue');
+  const intervalUnit = page.locator('#intervalUnit');
+  const originalIntervalValue = await intervalValue.inputValue();
+  const originalIntervalUnit = await intervalUnit.inputValue();
+  const settingsWritesBeforeInvalidDuration = apiRequests.filter(item =>
+    item.path === '/api/settings' && item.method === 'POST'
+  ).length;
+  await intervalValue.fill('0');
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Enter a valid interval of at least 1 millisecond.')
+  );
+  assert.equal(apiRequests.filter(item => item.path === '/api/settings' && item.method === 'POST').length,
+    settingsWritesBeforeInvalidDuration,
+    'invalid schedule input must not be sent to the Victim host');
+  assert.equal(await intervalValue.inputValue(), '0',
+    'invalid remote duration draft must remain visible for correction');
+  assert.equal(settings.intervalMilliseconds, 3600000,
+    'invalid remote duration input must not change the Victim settings');
+
+  await intervalValue.fill(originalIntervalValue);
+  await intervalUnit.selectOption(originalIntervalUnit);
+  await page.locator('#saveSchedule').click();
+  await page.waitForFunction(() => settings.intervalMilliseconds === 3600000);
+
   assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
     'Villain must not call Victim host-local management APIs');
   assert.deepEqual(staticFailures, [], 'Villain dashboard must load without browser errors or missing assets');
