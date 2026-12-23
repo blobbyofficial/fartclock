@@ -1675,6 +1675,7 @@ async function main() {
   const intervalUnit = page.locator('#intervalUnit');
   const originalIntervalValue = await intervalValue.inputValue();
   const originalIntervalUnit = await intervalUnit.inputValue();
+  const savedIntervalBeforeInvalid = settings.intervalMilliseconds;
   const writesBeforeInvalidDuration = settingsWriteRequests;
   await intervalValue.fill('0');
   await page.locator('#saveSchedule').click();
@@ -1685,13 +1686,13 @@ async function main() {
     'an invalid interval should be rejected before posting settings');
   assert.equal(await intervalValue.inputValue(), '0',
     'the invalid draft should remain visible so the user can correct it');
-  assert.equal(settings.intervalMilliseconds, 3600000,
+  assert.equal(settings.intervalMilliseconds, savedIntervalBeforeInvalid,
     'invalid duration input must not mutate the persisted settings');
 
   await intervalValue.fill(originalIntervalValue);
   await intervalUnit.selectOption(originalIntervalUnit);
   await page.locator('#saveSchedule').click();
-  await page.waitForFunction(() => settings.intervalMilliseconds === 3600000);
+  await page.waitForFunction(value => settings.intervalMilliseconds === value, savedIntervalBeforeInvalid);
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
