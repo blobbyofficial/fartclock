@@ -1028,7 +1028,7 @@
   }
   async function saveSettings(section) {
     try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; render(); toast('Settings saved on this computer.'); }
-    catch(error){toast(error.message,true);}
+    catch(error){toast('Settings were not saved. Your edits remain in the form so you can retry, or refresh to discard them. '+error.message,true);}
   }
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
