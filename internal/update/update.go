@@ -41,12 +41,14 @@ type Manifest struct {
 }
 
 type Result struct {
-	Available bool     `json:"available"`
-	Current   string   `json:"current"`
-	Latest    string   `json:"latest,omitempty"`
-	Notes     string   `json:"notes,omitempty"`
-	Error     string   `json:"error,omitempty"`
-	Manifest  Manifest `json:"manifest,omitempty"`
+	Available     bool     `json:"available"`
+	Current       string   `json:"current"`
+	Latest        string   `json:"latest,omitempty"`
+	Channel       string   `json:"channel"`
+	FeedPublished bool     `json:"feedPublished"`
+	Notes         string   `json:"notes,omitempty"`
+	Error         string   `json:"error,omitempty"`
+	Manifest      Manifest `json:"manifest,omitempty"`
 }
 
 var manifestHTTPClient = &http.Client{
@@ -108,6 +110,9 @@ func checkManifest(ctx context.Context, current, channel, feedURL string, client
 		return Result{}, err
 	}
 	req.Header.Set("User-Agent", "FartClock-Updater/1.0")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Cache-Control", "no-cache")
+	req.Header.Set("Pragma", "no-cache")
 	resp, err := client.Do(req)
 	if err != nil {
 		return Result{}, fmt.Errorf("contact update feed: %w", err)
@@ -139,13 +144,13 @@ func checkManifest(ctx context.Context, current, channel, feedURL string, client
 		return Result{}, errors.New("update manifest channel does not match the requested channel")
 	}
 	if !m.Published {
-		return Result{Current: current, Latest: current, Manifest: m}, nil
+		return Result{Current: current, Latest: current, Channel: channel, FeedPublished: false, Manifest: m}, nil
 	}
 	if !versionMatchesChannel(m.Version, channel) ||
 		!trustedInstallerURLForVersion(m.InstallerURL, m.Version) || !validSHA256(m.SHA256) {
 		return Result{}, errors.New("update manifest version does not match its channel or is missing a trusted HTTPS installer URL or SHA-256 digest")
 	}
-	return Result{Available: compareVersion(m.Version, current) > 0, Current: current, Latest: m.Version, Notes: m.Notes, Manifest: m}, nil
+	return Result{Available: compareVersion(m.Version, current) > 0, Current: current, Latest: m.Version, Channel: channel, FeedPublished: true, Notes: m.Notes, Manifest: m}, nil
 }
 
 // CleanupStaleDownloads removes only old regular installer files created by
