@@ -514,7 +514,16 @@
     const result=status.result || {};
     pendingUpdate=!!result.available;
     $('installUpdate').disabled=!pendingUpdate;
-    $('updateStatus').textContent=result.available?`Version ${result.latest} is available. ${result.notes||''}`:`You're up to date (${result.current||state?.version||''}).`;
+    const channelName = result.channel === 'preview' ? 'Preview' : 'Stable';
+    if (!result.feedPublished) {
+      $('updateStatus').textContent = result.channel === 'preview'
+        ? `No Preview releases have been published yet. Installed version: ${result.current||state?.version||''}.`
+        : `No Stable releases have been published yet. This alpha build needs the Preview channel to receive alpha updates. Installed version: ${result.current||state?.version||''}.`;
+    } else {
+      $('updateStatus').textContent = result.available
+        ? `Version ${result.latest} is available on the ${channelName} channel. ${result.notes||''}`
+        : `You're up to date (${result.current||state?.version||''}) on the ${channelName} channel.`;
+    }
   }
   function showPairingGate(message='Pair this browser with the FartClock host to continue.') {
     $('appShell').hidden = true;
