@@ -2115,6 +2115,9 @@ func TestChangingUpdateChannelClearsManualCheckCooldown(t *testing.T) {
 	if updated.Code != http.StatusOK {
 		t.Fatalf("changing update channel returned %d: %s", updated.Code, updated.Body.String())
 	}
+	if !api.manager.Settings().UpdateChannelExplicit {
+		t.Fatal("changing the update channel did not persist the explicit user-choice marker")
+	}
 	api.mu.Lock()
 	cooldownCleared := api.lastUpdateCheckAt.IsZero()
 	api.mu.Unlock()
