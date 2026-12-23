@@ -330,6 +330,13 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	current := s.manager.Settings()
+	// A channel change submitted from the Update preferences is an explicit
+	// user choice. Other settings saves must preserve the existing marker.
+	if current.UpdateChannel != req.Settings.UpdateChannel {
+		req.Settings.UpdateChannelExplicit = true
+	} else {
+		req.Settings.UpdateChannelExplicit = current.UpdateChannelExplicit || req.Settings.UpdateChannelExplicit
+	}
 	// Fixed runtime ports and startup behaviour are not remotely configurable.
 	req.Settings.HTTPPort = current.HTTPPort
 	if err := s.manager.UpdateSettings(req.Settings); err != nil {
