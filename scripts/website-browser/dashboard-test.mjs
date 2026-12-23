@@ -1625,8 +1625,13 @@ async function main() {
     input.checked = false;
     input.dispatchEvent(new Event('change', {bubbles: true}));
   });
+  const restoreTriggerResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.status() === 200
+  );
   await page.locator('#saveTriggers').click();
-  await page.waitForFunction(() => settings.keyboardEnabled === false);
+  await restoreTriggerResponse;
+  assert.equal(settings.keyboardEnabled, false,
+    'the browser fixture should restore the original trigger setting after the retry test');
   assert.equal(diagnostics.length, 0, 'dashboard browser test produced errors: ' + diagnostics.join(' | '));
 
   console.log('PASS: playback success/failure, duplicate clicks, 292-year schedule, far-future date and 320px long-text layout.');
