@@ -5,6 +5,7 @@ import (
 	"context"
 	"embed"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,6 +63,7 @@ type Server struct {
 	soundDir        string
 	version         string
 	hostname        string
+	deviceName      string
 	checkUpdate     UpdateCheck
 	installUpdate   UpdateInstaller
 	mu              sync.Mutex
@@ -70,20 +72,47 @@ type Server struct {
 	updateStatus    UpdateStatus
 	checkID         uint64
 	lastUpdateCheckAt time.Time
-	settingsChanged func(config.Settings)
-	auth            *controllerAuth
+	settingsChanged   func(config.Settings)
+	startupEnabled    func() (bool, error)
+	setStartupEnabled func(bool) error
+	httpsPort         int
+	tlsAvailable      bool
+	tlsFingerprint    string
+	auth              *controllerAuth
 }
 
 type UpdateStatus struct {
 	Checked    bool          `json:"checked"`
 	Checking   bool          `json:"checking"`
 	Installing bool          `json:"installing"`
+	Launched   bool          `json:"launched"`
 	Result     update.Result `json:"result,omitempty"`
 	Error      string        `json:"error,omitempty"`
 }
 
 func New(manager *core.Manager, soundDir, version string, install UpdateInstaller) *Server {
-	return &Server{manager: manager, soundDir: soundDir, version: version, hostname: config.MDNSHostname, checkUpdate: update.Check, installUpdate: install, auth: newControllerAuth(filepath.Join(filepath.Dir(soundDir), "controllers.json"))}
+	return &Server{manager: manager, soundDir: soundDir, version: version, hostname: config.MDNSHostname, deviceName: "FartClock host", checkUpdate: update.Check, installUpdate: install, auth: newControllerAuth(filepath.Join(filepath.Dir(soundDir), "controllers.json"))}
+}
+
+// SetDeviceName records the local computer name for the dashboard. It is
+// descriptive metadata only; the installation hostname remains the network identity.
+func (s *Server) SetDeviceName(name string) {
+	name = strings.TrimSpace(strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return ' '
+		}
+		return r
+	}, name))
+	runes := []rune(name)
+	if len(runes) > 64 {
+		name = string(runes[:64])
+	}
+	if name == "" {
+		return
+	}
+	s.mu.Lock()
+	s.deviceName = name
+	s.mu.Unlock()
 }
 
 func (s *Server) SetHostname(hostname string) {
@@ -94,31 +123,101 @@ func (s *Server) SetHostname(hostname string) {
 	}
 }
 
+// SetTLSIdentity records the already-bound remote HTTPS listener identity. It
+// must only be called after the listener has successfully bound; until then
+// host-side remote control remains unavailable.
+func (s *Server) SetTLSIdentity(port int, fingerprint string) error {
+	if port < 1024 || port > 65535 || len(fingerprint) != 64 {
+		return errors.New("invalid remote HTTPS listener identity")
+	}
+	if _, err := hex.DecodeString(fingerprint); err != nil {
+		return errors.New("TLS certificate fingerprint must be a SHA-256 hex digest")
+	}
+	s.mu.Lock()
+	s.httpsPort = port
+	s.tlsFingerprint = strings.ToUpper(fingerprint)
+	s.tlsAvailable = true
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Server) TLSIdentity() (bool, int, string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.tlsAvailable, s.httpsPort, s.tlsFingerprint
+}
+
+func (s *Server) ClearTLSIdentity() {
+	s.mu.Lock()
+	s.tlsAvailable = false
+	s.httpsPort = 0
+	s.tlsFingerprint = ""
+	s.mu.Unlock()
+	// A stopped HTTPS listener cannot have live authenticated controller
+	// sessions. Clear the process-local heartbeat state so a later listener
+	// restart never inherits a stale Connected indicator.
+	if s.auth != nil {
+		s.auth.mu.Lock()
+		s.auth.heartbeats = make(map[string]time.Time)
+		s.auth.mu.Unlock()
+	}
+}
+
 func (s *Server) SetSettingsChanged(fn func(config.Settings)) { s.settingsChanged = fn }
+
+// SetStartupControl injects the local Windows startup preference operations.
+// Its handler is registered under /api/host/ and receives the same host-only
+// authorization checks as device management.
+func (s *Server) SetStartupControl(get func() (bool, error), set func(bool) error) {
+	s.startupEnabled = get
+	s.setStartupEnabled = set
+}
+
+type apiHandlerRegistration struct {
+	pattern string
+	handler http.HandlerFunc
+}
+
+// apiHandlerRegistrations is the concrete Victim API handler registry. Its
+// route patterns are checked against internal/apicapability so a newly added
+// API handler cannot be exposed remotely without an explicit policy decision.
+func (s *Server) apiHandlerRegistrations() []apiHandlerRegistration {
+	return []apiHandlerRegistration{
+		{"/api/state", s.state},
+		{"/api/heartbeat", s.heartbeat},
+		{"/api/settings", s.settings},
+		{"/api/command", s.command},
+		{"/api/sounds", s.sounds},
+		{"/api/sounds/", s.soundItem},
+		{"/api/update/check", s.updateCheck},
+		{"/api/update/status", s.updateStatusHandler},
+		{"/api/update/install", s.updateInstall},
+		{"/api/connect", s.connect},
+		{"/api/pair/request", s.pairRequest},
+		{"/api/pair/complete", s.pairComplete},
+		{"/api/pair/cancel", s.pairCancel},
+		{"/api/logout", s.logout},
+		{"/api/host/devices", s.hostDevices},
+		{"/api/host/devices/rename", s.hostRenameController},
+		{"/api/host/diagnostics", s.diagnostics},
+		{"/api/host/activity/clear", s.hostClearActivity},
+		{"/api/host/startup", s.startup},
+		{"/api/host/remote-control", s.hostRemoteControl},
+		{"/api/host/pairings/approve", s.hostApprovePairing},
+		{"/api/host/pairings/deny", s.hostDenyPairing},
+		{"/api/host/devices/revoke", s.hostRevokeController},
+		{"/api/host/devices/revoke-all", s.hostRevokeAll},
+		{"/api/host/reset", s.hostResetTrustStore},
+	}
+}
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.dashboard)
 	mux.HandleFunc("/assets/", s.staticAsset)
-	mux.HandleFunc("/api/state", s.state)
-	mux.HandleFunc("/api/settings", s.settings)
-	mux.HandleFunc("/api/command", s.command)
-	mux.HandleFunc("/api/sounds", s.sounds)
-	mux.HandleFunc("/api/sounds/", s.soundItem)
-	mux.HandleFunc("/api/update/check", s.updateCheck)
-	mux.HandleFunc("/api/update/status", s.updateStatusHandler)
-	mux.HandleFunc("/api/update/install", s.updateInstall)
-	mux.HandleFunc("/api/connect", s.connect)
-	mux.HandleFunc("/api/pair/request", s.pairRequest)
-	mux.HandleFunc("/api/pair/complete", s.pairComplete)
-	mux.HandleFunc("/api/logout", s.logout)
-	mux.HandleFunc("/api/host/devices", s.hostDevices)
-	mux.HandleFunc("/api/host/remote-control", s.hostRemoteControl)
-	mux.HandleFunc("/api/host/pairings/approve", s.hostApprovePairing)
-	mux.HandleFunc("/api/host/pairings/deny", s.hostDenyPairing)
-	mux.HandleFunc("/api/host/devices/revoke", s.hostRevokeController)
-	mux.HandleFunc("/api/host/devices/revoke-all", s.hostRevokeAll)
-	mux.HandleFunc("/api/host/reset", s.hostResetTrustStore)
+	for _, route := range s.apiHandlerRegistrations() {
+		mux.HandleFunc(route.pattern, route.handler)
+	}
 	return securityHeaders(s.localOnly(s.authenticationRequired(mux)))
 }
 
@@ -170,12 +269,40 @@ func (s *Server) staticAsset(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.Copy(w, bytes.NewReader(data))
 }
 
+func (s *Server) hostClearActivity(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	if r.Body != nil && r.ContentLength > 0 {
+		writeError(w, http.StatusBadRequest, "activity clear does not accept a request body")
+		return
+	}
+	s.manager.ClearEvents()
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
 func (s *Server) state(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		methodNotAllowed(w)
 		return
 	}
 	writeJSON(w, http.StatusOK, s.manager.State())
+}
+
+// heartbeat is reached only after authenticationRequired validates the
+// controller's credential over the dedicated HTTPS listener.
+func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w)
+		return
+	}
+	identity, ok := authenticatedControllerFromContext(r.Context())
+	if !ok || identity.ID == "" || !s.auth.recordHeartbeat(identity.ID, time.Now().UTC()) {
+		writeError(w, http.StatusUnauthorized, "controller session is no longer authorised")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "connected": true})
 }
 
 type settingsRequest struct {
@@ -203,6 +330,13 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	current := s.manager.Settings()
+	// A channel change submitted from the Update preferences is an explicit
+	// user choice. Other settings saves must preserve the existing marker.
+	if current.UpdateChannel != req.Settings.UpdateChannel {
+		req.Settings.UpdateChannelExplicit = true
+	} else {
+		req.Settings.UpdateChannelExplicit = current.UpdateChannelExplicit || req.Settings.UpdateChannelExplicit
+	}
 	// Fixed runtime ports and startup behaviour are not remotely configurable.
 	req.Settings.HTTPPort = current.HTTPPort
 	if err := s.manager.UpdateSettings(req.Settings); err != nil {
@@ -223,6 +357,44 @@ func (s *Server) settings(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"ok": true, "settings": s.manager.Settings()})
 }
 
+type startupPreferenceRequest struct {
+	Enabled *bool `json:"enabled"`
+}
+
+func (s *Server) startup(w http.ResponseWriter, r *http.Request) {
+	if s.startupEnabled == nil || s.setStartupEnabled == nil {
+		writeError(w, http.StatusServiceUnavailable, "Windows startup controls are unavailable in this build")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		enabled, err := s.startupEnabled()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not read the Windows startup preference")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]bool{"enabled": enabled})
+	case http.MethodPost:
+		var req startupPreferenceRequest
+		if err := decodeJSON(w, r, &req, 4<<10); err != nil || req.Enabled == nil {
+			writeError(w, http.StatusBadRequest, "enabled must be true or false")
+			return
+		}
+		if err := s.setStartupEnabled(*req.Enabled); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not save the Windows startup preference")
+			return
+		}
+		enabled, err := s.startupEnabled()
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "startup preference was changed but could not be verified")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "enabled": enabled})
+	default:
+		methodNotAllowed(w)
+	}
+}
+
 type commandRequest struct {
 	Action  string `json:"action"`
 	Minutes int    `json:"minutes"`
@@ -240,9 +412,18 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
+	attribution := core.PlaybackAttribution{
+		Source: "dashboard",
+		Trigger: "Dashboard play",
+	}
+	if controller, ok := authenticatedControllerFromContext(r.Context()); ok {
+		attribution.Source = "remote"
+		attribution.Trigger = "Remote play"
+		attribution.ControllerName = controller.Name
+	}
 	switch req.Action {
 	case "play":
-		err = s.manager.Play("dashboard")
+		err = s.manager.PlayWithAttribution(attribution)
 	case "enable":
 		err = s.manager.SetEnabled(true)
 	case "disable":
@@ -258,7 +439,11 @@ func (s *Server) command(w http.ResponseWriter, r *http.Request) {
 	case "selectSound":
 		err = s.manager.SetCurrentSound(req.Name)
 	case "previewSound":
-		err = s.manager.PreviewSound(req.Name)
+		attribution.Trigger = "Sound preview"
+		if attribution.Source == "remote" {
+			attribution.Trigger = "Remote sound preview"
+		}
+		err = s.manager.PreviewSoundWithAttribution(req.Name, attribution)
 	default:
 		err = errors.New("unknown action")
 	}
@@ -281,6 +466,34 @@ func (s *Server) sounds(w http.ResponseWriter, r *http.Request) {
 }
 
 var safeName = regexp.MustCompile(`[^a-zA-Z0-9._-]+`)
+
+func sanitiseSoundBase(filename string) string {
+	originalName := filepath.Base(filename)
+	base := strings.TrimSuffix(originalName, filepath.Ext(originalName))
+	base = safeName.ReplaceAllString(base, "_")
+	base = strings.Trim(base, "._-")
+	if base == "" {
+		base = "custom-sound"
+	}
+	// Keep filenames short enough for Windows filesystems and error messages.
+	// safeName leaves ASCII only, so this byte limit is also a character limit.
+	if len(base) > 96 {
+		base = base[:96]
+	}
+
+	// Windows reserves device names even when an extension is present. Prefix
+	// them so uploads such as CON.wav and AUX.wav remain usable on the host.
+	upper := strings.ToUpper(base)
+	reserved := upper == "CON" || upper == "PRN" || upper == "AUX" || upper == "NUL"
+	if len(upper) == 4 && (strings.HasPrefix(upper, "COM") || strings.HasPrefix(upper, "LPT")) {
+		last := upper[3]
+		reserved = reserved || (last >= '1' && last <= '9')
+	}
+	if reserved {
+		base = "sound-" + base
+	}
+	return base
+}
 
 func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
 	s.uploadMu.Lock()
@@ -308,17 +521,7 @@ func (s *Server) uploadSound(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 413, "each sound must be 10 MB or smaller")
 		return
 	}
-	originalName := filepath.Base(header.Filename)
-	base := strings.TrimSuffix(originalName, filepath.Ext(originalName))
-	base = safeName.ReplaceAllString(base, "_")
-	base = strings.Trim(base, "._-")
-	if base == "" {
-		base = "custom-sound"
-	}
-	// Keep filenames short enough for Windows filesystems and error messages.
-	if len(base) > 96 {
-		base = base[:96]
-	}
+	base := sanitiseSoundBase(header.Filename)
 	name := base + ".wav"
 	data, err := io.ReadAll(io.LimitReader(file, maxSoundBytes+1))
 	if err != nil {
@@ -515,24 +718,36 @@ func (s *Server) connect(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Lock()
 	hostname := s.hostname
+	deviceName := s.deviceName
 	s.mu.Unlock()
+	hostSession := s.isHostLocalRequest(r)
 	if hostname == "" {
 		hostname = config.MDNSHostname
 	}
-	// A remote browser may have connected through Finder using the validated
-	// numeric LAN address because mDNS is unavailable on its network. Keep that
-	// working host in the returned URL. The local host dashboard instead gets
-	// the stable installation hostname to share with other devices.
-	if !s.isHostLocalRequest(r) {
+	settings := s.manager.Settings()
+	scheme := "http"
+	port := settings.HTTPPort
+	if r.TLS != nil {
+		available, httpsPort, _ := s.TLSIdentity()
+		if !available {
+			writeError(w, http.StatusServiceUnavailable, "remote HTTPS listener is unavailable")
+			return
+		}
+		scheme = "https"
+		port = httpsPort
 		if requestHost, _, err := net.SplitHostPort(r.Host); err == nil && requestHost != "" {
 			hostname = requestHost
 		}
+	} else if !s.isHostLocalRequest(r) {
+		writeError(w, http.StatusForbidden, "remote connections require HTTPS")
+		return
 	}
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	writeJSON(w, 200, map[string]string{"url": fmt.Sprintf("%s://%s:%d", scheme, hostname, s.manager.Settings().HTTPPort), "hostname": hostname})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"url":         fmt.Sprintf("%s://%s:%d", scheme, hostname, port),
+		"hostname":    hostname,
+		"deviceName":  deviceName,
+		"hostSession": hostSession,
+	})
 }
 
 func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
@@ -667,10 +882,21 @@ func (s *Server) updateInstall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, err.Error())
+		writeError(w, http.StatusInternalServerError, updateInstallFailureMessage(err))
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "message": "Verified installer launched. FartClock will close for the upgrade."})
+}
+
+func updateInstallFailureMessage(err error) string {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return "Update download was cancelled. The installer was not launched; your current installation was left unchanged."
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The update download timed out. The installer was not launched; your current installation was left unchanged."
+	default:
+		return "The verified update installer could not be prepared or started. The current installation was left unchanged. Details: " + err.Error()
+	}
 }
 
 // startPendingUpdate serialises all update-install paths, including a dashboard
@@ -695,14 +921,20 @@ func (s *Server) startPendingUpdate(ctx context.Context) (bool, error) {
 		return false, errors.New("automatic installation is not available in this build")
 	}
 	s.updateStatus.Installing = true
+	s.updateStatus.Launched = false
+	s.updateStatus.Error = ""
 	s.mu.Unlock()
 	if err := s.installUpdate(ctx, *manifest); err != nil {
 		s.mu.Lock()
 		s.updateStatus.Installing = false
-		s.updateStatus.Error = err.Error()
+		s.updateStatus.Launched = false
+		s.updateStatus.Error = updateInstallFailureMessage(err)
 		s.mu.Unlock()
 		return true, err
 	}
+	s.mu.Lock()
+	s.updateStatus.Launched = true
+	s.mu.Unlock()
 	return true, nil
 }
 
@@ -711,7 +943,7 @@ func (s *Server) localOnly(next http.Handler) http.Handler {
 		// Validate Host independently of the source IP. A loopback/LAN client
 		// must not be able to reach this handler through an attacker-controlled
 		// DNS-rebinding hostname.
-		if !s.allowedRequestHost(r.Host) {
+		if !s.allowedRequestHost(r.Host, r.TLS != nil) {
 			http.Error(w, "unrecognised FartClock host", http.StatusForbidden)
 			return
 		}
@@ -753,12 +985,21 @@ func (s *Server) localOnly(next http.Handler) http.Handler {
 }
 
 // allowedRequestHost accepts only the installation's advertised mDNS name or
-// an address assigned directly to this computer, always on the configured
-// dashboard port. It deliberately does not accept arbitrary private hostnames
+// an address assigned directly to this computer, on the matching HTTP dashboard
+// or dedicated HTTPS controller port. It deliberately rejects arbitrary hostnames
 // or every address in the local subnet.
-func (s *Server) allowedRequestHost(raw string) bool {
+func (s *Server) allowedRequestHost(raw string, secure bool) bool {
 	host, port, err := net.SplitHostPort(raw)
-	if err != nil || port != strconv.Itoa(s.manager.Settings().HTTPPort) {
+	if err != nil {
+		return false
+	}
+	tlsAvailable, httpsPort, _ := s.TLSIdentity()
+	httpPort := s.manager.Settings().HTTPPort
+	if !secure {
+		if port != strconv.Itoa(httpPort) {
+			return false
+		}
+	} else if !tlsAvailable || port != strconv.Itoa(httpsPort) {
 		return false
 	}
 	host = strings.TrimSuffix(strings.ToLower(strings.Trim(host, "[]")), ".")

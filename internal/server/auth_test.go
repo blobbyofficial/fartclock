@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -11,12 +12,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/blobbyofficial/fartclock/internal/config"
 	"github.com/blobbyofficial/fartclock/internal/core"
+	"github.com/blobbyofficial/fartclock/internal/pairingcode"
 )
 
 func newPairingTestServer(t *testing.T) *Server {
@@ -31,7 +34,11 @@ func newPairingTestServer(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { manager.Close() })
-	return New(manager, sounds, "test", nil)
+	api := New(manager, sounds, "test", nil)
+	if err := api.SetTLSIdentity(config.DefaultHTTPSPort, strings.Repeat("A", 64)); err != nil {
+		t.Fatal(err)
+	}
+	return api
 }
 
 func hostRequest(t *testing.T, api *Server, method, path, body string) *httptest.ResponseRecorder {
@@ -49,10 +56,10 @@ func hostRequest(t *testing.T, api *Server, method, path, body string) *httptest
 
 func hostRequestOverHTTPS(t *testing.T, api *Server, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(method, "https://127.0.0.1:47821"+path, strings.NewReader(body))
+	req := httptest.NewRequest(method, "https://127.0.0.1:"+strconv.Itoa(config.DefaultHTTPSPort)+path, strings.NewReader(body))
 	req.RemoteAddr = "127.0.0.1:45678"
 	if method != http.MethodGet && method != http.MethodHead {
-		req.Header.Set("Origin", "https://127.0.0.1:47821")
+		req.Header.Set("Origin", "https://127.0.0.1:"+strconv.Itoa(config.DefaultHTTPSPort))
 		req.Header.Set("Content-Type", "application/json")
 	}
 	res := httptest.NewRecorder()
@@ -68,11 +75,48 @@ func enableRemoteControlForTest(t *testing.T, api *Server) {
 	}
 }
 
+func testPairingTLSState(t *testing.T) *tls.ConnectionState {
+	t.Helper()
+	states := make(chan tls.ConnectionState, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS == nil {
+			t.Error("test HTTPS server received a request without TLS state")
+			return
+		}
+		states <- *r.TLS
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	response, err := server.Client().Get(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	clientState := response.TLS
+	serverState := <-states
+	if clientState == nil {
+		t.Fatal("test HTTPS client did not expose TLS state")
+	}
+	clientCode, err := pairingcode.FromTLSState(clientState, "0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverCode, err := pairingcode.FromTLSState(&serverState, "0123456789abcdef0123456789abcdef")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if clientCode != serverCode {
+		t.Fatalf("test TLS peer codes differ: client=%q server=%q", clientCode, serverCode)
+	}
+	return &serverState
+}
+
 func requestPairingForTest(t *testing.T, api *Server, remoteIP, name string) string {
 	t.Helper()
 	body, _ := json.Marshal(pairingRequestBody{Name: name})
-	req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47821/api/pair/request", strings.NewReader(string(body)))
+	req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:"+strconv.Itoa(config.DefaultHTTPSPort)+"/api/pair/request", strings.NewReader(string(body)))
 	req.RemoteAddr = remoteIP + ":45678"
+	req.TLS = testPairingTLSState(t)
 	res := httptest.NewRecorder()
 	api.pairRequest(res, req)
 	if res.Code != http.StatusAccepted {
@@ -87,6 +131,41 @@ func requestPairingForTest(t *testing.T, api *Server, remoteIP, name string) str
 	return response.RequestID
 }
 
+func TestPendingPairingPublishesTLSVerificationCodeToHostOnlyView(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Villain desktop")
+
+	api.auth.mu.Lock()
+	pending := api.auth.pending[requestID]
+	if pending == nil {
+		api.auth.mu.Unlock()
+		t.Fatal("pairing request was not retained")
+	}
+	wantCode := pending.VerificationCode
+	api.auth.mu.Unlock()
+	if len(wantCode) != 9 || wantCode[4] != '-' {
+		t.Fatalf("pending verification code has invalid format: %q", wantCode)
+	}
+
+	response := hostRequest(t, api, http.MethodGet, "/api/host/devices", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("host devices request returned %d: %s", response.Code, response.Body.String())
+	}
+	var data struct {
+		Pending []publicPairing `json:"pending"`
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &data); err != nil {
+		t.Fatal(err)
+	}
+	if len(data.Pending) != 1 || data.Pending[0].ID != requestID {
+		t.Fatalf("host pending list does not contain request %q: %#v", requestID, data.Pending)
+	}
+	if data.Pending[0].VerificationCode != wantCode {
+		t.Fatalf("host view code=%q; want %q", data.Pending[0].VerificationCode, wantCode)
+	}
+}
+
 func decidePairingForTest(t *testing.T, api *Server, path, requestID string) *httptest.ResponseRecorder {
 	t.Helper()
 	body, _ := json.Marshal(pairingDecisionBody{RequestID: requestID})
@@ -96,7 +175,7 @@ func decidePairingForTest(t *testing.T, api *Server, path, requestID string) *ht
 func completePairingForTest(t *testing.T, api *Server, requestID string) *httptest.ResponseRecorder {
 	t.Helper()
 	body, _ := json.Marshal(pairingCompletionBody{RequestID: requestID})
-	req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47821/api/pair/complete", strings.NewReader(string(body)))
+	req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:"+strconv.Itoa(config.DefaultHTTPSPort)+"/api/pair/complete", strings.NewReader(string(body)))
 	req.RemoteAddr = "192.0.2.20:45678"
 	res := httptest.NewRecorder()
 	api.pairComplete(res, req)
@@ -133,15 +212,16 @@ func TestDashboardBlocksNonLoopbackHTTPClients(t *testing.T) {
 	}
 }
 
-func TestDashboardAllowsHostHTTPAndRemoteHTTPSRequests(t *testing.T) {
+func TestDashboardRemainsHostOnlyOnHTTPAndHTTPS(t *testing.T) {
 	api := newPairingTestServer(t)
 	tests := []struct {
 		name       string
 		url        string
 		remoteAddr string
+		wantStatus int
 	}{
-		{name: "host loopback", url: "http://127.0.0.1:47821/", remoteAddr: "127.0.0.1:45678"},
-		{name: "trusted future TLS transport", url: "https://fartclock.local:47821/", remoteAddr: "192.0.2.20:45678"},
+		{name: "host loopback HTTP", url: "http://127.0.0.1:47821/", remoteAddr: "127.0.0.1:45678", wantStatus: http.StatusNoContent},
+		{name: "remote HTTPS never serves the host dashboard", url: "https://fartclock.local:47823/", remoteAddr: "192.0.2.20:45678", wantStatus: http.StatusForbidden},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -151,8 +231,8 @@ func TestDashboardAllowsHostHTTPAndRemoteHTTPSRequests(t *testing.T) {
 			api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			})).ServeHTTP(res, req)
-			if res.Code != http.StatusNoContent {
-				t.Fatalf("dashboard request returned %d, wanted 204: %s", res.Code, res.Body.String())
+			if res.Code != test.wantStatus {
+				t.Fatalf("dashboard request returned %d, wanted %d: %s", res.Code, test.wantStatus, res.Body.String())
 			}
 		})
 	}
@@ -255,14 +335,15 @@ func TestRemoteControlDisabledByDefault(t *testing.T) {
 	}
 }
 
-func TestRemoteControlCannotBeEnabledOverPlainHTTP(t *testing.T) {
+func TestRemoteControlCannotBeEnabledWithoutHTTPSListener(t *testing.T) {
 	api := newPairingTestServer(t)
+	api.ClearTLSIdentity()
 	res := hostRequest(t, api, http.MethodPost, "/api/host/remote-control", `{"enabled":true}`)
 	if res.Code != http.StatusConflict {
-		t.Fatalf("plain-HTTP enable returned %d, wanted 409: %s", res.Code, res.Body.String())
+		t.Fatalf("enable without HTTPS returned %d, wanted 409: %s", res.Code, res.Body.String())
 	}
 	if api.auth.remoteEnabled() {
-		t.Fatal("remote control was enabled over plain HTTP")
+		t.Fatal("remote control was enabled without a secure HTTPS listener")
 	}
 }
 
@@ -277,7 +358,7 @@ func TestRemoteControlAPIFailsClosedOverPlainHTTP(t *testing.T) {
 	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	})).ServeHTTP(res, req)
-	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "HTTPS") {
+	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "dedicated HTTPS endpoint") || !strings.Contains(res.Body.String(), "TCP 47823") {
 		t.Fatalf("plain-HTTP remote API request returned %d: %s", res.Code, res.Body.String())
 	}
 }
@@ -292,8 +373,8 @@ func TestPairingRequestFailsClosedOverPlainHTTP(t *testing.T) {
 	req.RemoteAddr = "192.0.2.20:45678"
 	res := httptest.NewRecorder()
 	api.pairRequest(res, req)
-	if res.Code != http.StatusForbidden {
-		t.Fatalf("plain-HTTP pairing request returned %d, wanted 403: %s", res.Code, res.Body.String())
+	if res.Code != http.StatusForbidden || !strings.Contains(res.Body.String(), "dedicated HTTPS endpoint") || !strings.Contains(res.Body.String(), "TCP 47823") {
+		t.Fatalf("plain-HTTP pairing request returned %d, wanted a helpful dedicated-HTTPS error: %s", res.Code, res.Body.String())
 	}
 	api.auth.mu.Lock()
 	pending := len(api.auth.pending)
@@ -318,7 +399,7 @@ func TestPairingCompletionFailsClosedOverPlainHTTP(t *testing.T) {
 	req.RemoteAddr = "192.0.2.20:45678"
 	res := httptest.NewRecorder()
 	api.pairComplete(res, req)
-	if res.Code != http.StatusForbidden || len(res.Result().Cookies()) != 0 {
+	if res.Code != http.StatusForbidden || len(res.Result().Cookies()) != 0 || !strings.Contains(res.Body.String(), "dedicated HTTPS endpoint") || !strings.Contains(res.Body.String(), "TCP 47823") {
 		t.Fatalf("plain-HTTP completion returned %d and cookies %v", res.Code, res.Result().Cookies())
 	}
 }
@@ -972,6 +1053,63 @@ func TestTrustStoreResetRejectsMalformedPayloadBeforeResetting(t *testing.T) {
 }
 
 
+func TestTrustStoreResetClearsApprovalsPendingPairingsAndHeartbeats(t *testing.T) {
+	api := newPairingTestServer(t)
+	now := time.Now()
+	api.auth.mu.Lock()
+	api.auth.store = controllerStore{
+		Version:              1,
+		RemoteControlEnabled: true,
+		Controllers: []storedController{{
+			ID:         "0123456789abcdef0123456789abcdef",
+			Name:       "Kitchen tablet",
+			TokenHash:  strings.Repeat("a", 64),
+			CreatedAt:  now,
+			LastSeenAt: now,
+			ExpiresAt:  now.Add(24 * time.Hour),
+		}},
+	}
+	if err := api.auth.saveLocked(); err != nil {
+		api.auth.mu.Unlock()
+		t.Fatalf("save initial trust store: %v", err)
+	}
+	api.auth.loadErr = fmt.Errorf("simulated unreadable trust data")
+	api.auth.pending = map[string]*pendingPairing{
+		"pending-request":  {ID: "pending-request", Status: "pending"},
+		"approved-request": {ID: "approved-request", Status: "approved", Token: "temporary-token"},
+	}
+	api.auth.heartbeats = map[string]time.Time{
+		"0123456789abcdef0123456789abcdef": now,
+	}
+	api.auth.mu.Unlock()
+
+	res := hostRequest(t, api, http.MethodPost, "/api/host/reset", `{}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("trust-store reset returned %d: %s", res.Code, res.Body.String())
+	}
+
+	api.auth.mu.Lock()
+	if api.auth.loadErr != nil || api.auth.store.RemoteControlEnabled || len(api.auth.store.Controllers) != 0 {
+		t.Fatalf("reset left trust data enabled or present: loadErr=%v store=%#v", api.auth.loadErr, api.auth.store)
+	}
+	if len(api.auth.pending) != 0 || len(api.auth.heartbeats) != 0 {
+		t.Fatalf("reset retained pending or live state: pending=%d heartbeats=%d", len(api.auth.pending), len(api.auth.heartbeats))
+	}
+	api.auth.mu.Unlock()
+
+	data, err := os.ReadFile(api.auth.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted controllerStore
+	if err := json.Unmarshal(data, &persisted); err != nil {
+		t.Fatalf("decode reset trust store: %v", err)
+	}
+	if persisted.Version != 1 || persisted.RemoteControlEnabled || len(persisted.Controllers) != 0 {
+		t.Fatalf("persisted trust store was not empty and disabled after reset: %#v", persisted)
+	}
+}
+
 func TestLogoutRejectsUnexpectedBody(t *testing.T) {
 	api := newPairingTestServer(t)
 	res := hostRequest(t, api, http.MethodPost, "/api/logout", `{}`)
@@ -1099,6 +1237,9 @@ func TestRevocationPersistenceFailuresRestoreTrustedController(t *testing.T) {
 			api := newPairingTestServer(t)
 			enableRemoteControlForTest(t, api)
 			controllerID, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Keep tablet")
+			api.auth.mu.Lock()
+			api.auth.heartbeats[controllerID] = time.Now().UTC()
+			api.auth.mu.Unlock()
 			if err := os.Remove(api.auth.path); err != nil {
 				t.Fatal(err)
 			}
@@ -1122,6 +1263,9 @@ func TestRevocationPersistenceFailuresRestoreTrustedController(t *testing.T) {
 			api.auth.mu.Unlock()
 			if remaining != 1 {
 				t.Fatalf("failed persistence changed in-memory trusted-device count to %d, wanted 1", remaining)
+			}
+			if states := readHeartbeatDeviceStates(t, api); !states[controllerID] {
+				t.Fatalf("failed persistence incorrectly cleared the controller's live session: %#v", states)
 			}
 			if auth := runRemoteAuthGate(api, cookie); auth.Code != http.StatusNoContent {
 				t.Fatalf("failed persistence invalidated the original credential: %d %s", auth.Code, auth.Body.String())
@@ -1417,6 +1561,7 @@ func TestPairingResponseIncludesRelativeExpiryForRemoteClockSkew(t *testing.T) {
 	body, _ := json.Marshal(pairingRequestBody{Name: "Clock-skew tablet"})
 	req := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47821/api/pair/request", strings.NewReader(string(body)))
 	req.RemoteAddr = "192.0.2.44:45678"
+	req.TLS = testPairingTLSState(t)
 	res := httptest.NewRecorder()
 	api.pairRequest(res, req)
 	if res.Code != http.StatusAccepted {
@@ -1487,5 +1632,257 @@ func TestHostManagementRequiresLocalhostURLAndLoopbackClient(t *testing.T) {
 				t.Fatalf("host-management request returned %d, wanted %d: %s", res.Code, test.wantStatus, res.Body.String())
 			}
 		})
+	}
+}
+
+
+func TestHostStartupPreferenceCanBeReadAndChanged(t *testing.T) {
+	api := newPairingTestServer(t)
+	enabled := true
+	api.SetStartupControl(
+		func() (bool, error) { return enabled, nil },
+		func(value bool) error { enabled = value; return nil },
+	)
+
+	read := hostRequest(t, api, http.MethodGet, "/api/host/startup", "")
+	if read.Code != http.StatusOK {
+		t.Fatalf("read startup preference returned %d: %s", read.Code, read.Body.String())
+	}
+	var initial struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := json.Unmarshal(read.Body.Bytes(), &initial); err != nil || !initial.Enabled {
+		t.Fatalf("initial startup preference = %#v, %v; want enabled", initial, err)
+	}
+
+	for _, requested := range []bool{false, true} {
+		body := fmt.Sprintf(`{"enabled":%t}`, requested)
+		changed := hostRequest(t, api, http.MethodPost, "/api/host/startup", body)
+		if changed.Code != http.StatusOK {
+			t.Fatalf("set startup preference to %t returned %d: %s", requested, changed.Code, changed.Body.String())
+		}
+		var response struct {
+			OK      bool `json:"ok"`
+			Enabled bool `json:"enabled"`
+		}
+		if err := json.Unmarshal(changed.Body.Bytes(), &response); err != nil { t.Fatal(err) }
+		if !response.OK || response.Enabled != requested || enabled != requested {
+			t.Fatalf("set startup preference to %t returned %#v and stored %t", requested, response, enabled)
+		}
+	}
+}
+
+func TestHostStartupPreferenceRejectsInvalidMethodsAndBodies(t *testing.T) {
+	api := newPairingTestServer(t)
+	enabled := true
+	api.SetStartupControl(
+		func() (bool, error) { return enabled, nil },
+		func(value bool) error { enabled = value; return nil },
+	)
+	for _, test := range []struct { name, method, body string; want int }{
+		{"missing enabled", http.MethodPost, `{}`, http.StatusBadRequest},
+		{"invalid JSON", http.MethodPost, `{"enabled":`, http.StatusBadRequest},
+		{"unknown field", http.MethodPost, `{"enabled":false,"other":true}`, http.StatusBadRequest},
+		{"wrong method", http.MethodPut, `{"enabled":false}`, http.StatusMethodNotAllowed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			res := hostRequest(t, api, test.method, "/api/host/startup", test.body)
+			if res.Code != test.want { t.Fatalf("startup request returned %d, want %d: %s", res.Code, test.want, res.Body.String()) }
+			if !enabled { t.Fatal("invalid request unexpectedly changed the startup preference") }
+		})
+	}
+}
+
+func TestHostStartupPreferenceRejectsRemoteRequests(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetStartupControl(
+		func() (bool, error) { return true, nil },
+		func(bool) error { return nil },
+	)
+	req := httptest.NewRequest(http.MethodGet, "https://fartclock.local:47821/api/host/startup", nil)
+	req.RemoteAddr = "192.0.2.20:45678"
+	res := httptest.NewRecorder()
+	api.Handler().ServeHTTP(res, req)
+	if res.Code != http.StatusForbidden {
+		t.Fatalf("remote startup-preference request returned %d, want 403: %s", res.Code, res.Body.String())
+	}
+}
+
+func TestPairCancelRequiresTLSAndOnlyCancelsTheRequestingIP(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	requestID := requestPairingForTest(t, api, "192.0.2.20", "Villain desktop")
+
+	cancel := func(remoteIP, scheme string, withTLS bool) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(pairingCompletionBody{RequestID: requestID})
+		req := httptest.NewRequest(http.MethodPost, scheme+"://fartclock.local:"+strconv.Itoa(config.DefaultHTTPSPort)+"/api/pair/cancel", bytes.NewReader(body))
+		req.RemoteAddr = remoteIP + ":45678"
+		if withTLS {
+			req.TLS = testPairingTLSState(t)
+		}
+		res := httptest.NewRecorder()
+		api.pairCancel(res, req)
+		return res
+	}
+
+	plainHTTP := cancel("192.0.2.20", "http", false)
+	if plainHTTP.Code != http.StatusForbidden {
+		t.Fatalf("plain HTTP cancellation returned %d, wanted 403: %s", plainHTTP.Code, plainHTTP.Body.String())
+	}
+	api.auth.mu.Lock()
+	stillPending := api.auth.pending[requestID] != nil
+	api.auth.mu.Unlock()
+	if !stillPending {
+		t.Fatal("plain HTTP cancellation removed the pending request")
+	}
+
+	otherIP := cancel("192.0.2.21", "https", true)
+	if otherIP.Code != http.StatusGone {
+		t.Fatalf("different source IP cancellation returned %d, wanted 410: %s", otherIP.Code, otherIP.Body.String())
+	}
+	api.auth.mu.Lock()
+	stillPending = api.auth.pending[requestID] != nil
+	api.auth.mu.Unlock()
+	if !stillPending {
+		t.Fatal("a different source IP cancelled the pending request")
+	}
+
+	owner := cancel("192.0.2.20", "https", true)
+	if owner.Code != http.StatusOK {
+		t.Fatalf("request owner cancellation returned %d, wanted 200: %s", owner.Code, owner.Body.String())
+	}
+	api.auth.mu.Lock()
+	_, stillPending = api.auth.pending[requestID]
+	api.auth.mu.Unlock()
+	if stillPending {
+		t.Fatal("request owner cancellation did not remove the pending request")
+	}
+
+	repeated := cancel("192.0.2.20", "https", true)
+	if repeated.Code != http.StatusOK {
+		t.Fatalf("repeated cancellation returned %d, wanted idempotent 200: %s", repeated.Code, repeated.Body.String())
+	}
+}
+
+
+
+func TestHostCanRenameTrustedControllerWithoutChangingCredential(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	controllerID, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Old tablet name")
+
+	api.auth.mu.Lock()
+	before := api.auth.store.Controllers[0]
+	api.auth.mu.Unlock()
+
+	body, _ := json.Marshal(renameControllerBody{
+		ControllerID: controllerID,
+		Name: "Kitchen tablet",
+	})
+	response := hostRequest(t, api, http.MethodPost, "/api/host/devices/rename", string(body))
+	if response.Code != http.StatusOK {
+		t.Fatalf("rename returned %d: %s", response.Code, response.Body.String())
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload["ok"] != true || payload["name"] != "Kitchen tablet" {
+		t.Fatalf("rename response=%#v", payload)
+	}
+
+	api.auth.mu.Lock()
+	after := api.auth.store.Controllers[0]
+	api.auth.mu.Unlock()
+	if after.ID != before.ID || after.TokenHash != before.TokenHash ||
+		!after.CreatedAt.Equal(before.CreatedAt) || !after.ExpiresAt.Equal(before.ExpiresAt) {
+		t.Fatalf("renaming changed controller identity or credentials: before=%#v after=%#v", before, after)
+	}
+	if after.Name != "Kitchen tablet" {
+		t.Fatalf("persisted controller name=%q, want Kitchen tablet", after.Name)
+	}
+
+	remote := httptest.NewRequest(http.MethodGet, "https://fartclock.local:47823/api/state", nil)
+	remote.RemoteAddr = "192.0.2.20:45678"
+	remote.TLS = testPairingTLSState(t)
+	remote.AddCookie(cookie)
+	access := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(access, remote)
+	if access.Code != http.StatusNoContent {
+		t.Fatalf("renamed controller's existing credential stopped working: %d %s", access.Code, access.Body.String())
+	}
+}
+
+func TestControllerRenameRejectsInvalidInputAndUnknownDevices(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	controllerID, _ := createTrustedControllerForTest(t, api, "192.0.2.20", "Existing name")
+	makeBody := func(id, name string) string {
+		body, _ := json.Marshal(renameControllerBody{ControllerID: id, Name: name})
+		return string(body)
+	}
+
+	cases := []struct {
+		name string
+		body string
+		want int
+	}{
+		{name: "empty name", body: makeBody(controllerID, "   "), want: http.StatusBadRequest},
+		{name: "name too long", body: makeBody(controllerID, strings.Repeat("a", 49)), want: http.StatusBadRequest},
+		{name: "unknown device", body: makeBody("00000000000000000000000000000000", "New name"), want: http.StatusNotFound},
+		{name: "unknown JSON field", body: "{\"controllerId\":\"" + controllerID + "\",\"name\":\"New name\",\"token\":\"secret\"}", want: http.StatusBadRequest},
+	}
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			response := hostRequest(t, api, http.MethodPost, "/api/host/devices/rename", test.body)
+			if response.Code != test.want {
+				t.Fatalf("rename returned %d, want %d: %s", response.Code, test.want, response.Body.String())
+			}
+		})
+	}
+}
+
+func TestControllerRenameRollsBackWhenTrustStoreSaveFails(t *testing.T) {
+	api := newPairingTestServer(t)
+	enableRemoteControlForTest(t, api)
+	controllerID, _ := createTrustedControllerForTest(t, api, "192.0.2.20", "Original name")
+
+	api.auth.mu.Lock()
+	originalPath := api.auth.path
+	api.auth.path = t.TempDir()
+	api.auth.mu.Unlock()
+
+	body, _ := json.Marshal(renameControllerBody{
+		ControllerID: controllerID,
+		Name: "Unsaved name",
+	})
+	response := hostRequest(t, api, http.MethodPost, "/api/host/devices/rename", string(body))
+	if response.Code != http.StatusInternalServerError {
+		t.Fatalf("rename save failure returned %d, want 500: %s", response.Code, response.Body.String())
+	}
+	api.auth.mu.Lock()
+	defer api.auth.mu.Unlock()
+	api.auth.path = originalPath
+	if len(api.auth.store.Controllers) != 1 || api.auth.store.Controllers[0].Name != "Original name" {
+		t.Fatalf("failed rename was not rolled back: %#v", api.auth.store.Controllers)
+	}
+}
+
+
+func TestControllerRenameEndpointCannotBeUsedRemotely(t *testing.T) {
+	api := newPairingTestServer(t)
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		req := httptest.NewRequest(method, "https://fartclock.local:47823/api/host/devices/rename", strings.NewReader("{}"))
+		req.RemoteAddr = "192.0.2.25:45678"
+		req.TLS = testPairingTLSState(t)
+		res := httptest.NewRecorder()
+		api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusNoContent)
+		})).ServeHTTP(res, req)
+		if res.Code != http.StatusForbidden {
+			t.Fatalf("remote %s rename request returned %d, want 403", method, res.Code)
+		}
 	}
 }

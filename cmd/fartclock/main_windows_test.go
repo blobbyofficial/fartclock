@@ -9,24 +9,30 @@ import (
 	"testing"
 )
 
-func TestDashboardURLsKeepAdvertisedAndHostOnlyDestinationsSeparate(t *testing.T) {
+func TestDashboardURLsKeepHostLocalAndAdvertisedDestinationsSeparate(t *testing.T) {
 	tests := []struct {
 		port       int
+		dashboard  string
 		advertised string
 		hostOnly   string
 	}{
 		{
 			port:       47821,
+			dashboard:  "http://127.0.0.1:47821/",
 			advertised: "http://fartclock-abc123.local:47821",
-			hostOnly:   "http://localhost:47821/",
+			hostOnly:   "http://localhost:47821/?view=devices",
 		},
 		{
 			port:       49152,
+			dashboard:  "http://127.0.0.1:49152/",
 			advertised: "http://fartclock-abc123.local:49152",
-			hostOnly:   "http://localhost:49152/",
+			hostOnly:   "http://localhost:49152/?view=devices",
 		},
 	}
 	for _, tt := range tests {
+		if got := hostDashboardURL(tt.port); got != tt.dashboard {
+			t.Errorf("hostDashboardURL() = %q, want %q", got, tt.dashboard)
+		}
 		if got := advertisedDashboardURL("fartclock-abc123.local", tt.port); got != tt.advertised {
 			t.Errorf("advertisedDashboardURL() = %q, want %q", got, tt.advertised)
 		}
@@ -87,6 +93,26 @@ func TestLoadOrCreateIDReplacesInvalidStoredValue(t *testing.T) {
 			}
 			if id == invalid {
 				t.Fatal("invalid installation ID was retained")
+			}
+		})
+	}
+}
+
+
+func TestIsWindowsStartupLaunch(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{name: "Windows Run background launch", args: []string{"--background"}, want: true},
+		{name: "background flag after other args", args: []string{"--safe-mode", "--background"}, want: true},
+		{name: "normal manual launch", args: nil, want: false},
+		{name: "unrelated flag", args: []string{"--version"}, want: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := isWindowsStartupLaunch(test.args); got != test.want {
+				t.Fatalf("isWindowsStartupLaunch(%v)=%t, want %t", test.args, got, test.want)
 			}
 		})
 	}

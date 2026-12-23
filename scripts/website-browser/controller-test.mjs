@@ -1,0 +1,378 @@
+import assert from 'node:assert/strict';
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const repositoryDirectory = path.resolve(scriptDirectory, '../..');
+const uiDirectory = path.join(repositoryDirectory, 'internal', 'controller', 'ui');
+const staticFailures = [];
+const apiRequests = [];
+const mimeTypes = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
+};
+
+const settings = {
+  enabled: true,
+  keyboardEnabled: false,
+  keyboardKey: 'F8',
+  mouseEnabled: false,
+  mouseButton: 'left',
+  eventTriggers: {
+    keyboard: {enabled: false, sound: 'saved-key.wav', cooldownSeconds: 12},
+    mouse: {enabled: false, sound: '', cooldownSeconds: 0},
+    windowsStartup: {enabled: false, sound: '', cooldownSeconds: 0},
+    manualLaunch: {enabled: true, sound: 'saved-manual.wav', cooldownSeconds: 20},
+    userSignIn: {enabled: false, sound: '', cooldownSeconds: 0},
+    sessionLock: {enabled: false, sound: '', cooldownSeconds: 0},
+    sessionUnlock: {enabled: false, sound: '', cooldownSeconds: 0},
+    sessionEnding: {enabled: false, sound: '', cooldownSeconds: 0},
+    idle: {enabled: false, sound: '', cooldownSeconds: 0, thresholdSeconds: 300},
+    activityResumed: {enabled: false, sound: '', cooldownSeconds: 0},
+    applicationStart: {enabled: false, sound: '', cooldownSeconds: 0},
+    applicationExit: {enabled: false, sound: '', cooldownSeconds: 0}
+  },
+  triggerScope: 'global',
+  allowedApps: ['notepad.exe'],
+  excludedApps: [],
+  applicationTriggerApps: ['notepad.exe'],
+  applicationTriggerExcludedApps: ['blocked.exe'],
+  hourlyEnabled: true,
+  intervalMilliseconds: 3600000,
+  randomInterval: false,
+  intervalMinMilliseconds: 1200000,
+  intervalMaxMilliseconds: 3600000,
+  maxPerHour: 8,
+  cooldownSeconds: 30,
+  quietHoursEnabled: false,
+  quietStart: '22:00',
+  quietEnd: '08:00',
+  currentSound: 'default.wav',
+  volumeProtection: true,
+  tintEnabled: false,
+  tintColour: '#5b321d',
+  tintOpacity: 9,
+  tintFadeInMs: 100,
+  tintFadeOutMs: 1200,
+  tintMonitor: 'all',
+  updateMode: 'manual',
+  updateChannel: 'stable'
+};
+
+const state = {
+  version: '0.2.0-dev',
+  enabled: true,
+  playing: false,
+  totalFarts: 42,
+  fartsThisHour: 2,
+  currentSound: 'default.wav',
+  nextFart: null,
+  settings,
+  sounds: [
+    {name: 'default.wav', size: 1024, durationMs: 1200},
+    {name: 'remote.wav', size: 2048, durationMs: 900},
+    {name: 'user.wav', size: 3072, durationMs: 1400}
+  ],
+  events: []
+};
+
+const server = createServer(async (request, response) => {
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.writeHead(405, {Allow: 'GET, HEAD'}).end();
+    return;
+  }
+
+  let pathname;
+  try {
+    pathname = decodeURIComponent(new URL(request.url ?? '/', 'http://127.0.0.1').pathname);
+  } catch {
+    response.writeHead(400).end('Bad request');
+    return;
+  }
+
+  let relativePath;
+  if (pathname === '/') relativePath = 'index.html';
+  else if (pathname.startsWith('/assets/')) {
+    const asset = pathname.slice('/assets/'.length);
+    relativePath = ['dashboard.js', 'dashboard.css'].includes(asset)
+      ? asset
+      : path.join('assets', asset);
+  } else {
+    response.writeHead(404).end('Not found');
+    return;
+  }
+
+  const filename = path.resolve(uiDirectory, relativePath);
+  const relative = path.relative(uiDirectory, filename);
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    response.writeHead(403).end('Forbidden');
+    return;
+  }
+
+  try {
+    const info = await stat(filename);
+    if (!info.isFile()) {
+      response.writeHead(404).end('Not found');
+      return;
+    }
+    response.writeHead(200, {
+      'Content-Type': mimeTypes[path.extname(filename).toLowerCase()] ?? 'application/octet-stream',
+      'Content-Length': info.size,
+      'Cache-Control': 'no-store'
+    });
+    if (request.method === 'HEAD') response.end();
+    else createReadStream(filename).pipe(response);
+  } catch (error) {
+    staticFailures.push({filename, code: error?.code || 'unknown', message: error?.message || String(error)});
+    response.writeHead(404).end('Not found');
+  }
+});
+
+await new Promise((resolve, reject) => {
+  server.once('error', reject);
+  server.listen(0, '127.0.0.1', resolve);
+});
+
+const address = server.address();
+if (!address || typeof address === 'string') throw new Error('Could not determine the test server address.');
+const baseURL = 'http://127.0.0.1:' + address.port;
+
+const browser = await chromium.launch({headless: true});
+try {
+  const context = await browser.newContext({isMobile:true,hasTouch:true});
+  const page = await context.newPage();
+  page.on('pageerror', error => { staticFailures.push({pageError: error.message}); });
+  await page.route('**/api/**', async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    apiRequests.push({path: url.pathname, method});
+    const json = body => route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body)
+    });
+
+    if (url.pathname === '/api/local/status') {
+      await json({
+        selectedHost: {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823},
+        paired: true,
+        connectionState: 'connected',
+        lastAttemptAt: new Date().toISOString(),
+        lastSuccessAt: new Date().toISOString()
+      });
+      return;
+    }
+    if (url.pathname === '/api/state' && method === 'GET') {
+      await json(state);
+      return;
+    }
+    if (url.pathname === '/api/connect' && method === 'GET') {
+      await json({url: 'https://test-host.local:47823', hostname: 'Test host'});
+      return;
+    }
+    if (url.pathname === '/api/update/status' && method === 'GET') {
+      await json({checked: true, result: {available: false, current: state.version}});
+      return;
+    }
+    if (url.pathname === '/api/settings' && method === 'POST') {
+      const requestBody = request.postDataJSON();
+      apiRequests[apiRequests.length - 1].settings = requestBody.settings;
+      Object.assign(settings, requestBody.settings);
+      state.settings = settings;
+      await json({settings});
+      return;
+    }
+    if (url.pathname === '/api/local/heartbeat' && method === 'POST') {
+      await json({ok: true});
+      return;
+    }
+    await route.fulfill({status: 404, contentType: 'application/json', body: JSON.stringify({error: 'Unexpected test API route'})});
+  });
+
+  await page.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  const touchEnvironment = await page.evaluate(() => ({
+    coarsePointer: matchMedia('(pointer:coarse)').matches,
+    maxTouchPoints: navigator.maxTouchPoints
+  }));
+  assert.equal(touchEnvironment.coarsePointer, true,
+    'Villain dashboard tests must exercise coarse-pointer CSS rules');
+  assert.ok(touchEnvironment.maxTouchPoints > 0,
+    'Villain dashboard tests must expose touch input');
+  await page.locator('#appShell:not([hidden])').waitFor({state: 'visible', timeout: 10000});
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  await page.locator('[data-event-trigger-enabled="windowsStartup"]').waitFor({state: 'attached'});
+  const sessionEndingHelp = await page.locator('[data-event-trigger-row="sessionEnding"]').innerText();
+  assert.match(sessionEndingHelp, /best-effort attempt/i);
+  assert.match(sessionEndingHelp, /Windows may stop FartClock or audio before it finishes/i);
+  assert.match(sessionEndingHelp, /never delays shutdown/i);
+  const setCheckbox = async (selector, checked = true) => page.locator(selector).evaluate((input, value) => {
+    if (input.disabled) throw new Error('Cannot change disabled checkbox: ' + input.dataset.eventTriggerEnabled);
+    input.checked = value;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  }, checked);
+
+  assert.equal(await page.locator('[data-event-trigger-enabled="windowsStartup"]').isChecked(), false);
+  const manualLaunch = page.locator('[data-event-trigger-enabled="manualLaunch"]');
+  assert.equal(await manualLaunch.isChecked(), true, 'saved manual-launch preference should remain visible');
+  assert.equal(await manualLaunch.isDisabled(), true, 'manual launch must depend on Windows startup');
+  assert.equal(await page.locator('[data-trigger-override="userSignIn"] select').isDisabled(), true);
+
+  await setCheckbox('[data-event-trigger-enabled="windowsStartup"]');
+  assert.equal(await manualLaunch.isDisabled(), false, 'manual-launch preference should unlock with Windows startup');
+  await setCheckbox('[data-event-trigger-enabled="userSignIn"]');
+  await setCheckbox('[data-event-trigger-enabled="idle"]');
+  await setCheckbox('[data-event-trigger-enabled="applicationStart"]');
+  await setCheckbox('[data-event-trigger-enabled="applicationExit"]');
+  await page.locator('#idleAfterSeconds').fill('900');
+  await page.locator('#applicationTriggerApps').fill('notepad.exe\ncalc.exe');
+  await page.locator('#applicationTriggerExcludedApps').fill('blocked.exe\nprivate.exe');
+  assert.equal(await page.locator('#idleAfterSeconds').isDisabled(), false);
+  assert.equal(await page.locator('#applicationTriggerApps').isDisabled(), false);
+
+  await setCheckbox('#keyboardEnabled');
+  await page.locator('#keyboardKey').selectOption('F9');
+  await page.locator('.trigger-overrides-details > summary').click();
+  const keyboardOverride = page.locator('[data-trigger-override="keyboard"]');
+  assert.equal(await keyboardOverride.locator('select').isDisabled(), false);
+  await keyboardOverride.locator('[data-trigger-sound]').selectOption('user.wav');
+  await keyboardOverride.locator('[data-trigger-cooldown]').fill('27');
+  const startupOverride = page.locator('[data-trigger-override="windowsStartup"]');
+  await startupOverride.locator('[data-trigger-sound]').selectOption('remote.wav');
+  await startupOverride.locator('[data-trigger-cooldown]').fill('45');
+
+  await page.locator('#saveTriggers').click();
+  await page.getByText('Settings saved on this computer.').waitFor({state: 'visible'});
+  const saved = apiRequests.find(item => item.path === '/api/settings' && item.method === 'POST')?.settings;
+  assert.ok(saved, 'Villain should send trigger settings to the paired Victim');
+  assert.equal(saved.keyboardEnabled, true);
+  assert.equal(saved.keyboardKey, 'F9');
+  assert.equal(saved.eventTriggers.keyboard.enabled, true);
+  assert.equal(saved.eventTriggers.keyboard.sound, 'user.wav');
+  assert.equal(saved.eventTriggers.keyboard.cooldownSeconds, 27);
+  assert.equal(saved.eventTriggers.windowsStartup.enabled, true);
+  assert.equal(saved.eventTriggers.windowsStartup.sound, 'remote.wav');
+  assert.equal(saved.eventTriggers.windowsStartup.cooldownSeconds, 45);
+  assert.equal(saved.eventTriggers.manualLaunch.enabled, true);
+  assert.equal(saved.eventTriggers.userSignIn.enabled, true);
+  assert.equal(saved.eventTriggers.idle.enabled, true);
+  assert.equal(saved.eventTriggers.idle.thresholdSeconds, 900);
+  assert.equal(saved.eventTriggers.applicationStart.enabled, true);
+  assert.equal(saved.eventTriggers.applicationExit.enabled, true);
+  assert.deepEqual(saved.applicationTriggerApps, ['notepad.exe', 'calc.exe']);
+  assert.deepEqual(saved.applicationTriggerExcludedApps, ['blocked.exe', 'private.exe']);
+  assert.equal(saved.eventTriggers.mouse.sound, '');
+  assert.equal(saved.eventTriggers.sessionLock.enabled, false);
+
+  await page.locator('.nav-item[data-view="schedule"]').click();
+  const limitCopy = await page.locator('#view-schedule').innerText();
+  assert.match(limitCopy, /global cooldown and hourly cap apply to manual playback/i);
+  assert.match(limitCopy, /per-trigger cooldown adds extra spacing/i);
+  assert.match(limitCopy, /do not clamp the timed scheduler/i);
+
+  // Verify every visible Villain section at phone, tablet and landscape sizes.
+  // The navigation strip may scroll horizontally; the document and page
+  // controls themselves must remain within the viewport.
+  const availableViews = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
+    items.map(item => item.dataset.view)
+  );
+  const responsiveViewports = [
+    {label:'phone portrait 320px', width:320, height:740},
+    {label:'phone portrait 360px', width:360, height:800},
+    {label:'phone portrait 390px', width:390, height:844},
+    {label:'phone landscape', width:844, height:390},
+    {label:'tablet portrait', width:768, height:1024},
+    {label:'tablet landscape', width:1024, height:768},
+    {label:'desktop standard', width:1280, height:900},
+    {label:'desktop wide', width:1920, height:1080}
+  ];
+  for (const viewport of responsiveViewports) {
+    await page.setViewportSize({width:viewport.width,height:viewport.height});
+    const orientation = await page.evaluate(() => matchMedia('(orientation: landscape)').matches);
+    assert.equal(orientation, viewport.width > viewport.height,
+      viewport.label + ' must use the matching CSS orientation');
+    for (const view of availableViews) {
+      await page.locator('.nav-item[data-view="' + view + '"]').click();
+      await page.waitForFunction(name =>
+        document.querySelector('#view-' + name)?.classList.contains('active') &&
+        document.querySelector('.nav-item[data-view="' + name + '"]')?.getAttribute('aria-current') === 'page',
+      view);
+      const layout = await page.evaluate(() => {
+        const activeView = document.querySelector('.view.active');
+        const controls = [...(activeView?.querySelectorAll('button,input,select,textarea') || [])]
+          .filter(element => element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden')
+          .map(element => {
+            const rect = element.getBoundingClientRect();
+            return {
+              tag: element.tagName.toLowerCase(),
+              id: element.id,
+              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0,35),
+              left: Math.round(rect.left * 100) / 100,
+              right: Math.round(rect.right * 100) / 100
+            };
+          });
+        const tapTargets = [...document.querySelectorAll('button,select,input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=hidden]),textarea,label.switch')]
+          .filter(element => element.getClientRects().length &&
+            !element.closest('[hidden]') && getComputedStyle(element).visibility !== 'hidden')
+          .map(element => {
+            const rect = element.getBoundingClientRect();
+            return {
+              tag: element.tagName.toLowerCase(),
+              id: element.id,
+              label: element.getAttribute('aria-label') || element.textContent.trim().slice(0,35),
+              width: Math.round(rect.width * 100) / 100,
+              height: Math.round(rect.height * 100) / 100
+            };
+          });
+        return {
+          viewport: innerWidth,
+          viewportHeight: innerHeight,
+          documentWidth: document.documentElement.scrollWidth,
+          bodyWidth: document.body.scrollWidth,
+          activeView: activeView?.id,
+          outOfBoundsControls: controls.filter(item => item.left < -1 || item.right > innerWidth + 1),
+          tapTargets
+        };
+      });
+      assert.ok(layout.documentWidth <= viewport.width,
+        view + ' view overflows the ' + viewport.label + ' viewport: ' + JSON.stringify(layout));
+      assert.ok(layout.bodyWidth <= viewport.width,
+        view + ' view makes the body wider than ' + viewport.label + ': ' + JSON.stringify(layout));
+      assert.deepEqual(layout.outOfBoundsControls, [],
+        view + ' view has controls outside ' + viewport.label + ': ' + JSON.stringify(layout.outOfBoundsControls));
+      for (const target of layout.tapTargets) {
+        assert.ok(target.height >= 44,
+          view + ' has a tap target below 44px at ' + viewport.label + ': ' + JSON.stringify(target));
+        assert.ok(target.width >= 40,
+          view + ' has a tap target narrower than 40px at ' + viewport.label + ': ' + JSON.stringify(target));
+      }
+    }
+
+    const navigationTargets = await page.locator('.nav-item:not([hidden])').evaluateAll(items =>
+      items.map(item => ({
+        view: item.dataset.view,
+        height: item.getBoundingClientRect().height
+      }))
+    );
+    for (const target of navigationTargets) {
+      assert.ok(target.height >= 44,
+        target.view + ' navigation target is only ' + target.height + 'px high in ' + viewport.label);
+    }
+  }
+
+  assert.equal(apiRequests.some(item => item.path.startsWith('/api/host/')), false,
+    'Villain must not call Victim host-local management APIs');
+  assert.deepEqual(staticFailures, [], 'Villain dashboard must load without browser errors or missing assets');
+  console.log('PASS: Villain layouts remain usable without horizontal overflow at phone, tablet and landscape viewports.');
+  console.log('Villain controller trigger settings, inheritance, cooldowns and remote persistence passed.');
+} finally {
+  await browser.close();
+  server.close();
+}

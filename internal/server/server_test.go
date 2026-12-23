@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime/multipart"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -104,6 +106,335 @@ func TestEmbeddedDashboardAndAssetsAreServed(t *testing.T) {
 		if !strings.Contains(res.Body.String(), test.wantBody) {
 			t.Errorf("GET %s body missing %q", test.path, test.wantBody)
 		}
+	}
+}
+
+func TestSchedulePageDisclosesBestEffortTiming(t *testing.T) {
+	data, err := webContent.ReadFile("web/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(data)
+	for _, expected := range []string{
+		"id=\"scheduleAccuracyNote\"",
+		"best-effort, not real-time",
+		"sleep/resume",
+		"requested timer cadence",
+	} {
+		if !strings.Contains(html, expected) {
+			t.Errorf("Victim Schedule page is missing timing disclosure %q", expected)
+		}
+	}
+}
+
+func TestDiagnosticsExportOmitsPrivateDataAndSecrets(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-test-install.local")
+	if err := api.SetTLSIdentity(config.DefaultHTTPSPort, strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+
+	const controllerToken = "controller-secret-that-must-never-be-exported"
+	const controllerName = "Private Controller Name"
+	const privateSoundName = "private-user-recording.wav"
+	const privateEventMessage = "private event text must never be exported"
+	api.auth.mu.Lock()
+	api.auth.store.RemoteControlEnabled = true
+	api.auth.store.Controllers = []storedController{{
+		ID: "0123456789abcdef0123456789abcdef",
+		Name: controllerName,
+		TokenHash: hashCredential(controllerToken),
+		CreatedAt: time.Now().Add(-time.Hour),
+		LastSeenAt: time.Now(),
+		ExpiresAt: time.Now().Add(time.Hour),
+	}}
+	api.auth.mu.Unlock()
+	if err := os.WriteFile(filepath.Join(api.soundDir, privateSoundName), pcmWAV(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	api.manager.RecordEvent("warning", privateEventMessage)
+
+	response := hostRequest(t, api, http.MethodGet, "/api/host/diagnostics", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("diagnostics export returned %d: %s", response.Code, response.Body.String())
+	}
+	if got := response.Header().Get("Content-Type"); got != "application/json; charset=utf-8" {
+		t.Fatalf("diagnostics content type=%q", got)
+	}
+	if got := response.Header().Get("Content-Disposition"); !strings.Contains(got, "fartclock-diagnostics.json") {
+		t.Fatalf("diagnostics Content-Disposition=%q", got)
+	}
+	if got := response.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("diagnostics Cache-Control=%q, want no-store", got)
+	}
+
+	var report diagnosticsReport
+	if err := json.Unmarshal(response.Body.Bytes(), &report); err != nil {
+		t.Fatalf("decode diagnostics report: %v", err)
+	}
+	if report.SchemaVersion != 1 || report.Application.Version != "test" {
+		t.Fatalf("diagnostics report omitted its schema or app version: %#v", report)
+	}
+	if !report.Host.HostnameConfigured ||
+		!report.Host.ControllerHTTPSAvailable ||
+		!report.Host.RemoteControlEnabled ||
+		report.Host.TrustedDeviceCount != 1 ||
+		!report.Host.TrustStoreHealthy {
+		t.Fatalf("diagnostics report omitted host status: %#v", report.Host)
+	}
+	if report.Activity.WarningCount < 1 {
+		t.Fatalf("diagnostics report omitted warning count: %#v", report.Activity)
+	}
+
+	body := response.Body.String()
+	for _, privateValue := range []string{
+		controllerToken,
+		hashCredential(controllerToken),
+		controllerName,
+		"fartclock-test-install.local",
+		privateSoundName,
+		privateEventMessage,
+		api.soundDir,
+		filepath.Join(filepath.Dir(api.soundDir), "controllers.json"),
+	} {
+		if strings.Contains(body, privateValue) {
+			t.Fatalf("diagnostics export leaked private value %q: %s", privateValue, body)
+		}
+	}
+}
+
+func TestDiagnosticsExportIsHostOnlyAndReadOnly(t *testing.T) {
+	api := newPairingTestServer(t)
+
+	remote := httptest.NewRequest(http.MethodGet, "http://fartclock-test-install.local:47821/api/host/diagnostics", nil)
+	remote.RemoteAddr = "192.0.2.25:45678"
+	blocked := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})).ServeHTTP(blocked, remote)
+	if blocked.Code != http.StatusForbidden {
+		t.Fatalf("non-host diagnostics request returned %d, wanted 403", blocked.Code)
+	}
+
+	wrongMethod := hostRequest(t, api, http.MethodPost, "/api/host/diagnostics", "{}")
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST diagnostics returned %d, wanted 405: %s", wrongMethod.Code, wrongMethod.Body.String())
+	}
+}
+
+func TestUnavailableUpdateFeedLeavesDashboardResponsive(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.checkUpdate = func(context.Context, string, string) (update.Result, error) {
+		return update.Result{}, fmt.Errorf("simulated update feed unavailable")
+	}
+
+	check := hostRequest(t, api, http.MethodPost, "/api/update/check", "")
+	if check.Code != http.StatusBadGateway {
+		t.Fatalf("unavailable update feed returned %d, wanted 502: %s", check.Code, check.Body.String())
+	}
+	if !strings.Contains(check.Body.String(), "simulated update feed unavailable") {
+		t.Fatalf("update failure did not explain the problem: %s", check.Body.String())
+	}
+
+	statusResponse := hostRequest(t, api, http.MethodGet, "/api/update/status", "")
+	if statusResponse.Code != http.StatusOK {
+		t.Fatalf("update status became unavailable after feed failure: %d: %s", statusResponse.Code, statusResponse.Body.String())
+	}
+	var status UpdateStatus
+	if err := json.Unmarshal(statusResponse.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if !status.Checked || status.Checking || status.Error != "simulated update feed unavailable" {
+		t.Fatalf("update status did not retain the failed check: %#v", status)
+	}
+
+	stateResponse := hostRequest(t, api, http.MethodGet, "/api/state", "")
+	if stateResponse.Code != http.StatusOK {
+		t.Fatalf("dashboard state became unavailable after update failure: %d: %s", stateResponse.Code, stateResponse.Body.String())
+	}
+}
+
+func TestUpdateInstallFailureMessageExplainsSafeRecovery(t *testing.T) {
+	got := updateInstallFailureMessage(errors.New("launch verified installer: access is denied"))
+	if !strings.Contains(got, "The current installation was left unchanged") {
+		t.Fatalf("failure message does not explain installation preservation: %q", got)
+	}
+	if !strings.Contains(got, "access is denied") {
+		t.Fatalf("failure message dropped the underlying launch detail: %q", got)
+	}
+}
+
+func TestUpdateInstallHTTPRequestCancellationReachesDownloader(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := listener.Addr().(*net.TCPAddr).Port
+
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	settings := config.Defaults()
+	settings.HTTPPort = port
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "0.1.0", settings, nil, nil)
+	if err != nil {
+		listener.Close()
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	manifest := update.Manifest{
+		Version: "0.1.1", Channel: "stable", Published: true,
+		InstallerURL: "https://github.com/blobbyofficial/fartclock/releases/download/v0.1.1/FartClock-Setup.exe",
+		SHA256: strings.Repeat("a", 64),
+	}
+	started := make(chan struct{})
+	api := New(manager, sounds, "0.1.0", nil)
+	api.pending = &manifest
+	api.installUpdate = func(ctx context.Context, _ update.Manifest) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
+	requestFinished := make(chan struct{})
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		api.Handler().ServeHTTP(w, r)
+		if r.URL.Path == "/api/update/install" {
+			close(requestFinished)
+		}
+	})
+	httpServer := &http.Server{Handler: handler}
+	go func() { _ = httpServer.Serve(listener) }()
+	defer httpServer.Close()
+
+	baseURL := "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	ctx, cancel := context.WithCancel(context.Background())
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, baseURL+"/api/update/install", nil)
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	request.Header.Set("Origin", baseURL)
+	requestDone := make(chan error, 1)
+	go func() {
+		response, requestErr := http.DefaultClient.Do(request)
+		if response != nil {
+			response.Body.Close()
+		}
+		requestDone <- requestErr
+	}()
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		cancel()
+		t.Fatal("HTTP update request did not reach the installer callback")
+	}
+	cancel()
+	select {
+	case <-requestDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancelled HTTP update request did not return promptly")
+	}
+	select {
+	case <-requestFinished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("HTTP update handler did not finish after request cancellation")
+	}
+
+	statusRequest, err := http.NewRequest(http.MethodGet, baseURL+"/api/update/status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	statusResponse, err := http.DefaultClient.Do(statusRequest)
+	if err != nil {
+		t.Fatalf("read update status after cancellation: %v", err)
+	}
+	defer statusResponse.Body.Close()
+	if statusResponse.StatusCode != http.StatusOK {
+		t.Fatalf("update status returned %d", statusResponse.StatusCode)
+	}
+	var status UpdateStatus
+	if err := json.NewDecoder(statusResponse.Body).Decode(&status); err != nil {
+		t.Fatal(err)
+	}
+	if status.Installing || status.Launched {
+		t.Fatalf("cancelled HTTP request left unsafe update state: %#v", status)
+	}
+	if status.Error != "Update download was cancelled. The installer was not launched; your current installation was left unchanged." {
+		t.Fatalf("HTTP cancellation did not reach downloader/status: %q", status.Error)
+	}
+	api.mu.Lock()
+	pending := api.pending
+	api.mu.Unlock()
+	if pending == nil || pending.Version != manifest.Version {
+		t.Fatal("HTTP cancellation discarded the verified pending manifest")
+	}
+}
+
+func TestCancelledUpdateInstallReportsSafeStatusAndKeepsPendingManifest(t *testing.T) {
+	dir := t.TempDir()
+	sounds := filepath.Join(dir, "sounds")
+	if err := os.MkdirAll(sounds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manager, err := core.New(filepath.Join(dir, "settings.json"), sounds, "0.1.0", config.Defaults(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+
+	manifest := update.Manifest{
+		Version: "0.1.1", Channel: "stable", Published: true,
+		InstallerURL: "https://github.com/blobbyofficial/fartclock/releases/download/v0.1.1/FartClock-Setup.exe",
+		SHA256: strings.Repeat("a", 64),
+	}
+	started := make(chan struct{})
+	api := New(manager, sounds, "0.1.0", nil)
+	api.pending = &manifest
+	api.installUpdate = func(ctx context.Context, _ update.Manifest) error {
+		close(started)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, installErr := api.startPendingUpdate(ctx)
+		done <- installErr
+	}()
+	select {
+	case <-started:
+	case <-time.After(time.Second):
+		cancel()
+		t.Fatal("update installer callback did not start")
+	}
+	cancel()
+	select {
+	case installErr := <-done:
+		if !errors.Is(installErr, context.Canceled) {
+			t.Fatalf("cancelled update returned %v, want context.Canceled", installErr)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("cancelled update did not return promptly")
+	}
+
+	api.mu.Lock()
+	status := api.updateStatus
+	pending := api.pending
+	api.mu.Unlock()
+	if status.Installing || status.Launched {
+		t.Fatalf("cancelled update was reported as active/launched: %#v", status)
+	}
+	if status.Error != "Update download was cancelled. The installer was not launched; your current installation was left unchanged." {
+		t.Fatalf("cancelled update has unclear recovery status: %q", status.Error)
+	}
+	if pending == nil || pending.Version != manifest.Version {
+		t.Fatal("cancelling a download discarded the verified update manifest")
 	}
 }
 
@@ -200,6 +531,12 @@ func TestUpdateInstallerCannotBeLaunchedTwiceConcurrently(t *testing.T) {
 	}
 	if installs.Load() != 1 {
 		t.Fatalf("installer called %d times, wanted 1", installs.Load())
+	}
+	api.mu.Lock()
+	launched := api.updateStatus.Launched
+	api.mu.Unlock()
+	if !launched {
+		t.Fatal("successful installer callback was not reflected as launched")
 	}
 }
 
@@ -427,7 +764,7 @@ func TestConnectReturnsPersistentInstallationHostname(t *testing.T) {
 	defer manager.Close()
 	api := New(manager, sounds, "test", nil)
 	api.SetHostname("fartclock-0123456789ab.local")
-	req := httptest.NewRequest("GET", "http://fartclock-0123456789ab.local:47821/api/connect", nil)
+	req := httptest.NewRequest("GET", "http://localhost:47821/api/connect", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
 	res := httptest.NewRecorder()
 	api.Handler().ServeHTTP(res, req)
@@ -492,6 +829,62 @@ func TestSoundUploadSanitisesFilenameAndKeepsFileInsideLibrary(t *testing.T) {
 	outside := filepath.Join(filepath.Dir(api.soundDir), "outside_name.wav")
 	if _, err := os.Stat(outside); !os.IsNotExist(err) {
 		t.Fatalf("upload escaped the sound library; outside path stat error=%v", err)
+	}
+}
+
+func TestSoundUploadSanitisesWindowsReservedFilenames(t *testing.T) {
+	api := newPairingTestServer(t)
+	tests := []struct {
+		filename string
+		want     string
+	}{
+		{filename: "CON.wav", want: "sound-CON.wav"},
+		{filename: "prn.wav", want: "sound-prn.wav"},
+		{filename: "AUX.wav", want: "sound-AUX.wav"},
+		{filename: "NUL.wav", want: "sound-NUL.wav"},
+		{filename: "COM1.wav", want: "sound-COM1.wav"},
+		{filename: "lpt9.wav", want: "sound-lpt9.wav"},
+	}
+	for _, test := range tests {
+		t.Run(test.filename, func(t *testing.T) {
+			res := uploadSoundRequest(t, api, test.filename, pcmWAV())
+			if res.Code != http.StatusCreated {
+				t.Fatalf("reserved-name upload returned %d: %s", res.Code, res.Body.String())
+			}
+			var response struct {
+				Name string `json:"name"`
+			}
+			if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+				t.Fatal(err)
+			}
+			if response.Name != test.want {
+				t.Fatalf("sanitised name=%q, want %q", response.Name, test.want)
+			}
+			if _, err := os.Stat(filepath.Join(api.soundDir, response.Name)); err != nil {
+				t.Fatalf("sanitised file does not exist: %v", err)
+			}
+		})
+	}
+}
+
+func TestSoundUploadTruncatesVeryLongFilenamesSafely(t *testing.T) {
+	api := newPairingTestServer(t)
+	filename := strings.Repeat("x", 120) + ".wav"
+	res := uploadSoundRequest(t, api, filename, pcmWAV())
+	if res.Code != http.StatusCreated {
+		t.Fatalf("long filename upload returned %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if len(strings.TrimSuffix(response.Name, ".wav")) != 96 {
+		t.Fatalf("sanitised base filename has %d characters, want 96: %q", len(strings.TrimSuffix(response.Name, ".wav")), response.Name)
+	}
+	if _, err := os.Stat(filepath.Join(api.soundDir, response.Name)); err != nil {
+		t.Fatalf("truncated sound file does not exist: %v", err)
 	}
 }
 
@@ -567,6 +960,181 @@ func TestSoundUploadSerialisesDuplicateFilenames(t *testing.T) {
 	}
 }
 
+func TestSoundUploadEnforcesTotalStorageLimit(t *testing.T) {
+	api := newPairingTestServer(t)
+	largeFile := filepath.Join(api.soundDir, "existing-large.wav")
+	file, err := os.Create(largeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(maxTotalSoundBytes); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	res := uploadSoundRequest(t, api, "would-exceed-library.wav", pcmWAV())
+	if res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), "sound library would exceed 100 MB") {
+		t.Fatalf("upload beyond storage quota returned %d: %s", res.Code, res.Body.String())
+	}
+	info, err := os.Stat(largeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != maxTotalSoundBytes {
+		t.Fatalf("rejected upload changed existing sound size to %d", info.Size())
+	}
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("rejected upload left an extra file behind: found %d entries", len(entries))
+	}
+}
+
+func TestConcurrentSoundUploadsCannotExceedStorageLimit(t *testing.T) {
+	api := newPairingTestServer(t)
+	payload := pcmWAV()
+	reservedFile := filepath.Join(api.soundDir, "reserved-space.wav")
+	file, err := os.Create(reservedFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Truncate(maxTotalSoundBytes - int64(len(payload))); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	requests := make([]*http.Request, 2)
+	for i, name := range []string{"last-bytes-one.wav", "last-bytes-two.wav"} {
+		req, err := newUploadSoundRequest(name, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		requests[i] = req
+	}
+
+	var wg sync.WaitGroup
+	type uploadResult struct {
+		code int
+		body string
+	}
+	results := make(chan uploadResult, len(requests))
+	for _, req := range requests {
+		wg.Add(1)
+		go func(request *http.Request) {
+			defer wg.Done()
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, request)
+			results <- uploadResult{code: res.Code, body: res.Body.String()}
+		}(req)
+	}
+	wg.Wait()
+	close(results)
+
+	created, rejected := 0, 0
+	for result := range results {
+		switch result.code {
+		case http.StatusCreated:
+			created++
+		case http.StatusBadRequest:
+			rejected++
+			if !strings.Contains(result.body, "sound library would exceed 100 MB") {
+				t.Fatalf("rejected concurrent upload had an unexpected response: %s", result.body)
+			}
+		default:
+			t.Fatalf("concurrent upload returned unexpected status %d: %s", result.code, result.body)
+		}
+	}
+	if created != 1 || rejected != 1 {
+		t.Fatalf("concurrent uploads at the final storage allowance: created=%d rejected=%d, wanted one of each", created, rejected)
+	}
+
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var total int64
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += info.Size()
+	}
+	if total != maxTotalSoundBytes {
+		t.Fatalf("sound library size after concurrent uploads=%d, want exactly %d", total, maxTotalSoundBytes)
+	}
+}
+
+func TestConcurrentSoundUploadsCannotExceedSoundCountLimit(t *testing.T) {
+	api := newPairingTestServer(t)
+	for i := 0; i < maxSoundCount-1; i++ {
+		name := filepath.Join(api.soundDir, fmt.Sprintf("existing-%02d.wav", i))
+		if err := os.WriteFile(name, []byte("existing"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	requests := make([]*http.Request, 2)
+	for i, name := range []string{"final-slot-one.wav", "final-slot-two.wav"} {
+		req, err := newUploadSoundRequest(name, pcmWAV())
+		if err != nil {
+			t.Fatal(err)
+		}
+		requests[i] = req
+	}
+
+	var wg sync.WaitGroup
+	type uploadResult struct {
+		code int
+		body string
+	}
+	results := make(chan uploadResult, len(requests))
+	for _, req := range requests {
+		wg.Add(1)
+		go func(request *http.Request) {
+			defer wg.Done()
+			res := httptest.NewRecorder()
+			api.Handler().ServeHTTP(res, request)
+			results <- uploadResult{code: res.Code, body: res.Body.String()}
+		}(req)
+	}
+	wg.Wait()
+	close(results)
+
+	created, rejected := 0, 0
+	for result := range results {
+		switch result.code {
+		case http.StatusCreated:
+			created++
+		case http.StatusBadRequest:
+			rejected++
+			if !strings.Contains(result.body, "sound library is full") {
+				t.Fatalf("rejected concurrent upload had an unexpected response: %s", result.body)
+			}
+		default:
+			t.Fatalf("concurrent upload returned unexpected status %d: %s", result.code, result.body)
+		}
+	}
+	if created != 1 || rejected != 1 {
+		t.Fatalf("concurrent uploads at the final slot: created=%d rejected=%d, wanted one of each", created, rejected)
+	}
+	entries, err := os.ReadDir(api.soundDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != maxSoundCount {
+		t.Fatalf("concurrent uploads exceeded or under-filled the sound count limit: got %d files, want %d", len(entries), maxSoundCount)
+	}
+}
+	
 func TestSoundUploadEnforcesSoundCountLimit(t *testing.T) {
 	api := newPairingTestServer(t)
 	for i := 0; i < maxSoundCount; i++ {
@@ -603,10 +1171,10 @@ func TestSoundDeleteRejectsPathTraversal(t *testing.T) {
 
 func TestLocalOnlyAllowsHTTPSOriginOnTLSConnection(t *testing.T) {
 	api := newPairingTestServer(t)
-	req := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:47821/api/command", strings.NewReader(`{"action":"disable"}`))
+	req := httptest.NewRequest(http.MethodPost, "https://127.0.0.1:47823/api/command", strings.NewReader(`{"action":"disable"}`))
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.TLS = &tls.ConnectionState{}
-	req.Header.Set("Origin", "https://127.0.0.1:47821")
+	req.Header.Set("Origin", "https://127.0.0.1:47823")
 	req.Header.Set("Content-Type", "application/json")
 	res := httptest.NewRecorder()
 	api.Handler().ServeHTTP(res, req)
@@ -633,12 +1201,13 @@ func TestFullRouterRequiresControllerForEveryRemoteAPI(t *testing.T) {
 		{http.MethodPost, "/api/update/check", `{}`},
 		{http.MethodGet, "/api/update/status", ""},
 		{http.MethodPost, "/api/update/install", `{}`},
+		{http.MethodPost, "/api/logout", ""},
 	}
 	for _, test := range cases {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
-			req := httptest.NewRequest(test.method, "https://fartclock.local:47821"+test.path, strings.NewReader(test.body))
+			req := httptest.NewRequest(test.method, "https://fartclock.local:47823"+test.path, strings.NewReader(test.body))
 			req.RemoteAddr = "127.0.0.1:45678"
-			req.Header.Set("Origin", "https://fartclock.local:47821")
+			req.Header.Set("Origin", "https://fartclock.local:47823")
 			req.Header.Set("Content-Type", "application/json")
 			res := httptest.NewRecorder()
 			api.Handler().ServeHTTP(res, req)
@@ -763,7 +1332,7 @@ func TestStrictTransportSecurityOnlySetForTLS(t *testing.T) {
 func TestConnectReportsHTTPSWhenTransportIsTLS(t *testing.T) {
 	api := newPairingTestServer(t)
 	api.SetHostname("fartclock-0123456789ab.local")
-	req := httptest.NewRequest(http.MethodGet, "https://fartclock-0123456789ab.local:47821/api/connect", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://fartclock-0123456789ab.local:47823/api/connect", nil)
 	req.RemoteAddr = "127.0.0.1:12345"
 	req.TLS = &tls.ConnectionState{}
 	res := httptest.NewRecorder()
@@ -771,7 +1340,7 @@ func TestConnectReportsHTTPSWhenTransportIsTLS(t *testing.T) {
 	if res.Code != http.StatusOK {
 		t.Fatalf("TLS connect returned %d: %s", res.Code, res.Body.String())
 	}
-	if !strings.Contains(res.Body.String(), `"url":"https://fartclock-0123456789ab.local:47821"`) {
+	if !strings.Contains(res.Body.String(), `"url":"https://fartclock-0123456789ab.local:47823"`) {
 		t.Fatalf("connect response did not reflect HTTPS transport: %s", res.Body.String())
 	}
 }
@@ -920,6 +1489,101 @@ func TestCommandRejectsRapidPlayRequestsWhilePlaybackIsActive(t *testing.T) {
 	}
 	if got := manager.State().TotalFarts; got != 1 {
 		t.Fatalf("completed playback count = %d, want 1", got)
+	}
+}
+
+func TestRemotePlaybackActivityUsesAuthenticatedControllerName(t *testing.T) {
+	api := newPairingTestServer(t)
+	if err := os.WriteFile(filepath.Join(api.soundDir, "default.wav"), pcmWAV(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	enableRemoteControlForTest(t, api)
+	_, cookie := createTrustedControllerForTest(t, api, "192.0.2.20", "Kitchen tablet")
+
+	request := httptest.NewRequest(
+		http.MethodPost,
+		"https://fartclock.local:47823/api/command",
+		strings.NewReader(`{"action":"play"}`),
+	)
+	request.RemoteAddr = "192.0.2.20:45678"
+	request.TLS = testPairingTLSState(t)
+	request.AddCookie(cookie)
+	// A caller-controlled header must never be accepted as device identity.
+	request.Header.Set("X-FartClock-Controller-Name", "Spoofed laptop")
+
+	response := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(api.command)).ServeHTTP(response, request)
+	if response.Code != http.StatusOK {
+		t.Fatalf("authenticated remote playback returned %d: %s", response.Code, response.Body.String())
+	}
+
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) {
+		for _, event := range api.manager.State().Events {
+			if event.Result != "completed" || event.Source != "remote" {
+				continue
+			}
+			if event.ControllerName != "Kitchen tablet" {
+				t.Fatalf("remote playback used an untrusted controller name: %#v", event)
+			}
+			if event.Trigger != "Remote play" || event.Sound != "default.wav" {
+				t.Fatalf("remote playback event is missing trigger or sound metadata: %#v", event)
+			}
+			encoded, err := json.Marshal(event)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, privateValue := range []string{cookie.Value, "192.0.2.20", "Spoofed laptop"} {
+				if strings.Contains(string(encoded), privateValue) {
+					t.Fatalf("remote playback event leaked private/untrusted value %q: %s", privateValue, encoded)
+				}
+			}
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatal("completed remote playback event was not recorded")
+}
+
+func TestHostClearActivityOnlyClearsInMemoryHistory(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.manager.RecordEvent("system", "startup message")
+	api.manager.RecordEvent("error", "test failure")
+	before := api.manager.State()
+
+	wrongMethod := hostRequest(t, api, http.MethodGet, "/api/host/activity/clear", "")
+	if wrongMethod.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("GET activity clear returned %d, wanted 405", wrongMethod.Code)
+	}
+	invalidBody := hostRequest(t, api, http.MethodPost, "/api/host/activity/clear", "{}")
+	if invalidBody.Code != http.StatusBadRequest {
+		t.Fatalf("activity clear with a body returned %d, wanted 400", invalidBody.Code)
+	}
+	if got := len(api.manager.State().Events); got != len(before.Events) {
+		t.Fatalf("invalid requests changed Activity history: got %d events, want original %d", got, len(before.Events))
+	}
+
+	response := hostRequest(t, api, http.MethodPost, "/api/host/activity/clear", "")
+	if response.Code != http.StatusOK {
+		t.Fatalf("host Activity clear returned %d: %s", response.Code, response.Body.String())
+	}
+	after := api.manager.State()
+	if len(after.Events) != 0 {
+		t.Fatalf("Activity history still contains %d entries after clear", len(after.Events))
+	}
+	if after.TotalFarts != before.TotalFarts ||
+		after.FartsThisHour != before.FartsThisHour ||
+		after.CurrentSound != before.CurrentSound ||
+		!reflect.DeepEqual(after.Settings, before.Settings) {
+		t.Fatalf("clearing Activity changed app state: before=%#v after=%#v", before, after)
+	}
+
+	remote := httptest.NewRequest(http.MethodPost, "https://fartclock.local:47823/api/host/activity/clear", nil)
+	remote.RemoteAddr = "192.0.2.20:45678"
+	blocked := httptest.NewRecorder()
+	api.authenticationRequired(http.HandlerFunc(api.hostClearActivity)).ServeHTTP(blocked, remote)
+	if blocked.Code != http.StatusForbidden {
+		t.Fatalf("remote Activity clear returned %d, wanted 403", blocked.Code)
 	}
 }
 
@@ -1112,21 +1776,75 @@ func TestSoundUploadRejectsMultipleFilesAndExtraFields(t *testing.T) {
 }
 
 
-func TestConnectPreservesValidatedAddressUsedByRemoteBrowser(t *testing.T) {
+func TestConnectPreservesValidatedHostIdentityForVillain(t *testing.T) {
 	api := newPairingTestServer(t)
 	api.SetHostname("fartclock-0123456789ab.local")
-	req := httptest.NewRequest(http.MethodGet, "http://192.0.2.44:47821/api/connect", nil)
+	req := httptest.NewRequest(http.MethodGet, "https://fartclock-0123456789ab.local:47823/api/connect", nil)
 	req.RemoteAddr = "192.0.2.21:45678"
+	req.TLS = &tls.ConnectionState{}
 	res := httptest.NewRecorder()
 	api.connect(res, req)
 	if res.Code != http.StatusOK {
 		t.Fatalf("connect returned %d: %s", res.Code, res.Body.String())
 	}
-	if !strings.Contains(res.Body.String(), `"url":"http://192.0.2.44:47821"`) {
-		t.Fatalf("remote connection URL did not preserve the address used by Finder: %s", res.Body.String())
+	if !strings.Contains(res.Body.String(), `"url":"https://fartclock-0123456789ab.local:47823"`) {
+		t.Fatalf("remote connection response did not preserve the verified host identity: %s", res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"hostSession":false`) {
+		t.Fatalf("remote controller must not be identified as a host session: %s", res.Body.String())
 	}
 }
 
+
+func TestConnectIncludesFriendlyComputerName(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+	api.SetDeviceName("Office desktop")
+
+	req := httptest.NewRequest(http.MethodGet, "http://localhost:47821/api/connect", nil)
+	req.RemoteAddr = "127.0.0.1:45678"
+	res := httptest.NewRecorder()
+	api.connect(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("connect returned %d: %s", res.Code, res.Body.String())
+	}
+	var response struct {
+		DeviceName  string `json:"deviceName"`
+		Hostname    string `json:"hostname"`
+		HostSession bool   `json:"hostSession"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &response); err != nil {
+		t.Fatal(err)
+	}
+	if response.DeviceName != "Office desktop" {
+		t.Fatalf("deviceName=%q, want Office desktop", response.DeviceName)
+	}
+	if response.Hostname != "fartclock-0123456789ab.local" {
+		t.Fatalf("network hostname=%q, want stable installation hostname", response.Hostname)
+	}
+	if !response.HostSession {
+		t.Fatal("loopback host session was not identified as local")
+	}
+}
+
+func TestConnectIdentifiesHostInterfaceSession(t *testing.T) {
+	api := newPairingTestServer(t)
+	api.SetHostname("fartclock-0123456789ab.local")
+
+	localIP := net.ParseIP("192.168.1.20")
+	req := httptest.NewRequest(http.MethodGet, "http://fartclock-0123456789ab.local:47821/api/connect", nil)
+	req.RemoteAddr = "192.168.1.20:45678"
+	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey,
+		&net.TCPAddr{IP: localIP, Port: 47821}))
+	res := httptest.NewRecorder()
+	api.connect(res, req)
+	if res.Code != http.StatusOK {
+		t.Fatalf("host-interface connect returned %d: %s", res.Code, res.Body.String())
+	}
+	if !strings.Contains(res.Body.String(), `"hostSession":true`) {
+		t.Fatalf("host-interface browser must be identified as a local host session: %s", res.Body.String())
+	}
+}
 
 func TestConnectUsesInstallationHostnameForLoopbackHostDashboard(t *testing.T) {
 	api := newPairingTestServer(t)
@@ -1166,12 +1884,39 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		!strings.Contains(string(js), `$('hostIdentity').textContent`) {
 		t.Fatal("host Devices page does not display the installation identity from /api/connect")
 	}
+	if !strings.Contains(string(html), `id="deviceActionGuide"`) ||
+		!strings.Contains(string(html), "changes only the label shown here") ||
+		!strings.Contains(string(html), "removes every controller approval and cancels all pending pairing requests") ||
+		!strings.Contains(string(html), "is a recovery action shown only when local trust data cannot be read") {
+		t.Fatal("host Devices page does not explain the scope and consequences of trusted-device actions")
+	}
+	for _, warning := range []string{
+		"device ID and credentials stay the same",
+		"new pairing request and be approved again before reconnecting",
+		"pending pairing request(s) will also be cancelled",
+		"requires every controller to pair and be approved again",
+		"cannot be undone",
+	} {
+		if !strings.Contains(string(js), warning) {
+			t.Errorf("trusted-device action confirmation is missing %q", warning)
+		}
+	}
+	if !strings.Contains(string(css), ".device-action-guide") {
+		t.Fatal("trusted-device action guidance has no dedicated responsive styling")
+	}
+	if !strings.Contains(string(html), `id="overviewHostName"`) ||
+		!strings.Contains(string(js), `$('overviewHostName').textContent = displayName`) ||
+		!strings.Contains(string(js), `$('overviewRemoteControl').textContent`) ||
+		!strings.Contains(string(js), `$('overviewTrustedDevices').textContent`) {
+		t.Fatal("Overview does not display the host computer name, remote-access state and trusted-device count")
+	}
 	if !strings.Contains(string(html), `id="sessionRole"`) ||
-		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Host computer' : 'Paired controller'`) {
+		!strings.Contains(string(js), `$('sessionRole').textContent = isHostBrowser ? 'Local host session' : 'Paired remote controller'`) {
 		t.Fatal("dashboard does not distinguish host-computer and remote-controller sessions")
 	}
-	if !strings.Contains(string(js), "switchView(isHostBrowser ? 'devices' : 'overview')") {
-		t.Fatal("host-local dashboard sessions do not open the host-only Devices view")
+	if !strings.Contains(string(js), "const requestedView = new URLSearchParams(location.search).get('view')") ||
+		!strings.Contains(string(js), "switchView(isHostBrowser && requestedView === 'devices' ? 'devices' : 'overview')") {
+		t.Fatal("dashboard must open Overview by default and allow the host-only Devices view only through its explicit local route")
 	}
 	if !strings.Contains(string(js), "function isLoopbackHostname(hostname)") ||
 		!strings.Contains(string(js), "octets[0] !== '127'") {
@@ -1212,7 +1957,8 @@ func TestDashboardSwitchesAndUploadControlAreKeyboardAccessible(t *testing.T) {
 		":focus-visible",
 		"#soundUpload:focus-visible+.upload-button",
 		"@media(prefers-reduced-motion:reduce)",
-		".button,.mini-button,.icon-button,.nav-item,.text-button{min-height:44px}",
+		"@media(max-width:1120px),(pointer:coarse)",
+		".button,.mini-button,.icon-button,.nav-item,.text-button{min-height:44px;min-width:44px}",
 		".switch{width:48px;height:44px}",
 		".text-input,.select-input,.textarea-input,.colour-input{min-height:44px}",
 		".topbar{height:auto;min-height:83px;flex-wrap:wrap;gap:10px;padding:12px 0}",
@@ -1368,6 +2114,9 @@ func TestChangingUpdateChannelClearsManualCheckCooldown(t *testing.T) {
 	updated := hostRequest(t, api, http.MethodPost, "/api/settings", string(body))
 	if updated.Code != http.StatusOK {
 		t.Fatalf("changing update channel returned %d: %s", updated.Code, updated.Body.String())
+	}
+	if !api.manager.Settings().UpdateChannelExplicit {
+		t.Fatal("changing the update channel did not persist the explicit user-choice marker")
 	}
 	api.mu.Lock()
 	cooldownCleared := api.lastUpdateCheckAt.IsZero()

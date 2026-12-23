@@ -1,14 +1,14 @@
 # FartClock
 
-FartClock is a small Windows tray utility for scheduled WAV playback, user-defined input triggers and a local dashboard. Current development builds include experimental local-network interfaces; the intended first alpha is host-only. The application is designed as a single Windows process: it does not install a background service, use Electron, or require a remote account.
+FartClock consists of two separate Windows applications: the Victim host, which runs scheduled WAV playback and input triggers, and the Villain controller, which provides a separate interface for securely controlling an approved host. Each app is a normal, self-contained desktop process; neither requires a cloud account or installs a Windows service.
 
-> **Development status:** public source project in active development. There is no published alpha yet. Do not mistake development builds for a validated release. The first preview alpha is intentionally scheduled for publication before physical Windows QA; it will be explicitly labelled unvalidated, and the release workflow requires an owner acknowledgement. Physical QA must be completed before a stable release.
+> **Development status:** preview `0.1.0-alpha.1` has been published and is explicitly unvalidated. Do not mistake current development builds or CI artifacts for validated public downloads. The standalone Villain controller and secure host transport are being developed on `development`; physical two-computer, Windows and network QA remain outstanding and must pass before a stable release.
 
 ## First alpha scope
 
-The intended first alpha is a **host-only Windows tray application with a dashboard on the host computer**. Remote LAN dashboard control, pairing and phone-as-controller support are deferred until a secure HTTPS/certificate-trust design is implemented and tested. Finder is discovery-only in this release; finding a host does not grant access or control. Remote-control endpoints must be disabled and fail closed in the alpha.
+The published `0.1.0-alpha.1` preview is **host-only**: the Victim dashboard runs on the host computer, and its legacy Finder companion only discovers hosts. Finding a host does not grant access or control. The new Villain controller is a separate Windows application with its own tray, local interface server and bundled UI. It is not served by the Victim.
 
-The Windows host currently serves plain HTTP only. Remote controller API access and both stages of remote pairing fail closed over HTTP, and attempts to enable remote control over HTTP are refused. Dashboard and host-management access is restricted to this computer: loopback requests must use `localhost` or a loopback address; a non-loopback request is host-local only when its TCP peer IP exactly matches the accepted socket's local interface IP and its Host header matches the configured mDNS hostname or that same local IP. This allows the tray's own “Open dashboard” action to work when `.local` resolves to a LAN address without admitting other LAN peers. Remote-controller functionality is unavailable in this build until a properly trusted HTTPS transport is implemented and tested. Finder remains discovery-only. Do not expose development builds to untrusted networks or forward their ports.
+The published alpha uses the original HTTP-only host and does not support remote pairing or control. The current `development` branch adds a separate HTTPS API listener on TCP `47823`, while keeping the host dashboard on its host-only HTTP listener (TCP `47821`). Controller discovery remains on UDP `47822`. The Villain connects directly to the host IP from a validated discovery response while checking the host's advertised certificate identity and SHA-256 pin. Remote control must remain disabled until the host owner enables it and approves a pairing request after both devices display the same TLS-derived code. These development changes are not yet a validated release; do not expose the ports to the public internet or forward them. The legacy Finder included in alpha.1 remains discovery-only. Do not expose development builds to untrusted networks or forward their ports.
 
 ## Current verification status
 
@@ -21,7 +21,8 @@ The end-to-end public-alpha checklist is maintained in [docs/PROJECT-READINESS-C
 ## Project layout
 
 - `cmd/fartclock` — Windows tray application entry point.
-- `cmd/fartclock-finder` — small Windows GUI for scanning the local network.
+- `cmd/fartclock-villain` — standalone Windows controller application.
+- `cmd/fartclock-finder` — legacy discovery-only utility retained for compatibility.
 - `internal/core` — scheduler, playback policy, rate limits and event history.
 - `internal/server` — embedded local dashboard, settings API, sound uploads and updater API.
 - `internal/discovery` — local UDP discovery and mDNS host resolution.
@@ -44,7 +45,7 @@ go vet -unsafeptr=false ./...
 $env:GOOS = 'windows'
 $env:GOARCH = 'amd64'
 go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock.exe ./cmd/fartclock
-go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
+go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock-Villain.exe ./cmd/fartclock-villain
 ```
 
 Before building after editing the dashboard, synchronize and verify its embedded copy:
@@ -64,21 +65,64 @@ The GitHub Actions Windows build workflow performs these steps on a Windows runn
 
 ## Runtime behaviour in the current development build
 
-The network details below describe the current development branch, not remote-control support in the first alpha. The alpha must keep the dashboard on the Windows host computer, disable remote-control routes and fail closed for non-host clients. The only non-loopback host-local exception is a connection from this computer to its own interface address: the peer IP must equal the socket's local IP, and Host must match the configured mDNS name or that same interface IP. This is not a LAN-access rule. Finder remains discovery-only; discovering a host must not grant dashboard access or control.
+The network details below describe the current `development` source, not the published `0.1.0-alpha.1` behaviour. The Victim dashboard and host-management routes remain local to the host. Only the dedicated HTTPS listener exposes the allow-listed remote controller API. Discovery is informational only; controller access requires a matching TLS verification code, explicit host approval and a saved certificate pin.
 
 
-- Starts at user sign-in using a normal per-user Windows `Run` entry.
+- Can start at user sign-in through a normal per-user Windows `Run` entry when **Start with Windows** is enabled. That preference is off by default on a fresh install.
 - Lives in the Windows notification area; there is no normal main window.
 - A named mutex prevents accidental duplicate instances.
 - Uses a single scheduler timer and no recurring network polling.
 - Playback is single-instance: a manual Play request is rejected while another sound is active; the dashboard disables Play while starting/playing and updates its state until playback ends.
-- If a scheduled tick arrives during a sound, that tick is skipped rather than queued or overlapped. The scheduler records one skip event for that playback and re-arms using the configured interval after the audio worker finishes. A 1 ms interval is therefore a requested timer cadence, not a promise of one complete audible sound every millisecond; Windows timer and audio-device timing are not real-time guarantees.
-- The HTTP listener binds to TCP port `47821` on the host's IPv4 interfaces for local-network discovery/future transport support. In the current HTTP-only build, dashboard HTML/assets and host device-management APIs are host-only. Loopback requests must use `localhost` or a loopback address; the host's advertised `.local` hostname or its own interface IP is accepted only when the connection's peer IP equals the listener's local interface IP. Other LAN peers are denied. Remote dashboard control and pairing are unavailable until trusted HTTPS is implemented and tested.
+- If a scheduled tick arrives during a sound, that tick is skipped rather than queued or overlapped. The scheduler records one skip event for that playback and re-arms using the configured interval after the audio worker finishes. Intervals are scheduling targets, not exact deadlines: Windows load, sleep/resume, clock or time-zone changes and audio-device startup/response can delay playback. Victim recalculates its next wait after Windows time/settings/resume notifications, but does not replay missed ticks in a burst. A 1 ms interval is therefore a requested timer cadence, not a promise of one complete audible sound every millisecond; Windows timer and audio-device timing are not real-time guarantees.
+- The host dashboard listens on TCP `47821` and remains host-only. In current development builds, remote controller APIs listen separately on HTTPS TCP `47823`; only TLS 1.2 or newer is allowed. The local UDP discovery responder uses port `47822` and advertises the secure endpoint only when its listener is available.
 - Local discovery uses UDP port `47822`; `.local` name resolution is attempted through mDNS on UDP port `5353`.
-- Each installation has a persistent unique mDNS hostname (`http://fartclock-<id>.local:47821`). The name is derived from the saved installation ID, so it stays stable after app/device restarts and DHCP address changes, and separate FartClock computers do not collide. The current development Finder can open a discovered host's LAN IP. That is development-build behaviour, not first-alpha remote-control support; the alpha must keep remote dashboard access unavailable.
+- Each installation has a persistent unique mDNS hostname (`fartclock-<id>.local`). The hostname is derived from the saved installation ID. Villain keeps the discovered source IP for transport and uses the mDNS hostname only for the TLS identity and HTTP Host header; arbitrary addresses from the discovery payload are not trusted.
 - The keyboard trigger uses `RegisterHotKey`, not a keylogger or low-level keyboard hook. It receives only the configured hotkey. Windows reserves that exact key while the trigger is enabled, so choose a key that will not disrupt normal typing (prefer a function key). The mouse hook is installed only while mouse triggers are enabled.
 - Uploaded sounds are local PCM WAV files only. Upload limits are 10 MB per file, 64 files and 100 MB total.
-- The local dashboard does not require a cloud account. The current HTTP-only host fails closed for remote-controller API requests and pairing. Host device management remains host-only: loopback access is accepted, and the advertised mDNS/interface-address path is accepted only for a self-connection whose peer IP equals the listener's local IP. A different LAN peer is rejected. Remote-device control is not supported until HTTPS and certificate trust are implemented and verified. Do not forward the host port or expose it to the internet.
+- The local host dashboard and the Villain local interface do not require cloud accounts. Villain serves its own bundled interface from a loopback-only ephemeral port on the controller PC; it does not proxy arbitrary URLs and never loads the Victim's dashboard. Saved controller credentials are protected with Windows DPAPI. Host-side remote control defaults off, and disabling it or revoking a paired device must immediately deny subsequent requests. Do not forward any FartClock ports or expose them to the internet.
+
+
+
+## First-run defaults in the current development build
+
+The Victim's first-run guide shows the **actual saved settings on this computer** and provides direct links to review Schedule, Sound Library, Triggers, Startup and Screen & audio. Opening a review page does not change a setting by itself. Finish setup with **Keep these settings**, or skip the guide while keeping the existing values.
+
+On a fresh install, the starting defaults are:
+
+- **Master playback:** enabled.
+- **Timed schedule:** enabled, one sound every 60 minutes, using `default.wav`. The first scheduled sound is not immediate; the configured interval must elapse. Timed playback is separate from the global manual/event cooldown and hourly cap.
+- **Startup at sign-in:** disabled. FartClock starts when launched manually unless **Start with Windows** is explicitly enabled in Startup settings.
+- **Optional event triggers:** all 12 are disabled, including keyboard, mouse, Windows-session, idle/resume and application start/exit triggers.
+- **Global limits:** up to 8 manual/event sounds per hour and a 30-second global cooldown between manual/event sounds. A per-trigger cooldown can add more spacing; it cannot bypass these global limits.
+- **Effects:** screen tint is enabled at 9% opacity during playback and volume protection is enabled.
+- **Quiet hours:** disabled until configured.
+
+The guide's summary updates for existing saved settings too, so it does not assume an upgraded installation still has fresh-install defaults. Remote control remains off until a host owner enables it and approves a securely paired Villain controller.
+
+## Windows and application event triggers
+
+The optional Windows and application event triggers are configured on the **Victim** computer. They all start off. Their detailed behaviour and limitations are documented in the [Windows and application event trigger guide](docs/WINDOWS-EVENT-TRIGGER-GUIDE.md).
+
+- **Startup and sign-in:** The separate **Start with Windows** preference controls whether FartClock launches automatically at sign-in. **The Grand Entrance** plays on that automatic launch; **The Main Character Arrives** is a separate sign-in sound on the same launch. Enabling both can intentionally play both sounds. Manual launches have their own optional trigger.
+- **Session lock and unlock:** Optional events fire on changes to the current Windows user session's locked/unlocked state.
+- **Idle and activity resumed:** The idle threshold defaults to five minutes and can be set from 30 seconds to 24 hours. Each trigger fires once when the state crosses the threshold. Monitoring uses only Windows' aggregate last-input time.
+- **Application start and exit:** Only executable names in the selected watch list are monitored. Exclusions win; the first process snapshot is a baseline. The monitor samples every two seconds only while an application event trigger and a watch list are enabled.
+- **Sign-out, shutdown and restart:** **The Final Fartwell** makes a best-effort attempt only after Windows confirms that the session is ending. Windows may stop the app or audio before the sound finishes; FartClock never delays shutdown.
+
+Every event still obeys master Disable, pause, quiet hours, single-playback, global rate limits and its own optional cooldown. Keyboard and idle monitoring do not record typed text or input coordinates; application monitoring does not collect window titles, command lines or document contents.
+
+
+## Trusted devices, revocation and recovery
+
+Trusted-device actions are host-local controls in the Victim's **Devices** page:
+
+- **Rename** changes only the label shown on the host. It does not rotate the device ID, replace credentials or change access.
+- **Revoke** removes that controller's approval immediately and ends its current remote session. The controller must submit a new pairing request and receive host approval before reconnecting.
+- **Revoke all** removes every approved controller and cancels pending pairing requests. Every controller must pair and be approved again.
+- **Disable remote control** blocks remote sessions but leaves the approval list intact. Use **Revoke** or **Revoke all** when you intend to remove approvals.
+- **Reset trust store** is a recovery action shown only when the host cannot read its local trust data. It permanently clears all paired-controller approvals and pending requests, leaves remote control disabled and requires every controller to pair again. It cannot be undone; use it only when the trust data is unreadable or corrupt.
+
+In Villain, **Forget** removes only the saved credential from that Villain installation; it does not revoke the controller on the Victim host. Use **Log out** while connected to remove the host-side browser/controller credential, or revoke the device from the Victim's Devices page.
 
 ## Updates
 
@@ -91,15 +135,15 @@ Manifest locations:
 
 The updater accepts only the canonical HTTPS stable/preview feeds, rejects untrusted manifest redirects and verifies that the manifest version matches its selected channel (stable versions in the stable feed; prereleases in the preview feed). Installer URLs and redirects are restricted to this project's GitHub release infrastructure; downloads are capped at 120 MB and the SHA-256 digest is checked before launch. The installer is the only update payload. It uses Windows Restart Manager to close the running app during an upgrade and launches the updated app after installation. Uninstall is refused while the tray app is running. It preserves per-user settings and uploaded sounds. No release is created by normal pushes or by the website-only workflow.
 
-The release process is deliberately split into two owner-only runs. **Prepare** builds the versioned Windows installer, separate Finder ZIP, checksums, release notes and unpublished updater-manifest candidate, then uploads those files as a versioned CI artifact attached to that run; it does not create a tag/release, change the update feed or deploy the website. The owner inspects the exact candidate. **Publish** then requires the owner to enter that preparation run ID and the exact `PUBLISH` confirmation. It rejects candidates from stale source commits and rechecks candidate files, hashes, version, notes and provenance before publishing. The GitHub release tag is pointed at and checked against the candidate's exact source commit. Only a successful publish run can update the feed and deploy Pages. The release-workflow implementation at `09b23d60e3ff50abbd463ecfe8c4e7084008ff53` passed Linux push [49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622), Windows package push [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616), Linux PR [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336), and Windows package PR [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343). Subsequent documentation refreshes on the same PR also passed Linux and Windows CI. Candidate preparation reruns the creator sound importer and installer-component checks; publication uses pinned `actions/download-artifact` v8.0.2 with digest mismatch set to `error`, then verifies every candidate file. This change is ready for review in [PR #15](https://github.com/blobbyofficial/fartclock/pull/15) but remains on `development` until merged; `main` is unchanged and currently unprotected. The repository has no branch rulesets. The `github-pages` environment's required-reviewer protection is still an owner settings check. No candidate, release or Pages deployment has been created.
+The release process is deliberately split into two owner-only runs. **Prepare** builds the versioned Windows installer, separate Villain ZIP, checksums, release notes and unpublished updater-manifest candidate, then uploads those files as a versioned CI artifact attached to that run; it does not create a tag/release, change the update feed or deploy the website. The owner inspects the exact candidate. **Publish** then requires the owner to enter that preparation run ID and the exact `PUBLISH` confirmation. It rejects candidates from stale source commits and rechecks candidate files, hashes, version, notes and provenance before publishing. The GitHub release tag is pointed at and checked against the candidate's exact source commit. Only a successful publish run can update the feed and deploy Pages. The release-workflow implementation at `09b23d60e3ff50abbd463ecfe8c4e7084008ff53` passed Linux push [49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622), Windows package push [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616), Linux PR [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336), and Windows package PR [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343). Subsequent documentation refreshes on the same PR also passed Linux and Windows CI. Candidate preparation reruns the creator sound importer and installer-component checks; publication uses pinned `actions/download-artifact` v8.0.2 with digest mismatch set to `error`, then verifies every candidate file. The release workflow and publication safeguards were merged through PR #15. The standalone Villain implementation and its package are in [PR #16](https://github.com/blobbyofficial/fartclock/pull/16) on `development`; no `0.1.0-alpha.2` candidate has been prepared. The repository has no branch rulesets. The `github-pages` environment's required-reviewer protection is still an owner settings check. No candidate, release or Pages deployment has been created.
 
 ## Antivirus and code signing
 
-Builds are not packed or obfuscated. The Finder is a normal Windows GUI executable and does not attempt to hide, persist, disable security software or change its own file. These choices improve transparency but cannot guarantee that every antivirus product will accept a new unsigned binary. A production release should be signed with a legitimate code-signing certificate and published with checksums. False-positive reports should be sent to the relevant security vendor; do not bypass or disable antivirus protection.
+Builds are not packed or obfuscated. The Villain is a normal Windows GUI executable and does not attempt to hide, persist, disable security software or change its own file. These choices improve transparency but cannot guarantee that every antivirus product will accept a new unsigned binary. A production release should be signed with a legitimate code-signing certificate and published with checksums. False-positive reports should be sent to the relevant security vendor; do not bypass or disable antivirus protection.
 
 ## Assets
 
-The existing website FartClock icon is the approved canonical product icon. The host tray, Finder, installer, Start Menu shortcut and website favicon use the shared icon assets, with ICO/SVG and embedded-copy parity checked in CI. Four creator-supplied sound effects are committed as mono 22.05 kHz PCM-16 WAVs in `assets/sound-library/`. Fart 1 is the intended fresh-install default; `assets/default.wav`, `internal/builtins/default.wav` and `assets/sound-library/Fart 1.wav` are byte-identical (SHA-256 `5777af9836056c3f04764a96e8ecb2cb798a0b96bbfa60c87a4962d1729cc33e`). Asset commit: [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a). The regular Windows package workflow enforces `check-assets.ps1 -RequireSoundLibrary`. The latest paired Linux CI [49116458567](https://github.com/blobbyofficial/fartclock/actions/runs/49116458567) and Windows package CI [49116458556](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556) passed on `909da0f`; Windows re-ran the real-WAV asset gate and installer lifecycle checks along with package/checksum and unpublished preview-manifest validation. These are hosted automated checks, not physical playback or listening tests. No public release has been published.
+The existing website FartClock icon is the approved canonical product icon. The host and Villain tray icons, native Windows EXE resources, installer, Start Menu shortcut and website favicon share that artwork. The SVG copies embed the canonical 256px artwork from the ICO, and CI extracts the icon resources from both Windows executables to verify the embedded images against the canonical asset. Four creator-supplied sound effects are committed as mono 22.05 kHz PCM-16 WAVs in `assets/sound-library/`. Fart 1 is the intended fresh-install default; `assets/default.wav`, `internal/builtins/default.wav` and `assets/sound-library/Fart 1.wav` are byte-identical (SHA-256 `5777af9836056c3f04764a96e8ecb2cb798a0b96bbfa60c87a4962d1729cc33e`). Asset commit: [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a). The regular Windows package workflow enforces `check-assets.ps1 -RequireSoundLibrary`. The latest paired Linux CI [49116458567](https://github.com/blobbyofficial/fartclock/actions/runs/49116458567) and Windows package CI [49116458556](https://github.com/blobbyofficial/fartclock/actions/runs/49116458556) passed on `909da0f`; Windows re-ran the real-WAV asset gate and installer lifecycle checks along with package/checksum and unpublished preview-manifest validation. These are hosted automated checks, not physical playback or listening tests. The only published release remains the original, unvalidated `0.1.0-alpha.1`; no Villain-enabled `0.1.0-alpha.2` candidate has been prepared.
 
 
 ## Troubleshooting
@@ -108,7 +152,7 @@ The existing website FartClock icon is the approved canonical product icon. The 
 
 The installer includes an **Additional sound effects (4 WAV files)** component, selected by default. On the component-selection screen, make sure it remains ticked. The per-user sound-library directory is `%APPDATA%\FartClock\sounds`. Re-running Setup with the component selected adds missing bundled files but does not overwrite files already in that directory or remove them during uninstall.
 
-The original creator audio is now committed to the repository; no further handoff ZIP import is required for the current development head. Physical listening and audio-device/runtime QA remain deferred until after the first preview under the owner-approved testing sequence, and must be completed before a stable release.
+The original creator audio is now committed to the repository; no further handoff ZIP import is required for the current development head. Physical listening and audio-device/runtime QA remain outstanding after the first preview under the owner-approved testing sequence, and must be completed before a stable release.
 
 ## Release gate
 

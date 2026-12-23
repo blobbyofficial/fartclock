@@ -20,6 +20,14 @@ import (
 const (
 	MaxInstallerBytes = 120 << 20
 	maxManifestBytes  = 64 << 10
+
+	// StaleInstallerMaxAge is the minimum age before an abandoned staged
+	// installer is eligible for cleanup.
+	StaleInstallerMaxAge = 24 * time.Hour
+	// StaleInstallerCleanupInterval controls how often a running host retries cleanup.
+	StaleInstallerCleanupInterval = 6 * time.Hour
+
+	stagedInstallerPrefix = "FartClock-update-"
 )
 
 type Manifest struct {
@@ -33,12 +41,14 @@ type Manifest struct {
 }
 
 type Result struct {
-	Available bool     `json:"available"`
-	Current   string   `json:"current"`
-	Latest    string   `json:"latest,omitempty"`
-	Notes     string   `json:"notes,omitempty"`
-	Error     string   `json:"error,omitempty"`
-	Manifest  Manifest `json:"manifest,omitempty"`
+	Available     bool     `json:"available"`
+	Current       string   `json:"current"`
+	Latest        string   `json:"latest,omitempty"`
+	Channel       string   `json:"channel"`
+	FeedPublished bool     `json:"feedPublished"`
+	Notes         string   `json:"notes,omitempty"`
+	Error         string   `json:"error,omitempty"`
+	Manifest      Manifest `json:"manifest,omitempty"`
 }
 
 var manifestHTTPClient = &http.Client{
@@ -100,6 +110,9 @@ func checkManifest(ctx context.Context, current, channel, feedURL string, client
 		return Result{}, err
 	}
 	req.Header.Set("User-Agent", "FartClock-Updater/1.0")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Cache-Control", "no-cache")
+	req.Header.Set("Pragma", "no-cache")
 	resp, err := client.Do(req)
 	if err != nil {
 		return Result{}, fmt.Errorf("contact update feed: %w", err)
@@ -131,13 +144,71 @@ func checkManifest(ctx context.Context, current, channel, feedURL string, client
 		return Result{}, errors.New("update manifest channel does not match the requested channel")
 	}
 	if !m.Published {
-		return Result{Current: current, Latest: current, Manifest: m}, nil
+		return Result{Current: current, Latest: current, Channel: channel, FeedPublished: false, Manifest: m}, nil
 	}
 	if !versionMatchesChannel(m.Version, channel) ||
 		!trustedInstallerURLForVersion(m.InstallerURL, m.Version) || !validSHA256(m.SHA256) {
 		return Result{}, errors.New("update manifest version does not match its channel or is missing a trusted HTTPS installer URL or SHA-256 digest")
 	}
-	return Result{Available: compareVersion(m.Version, current) > 0, Current: current, Latest: m.Version, Notes: m.Notes, Manifest: m}, nil
+	return Result{Available: compareVersion(m.Version, current) > 0, Current: current, Latest: m.Version, Channel: channel, FeedPublished: true, Notes: m.Notes, Manifest: m}, nil
+}
+
+// CleanupStaleDownloads removes only old regular installer files created by
+// DownloadVerified. It never walks subdirectories or removes user sounds,
+// settings, unrelated executables, or files younger than the retention window.
+// Missing staging directories are normal on a fresh installation.
+func CleanupStaleDownloads(targetDir string) error {
+	return cleanupStaleDownloadsAt(targetDir, StaleInstallerMaxAge, time.Now())
+}
+
+func cleanupStaleDownloadsAt(targetDir string, maxAge time.Duration, now time.Time) error {
+	if strings.TrimSpace(targetDir) == "" {
+		return errors.New("update staging directory is empty")
+	}
+	if maxAge <= 0 {
+		return errors.New("update staging cleanup age must be positive")
+	}
+	dirInfo, err := os.Lstat(targetDir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("inspect update staging directory: %w", err)
+	}
+	if dirInfo.Mode()&os.ModeSymlink != 0 || !dirInfo.IsDir() {
+		return errors.New("update staging path is not a real directory")
+	}
+	entries, err := os.ReadDir(targetDir)
+	if err != nil {
+		return fmt.Errorf("read update staging directory: %w", err)
+	}
+
+	var cleanupErrors []error
+	for _, entry := range entries {
+		name := entry.Name()
+		if !strings.HasPrefix(strings.ToLower(name), strings.ToLower(stagedInstallerPrefix)) ||
+			!strings.EqualFold(filepath.Ext(name), ".exe") {
+			continue
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("inspect staged installer %q: %w", name, err))
+			continue
+		}
+		if info.Mode()&os.ModeSymlink != 0 || !info.Mode().IsRegular() {
+			continue
+		}
+		if now.Sub(info.ModTime()) < maxAge {
+			continue
+		}
+		if err := os.Remove(filepath.Join(targetDir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			cleanupErrors = append(cleanupErrors, fmt.Errorf("remove stale staged installer %q: %w", name, err))
+		}
+	}
+	return errors.Join(cleanupErrors...)
 }
 
 func DownloadVerified(ctx context.Context, m Manifest, targetDir string) (string, error) {
@@ -150,6 +221,13 @@ func downloadVerified(ctx context.Context, m Manifest, targetDir string, client 
 	}
 	if err := os.MkdirAll(targetDir, 0o700); err != nil {
 		return "", err
+	}
+	dirInfo, err := os.Lstat(targetDir)
+	if err != nil {
+		return "", fmt.Errorf("inspect update staging directory: %w", err)
+	}
+	if dirInfo.Mode()&os.ModeSymlink != 0 || !dirInfo.IsDir() {
+		return "", errors.New("update staging path is not a real directory")
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, m.InstallerURL, nil)
 	if err != nil {
@@ -167,7 +245,7 @@ func downloadVerified(ctx context.Context, m Manifest, targetDir string, client 
 	if resp.ContentLength > MaxInstallerBytes {
 		return "", errors.New("installer exceeds the 120 MB safety limit")
 	}
-	f, err := os.CreateTemp(targetDir, "FartClock-update-*.exe")
+	f, err := os.CreateTemp(targetDir, stagedInstallerPrefix+"*.exe")
 	if err != nil {
 		return "", err
 	}

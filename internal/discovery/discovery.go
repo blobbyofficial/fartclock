@@ -3,6 +3,7 @@ package discovery
 import (
 	"context"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -44,11 +45,14 @@ type interfaceAddress struct {
 }
 
 type Advertisement struct {
-	ID       string `json:"id"`
-	Name     string `json:"name"`
-	Host     string `json:"host"`
-	HTTPPort int    `json:"httpPort"`
-	Version  string `json:"version"`
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Host           string `json:"host"`
+	HTTPPort       int    `json:"httpPort"`
+	HTTPSPort      int    `json:"httpsPort,omitempty"`
+	TLSName        string `json:"tlsName,omitempty"`
+	TLSFingerprint string `json:"tlsFingerprint,omitempty"`
+	Version        string `json:"version"`
 }
 
 func StartUDPResponder(ctx context.Context, a Advertisement) error {
@@ -199,6 +203,17 @@ func decodeAdvertisement(payload []byte, source net.IP) (Advertisement, bool) {
 	}
 	if !validDiscoveryID(ad.ID) || ad.HTTPPort < 1024 || ad.HTTPPort > 65535 ||
 		!validDiscoveryText(ad.Name, 64, true) || !validDiscoveryText(ad.Version, 64, false) {
+		return Advertisement{}, false
+	}
+	if ad.HTTPSPort != 0 {
+		if ad.HTTPSPort < 1024 || ad.HTTPSPort > 65535 || ad.HTTPSPort == ad.HTTPPort ||
+			ad.TLSName != HostnameForID(ad.ID) || len(ad.TLSFingerprint) != 64 {
+			return Advertisement{}, false
+		}
+		if _, err := hex.DecodeString(ad.TLSFingerprint); err != nil {
+			return Advertisement{}, false
+		}
+	} else if ad.TLSName != "" || ad.TLSFingerprint != "" {
 		return Advertisement{}, false
 	}
 	ad.Name = strings.TrimSpace(ad.Name)

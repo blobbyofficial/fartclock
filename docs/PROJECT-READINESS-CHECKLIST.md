@@ -1,40 +1,58 @@
-> **First-alpha scope decision (10 December 2026):** the first release is host-only, with a local dashboard on the Windows host. Remote LAN control, pairing and phone-as-controller are deferred until HTTPS/certificate trust is implemented and tested. Remote-control endpoints must be disabled and fail closed; Finder is discovery-only. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
+> **Published `0.1.0-alpha.1` scope (13 December 2026):** that first preview is host-only, with a local dashboard on the Windows host. It remains host-only and is not retroactively changed by later development. The legacy Finder companion is discovery-only in that release. The standalone Villain controller and secure HTTPS transport are implemented on `development` in PR #16; they are not part of the published alpha.1. The eight proposed additional triggers are deferred. Security vulnerabilities, data loss, broken core functionality and unsafe installation/uninstallation are never deferrable.
 
 # FartClock — project readiness and public alpha checklist
 
-**Last reviewed:** 13 December 2026  
+**Last reviewed:** 15 December 2026  
 **Repository:** [blobbyofficial/fartclock](https://github.com/blobbyofficial/fartclock)  
 **Purpose:** one durable, end-to-end checklist for turning the current development project into a safe, reliable and understandable public Windows alpha.
 
 This is a working checklist, not a claim that every test has passed. A feature being present in source code does **not** mean it has been verified on physical Windows hardware. Keep implementation, automated checks and real-device validation as separate pieces of evidence.
 
-**Integration update (13 December 2026; current development state):** PRs [#11](https://github.com/blobbyofficial/fartclock/pull/11) and [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`; `main` remains at `120132a8e3adbaf49a7912bed484dd5acfa04d58`. The latest release-workflow source implementation is `09b23d60e3ff50abbd463ecfe8c4e7084008ff53`; it passed Linux/Windows push and PR CI ([49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622), [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616), [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336), [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343)). The two-stage owner-only workflow first prepares a versioned unpublished candidate, then requires a second owner-run publication with the exact run ID and `PUBLISH`; it rechecks source/actor/artifact/hash/manifest/release-note integrity and verifies the release tag points to the candidate source. The pinned v8.0.2 artifact downloader fails on digest mismatch. A prepare-only run cannot publish or deploy. The integration is open and ready for review in [PR #15](https://github.com/blobbyofficial/fartclock/pull/15); the PR page has the current commit and line counts; it is not merged. `main` is currently unprotected and the repository has no rulesets; the owner must configure the branch ruleset described in [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md). The `github-pages` environment approval rule remains unverified. Both update feeds remain unpublished; the GitHub Releases list is empty. No release candidate or public release has been created.
+**Standalone Villain implementation update (13 December 2026):** PR [#16](https://github.com/blobbyofficial/fartclock/pull/16) contains a separate `FartClock-Villain.exe`, loopback-only browser UI/server, its own tray and single-instance lifecycle, validated discovery, certificate-pinned HTTPS client, TLS-exporter pairing code, host approval, DPAPI-protected token vault and separate `FartClock-Villain.zip` package. The host dashboard remains local on TCP 47821; the controller API uses dedicated HTTPS TCP 47823 and discovery UDP 47822. Disconnect preserves a locally saved pairing; Log out revokes the host credential and removes that saved pairing. Interrupted pairing can resume after a UI reload; explicit cancellation removes only the matching pending request on the host over pinned HTTPS and is bound to the request's original source IP. If the host cannot be reached, local pairing state is cleared and the host request expires under its short TTL. Development code head `c7cdd886e8dbeeca708c44403f259cc2c621d749` passed all four hosted checks: Linux push [49486616379](https://github.com/blobbyofficial/fartclock/actions/runs/49486616379), Windows package push [49486616375](https://github.com/blobbyofficial/fartclock/actions/runs/49486616375), Linux PR [49486625409](https://github.com/blobbyofficial/fartclock/actions/runs/49486625409) and Windows package PR [49486625408](https://github.com/blobbyofficial/fartclock/actions/runs/49486625408). Linux passed both Chromium suites, Go unit tests, static analysis, the race detector and Windows cross-build/vet; Windows passed Go tests/vet, native icon resource verification, installer build/lifecycle smoke and separate package/checksum validation. Browser coverage verifies the host Overview/session identity, remote-session exclusion from host-only device inventory, recent last-seen wording, individual device revocation, revoke-all cancellation and confirmation, quota handling and Activity history. These are hosted checks, not physical QA. PR #16 is still open and unmerged; the published alpha.1 is unchanged.
+
+**Integration update (13 December 2026; current development state):** PRs [#11](https://github.com/blobbyofficial/fartclock/pull/11) and [#13](https://github.com/blobbyofficial/fartclock/pull/13) are merged to `main`. PR #15 then integrated the owner-only release workflow; `main` is now `a08bf39c83d345eb110ff6e1e09af7125dac27fc`. `v0.1.0-alpha.1` was published on 13 December 2026 and contains the Victim installer, legacy discovery-only Finder ZIP and checksum file. That release is experimental and physically unvalidated. It remains unchanged. No `0.1.0-alpha.2` candidate has been prepared. `main` remains unprotected and the repository has no rulesets, so the owner must configure the branch ruleset described in [REPOSITORY-SETUP.md](REPOSITORY-SETUP.md). The `github-pages` environment approval rule remains unverified.
+
+
+**Dashboard, diagnostics, sound-library and Activity implementation update (14 December 2026):** the `development` branch includes the responsive/keyboard/accessibility browser suite, the 320px Schedule-layout correction, host-only privacy-limited diagnostics export, previous-startup-failure Activity reporting, discovery/update-feed failure-injection tests, WAV upload progress and clearer failures, PCM WAV duration metadata, a default-sound restore action and trusted-controller rename. The Activity log records timestamp, source, trigger, sound, result and reason for playback events, including the authenticated paired controller's friendly name for remote playback. The server derives that name from the stored paired-device identity, not a request header; controller tokens, IDs, IP addresses and foreground-application names are not written to Activity. The log remains in-memory and capped at 60 entries; legacy system events remain readable. Host users can clear the current Activity list after confirmation; this affects neither playback totals nor settings or sound files. The scheduler's existing silent-skip behaviour for disabled scheduling, pause and quiet hours is preserved; overlaps with an active sound are recorded as skipped with a reason. Sound preview is labelled explicitly and explained as a one-off test that does not change the selected sound, schedule or completed-playback total; it still obeys normal playback restrictions.
+
+All four Linux/Windows push/PR checks passed on code head `c7cdd886e8dbeeca708c44403f259cc2c621d749` (run links above). The published `0.1.0-alpha.1`, `main` at `a08bf39c83d345eb110ff6e1e09af7125dac27fc`, and PR #16 integration boundary are unchanged. Physical two-PC networking, Windows tray/audio/session/DPI, clean-machine install/update/uninstall and Defender/SmartScreen checks remain open; no alpha.2 candidate, release or deployment was created.
 
 ## Release gates
 
-For the first preview alpha, all Critical source/security controls, automated CI and package-integrity checks, exact release assets/site metadata, and explicit owner approval must be complete. At the owner's direction, physical Windows and second-device runtime QA will follow the first preview-alpha publication; this is an explicitly unvalidated alpha, not a test pass. The exact `ALPHA-TESTING-DEFERRED` acknowledgement is required, and all outstanding QA must be completed before a stable release.
+The first preview alpha (`v0.1.0-alpha.1`) was published on 13 December 2026 under its explicit testing-deferred acknowledgement; that permission applies only to that initial preview and does not mark physical QA as passed. The next release candidate must contain the current standalone Villain package and secure transport, with Linux/Windows CI and package integrity checks passing. Do not publish until the owner has reviewed the candidate. Outstanding physical Windows and two-device QA must be completed before a stable release.
 
-- [ ] **Gate A — security:** the dashboard is available only on the host computer; all remote-control routes are disabled and fail closed; Finder discovery grants no control.
+- [ ] **Gate A — security:** the host dashboard and host-management routes remain local; remote control is available only through the dedicated HTTPS API after host enablement, a matching TLS verification code and explicit host approval; plain HTTP fails closed.
 - [ ] **Gate B — application:** playback, schedule, input-trigger, audio-protection, tray-lifecycle and settings-recovery implementations plus their existing regression coverage are present; physical runtime QA is scheduled post-publication.
-- [ ] **Gate C — connectivity:** Finder discovery implementation preserves the discovery-only boundary and remote access remains fail-closed. Real Wi-Fi/Ethernet/client-isolation validation is scheduled post-publication. Remote pairing, remote API control and phone-as-controller are deferred.
+- [ ] **Gate C — connectivity:** Villain discovery, certificate pinning, TLS pairing and remote API allow-list are implemented and covered by hosted CI. Real Wi-Fi/Ethernet/client-isolation, pin mismatch, revoked credential and reconnect validation on two PCs remain outstanding before stable.
 - [ ] **Gate D — distribution:** separate, correctly labelled Victim and Villain packages build and pass hosted package-integrity checks; physical install/update/uninstall validation is scheduled post-publication.
 - [ ] **Gate E — validation:** the unvalidated-alpha risk is explicitly acknowledged, the physical QA plan is recorded, and the owner accepts that these tests will follow the first preview-alpha publication.
 - [ ] **Gate F — publication:** release assets, checksums, update manifests, privacy/security copy and website links all agree with the published version.
 
 ---
 
-## 1. Host-only alpha security boundary
+## 1. Published alpha.1 security boundary
 
 **Priority: Critical — release gate**
 
-The first alpha does not expose remote controller access. Remote pairing, remote API control and phone-as-controller are deferred until HTTPS/certificate trust can be implemented and tested. Do not use plain HTTP for reusable controller credentials.
+The published `v0.1.0-alpha.1` does not expose remote controller access. The development PR #16 adds the standalone Villain and HTTPS API; these are not present in the published alpha. Do not use plain HTTP for reusable controller credentials.
 
 - [x] Ensure remote pairing and remote API control are disabled/fail-closed in the alpha build. Source and automated coverage: disabled by default, enablement refused over HTTP, pairing refused without TLS, every remote API gated by HTTPS + approved credential.
 - [x] Keep the dashboard restricted to the host computer for the first alpha. Source and automated coverage: loopback requests require a localhost/loopback Host; the host's own mDNS/interface-address request is allowed only when its TCP peer IP equals the accepted socket's local IP and Host matches the configured mDNS name or that same local IP; other LAN peers and spoofed Host headers are denied. Remote controller APIs and pairing remain fail-closed over plain HTTP.
 - [x] Preserve Host/Origin validation, DNS-rebinding protections and local-peer restrictions as defence in depth. Includes exact installation-host/host-interface validation, same-subnet source checks, same-origin mutation checks and regression coverage for an attacker-controlled Host sent from a host-assigned LAN address.
-- [x] Ensure Finder discovery does not grant permission or control. Finder only discovers a host and opens its dashboard URL; every remote controller API still requires approved pairing credentials over TLS.
-- [x] Keep security/privacy claims accurate for the host-only alpha in README.md and SECURITY.md; both state that Finder is discovery-only and remote dashboard control/pairing are unavailable.
-- [x] Keep HTTPS/certificate trust, pairing, revocation and mobile-controller QA in the deferred future-update backlog and release scope; plain HTTP is never used for reusable remote credentials.
+- [x] Ensure discovery alone grants no permission or control. Villain access requires certificate-pinned HTTPS, a matching TLS verification code and explicit approval on the host.
+- [x] Keep security/privacy claims accurate: the published alpha.1 remains host-only, while current development has a separate Villain controller and host-approved HTTPS API.
+- [x] Implement the development HTTPS/certificate-trust model, pairing, revocation and allow-listed remote API in PR #16; plain HTTP is never used for reusable remote credentials. Two-PC, network-isolation, pin-change, revocation and reconnect QA remains open.
+
+### Current development controller architecture (PR #16)
+
+- [x] Keep the Victim dashboard local to the host and isolate remote API traffic on HTTPS TCP 47823; no controller UI is served by the Victim.
+- [x] Build the Villain as its own Windows executable with its own tray, single-instance lifecycle, loopback UI server and bundled UI assets; the interface is rendered by the controller computer's browser, not an embedded WebView.
+- [x] Validate the discovered host identity and TLS certificate fingerprint; refuse insecure HTTP fallback and certificate-pin changes.
+- [x] Require the controller and host to display the same TLS-exporter pairing code before host approval can complete.
+- [x] Store controller credentials in a DPAPI-protected per-user vault; do not return tokens to the loopback browser UI.
+- [x] Distinguish Disconnect (retain the DPAPI-saved pairing) from Log out (revoke the host-side token and remove the saved pairing).
+- [x] Resume an unexpired pairing after a Villain UI reload and allow cancellation; the host removes only the pending request ID bound to the original source IP over TLS.
+- [ ] Complete physical two-PC Windows tests for discovery, pairing, certificate mismatch, host revocation, reconnect, firewall and interrupted requests before stable publication.
 - [ ] **Post-preview live network QA:** validate a second Windows machine, routed subnet, guest/client-isolated Wi-Fi, Wi-Fi/Ethernet combinations, DHCP changes, mDNS fallback and remote dashboard denial using real network interfaces. This remains required before stable release.
 
 ### Consent, privacy and safety
@@ -74,11 +92,13 @@ Record the reproduction steps, expected behaviour, actual behaviour, affected Wi
 - [x] **BUG-011 — tray/Explorer recovery (source and automated test).** The tray window registers the Windows `TaskbarCreated` message and re-adds its existing notification icon when Explorer recreates the notification area. The recovery decision and add-result are now unit-tested; a failed re-add is logged.
 - [ ] **BUG-011 physical Windows verification.** Restart Explorer on Windows 11 and confirm the icon/menu returns, tray actions still work and no duplicate icon is left behind.
 - [ ] **Post-preview physical QA remainder:** confirm audio-device unplug/replug and real native playback failure; original volume/mute restoration across device changes/shutdown; actual tray/Explorer recovery; process-level duplicate-launch behaviour; device/touch/assistive technology behaviour; and real Windows 11 narrow-screen/DPI layout.
-- [ ] **BUG-012 — stale remote state (deferred / not in host-only alpha).** Remote controller sessions are unavailable in this plain-HTTP host-only build. This behaviour must be implemented and tested only alongside the future trusted-HTTPS controller feature; do not expose remote state in the current alpha.
+- [x] **BUG-012 — stale remote state (development implementation).** PR #16 adds the standalone Villain session lifecycle, host-approved HTTPS pairing, credential revocation, Disconnect/Log out separation and saved-session handling. The published alpha.1 remains host-only; the replacement controller behaviour still requires two-PC Windows/network QA before stable release.
 - [x] **BUG-013 — upload collisions (source and automated tests).** A server upload mutex serialises uploads, duplicate names are allocated uniquely, writes use an exclusive temporary file and atomic rename, and `TestSoundUploadSerialisesDuplicateFilenames` verifies both concurrent uploads succeed as `same.wav` and `same-2.wav`.
 - [x] **BUG-014 — update state races (source and automated tests).** Tests cover concurrent update-check rejection/cooldown, retry-after, settings/channel changes invalidating older checks, preventing stale-manifest installs during a new check, serialising installer startup and refusing settings writes while installation is active.
 - [x] **BUG-015 — long-duration display (automated browser coverage).** The Chromium dashboard test verifies a 292-year timer renders as `Every 292 years` and a scheduled timestamp in year 2318 renders as a valid next-time label without becoming an invalid date.
 - [x] **BUG-016 — accessibility and narrow layouts (source and automated browser coverage).** The dashboard uses accessible live-status labels, visible keyboard focus, 44px mobile controls, and explicit wrapping for device names, sound filenames, activity messages and error toasts. Chromium now checks long sound/activity content at 320px; real-device touch/assistive-technology QA remains open.
+- [x] **BUG-017 — silently failed pairing cleanup and stale logout state.** If the host approves a pairing but the protected local vault cannot save its token, Villain attempts a bounded host-side revocation and now reports when that revocation fails, directing the user to revoke the device from the host's local Devices page. After successful host revocation, the controller disconnects and clears the selected UI state even if persisting the local vault removal fails. Regression tests cover successful/failed revocation, preserved root cause and bounded timeout; disk-failure/restart behaviour still needs physical QA.
+- [x] **BUG-018 — silent tray navigation failures and Villain startup exit.** Host tray navigation/copy failures now show a concise Windows message instead of being discarded. If Villain cannot open its local browser UI on launch, its tray and loopback service remain running so the user can retry; tray scans and subsequent browser-open failures are reported. Windows build CI checks compilation; live ShellExecute/clipboard/default-browser behaviour remains part of physical QA.
 
 ### General reliability
 - [ ] Review every ignored error in startup, audio, network discovery, tray and shutdown code.
@@ -87,9 +107,9 @@ Record the reproduction steps, expected behaviour, actual behaviour, affected Wi
 - [ ] Run the Go race detector where supported and address race reports.
 - [ ] Test repeated start/stop, repeated enable/disable, rapid setting changes and simultaneous dashboard requests.
 - [ ] Verify app shutdown waits for any required audio-state restoration and file cleanup.
-- [ ] Verify the app remains responsive when network discovery or an update server is unavailable.
+- [x] Verify the app remains responsive when network discovery or an update server is unavailable. Failure-injection tests hold discovery open while checking the Villain status UI, and simulate a failed update feed while checking dashboard state and update status; Linux unit/race CI passes.
 - [ ] Verify that failure of the optional visual tint effect does not prevent sound playback.
-- [ ] Verify temporary files and stale installer downloads are cleaned up safely.
+- [x] Verify temporary files and stale installer downloads are cleaned up safely. Startup and six-hour cleanup sweeps are restricted to old regular `FartClock-update-*.exe` files in the app-owned updates directory; recent files, symlinks, folders, settings, sounds and unrelated files are excluded.
 
 ---
 
@@ -114,7 +134,7 @@ The scheduler should not have arbitrary product limits such as a one-minute mini
 - [ ] Verify quiet hours, global disable and temporary pause continue to override scheduled playback.
 - [ ] Verify random intervals are inclusive of both configured endpoints and never fall outside the selected range.
 - [ ] Verify invalid, fractional and out-of-range inputs are rejected with useful messages.
-- [ ] Explain that Windows timer accuracy and actual audio-device response are not real-time guarantees.
+- [x] Explain that Windows timer accuracy and actual audio-device response are not real-time guarantees. The README and both Victim/Villain Schedule pages explicitly say intervals are best-effort targets, note Windows load/sleep-resume/device-response delays, and state that 1 ms is a requested cadence rather than a real-time audible guarantee. Chromium, host embedded-HTML and Villain bundle tests protect the wording.
 - [ ] Explicitly test what happens when a timer fires during an existing sound; current behaviour is single-instance playback and a tick during playback is skipped, not overlapped or queued.
 - [ ] Ensure the dashboard's next-scheduled-time display remains accurate after changing the interval or time zone.
 - [ ] Verify a year-long timer survives normal app restarts by recalculating from saved settings rather than relying on an in-memory timer surviving.
@@ -130,19 +150,19 @@ The scheduler should not have arbitrary product limits such as a one-minute mini
 
 The existing keyboard and mouse triggers are a starting point. The following eight ideas would make the trigger system much more interesting. They must all be optional, visible and controlled by the host.
 
-1. [ ] **The Grand Entrance — FartClock/Windows startup.** Trigger once when FartClock starts with Windows. Include a separate setting for whether this should happen on every app restart.
-2. [ ] **The Main Character Arrives — user sign-in.** Trigger when the Windows user signs in. Avoid duplicating the startup trigger unless the user enables both.
-3. [ ] **The Return From Exile — session unlock.** Trigger when the user unlocks the computer after it has been locked.
-4. [ ] **Do Not Disturb — session lock.** Trigger when the user locks Windows. Default off, because a sound from a locked device may be unwelcome.
-5. [ ] **The Final Fartwell — logoff/shutdown/restart.** Attempt a sound when Windows begins ending the session. Clearly mark this best-effort: Windows may terminate the process or audio session before the sound finishes.
-6. [ ] **The Abandoned Throne — idle detection.** Trigger after the computer has had no user input for a configurable duration. Do not record the actual keys, text or mouse coordinates.
-7. [ ] **The Great Return — activity resumes.** Trigger once when user activity resumes after the configured idle period. Debounce this so one return does not create a burst.
-8. [ ] **Entering/Leaving the Chat — selected application start/exit.** Trigger when an explicitly selected application starts or exits. Use process names only, allow an exclusion list and avoid collecting window titles or document contents.
+1. [x] **The Grand Entrance — FartClock/Windows startup.** Implemented using the existing Windows Run `--background` argument. It is disabled by default; a separate opt-in controls manual app launches. Both paths use normal playback overrides/rate limits and produce distinct Activity attribution. Automated Go/Windows tests were added; CI and physical sign-in QA remain pending.
+2. [x] **The Main Character Arrives — user sign-in.** Implemented as a separate opt-in event when Windows launches the user's FartClock instance at sign-in. Manual launches do not emit it; the two sign-in/startup switches can both be enabled intentionally. Physical Windows/Fast User Switching behaviour remains part of later QA.
+3. [x] **The Return From Exile — session unlock.** Implemented using `WTSRegisterSessionNotification` on the hidden Victim tray window. The current-session unlock event is forwarded without polling and respects the default-off trigger setting and core playback policy. Physical Windows lock/unlock validation remains pending.
+4. [x] **Do Not Disturb — session lock.** Implemented using the same current-session Windows notification registration; it is independently configurable and disabled by default. Physical Windows lock/unlock validation remains pending.
+5. [x] **The Final Fartwell — logoff/shutdown/restart.** Implemented from confirmed `WM_ENDSESSION` in the Victim tray window. A cancelled session end is ignored; the trigger is opt-in and explicitly best-effort. Physical shutdown/logoff timing remains pending QA.
+6. [x] **The Abandoned Throne — idle detection.** Implemented using Windows' aggregate last-input timestamp, with a configurable threshold (default 300 seconds; 30–86400 seconds). No actual keystrokes, text, mouse coordinates or input history are collected. Physical idle/sleep/resume QA remains pending.
+7. [x] **The Great Return — activity resumes.** Implemented as one idle-to-active transition using the same configurable threshold. Repeated input does not produce duplicate events; physical Windows QA remains pending.
+8. [x] **Entering/Leaving the Chat — selected application start/exit.** Implemented with independent start/exit switches and a selected .exe basename watch list plus exclusions. The Windows process monitor polls every two seconds only when configured, establishes a baseline before emitting events, and retains only counts for watched names. No window titles, command lines, document contents or file paths are collected. Physical Windows app lifecycle QA remains pending.
 
 ### Trigger engine requirements
 - [ ] Give each trigger an independent enable/disable switch.
-- [ ] Let each trigger select a sound, or inherit the global sound.
-- [ ] Let each trigger have its own optional cooldown/debounce.
+- [x] Let each trigger select a sound, or inherit the global sound. The dashboard exposes a sound dropdown for every typed trigger; a blank selection inherits the current global sound.
+- [x] Let each trigger have its own optional cooldown/debounce, bounded to 0–3600 seconds and applied centrally by the core.
 - [ ] Keep the global disable, quiet hours and pause as universal overrides.
 - [ ] Show which trigger caused each playback in activity history.
 - [ ] Ensure one OS event cannot accidentally trigger twice.
@@ -173,12 +193,12 @@ The existing keyboard and mouse triggers are a starting point. The following eig
 - [ ] Verify every right-click menu item and its enabled/disabled state.
 - [ ] Verify the tray tooltip and icon reflect the current state.
 - [ ] Verify startup registration is per-user and removable.
-- [ ] Verify startup failures are shown in the activity view or a helpful diagnostic.
+- [x] Verify startup failures are surfaced after the next successful launch. A bounded private startup-failure record is added to Activity and cleared once recorded; automated tests cover write/read/clear and size limits. Physical Windows launch-failure presentation remains part of manual QA.
 - [ ] Verify process termination and normal shutdown both release the single-instance mutex.
 - [ ] Verify the app does not open a visible console window.
 - [ ] Verify the app does not install a Windows service.
 - [ ] Test sleep/resume, display changes and user-session changes.
-- [ ] Add a simple diagnostics/export option that excludes secrets and private sound contents.
+- [x] Add a host-only diagnostics/export option that excludes secrets and private sound contents. The report omits raw logs, controller IDs/names/tokens, host DNS name, sound filenames/audio, event messages and local filesystem paths; server, browser and privacy regression tests cover the output.
 
 ---
 
@@ -189,28 +209,28 @@ The existing keyboard and mouse triggers are a starting point. The following eig
 The current dashboard already has Overview, Triggers, Schedule, Sound Library, Screen & Audio, Updates and Activity. Improve the existing structure instead of rebuilding it without a reason.
 
 ### Overview
-- [ ] Display the host computer's friendly device name.
-- [ ] Display whether this is a local host session or a paired remote controller session.
-- [ ] Display remote-control enabled/disabled state.
-- [ ] Display the number of paired/trusted devices.
-- [ ] Display current sound and current playback state.
-- [ ] Display the next scheduled time and selected interval clearly.
-- [ ] Distinguish scheduled, manual, keyboard, mouse and future trigger events.
-- [ ] Make errors and disconnected state visually unambiguous.
+- [x] Display the host computer's friendly device name. Windows reports its computer name through `/api/connect` separately from the installation's `.local` network identity; the dashboard uses text-only rendering.
+- [x] Display whether this is a local host session or a paired remote controller session. The server calculates `hostSession` with the same host-local request check used by access control, so localhost and the computer's own LAN interface are classified correctly; remote clients are not trusted based on URL shape.
+- [x] Display remote-control enabled/disabled state. The host view reflects the effective persisted setting and indicates whether the HTTPS controller service is available; an active paired session is shown as authorised.
+- [x] Display the number of paired/trusted devices. The count comes from the host-only device endpoint; remote controllers see a host-only placeholder and never request the full device inventory.
+- [x] Display current sound and current playback state. The Overview shows the selected sound, whether playback is active, and changes the Play control label/disabled state while playback is in progress.
+- [x] Display the next scheduled time and selected interval clearly. The hero panel reports the next scheduled playback or that timed playback is off; the schedule summary shows fixed intervals or the random minimum-to-maximum range.
+- [x] Distinguish scheduled, manual, keyboard, mouse and future trigger events. Structured Activity entries show source and trigger separately; known sources receive readable labels and unknown future source values remain visible rather than being dropped.
+- [x] Make errors and disconnected state visually unambiguous. Failed dashboard refreshes surface an error notification and replace the connection pill with `Disconnected`; playback-status polling also has an explicit unavailable state.
 
 ### Device management
-- [ ] Add a Devices page or equivalent clearly labelled section.
-- [ ] List paired controllers with friendly name and last-seen time.
-- [ ] Show the device currently connected.
-- [ ] Allow revoking one device.
-- [ ] Allow revoking all devices.
-- [ ] Allow renaming a paired device.
-- [ ] Show a confirmation before revoking all access.
-- [ ] Show a visible connection/reconnection state.
+- [x] Add a Devices page or equivalent clearly labelled section. Host-only navigation exposes pending pairing requests, approved devices and trust-store controls.
+- [x] List paired controllers with friendly name and last-seen time. Each row shows its friendly name, relative recent-activity time (or an absolute older timestamp), expiry and device ID.
+- [x] Show the device currently connected. Villain sends an authenticated heartbeat over the pinned HTTPS connection every 10 seconds. The host keeps live timestamps in memory only, marks a controller connected for 30 seconds after its last heartbeat, and keeps historical last-seen activity separate.
+- [x] Allow revoking one device. The host-only endpoint removes that credential transactionally; the dashboard asks for confirmation and refreshes the list. Server tests verify revoked credentials fail authentication.
+- [x] Allow revoking all devices. The host-only endpoint invalidates every controller and pending approval; server tests verify the existing controller credentials immediately fail authentication.
+- [x] Allow renaming a paired device. The host-only API validates the name, persists the change with rollback on failure and preserves the controller ID/token; server and browser regression tests cover it.
+- [x] Show a confirmation before revoking all access. Cancelling the confirmation sends no request; Chromium now verifies both cancel and confirm paths.
+- [x] Show a visible connection/reconnection state. Villain's process-level heartbeat continues while its browser dashboard is closed; the controller UI displays Connecting, Connected, Reconnecting or Offline, and the host Devices list displays Connected/Offline. Requests are bounded to four seconds and use the existing authenticated, TLS-pinned API.
 
 ### Triggers and scheduling
 - [ ] Group triggers by category: input, Windows session, application and system state.
-- [ ] Make disabled triggers visibly disabled.
+- [x] Make disabled triggers visibly disabled. The keyboard-key and mouse-button selectors are disabled while their individual trigger switches are off, re-enabled immediately when their switch is turned on, and retain their saved selections. Browser regression tests exercise both directions independently.
 - [ ] Add per-trigger sound selection where appropriate.
 - [ ] Add per-trigger cooldown/debounce where appropriate.
 - [ ] Make the interval unit and value visible in the overview.
@@ -218,30 +238,30 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 - [ ] Make random interval minimum and maximum easy to compare.
 
 ### Sound library
-- [ ] Improve long filename handling.
-- [ ] Show supported format, duration and file size where available.
-- [ ] Show upload progress and useful validation errors.
-- [ ] Confirm before deleting a sound.
-- [ ] Prevent deletion of the active or currently playing sound.
-- [ ] Make sound preview behaviour clear and separate from scheduled playback.
-- [ ] Verify storage quotas and concurrent upload handling.
-- [ ] Add a default-sound restore action if the user deletes or replaces their custom sound.
+- [x] Improve long filename handling. Upload names are sanitised to a 96-character ASCII base, Windows-reserved device names are prefixed safely, and long names wrap inside the Sound Library on narrow screens. Go tests cover truncation and reserved names; Chromium checks long-name wrapping at 320 px.
+- [x] Show supported format, duration and file size where available. The sound library reports WAV, size and parsed PCM duration; Go tests cover chunk ordering/padding and malformed files, and the dashboard browser test covers rendered metadata.
+- [x] Show upload progress and useful validation errors. The dashboard reports transfer progress, rejects files over 10 MB before sending and surfaces server, network and timeout errors; browser tests cover success, invalid WAV and oversized-file handling.
+- [x] Confirm before deleting a sound. The dashboard prompts before issuing the delete request.
+- [x] Prevent deletion of the active or currently playing sound. Core serialises deletion with selection/playback reservation and has regression coverage for selected, previewing and post-playback deletion.
+- [x] Make sound preview behaviour clear and separate from scheduled playback. The Sound Library describes preview as a one-off test, the button is explicitly labelled `Preview`, and the copy explains it does not change selection, schedule or completed-playback totals. Core tests cover preview quota/counter separation; Chromium verifies the visible explanation and action label.
+- [x] Verify storage quotas and concurrent upload handling. The server enforces 10 MB per file, 64 WAV files and 100 MB total; upload checks/writes are serialised, filenames are unique and files are committed atomically. Go tests cover oversized files, the file-count limit, the total-storage limit, concurrent uploads competing for the final file slot and final bytes, and duplicate filenames. The UI explains all three limits and Chromium verifies that copy.
+- [x] Add a clearly labelled `Restore default` action for the built-in sound when another sound is selected; browser regression coverage confirms the action is displayed.
 
 ### Activity
-- [ ] Show timestamp, source trigger, sound name and result.
-- [ ] Identify the authorised controller that requested remote playback.
-- [ ] Distinguish started, completed, blocked, skipped and failed playback.
-- [ ] Explain why a playback was blocked or skipped.
-- [ ] Keep activity history bounded and avoid sensitive user activity collection.
-- [ ] Add a clear-history action if appropriate.
+- [x] Show timestamp, source trigger, sound name and result. Structured playback entries include timestamp, source, trigger and WAV name; Chromium verifies the rendered details.
+- [x] Identify the authorised controller that requested remote playback. The server derives the friendly name from the authenticated controller cookie and passes only that stored name into playback context; server regression coverage rejects caller-supplied name spoofing.
+- [x] Distinguish started, completed, blocked, skipped and failed playback. Core records each result for normal playback and previews.
+- [x] Explain why a playback was blocked or skipped. Manual/input blocked events include reasons for disabled playback, pause, quiet hours, cooldown, hourly limit, overlap and unavailable sounds; scheduled overlaps record a skip reason. Disabled scheduling, pause and quiet-hours timer overrides intentionally remain silent, preserving scheduler policy.
+- [x] Keep activity history bounded and avoid sensitive user activity collection. The in-memory history remains capped at 60 entries; controller token, controller ID, IP address and foreground application name are not recorded. Older free-text system events remain supported.
+- [x] Add a clear-history action. The host-only button confirms before clearing the in-memory event list; server tests cover access and method restrictions, and browser coverage verifies the list empties. Playback counts, settings and sound files are unaffected.
 
 ### Mobile and accessibility
-- [ ] Test the dashboard at 320 px, 360 px, 390 px and tablet widths.
+- [ ] Test the dashboard at 320 px, 360 px, 390 px and tablet widths. Chromium now exercises every visible section at 320/360/390 px and checks page overflow; tablet, landscape, zoom/DPI and physical-device verification remain open.
 - [ ] Test portrait and landscape orientation.
 - [ ] Ensure buttons are comfortably tappable.
 - [ ] Ensure uploads work from supported mobile browsers.
 - [ ] Ensure select controls and numeric inputs remain usable on touch screens.
-- [ ] Ensure keyboard focus, labels and accessible names are present.
+- [x] Ensure keyboard focus, labels and accessible names are present. Chromium checks keyboard focus/Enter activation and accessible names for visible controls and fields in each dashboard section; physical assistive-technology QA remains open.
 - [ ] Ensure colour is not the only indication of state.
 - [ ] Test long device names, sound names and errors.
 
@@ -259,7 +279,7 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 - [ ] Test discovery after reboot.
 - [ ] Test discovery after DHCP address changes.
 - [ ] Test discovery when mDNS multicast is blocked.
-- [ ] Test Finder's fallback to the discovered LAN address.
+- [ ] Test Villain's direct-IP connection while validating the discovered host's DNS identity and certificate fingerprint.
 - [ ] Test Windows Firewall prompts and private/public network profiles.
 - [ ] Ensure the app does not silently open a broad firewall rule.
 - [ ] Test client isolation and guest Wi-Fi behaviour.
@@ -290,21 +310,18 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Verify fresh installation.
 - [ ] Verify upgrade over an existing version.
 - [ ] Verify silent update installation.
-- [ ] Verify interrupted installation recovery.
+- [x] Verify interrupted-upgrade recovery in hosted Windows installer smoke tests. The test simulates a leftover host backup with a replaced executable and confirms the next Setup restores the backup before installing the current host; actual power-loss/restart testing on Windows remains open.
 - [ ] Verify uninstallation while the application is stopped.
-- [ ] Preserve settings and uploaded sounds on normal uninstall, with a documented cleanup option.
+- [x] Verify normal uninstall preserves settings and uploaded sounds in the Windows package smoke test, including all four creator WAVs and a user-added sound.
+- [ ] Document a separate, explicit cleanup option for users who want to remove preserved settings and sounds.
 - [ ] Verify no duplicate startup entries or shortcuts are created.
 
-### Villain — FartClock Finder
-- [ ] Make Finder a clearly separate download.
-- [ ] Prefer a lightweight ZIP containing the standalone Finder executable and its required icon/assets.
-- [ ] Keep a standalone EXE download if it remains useful.
-- [ ] Verify Finder works without requiring the full installer.
-- [ ] Verify scan, rescan, selection and open-dashboard behaviour.
-- [ ] Show a useful empty state when no host is found.
-- [ ] Show a useful error when the network blocks discovery.
-- [ ] Open only the selected host's dashboard.
-- [ ] Explain that finding a host does not grant control; the host must approve pairing.
+### Villain — standalone FartClock controller
+- [x] Build and package a separate `FartClock-Villain.exe` and `FartClock-Villain.zip`, with its own icon and version file; hosted Windows CI verifies package contents and hashes.
+- [x] Run the Villain independently of the Victim, with its own tray process, loopback-only UI server and embedded UI assets.
+- [x] Implement host discovery, secure host selection, HTTPS certificate pinning and a TLS comparison-code pairing flow with explicit host approval.
+- [x] Protect saved controller tokens with Windows DPAPI; do not expose them to the controller's loopback browser UI.
+- [ ] Test scan/rescan, pairing, playback/settings/sound controls, local disconnect/sign-out, certificate change, revoked credentials and offline/reconnect behaviour on two physical Windows PCs.
 
 ### Package quality
 - [ ] Verify filenames and versions are consistent.
@@ -321,13 +338,13 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 ### Victim/Villain landing page concept
 - [ ] Replace the current generic download introduction with a clear role-selection headline, such as **“Are you the victim or the villain?”**
-- [ ] Provide two equally clear choices: **Victim — Download FartClock Setup** and **Villain — Download FartClock Finder**.
+- [ ] Provide two equally clear choices: **Victim — Download FartClock Setup** and **Villain — Download FartClock Villain**.
 - [ ] Give each choice one short, funny explanation.
-- [ ] Make clear that the victim installs the host application and the villain uses Finder to locate a host.
+- [ ] Make clear that the victim installs the host application and the Villain app runs independently and connects to a host only after secure pairing and approval.
 - [ ] Explain that the victim must approve pairing before the villain can control anything.
 - [ ] Keep the page simple and fast; avoid unnecessary animation, clutter and fake download buttons.
 - [ ] Show current version, release channel, Windows compatibility and file size.
-- [ ] Show an honest “no public release yet” state until an actual release exists.
+- [ ] Show the actual published `0.1.0-alpha.1` as an experimental, host-only preview; do not display a generic “no public release” state. For any future release, show its real version/channel and never expose CI artifacts as public downloads.
 - [ ] Do not expose development artifacts as public stable downloads.
 
 ### Supporting site content
@@ -348,16 +365,16 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 **Priority: High**
 
-- [x] Use the approved website FartClock icon for the host application's tray icon. The tray loads `assets/icon.ico`, which is identical to the website favicon.
-- [x] Use that same approved icon in the Finder window; no separate Finder design is required.
+- [x] Use the approved website FartClock icon as the canonical artwork for the host/Villain tray and native Windows executable resources, the installer and website favicon. The tray loads `assets/icon.ico` and falls back to the embedded PE icon resource before using a stock icon.
+- [x] The legacy Finder uses the approved icon in alpha.1; the new Villain app and its native Windows executable resource use the same canonical icon on development.
 - [x] Import the four prepared creator WAVs into the repository and built-in sound library; Fart 1 is the intended default and the two embedded/default copies are byte-identical. Asset commit [2d3ba951](https://github.com/blobbyofficial/fartclock/commit/2d3ba951a803ee9a8584677a10b90306402f8d4a). Linux [49114801983](https://github.com/blobbyofficial/fartclock/actions/runs/49114801983) and Windows [49114801982](https://github.com/blobbyofficial/fartclock/actions/runs/49114801982) passed on `d94c698`; Windows enforced `check-assets.ps1 -RequireSoundLibrary` and the installer smoke used the real creator WAVs for per-user copy, byte parity, upgrade preservation, uninstall preservation and component opt-out. Physical listening, audio-device and tray/session validation remain post-preview QA and are required before stable.
 - [ ] Verify the default WAV is PCM and passes the application's own validator.
 - [ ] Verify the sound is not clipped, corrupted or unexpectedly loud.
 - [ ] Ensure the sound is licensed/owned and suitable for distribution.
-- [x] Keep the Windows ICO, website SVG and embedded dashboard SVG consistent. The asset-parity check verifies the website SVG and embedded copy as well as the ICO/favicon copies.
+- [x] Keep the Windows ICO, website SVG and embedded dashboard/Villain SVG consistent. The SVGs embed the canonical 256px PNG frame from `assets/icon.ico`; the asset checker verifies the artwork payload, not just same-format file copies.
 - [ ] Verify high-DPI icon rendering and Windows taskbar/tray appearance.
 - [x] Installer setup wizard, uninstall display icon and Start Menu shortcut all reference the approved `assets/icon.ico`; Windows CI compiles and validates the installer. Physical high-DPI rendering remains open.
-- [ ] Verify asset checksums and embedded copies after changes.
+- [x] Verify icon artwork parity across ICO/SVG and extract both native Windows EXE icon resources in CI to compare the embedded artwork with the canonical ICO. Physical high-DPI/taskbar/tray rendering remains open.
 
 ---
 
@@ -396,7 +413,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Reject unexpected installer hosts and unsafe redirects.
 - [ ] Reject incorrect SHA-256 digests.
 - [ ] Reject malformed, oversized and incomplete downloads.
-- [ ] Test update cancellation and interrupted downloads.
+- [x] Test update cancellation and interrupted downloads. Cancellation and mid-stream read failure both verify that the partial staged installer is removed.
 - [ ] Test an installer that fails to launch.
 - [ ] Test recovery after an interrupted upgrade.
 - [ ] Test startup update mode and manual update mode separately.
@@ -475,7 +492,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Update development status after each major verification milestone.
 - [ ] Keep setup instructions beginner-readable.
 - [ ] Document build requirements and exact commands.
-- [ ] Document the installer/Finder package contents.
+- [ ] Document the installer/Villain package contents and explicitly distinguish the legacy alpha.1 Finder ZIP.
 - [ ] Document the ports used and why.
 - [ ] Document firewall and network troubleshooting.
 - [ ] Document pairing, revocation and local security boundaries.
@@ -493,33 +510,35 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 ---
 
-## 15. Public alpha publication
+## 15. Public alpha publication and subsequent release sign-off
 
-**Priority: Critical — final gate**
+**Priority: Critical — publication / stable-release gates**
 
-- [ ] Every Critical release gate above is complete.
-- [ ] Every known Critical bug is fixed and regression-tested.
-- [ ] The user-reported repeated-click playback bug has a documented resolution.
-- [ ] The initial preview-alpha risk and `ALPHA-TESTING-DEFERRED` acknowledgement are recorded.
-- [ ] Windows clean-machine, second-device discovery, audio/tray/session and installer lifecycle QA are completed after publication and before any stable release.
-- [x] The approved website icon is reused across the host app, Finder and installer, with the shared ICO/SVG copies parity-checked.
-- [ ] The final approved WAV has replaced the provisional default sound.
-- [ ] Victim and Villain packages are separate and correctly named.
-- [ ] Setup and Finder packages have checksums.
-- [ ] Website download links point to the exact release assets.
-- [ ] Stable/preview manifests are correct.
-- [ ] Privacy, security, FAQ and support copy are live.
-- [ ] Release notes clearly explain what is alpha and what is not yet supported.
-- [ ] The repository owner has reviewed the final package and explicitly approved publication.
-- [ ] Publish the first preview/alpha only after all pre-release implementation, security, automated CI/package and owner-approval gates pass; record the testing deferral honestly.
-- [ ] After publication, verify a fresh user can download, install, launch and use the host-only application, update it and uninstall it using only the public instructions.
+The first preview, `v0.1.0-alpha.1`, was published on 13 December 2026 under the explicit `ALPHA-TESTING-DEFERRED` acknowledgement. That narrow permission applies only to the already-published host-only alpha; it does not mark physical QA as passed and must not be reused automatically for alpha.2 or a stable release. PR #16 is still open on `development`; the next version must be reviewed and built from the approved `main` commit.
+
+- [x] Complete the first-preview pre-publication implementation, security, automated CI/package and owner-approval gates under the recorded alpha1 testing deferral. This does not close the physical QA gates below.
+- [x] Fix the source-level rapid-Play/repeated-click issue and cover it with core, API and browser regression tests. Real Windows/audio-device testing remains open.
+- [x] Record the initial preview-alpha risk and the `ALPHA-TESTING-DEFERRED` acknowledgement.
+- [ ] Complete Windows clean-machine, second-device discovery, audio/tray/session and installer lifecycle QA before any stable release.
+- [x] Reuse the canonical icon across website, host, Villain, installer and native Windows EXE resources; hosted CI validates cross-format artwork and extracts/verifies both EXE icon resources. Physical high-DPI rendering remains open.
+- [x] Replace the provisional default with the selected creator-supplied Fart 1 WAV; real files pass the packaging and installer lifecycle checks. Physical listening/device verification remains open.
+- [x] Build separate Victim Setup and Villain ZIP packages on development. The published alpha.1 retains its original host installer and legacy discovery-only Finder ZIP.
+- [x] Generate and validate SHA-256 checksums for the development Setup and Villain packages. Final release hashes must still be checked against the owner-approved candidate.
+- [ ] Verify the public website download links resolve to the exact assets for each published version; preserve the existing alpha.1 links until a future release is approved.
+- [x] Validate stable/preview manifests and package checksums in hosted CI; inspect the exact candidate manifest again before publication.
+- [ ] Complete owner review of privacy, security, FAQ and support copy for the next release.
+- [x] The alpha.1 release notes explain its experimental host-only scope and the outstanding physical validation.
+- [ ] Review PR #16, configure the outstanding repository protections, and obtain explicit owner approval for any later candidate. PR #16 remains unmerged.
+- [x] Publish the first preview/alpha only after the recorded pre-release gates and explicit owner approval; the alpha.1 publication and testing deferral are documented above.
+- [ ] After publication, verify a fresh user can download, install, launch, use, update and uninstall the host/Villain release using only the public instructions.
 
 ### After publication
 - [ ] Complete the outstanding Windows 11, audio/tray/session, installer and second-device discovery QA listed in Section 13 before any stable release.
 - [ ] Monitor issue reports and false-positive antivirus reports.
 - [ ] Prioritise security and data-loss reports immediately.
 - [ ] Reproduce bugs before assigning them a fix.
-- [ ] Test every update against the previous public version.
+- [x] Test an automated in-place upgrade from published `v0.1.0-alpha.1`: Windows CI downloads the exact public installer, verifies its pinned SHA-256, installs it and upgrades to the current build, then checks version replacement, startup/settings/sound preservation and uninstall data retention.
+- [ ] Physically test the public update-feed flow and previous-version upgrade/rollback on a clean Windows 11 standard-user account.
 - [ ] Keep release notes and the website current.
 - [ ] Do not call an alpha “stable” until the stability and support requirements have genuinely been met.
 
@@ -530,7 +549,7 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - FartClock remains a lightweight Windows tray utility.
 - The dashboard remains hosted locally by the FartClock machine.
 - There is no requirement for a cloud account or public remote-control server.
-- The Victim download installs the host app; the Villain download finds a host and opens its dashboard.
+- The Victim download installs the host app; the Villain download runs its own interface and connects to the host through its authenticated HTTPS API.
 - The host must approve controllers before they can act.
 - Every trigger remains opt-in and visible.
 - The scheduler supports millisecond precision and long intervals; operating-system timer accuracy and the single-playback audio path remain real-world constraints.

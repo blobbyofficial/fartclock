@@ -23,9 +23,9 @@ test('initial preview notes prominently disclose experimental status and deferre
   assert.match(notes, /second-device discovery/);
   assert.match(notes, /clean-machine installer testing/);
   assert.match(notes, /before a stable release/);
-  assert.match(notes, /Remote LAN dashboard access, remote pairing and phone-as-controller are unavailable/);
+  assert.match(notes, /The host dashboard remains local to the host computer/);
   assert.match(notes, /FartClock-Setup\.exe/);
-  assert.match(notes, /FartClock-Finder\.zip/);
+  assert.match(notes, /FartClock-Villain\.zip/);
   assert.match(notes, /SHA256SUMS\.txt/);
 });
 

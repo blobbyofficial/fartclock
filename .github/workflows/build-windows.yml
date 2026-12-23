@@ -63,16 +63,12 @@ jobs:
           # Keep vet enabled while excluding only its generic unsafe.Pointer heuristic.
           go vet -unsafeptr=false ./...
           if ($LASTEXITCODE -ne 0) { throw 'Windows-aware go vet failed.' }
-      - name: Build application and Finder
+      - name: Build host and Villain applications with embedded icons
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force build | Out-Null
           New-Item -ItemType Directory -Force build/installer | Out-Null
-          # Keep normal PE/debug metadata; the binaries are not packed or obfuscated.
-          go build -trimpath -ldflags="-H=windowsgui -X main.version=0.0.0-dev" -o build/FartClock.exe ./cmd/fartclock
-          if ($LASTEXITCODE -ne 0) { throw 'FartClock host build failed.' }
-          go build -trimpath -ldflags="-H=windowsgui" -o build/FartClock-Finder.exe ./cmd/fartclock-finder
-          if ($LASTEXITCODE -ne 0) { throw 'FartClock Finder build failed.' }
+          # Keep normal PE/debug metadata; embed the canonical application icon in both executables.
+          ./scripts/build-windows-apps.ps1 -OutputDirectory build -Version "0.0.0-dev"
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -96,16 +92,33 @@ jobs:
       - name: Smoke-test fresh install, legacy cleanup and uninstall
         shell: pwsh
         run: ./scripts/test-installer-smoke.ps1 -SetupPath 'build/installer/FartClock-Setup.exe'
+      - name: Test explicit per-user data removal on uninstall
+        shell: pwsh
+        run: ./scripts/test-installer-userdata-purge.ps1 -SetupPath 'build/installer/FartClock-Setup.exe'
+      - name: Download and verify the published alpha.1 installer for upgrade testing
+        shell: pwsh
+        run: |
+          $directory = 'build/previous'
+          New-Item -ItemType Directory -Force $directory | Out-Null
+          $path = Join-Path $directory 'FartClock-Setup-alpha1.exe'
+          $uri = 'https://github.com/blobbyofficial/fartclock/releases/download/v0.1.0-alpha.1/FartClock-Setup.exe'
+          Invoke-WebRequest -Uri $uri -OutFile $path
+          $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
+          $expected = 'b4257ebc7d8e3df0f7a6df0c97bd4f0eee60a1bb0ae01913caaa73a94578e00c'
+          if ($actual -ne $expected) { throw "Published alpha.1 installer SHA-256 mismatch: expected $expected, got $actual." }
+      - name: Test upgrade from published alpha.1 installer
+        shell: pwsh
+        run: ./scripts/test-installer-alpha1-upgrade.ps1 -PreviousSetupPath 'build/previous/FartClock-Setup-alpha1.exe' -SetupPath 'build/installer/FartClock-Setup.exe'
       - name: Create separate release packages and checksums
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force build/finder-package/assets | Out-Null
+          New-Item -ItemType Directory -Force build/villain-package/assets | Out-Null
           Copy-Item build/installer/FartClock-Setup.exe build/FartClock-Setup.exe
-          Copy-Item assets/icon.ico build/finder-package/assets/icon.ico
-          Copy-Item build/FartClock-Finder.exe build/finder-package/FartClock-Finder.exe
-          '0.0.0-dev' | Set-Content build/finder-package/VERSION.txt -NoNewline -Encoding ascii
-          Compress-Archive -Path build/finder-package/* -DestinationPath build/FartClock-Finder.zip -Force
-          $files = @('build/FartClock-Setup.exe','build/FartClock-Finder.zip')
+          Copy-Item assets/icon.ico build/villain-package/assets/icon.ico
+          Copy-Item build/FartClock-Villain.exe build/villain-package/FartClock-Villain.exe
+          '0.0.0-dev' | Set-Content build/villain-package/VERSION.txt -NoNewline -Encoding ascii
+          Compress-Archive -Path build/villain-package/* -DestinationPath build/FartClock-Villain.zip -Force
+          $files = @('build/FartClock-Setup.exe','build/FartClock-Villain.zip')
           $lines = foreach ($file in $files) {
             $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $(Split-Path $file -Leaf)"
@@ -121,6 +134,6 @@ jobs:
           name: FartClock-Windows-x64
           path: |
             build/FartClock-Setup.exe
-            build/FartClock-Finder.zip
+            build/FartClock-Villain.zip
             build/SHA256SUMS.txt
           if-no-files-found: error

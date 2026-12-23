@@ -153,7 +153,7 @@ function makePublicationFixture(overrides = {}) {
   const channel = 'preview';
   const repository = 'blobbyofficial/fartclock';
   const tag = 'v' + version;
-  const assetSizes = { installer: 1200, finder: 640, checksums: 150 };
+  const assetSizes = { installer: 1200, villain: 640, checksums: 150 };
   const installerSha256 = crypto.createHash('sha256').update('approved setup bytes').digest('hex');
   const base = 'https://github.com/' + repository + '/releases/download/' + tag + '/';
   const manifest = {
@@ -168,7 +168,7 @@ function makePublicationFixture(overrides = {}) {
     published_at: '2026-12-10T20:00:00Z',
     assets: [
       { name: 'FartClock-Setup.exe', browser_download_url: base + 'FartClock-Setup.exe', size: assetSizes.installer, state: 'uploaded' },
-      { name: 'FartClock-Finder.zip', browser_download_url: base + 'FartClock-Finder.zip', size: assetSizes.finder, state: 'uploaded' },
+      { name: 'FartClock-Villain.zip', browser_download_url: base + 'FartClock-Villain.zip', size: assetSizes.villain, state: 'uploaded' },
       { name: 'SHA256SUMS.txt', browser_download_url: base + 'SHA256SUMS.txt', size: assetSizes.checksums, state: 'uploaded' }
     ]
   };

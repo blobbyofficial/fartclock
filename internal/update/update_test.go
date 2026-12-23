@@ -4,17 +4,20 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"errors"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestCompareVersion(t *testing.T) {
@@ -132,6 +135,32 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
+type cancelBody struct {
+	ctx     context.Context
+	started chan struct{}
+	once    sync.Once
+}
+
+func (b *cancelBody) Read([]byte) (int, error) {
+	b.once.Do(func() { close(b.started) })
+	<-b.ctx.Done()
+	return 0, b.ctx.Err()
+}
+
+func (b *cancelBody) Close() error { return nil }
+
+type interruptedReader struct {
+	sent bool
+}
+
+func (r *interruptedReader) Read(p []byte) (int, error) {
+	if r.sent {
+		return 0, errors.New("simulated interrupted download")
+	}
+	r.sent = true
+	return copy(p, []byte("partial installer payload")), nil
+}
+
 func TestCheckManifestValidatesPublishedUpdate(t *testing.T) {
 	payload := Manifest{
 		Version: "0.2.0-alpha.1", Channel: "preview", Published: true,
@@ -139,8 +168,12 @@ func TestCheckManifestValidatesPublishedUpdate(t *testing.T) {
 		SHA256:       strings.Repeat("a", 64), Notes: "Improved updater tests",
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodGet || r.Header.Get("User-Agent") != "FartClock-Updater/1.0" {
-			t.Errorf("unexpected manifest request: method=%s user-agent=%q", r.Method, r.Header.Get("User-Agent"))
+		if r.Method != http.MethodGet || r.Header.Get("User-Agent") != "FartClock-Updater/1.0" ||
+			r.Header.Get("Accept") != "application/json" ||
+			r.Header.Get("Cache-Control") != "no-cache" ||
+			r.Header.Get("Pragma") != "no-cache" {
+			t.Errorf("unexpected manifest request: method=%s user-agent=%q accept=%q cache-control=%q pragma=%q",
+				r.Method, r.Header.Get("User-Agent"), r.Header.Get("Accept"), r.Header.Get("Cache-Control"), r.Header.Get("Pragma"))
 		}
 		_ = json.NewEncoder(w).Encode(payload)
 	}))
@@ -150,8 +183,32 @@ func TestCheckManifestValidatesPublishedUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !result.Available || result.Latest != payload.Version || result.Manifest.SHA256 != payload.SHA256 {
+	if !result.Available || result.Latest != payload.Version || result.Manifest.SHA256 != payload.SHA256 ||
+		result.Channel != "preview" || !result.FeedPublished {
 		t.Fatalf("unexpected update result: %+v", result)
+	}
+}
+
+func TestCheckManifestReportsUnpublishedFeedInsteadOfTreatingItAsCurrentRelease(t *testing.T) {
+	payload := Manifest{
+		Version: "0.0.0", Channel: "stable", Published: false,
+		Notes: "No stable release has been published.",
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Cache-Control") != "no-cache" {
+			t.Errorf("update feed request is cacheable: Cache-Control=%q", r.Header.Get("Cache-Control"))
+		}
+		_ = json.NewEncoder(w).Encode(payload)
+	}))
+	defer server.Close()
+
+	result, err := checkManifest(context.Background(), "0.1.0-alpha.2", "stable", server.URL, server.Client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Available || result.FeedPublished || result.Channel != "stable" ||
+		result.Current != "0.1.0-alpha.2" || result.Manifest.Published {
+		t.Fatalf("unpublished feed was reported as a published current release: %+v", result)
 	}
 }
 
@@ -276,6 +333,143 @@ func TestDownloadVerifiedChecksSHA256AndCleansFailures(t *testing.T) {
 	}
 	if len(entries) != 1 {
 		t.Fatalf("failed download left temporary files behind: %d entries", len(entries))
+	}
+}
+
+func TestDownloadVerifiedCleansCancelledAndInterruptedDownloads(t *testing.T) {
+	manifest := Manifest{
+		Version: "0.2.0", Channel: "stable", Published: true,
+		InstallerURL: "https://github.com/blobbyofficial/fartclock/releases/download/v0.2.0/FartClock-Setup.exe",
+		SHA256:       strings.Repeat("a", 64),
+	}
+
+	t.Run("cancelled response body", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		started := make(chan struct{})
+		client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK, Header: make(http.Header),
+				Body: &cancelBody{ctx: req.Context(), started: started},
+				ContentLength: -1, Request: req,
+			}, nil
+		})}
+		dir := t.TempDir()
+		result := make(chan error, 1)
+		go func() {
+			_, err := downloadVerified(ctx, manifest, dir, client)
+			result <- err
+		}()
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("download did not begin reading its response body")
+		}
+		cancel()
+		select {
+		case err := <-result:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("cancelled download returned %v, want context.Canceled", err)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("cancelled download did not return promptly")
+		}
+		assertDirectoryEmpty(t, dir)
+	})
+
+	t.Run("interrupted response body", func(t *testing.T) {
+		client := &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK, Header: make(http.Header),
+				Body: io.NopCloser(&interruptedReader{}),
+				ContentLength: -1, Request: req,
+			}, nil
+		})}
+		dir := t.TempDir()
+		if _, err := downloadVerified(context.Background(), manifest, dir, client); err == nil ||
+			!strings.Contains(err.Error(), "simulated interrupted download") {
+			t.Fatalf("interrupted response was not rejected: %v", err)
+		}
+		assertDirectoryEmpty(t, dir)
+	})
+}
+
+func assertDirectoryEmpty(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("failed download left %d staging entries behind: %v", len(entries), entries)
+	}
+}
+
+func TestCleanupStaleDownloadsOnlyRemovesOldOwnedInstallerFiles(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 17, 19, 0, 0, 0, time.UTC)
+	stale := filepath.Join(dir, "FartClock-update-abandoned.exe")
+	fresh := filepath.Join(dir, "FartClock-update-recent.exe")
+	unrelated := filepath.Join(dir, "FartClock-Setup.exe")
+	backup := filepath.Join(dir, "FartClock-update-abandoned.exe.bak")
+	nested := filepath.Join(dir, "FartClock-update-folder.exe")
+
+	for _, path := range []string{stale, fresh, unrelated, backup} {
+		if err := os.WriteFile(path, []byte("test data"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Mkdir(nested, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := now.Add(-StaleInstallerMaxAge - time.Hour)
+	if err := os.Chtimes(stale, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(unrelated, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(backup, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	recentTime := now.Add(-time.Hour)
+	if err := os.Chtimes(fresh, recentTime, recentTime); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := cleanupStaleDownloadsAt(dir, StaleInstallerMaxAge, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old app-owned staged installer was not removed: %v", err)
+	}
+	for _, path := range []string{fresh, unrelated, backup, nested} {
+		if _, err := os.Stat(path); err != nil {
+			t.Fatalf("cleanup removed or damaged unrelated/recent content %q: %v", path, err)
+		}
+	}
+}
+
+func TestCleanupStaleDownloadsRejectsUnsafeDirectories(t *testing.T) {
+	root := t.TempDir()
+	if err := CleanupStaleDownloads(filepath.Join(root, "not-created-yet")); err != nil {
+		t.Fatalf("missing staging directory should be a no-op: %v", err)
+	}
+	file := filepath.Join(root, "not-a-directory")
+	if err := os.WriteFile(file, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := CleanupStaleDownloads(file); err == nil {
+		t.Fatal("regular file was accepted as an update staging directory")
+	}
+	if err := cleanupStaleDownloadsAt(root, 0, time.Now()); err == nil {
+		t.Fatal("zero cleanup age was accepted")
+	}
+	link := filepath.Join(root, "staging-link")
+	if err := os.Symlink(root, link); err == nil {
+		if err := CleanupStaleDownloads(link); err == nil {
+			t.Fatal("symbolic-link staging directory was accepted")
+		}
 	}
 }
 

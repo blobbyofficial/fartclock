@@ -14,10 +14,10 @@ for (const text of [
   'font-size: clamp(28px, 5.208333vw, 100px)',
   'site.css?v=20261212-10',
   'site.js?v=20261212-10',
-  'favicon.ico?v=20261212-13',
+  'favicon.ico?v=20261213-1',
   'font-size: 1.2em',
-  'Finder is discovery-only',
-  'remote control is unavailable'
+  'Villain is a standalone Windows controller',
+  'host owner must enable remote control'
 ]) {
   const source = [html, css, js].join('\n').toLowerCase();
   assert.ok(source.includes(text.toLowerCase()), 'Website is missing required content or styling: ' + text);
@@ -103,7 +103,7 @@ for (const match of html.matchAll(/<script\b([^>]*)>/gi)) {
 assert.doesNotMatch(html, /\bstyle=/i, 'The website must not add inline style attributes under its self-only style policy');
 assert.match(html, /<meta property="og:title"/i, 'Open Graph title metadata is required');
 assert.match(html, /<meta[^>]*property="og:description"/i, 'Open Graph description metadata is required');
-assert.ok(html.includes('<link rel="icon" href="favicon.ico?v=20261212-13" type="image/x-icon">'), 'The website must use the supplied ICO favicon.');
+assert.ok(html.includes('<link rel="icon" href="favicon.ico?v=20261213-1" type="image/x-icon">'), 'The website must use the supplied ICO favicon.');
 assert.match(css, /@media\s*\(max-width:/, 'Mobile typography styles are required');
 assert.match(css, /:focus-visible/, 'Visible keyboard focus styles are required');
 assert.match(css, /prefers-reduced-motion/, 'Reduced-motion preference must be respected');
@@ -114,14 +114,14 @@ assert.match(js, /character-space/, 'Whitespace must remain a hover target in th
 assert.match(js, /level > 0 && !character\.classList\.contains\('character-space'\)/,
   'Whitespace must remain indexed but must never receive an emphasis class.');
 assert.ok(css.includes('height: 100vh;') && css.includes('height: 100svh;'), 'The main area must use the full viewport height for vertical centring.');
-assert.match(js, /remote dashboard control is unavailable/i,
-  'Release announcements must retain the host-only alpha limitation.');
+assert.match(js, /Villain requires certificate-pinned HTTPS/i,
+  'Release announcements must describe the secure standalone controller.');
 assert.doesNotMatch(css, /animation\s*:/i, 'Public site should not add decorative CSS animations.');
 
-for (const assetName of ['FartClock-Setup.exe', 'FartClock-Finder.zip', 'SHA256SUMS.txt']) {
+for (const assetName of ['FartClock-Setup.exe', 'FartClock-Villain.zip', 'SHA256SUMS.txt']) {
   assert.ok(js.includes(assetName), 'Release loader is missing required asset: ' + assetName);
 }
-assert.ok(!js.includes('FartClock-Finder.exe'), 'Website must link to the separate Finder ZIP, not a raw executable fallback');
+assert.ok(!js.includes('FartClock-Finder.exe'), 'Website must link to the separate Villain ZIP, not a raw executable fallback');
 
 for (const channel of ['stable', 'preview']) {
   const manifest = JSON.parse(await readFile('docs/updates/' + channel + '.json', 'utf8'));

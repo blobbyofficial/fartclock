@@ -166,3 +166,35 @@ func TestMouseButtonMappingAcceptsPressEventsOnly(t *testing.T) {
 		}
 	}
 }
+
+
+func TestIdleStateTransitionEmitsOnlyOnStateChanges(t *testing.T) {
+	threshold := 5 * time.Minute
+	tests := []struct {
+		name string
+		wasIdle bool
+		idleFor time.Duration
+		wantIdle bool
+		wantEvent string
+	}{
+		{name:"active below threshold",wasIdle:false,idleFor:threshold-time.Second,wantIdle:false},
+		{name:"first idle transition",wasIdle:false,idleFor:threshold,wantIdle:true,wantEvent:config.EventTriggerIdle},
+		{name:"remains idle without duplicate",wasIdle:true,idleFor:threshold+time.Minute,wantIdle:true},
+		{name:"first activity resume",wasIdle:true,idleFor:0,wantIdle:false,wantEvent:config.EventTriggerActivityResumed},
+		{name:"stays active without duplicate",wasIdle:false,idleFor:time.Second,wantIdle:false},
+	}
+	for _, test := range tests {
+		t.Run(test.name,func(t *testing.T){
+			gotIdle,gotEvent:=idleStateTransition(test.wasIdle,test.idleFor,threshold)
+			if gotIdle!=test.wantIdle || gotEvent!=test.wantEvent {
+				t.Fatalf("idleStateTransition(%t,%s)=(%t,%q), want (%t,%q)",test.wasIdle,test.idleFor,gotIdle,gotEvent,test.wantIdle,test.wantEvent)
+			}
+		})
+	}
+}
+
+func TestIdleStateTransitionDoesNotTriggerWithoutThreshold(t *testing.T) {
+	if idle,event:=idleStateTransition(false,time.Hour,0);idle || event!="" {
+		t.Fatalf("zero threshold produced idle state (%t,%q)",idle,event)
+	}
+}

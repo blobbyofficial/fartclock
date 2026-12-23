@@ -1,38 +1,38 @@
 param(
     [string]$SetupPath = 'build/FartClock-Setup.exe',
-    [string]$FinderPackagePath = 'build/FartClock-Finder.zip',
+    [string]$VillainPackagePath = 'build/FartClock-Villain.zip',
     [string]$ChecksumsPath = 'build/SHA256SUMS.txt',
     [string]$Version = '0.0.0-dev'
 )
 
 $ErrorActionPreference = 'Stop'
 
-foreach ($path in @($SetupPath, $FinderPackagePath, $ChecksumsPath)) {
+foreach ($path in @($SetupPath, $VillainPackagePath, $ChecksumsPath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
         throw "Required release package file is missing: $path"
     }
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $FinderPackagePath).Path)
+$archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $VillainPackagePath).Path)
 try {
     $entries = @($archive.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | ForEach-Object { $_.FullName } | Sort-Object)
-    $expected = @('FartClock-Finder.exe', 'assets/icon.ico', 'VERSION.txt') | Sort-Object
+    $expected = @('FartClock-Villain.exe', 'assets/icon.ico', 'VERSION.txt') | Sort-Object
     if ($entries.Count -ne $expected.Count) {
-        throw "Finder ZIP must contain the Finder executable, icon and VERSION.txt only. Found: $($entries -join ', ')"
+        throw "Villain ZIP must contain the Villain executable, icon and VERSION.txt only. Found: $($entries -join ', ')"
     }
     for ($index = 0; $index -lt $expected.Count; $index++) {
         if ($entries[$index] -ne $expected[$index]) {
-            throw "Unexpected Finder ZIP contents. Expected: $($expected -join ', '); found: $($entries -join ', ')"
+            throw "Unexpected Villain ZIP contents. Expected: $($expected -join ', '); found: $($entries -join ', ')"
         }
     }
     if ($entries -contains 'FartClock.exe') {
-        throw 'Finder ZIP must not contain the Victim host executable.'
+        throw 'Villain ZIP must not contain the Victim host executable.'
     }
 
     $versionEntry = $archive.GetEntry('VERSION.txt')
     if ($null -eq $versionEntry) {
-        throw 'Finder ZIP is missing VERSION.txt.'
+        throw 'Villain ZIP is missing VERSION.txt.'
     }
     $reader = [System.IO.StreamReader]::new($versionEntry.Open())
     try {
@@ -42,7 +42,7 @@ try {
         $reader.Dispose()
     }
     if ([string]::IsNullOrWhiteSpace($Version) -or $packageVersion -ne $Version) {
-        throw "Finder package version mismatch. Expected '$Version'; found '$packageVersion'."
+        throw "Villain package version mismatch. Expected '$Version'; found '$packageVersion'."
     }
 }
 finally {
@@ -51,7 +51,7 @@ finally {
 
 $expectedChecksums = @(
     ((Get-FileHash -LiteralPath $SetupPath -Algorithm SHA256).Hash.ToLowerInvariant() + '  FartClock-Setup.exe'),
-    ((Get-FileHash -LiteralPath $FinderPackagePath -Algorithm SHA256).Hash.ToLowerInvariant() + '  FartClock-Finder.zip')
+    ((Get-FileHash -LiteralPath $VillainPackagePath -Algorithm SHA256).Hash.ToLowerInvariant() + '  FartClock-Villain.zip')
 )
 $actualChecksums = @(Get-Content -LiteralPath $ChecksumsPath)
 if ($actualChecksums.Count -ne $expectedChecksums.Count) {

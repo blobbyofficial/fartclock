@@ -13,6 +13,7 @@ import (
 
 const (
 	DefaultHTTPPort = 47821
+	DefaultHTTPSPort = 47823
 	DiscoveryPort   = 47822
 	MDNSHostname    = "fartclock.local"
 
@@ -22,7 +23,41 @@ const (
 	maxSettingsBytes = 1 << 20
 )
 
+const (
+	EventTriggerKeyboard = "keyboard"
+	EventTriggerMouse = "mouse"
+	EventTriggerWindowsStartup = "windowsStartup"
+	EventTriggerManualLaunch = "manualLaunch"
+	EventTriggerUserSignIn = "userSignIn"
+	EventTriggerSessionUnlock = "sessionUnlock"
+	EventTriggerSessionLock = "sessionLock"
+	EventTriggerSessionEnding = "sessionEnding"
+	EventTriggerIdle = "idle"
+	EventTriggerActivityResumed = "activityResumed"
+	EventTriggerApplicationStart = "applicationStart"
+	EventTriggerApplicationExit = "applicationExit"
+)
+
+type EventTriggerSettings struct {
+	Enabled bool `json:"enabled"`
+	Sound string `json:"sound,omitempty"`
+	CooldownSeconds int `json:"cooldownSeconds,omitempty"`
+	ThresholdSeconds int `json:"thresholdSeconds,omitempty"`
+}
+
+func defaultEventTriggerSettings() map[string]EventTriggerSettings {
+	return map[string]EventTriggerSettings{
+		EventTriggerKeyboard: {}, EventTriggerMouse: {},
+		EventTriggerWindowsStartup: {}, EventTriggerManualLaunch: {},
+		EventTriggerUserSignIn: {}, EventTriggerSessionUnlock: {},
+		EventTriggerSessionLock: {}, EventTriggerSessionEnding: {},
+		EventTriggerIdle: {ThresholdSeconds: 300}, EventTriggerActivityResumed: {},
+		EventTriggerApplicationStart: {}, EventTriggerApplicationExit: {},
+	}
+}
+
 type Settings struct {
+	OnboardingCompleted bool `json:"onboardingCompleted"`
 	Enabled            bool     `json:"enabled"`
 	HourlyEnabled      bool     `json:"hourlyEnabled"`
 	IntervalMilliseconds    int64 `json:"intervalMilliseconds"`
@@ -39,8 +74,13 @@ type Settings struct {
 	KeyboardKey        string   `json:"keyboardKey"`
 	MouseEnabled       bool     `json:"mouseEnabled"`
 	MouseButton        string   `json:"mouseButton"`
+	EventTriggers map[string]EventTriggerSettings `json:"eventTriggers"`
+	StartupTriggerEnabled bool `json:"startupTriggerEnabled,omitempty"`
+	StartupTriggerOnManualLaunch bool `json:"startupTriggerOnManualLaunch,omitempty"`
 	TriggerScope       string   `json:"triggerScope"` // global or foreground
 	AllowedApps        []string `json:"allowedApps"`
+	ApplicationTriggerApps []string `json:"applicationTriggerApps"`
+	ApplicationTriggerExcludedApps []string `json:"applicationTriggerExcludedApps"`
 	MaxPerHour         int      `json:"maxPerHour"`
 	CooldownSeconds    int      `json:"cooldownSeconds"`
 	QuietHoursEnabled  bool     `json:"quietHoursEnabled"`
@@ -56,8 +96,9 @@ type Settings struct {
 	TintFadeOutMS      int      `json:"tintFadeOutMs"`
 	TintMonitor        string   `json:"tintMonitor"`
 	UpdateMode         string   `json:"updateMode"` // manual, startup (ask), auto (install verified updates at startup)
-	UpdateChannel      string   `json:"updateChannel"`
-	HTTPPort           int      `json:"httpPort"`
+	UpdateChannel         string `json:"updateChannel"`
+	UpdateChannelExplicit bool   `json:"updateChannelExplicit"`
+	HTTPPort              int    `json:"httpPort"`
 	// Startup and LAN dashboard are intentionally not user-disableable.
 }
 
@@ -66,7 +107,7 @@ func Defaults() Settings {
 		Enabled: true, HourlyEnabled: true, IntervalMilliseconds: 3_600_000,
 		IntervalMinMilliseconds: 1_200_000, IntervalMaxMilliseconds: 3_600_000,
 		KeyboardEnabled: false, KeyboardKey: "F8",
-		MouseEnabled: false, MouseButton: "left", TriggerScope: "global", AllowedApps: []string{},
+		MouseEnabled: false, MouseButton: "left", EventTriggers: defaultEventTriggerSettings(), TriggerScope: "global", AllowedApps: []string{}, ApplicationTriggerApps: []string{}, ApplicationTriggerExcludedApps: []string{},
 		MaxPerHour: 8, CooldownSeconds: 30,
 		QuietStart: "22:00", QuietEnd: "08:00",
 		ExcludedApps: []string{}, CurrentSound: "default.wav",
@@ -75,6 +116,49 @@ func Defaults() Settings {
 		TintFadeInMS: 100, TintFadeOutMS: 1200, TintMonitor: "all",
 		UpdateMode: "manual", UpdateChannel: "stable", HTTPPort: DefaultHTTPPort,
 	}
+}
+
+
+// ApplyBuildUpdateChannelDefault selects the matching release channel for a
+// fresh or legacy installation. Prerelease builds use the preview feed; stable
+// builds use the stable feed. A channel explicitly selected in the dashboard is
+// never overwritten. Older settings that already selected preview are treated
+// as explicit, while the old implicit stable default is migrated for alpha builds.
+func (s *Settings) ApplyBuildUpdateChannelDefault(isPreviewBuild bool) bool {
+	if s == nil || s.UpdateChannelExplicit {
+		return false
+	}
+	if s.UpdateChannel != "" && s.UpdateChannel != "stable" && s.UpdateChannel != "preview" {
+		return false
+	}
+	if s.UpdateChannel == "preview" {
+		s.UpdateChannelExplicit = true
+		return true
+	}
+	defaultChannel := "stable"
+	if isPreviewBuild {
+		defaultChannel = "preview"
+	}
+	if s.UpdateChannel == defaultChannel {
+		return false
+	}
+	s.UpdateChannel = defaultChannel
+	return true
+}
+
+func validateExecutableNameList(names []string, field string) error {
+	if len(names) > 64 {
+		return fmt.Errorf("%s must contain no more than 64 executable names", field)
+	}
+	for _, raw := range names {
+		name := strings.TrimSpace(raw)
+		if name == "" || name != raw || len(name) > 128 ||
+			strings.ContainsAny(name, `/\\:`) || strings.Contains(name, "..") ||
+			!strings.EqualFold(filepath.Ext(name), ".exe") {
+			return fmt.Errorf("%s entries must be simple executable basenames ending in .exe", field)
+		}
+	}
+	return nil
 }
 
 func (s Settings) Validate() error {
@@ -90,6 +174,32 @@ func (s Settings) Validate() error {
 	}
 	if s.MouseButton != "left" && s.MouseButton != "right" && s.MouseButton != "middle" {
 		return errors.New("mouseButton must be left, right or middle")
+	}
+	for id, trigger := range s.EventTriggers {
+		if _, ok := defaultEventTriggerSettings()[id]; !ok {
+			return fmt.Errorf("unsupported event trigger %q", id)
+		}
+		if id == EventTriggerIdle {
+			if trigger.ThresholdSeconds < 30 || trigger.ThresholdSeconds > 86400 {
+				return errors.New("idle thresholdSeconds must be between 30 and 86400")
+			}
+		} else if trigger.ThresholdSeconds != 0 {
+			return fmt.Errorf("thresholdSeconds is supported only by the idle event trigger")
+		}
+		if trigger.CooldownSeconds < 0 || trigger.CooldownSeconds > 3600 {
+			return fmt.Errorf("event trigger %q cooldownSeconds must be between 0 and 3600", id)
+		}
+		if trigger.Sound != "" && (trigger.Sound == "." || trigger.Sound == ".." ||
+			strings.ContainsAny(trigger.Sound, `/\\:`) || strings.Contains(trigger.Sound, "..") ||
+			!strings.EqualFold(filepath.Ext(trigger.Sound), ".wav")) {
+			return fmt.Errorf("event trigger %q sound must be a simple WAV filename or empty to inherit the global sound", id)
+		}
+	}
+	if err := validateExecutableNameList(s.ApplicationTriggerApps, "applicationTriggerApps"); err != nil {
+		return err
+	}
+	if err := validateExecutableNameList(s.ApplicationTriggerExcludedApps, "applicationTriggerExcludedApps"); err != nil {
+		return err
 	}
 	if s.TriggerScope != "global" && s.TriggerScope != "foreground" {
 		return errors.New("triggerScope must be global or foreground")
@@ -135,6 +245,53 @@ func (s Settings) Validate() error {
 		}
 	}
 	return nil
+}
+
+// MigrateEventTriggers fills in newly introduced disabled defaults and
+// migrates transitional startup booleans from earlier development builds.
+// It also normalizes optional application-trigger lists for older settings.
+func (s *Settings) MigrateEventTriggers() {
+	if s.ApplicationTriggerApps == nil {
+		s.ApplicationTriggerApps = []string{}
+	}
+	if s.ApplicationTriggerExcludedApps == nil {
+		s.ApplicationTriggerExcludedApps = []string{}
+	}
+	if s.EventTriggers == nil {
+		s.EventTriggers = defaultEventTriggerSettings()
+	}
+	for id, value := range defaultEventTriggerSettings() {
+		if _, exists := s.EventTriggers[id]; !exists {
+			s.EventTriggers[id] = value
+		}
+	}
+	if idle := s.EventTriggers[EventTriggerIdle]; idle.ThresholdSeconds == 0 {
+		idle.ThresholdSeconds = 300
+		s.EventTriggers[EventTriggerIdle] = idle
+	}
+	// Keyboard and mouse keep their dedicated legacy enable fields because
+	// older dashboard clients still write them. Mirror those authoritative
+	// values into the typed trigger map so exported/saved trigger state never
+	// reports an enabled input trigger as disabled.
+	keyboard := s.EventTriggers[EventTriggerKeyboard]
+	keyboard.Enabled = s.KeyboardEnabled
+	s.EventTriggers[EventTriggerKeyboard] = keyboard
+	mouse := s.EventTriggers[EventTriggerMouse]
+	mouse.Enabled = s.MouseEnabled
+	s.EventTriggers[EventTriggerMouse] = mouse
+
+	if s.StartupTriggerEnabled {
+		value := s.EventTriggers[EventTriggerWindowsStartup]
+		value.Enabled = true
+		s.EventTriggers[EventTriggerWindowsStartup] = value
+	}
+	if s.StartupTriggerOnManualLaunch {
+		value := s.EventTriggers[EventTriggerManualLaunch]
+		value.Enabled = true
+		s.EventTriggers[EventTriggerManualLaunch] = value
+	}
+	s.StartupTriggerEnabled = false
+	s.StartupTriggerOnManualLaunch = false
 }
 
 // MigrateLegacyIntervals converts minute-based fields from older settings
@@ -283,6 +440,7 @@ func loadFile(path string) (Settings, error) {
 		s.IntervalMaxMilliseconds = int64(s.IntervalMaxMinutes) * 60_000
 	}
 	s.MigrateLegacyIntervals()
+	s.MigrateEventTriggers()
 	// Migrate older configurations that used ordinary keys such as A or
 	// Space. Do not discard the user's other settings because of this change.
 	if !validKeyboardKey(s.KeyboardKey) {
