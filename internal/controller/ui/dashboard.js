@@ -1050,7 +1050,7 @@
           $('controllerSelected').hidden=true;
           $('controllerPairVerify').hidden=true;
           await scanControllerHosts();
-          toast('Saved host forgotten from this Villain installation.');
+          toast('Saved host forgotten from this Villain installation. Any host-side approval remains until revoked on Victim.');
         }catch(error){
           forget.disabled=false;
           toast(error.message,true);
