@@ -794,8 +794,18 @@ try {
   await hostStatesPage.locator('[data-controller-select="test-host"]').click();
   await hostStatesPage.waitForFunction(() => !document.querySelector('#appShell').hidden);
   await hostStatesPage.locator('.nav-item[data-view="effects"]').click();
-  assert.equal(await hostStatesPage.locator('#tintEnabled').isChecked(), true,
+  const restoredFirstHostTint = hostStatesPage.locator('#tintEnabled');
+  assert.equal(await restoredFirstHostTint.isChecked(), true,
     'reconnecting to the first host should restore its own saved Effects setting');
+  // Restore the first fixture to its original default so later settings tests
+  // continue from the same baseline rather than inheriting this scenario.
+  await restoredFirstHostTint.evaluate(input => {
+    input.checked = false;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await hostStatesPage.locator('#saveEffects').click();
+  await hostStatesPage.getByText('Settings saved on this computer.').waitFor({state: 'visible'});
+  assert.equal(mockSettingsByHost.get('test-host').tintEnabled, false);
   await hostStatesPage.locator('#disconnectButton').click();
   await hostStatesPage.waitForFunction(() => !document.querySelector('#controllerGate').hidden);
   await hostStatesPage.locator('[data-controller-select="new-host"]').click();
