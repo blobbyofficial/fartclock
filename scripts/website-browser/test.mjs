@@ -686,6 +686,12 @@ async function testHelpAndFAQ(browser, baseUrl) {
     assert.equal(await page.locator('h1').textContent(), 'FartClock help & FAQ');
     assert.equal(await page.locator('details').count() >= 10, true,
       'the help page should expose a useful FAQ rather than a token placeholder');
+    assert.equal(await page.locator('#how-it-works').textContent(), 'How it works');
+    assert.equal(await page.locator('.how-it-works-list li').count(), 4,
+      'the help page should explain the host-to-controller flow in four steps');
+    assert.match(await page.locator('.how-it-works-list').innerText(), /same trusted local network/i);
+    assert.match(await page.locator('.how-it-works-list').innerText(), /secure pairing code/i);
+    assert.match(await page.locator('.how-it-works-note').textContent(), /not available in the published/i);
     assert.match(await page.locator('#release-scope').locator('..').innerText(), /v0\.1\.0-alpha\.1 release is host-only/i);
 
     const windowsQuestion = page.getByText('Which versions of Windows and devices are supported?', {exact:true});
