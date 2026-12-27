@@ -179,6 +179,10 @@ assert.match(css, /\.help-link:focus-visible\s*\{/i,
 const helpIDs = [...helpHTML.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
 assert.equal(new Set(helpIDs).size, helpIDs.length, 'Help page element IDs must be unique.');
 assert.match(helpHTML, /<meta name="viewport"/i, 'Help page requires a responsive viewport declaration.');
+assert.match(helpHTML, /<meta property="og:title" content="FartClock Help &amp; FAQ">/i, 'Help page requires a social preview title.');
+assert.match(helpHTML, /<meta property="og:description"/i, 'Help page requires a social preview description.');
+assert.match(helpHTML, /<link rel="canonical" href="https:\/\/blobbyofficial\.github\.io\/fartclock\/help\.html">/i,
+  'Help page requires its canonical public URL.');
 assert.match(helpHTML, /v0\.1\.0-alpha\.1[\s\S]*?host-only[\s\S]*?cannot pair or control/i,
   'The FAQ must accurately disclose the currently published host-only alpha scope.');
 assert.match(helpHTML, /id="how-it-works"/i, 'The FAQ must include a concise How it works section.');
