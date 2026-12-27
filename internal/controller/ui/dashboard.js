@@ -618,16 +618,38 @@
       }
       const list = [...byID.values()];
       $('controllerHostList').innerHTML = list.length ? list.map(item => {
-        const secure = Number(item.httpsPort || 0) > 0 && !!item.tlsName && !!item.tlsFingerprint;
-        const status = secure ? (item.online === false ? 'Saved device · not discovered' : 'Secure HTTPS available') : 'Secure remote control unavailable';
-        const label = item.saved ? 'Connect' : 'Select';
-        const forget = item.saved
-          ? '<button class="mini-button button-outline" data-controller-forget="' + esc(item.id) + '" aria-label="Forget saved host ' + esc(item.name) + '">Forget</button>'
+        const id = typeof item.id === 'string' ? item.id : '';
+        const hostnameLabel = id.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'default';
+        const expectedTLSName = 'fartclock-' + hostnameLabel + '.local';
+        const port = Number(item.httpsPort);
+        const tlsName = typeof item.tlsName === 'string' ? item.tlsName.trim().toLowerCase() : '';
+        const fingerprint = typeof item.tlsFingerprint === 'string' ? item.tlsFingerprint.trim() : '';
+        const secure = id.length > 0 && Number.isInteger(port) && port >= 1024 && port <= 65535 &&
+          tlsName === expectedTLSName && /^[0-9a-f]{64}$/i.test(fingerprint);
+        const saved = item.saved === true;
+        let hostState = 'discovered';
+        let status = 'Discovered host · not yet paired; TLS identity and certificate pin checked on connect';
+        if (!secure) {
+          hostState = saved ? 'unavailable' : 'untrusted';
+          status = saved
+            ? 'Saved paired host · secure connection details unavailable; cannot connect'
+            : 'Untrusted discovery record · invalid or incomplete HTTPS identity; cannot connect';
+        } else if (saved && item.online === false) {
+          hostState = 'unavailable';
+          status = 'Saved, paired host · not discovered in this scan';
+        } else if (saved) {
+          hostState = 'saved-paired';
+          status = 'Saved, paired host · rediscovered; certificate pin checked on connect';
+        }
+        const hostName = typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'FartClock host';
+        const label = saved ? 'Connect' : 'Select';
+        const forget = saved
+          ? '<button class="mini-button button-outline" data-controller-forget="' + esc(id) + '" aria-label="Forget saved host ' + esc(hostName) + '">Forget</button>'
           : '';
-        return '<div class="controller-host"><div><b>' + esc(item.name) + '</b><small>' +
+        return '<div class="controller-host" data-host-state="' + hostState + '"><div><b>' + esc(hostName) + '</b><small>' +
           esc(item.address || item.host || 'Address unavailable') + ' · ' + esc(item.version || '') +
-          '</small><small class="security-note">' + status + '</small></div><div class="controller-host-actions"><button class="mini-button" data-controller-select="' +
-          esc(item.id) + '" ' + (secure ? '' : 'disabled') + '>' + label + '</button>' + forget + '</div></div>';
+          '</small><small class="security-note controller-host-state">' + esc(status) + '</small></div><div class="controller-host-actions"><button class="mini-button" data-controller-select="' +
+          esc(id) + '" aria-label="' + esc(label + ' ' + hostName) + '" ' + (secure ? '' : 'disabled') + '>' + label + '</button>' + forget + '</div></div>';
       }).join('') : '<div class="empty-state">No FartClock hosts were found. Check that both computers are on the same private network and that discovery is allowed.</div>';
       $('controllerStatus').textContent = result.error || (hosts.length
         ? 'Found ' + hosts.length + ' host(s). Select a secure host to continue.'
