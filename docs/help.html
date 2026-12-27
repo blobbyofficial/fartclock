@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; object-src 'none'; form-action 'none';">
+  <meta name="description" content="FartClock help and frequently asked questions about Victim, Villain, Windows support, sounds, pairing, privacy and uninstall.">
+  <title>FartClock Help &amp; FAQ</title>
+  <link rel="icon" href="favicon.ico?v=20261213-1" type="image/x-icon">
+  <link rel="stylesheet" href="help.css?v=20261227-1">
+</head>
+<body>
+  <header class="help-header">
+    <a class="help-home" href="index.html">FartClock downloads</a>
+    <a class="help-repo" href="https://github.com/blobbyofficial/fartclock/issues" target="_blank" rel="noopener noreferrer">Support &amp; issues</a>
+  </header>
+
+  <main class="help-main">
+    <p class="eyebrow">HELP CENTRE</p>
+    <h1>FartClock help &amp; FAQ</h1>
+    <p class="intro">FartClock is made up of two separate Windows apps. Victim runs on the computer that plays the sound. Villain is a separate controller for a host that has explicitly approved it.</p>
+
+    <section aria-labelledby="release-scope">
+      <h2 id="release-scope">Before you download</h2>
+      <p><strong>The published <code>v0.1.0-alpha.1</code> release is host-only.</strong> It contains the Victim host app and the legacy Finder companion, which can discover hosts but cannot pair or control them. It does not include the standalone Villain controller or remote control. Development work is not a public release; check the <a href="https://github.com/blobbyofficial/fartclock/releases" target="_blank" rel="noopener noreferrer">official releases</a> for the packages that are actually available.</p>
+      <p>The alpha is experimental and has not completed physical Windows, audio and two-computer QA. Do not treat a successful download or hosted CI run as proof that all hardware and network combinations are validated.</p>
+    </section>
+
+    <section aria-labelledby="apps">
+      <h2 id="apps">The two applications</h2>
+      <div class="app-explanation">
+        <div>
+          <h3>Victim — the host</h3>
+          <p>Install Victim on the Windows computer that should play the WAV sounds. It owns the playback schedule, local triggers, sound library and host settings.</p>
+        </div>
+        <div>
+          <h3>Villain — the controller</h3>
+          <p>Villain is a separate Windows application for another computer. In a release that includes it, Villain can connect only after the host owner enables remote control and approves a secure pairing request.</p>
+        </div>
+      </div>
+    </section>
+
+    <section aria-labelledby="faq">
+      <h2 id="faq">Frequently asked questions</h2>
+
+      <details>
+        <summary>Which versions of Windows and devices are supported?</summary>
+        <p>The supported target is a currently serviced Windows 11 x64 release. Windows 10, 32-bit Windows and native ARM64 are not supported targets. Windows on ARM may run an x64 app through emulation, but that configuration has not been validated. Android, iPhone, iPad and browser-only phone control are not currently supported.</p>
+        <p>See the <a href="https://github.com/blobbyofficial/fartclock/blob/development/docs/SYSTEM-REQUIREMENTS.md" target="_blank" rel="noopener noreferrer">full system requirements</a>.</p>
+      </details>
+
+      <details>
+        <summary>Does FartClock need a cloud account or public internet connection?</summary>
+        <p>No cloud account or public remote-control relay is required. When a release supports Villain, the two computers communicate directly over their trusted local network. Internet access is still needed to download the apps and check online release information.</p>
+      </details>
+
+      <details>
+        <summary>What network should the two computers use?</summary>
+        <p>For direct discovery and control, place both computers on the same trusted home or private network. Guest Wi-Fi, wireless client isolation, some VPN configurations, separate networks and firewall rules can prevent local discovery even when both computers can browse the internet.</p>
+        <p>On Windows, check that the network is marked Private where appropriate and allow FartClock through Windows Firewall on private networks. Do not turn the firewall off, expose FartClock ports to the public internet or configure router port forwarding.</p>
+      </details>
+
+      <details>
+        <summary>Why can’t Villain find my Victim computer?</summary>
+        <ul>
+          <li>Make sure Victim is running on the computer you want to control.</li>
+          <li>Check that both computers are on the same trusted local network, not an isolated guest network.</li>
+          <li>Check VPN, client-isolation and Windows Firewall settings. Allow FartClock on private networks rather than disabling the firewall.</li>
+          <li>Run another scan after correcting the network or firewall setting.</li>
+        </ul>
+        <p>A failed scan cannot identify the exact cause by itself. A saved host missing from the current scan may simply be offline or undiscoverable from that network.</p>
+      </details>
+
+      <details>
+        <summary>How does secure pairing work?</summary>
+        <p>Only a release that includes Villain supports this workflow. Discovery does not grant access. Villain checks the host’s HTTPS identity and certificate pin, then both applications display a verification code derived from that secure connection. Compare every character and approve the request on the Victim computer. If the codes do not match, cancel the request.</p>
+        <p>The host owner can disable remote control or revoke an approved controller from Victim’s Devices page. A local Forget action in Villain removes the saved credential from that computer; it does not by itself revoke host-side approval.</p>
+      </details>
+
+      <details>
+        <summary>What sound files can I use?</summary>
+        <p>The sound library accepts uncompressed PCM WAV files. The current limits are 10 MB per file, 64 sound files and 100 MB total library storage. Invalid or unsupported WAV files are rejected before being added.</p>
+      </details>
+
+      <details>
+        <summary>Does Preview change my selected sound or playback totals?</summary>
+        <p>No. Preview plays the chosen sound once as a test. It does not select that sound, change the schedule or increment the completed-playback total. Preview still respects the app’s playback restrictions.</p>
+      </details>
+
+      <details>
+        <summary>Do event triggers record what I type or what is on my screen?</summary>
+        <p>FartClock does not record typed text, mouse coordinates, window titles, document names or application contents. Keyboard and mouse triggers respond to the specific input event you enable. Idle detection checks Windows’ aggregate last-input time. Application triggers watch only the executable names you choose and retain in-memory counts for those selected names.</p>
+        <p>All optional event triggers are off by default. Enable only the events you intend to use.</p>
+      </details>
+
+      <details>
+        <summary>Which app does the Updates page update?</summary>
+        <p>Victim’s update controls update the Victim host installed on that computer. Villain’s Updates page, when present, manages the selected Victim host; it does not replace the Villain controller executable. The initial Villain distribution is a portable ZIP and is updated manually using the matching release ZIP and SHA-256 checksum.</p>
+        <p>Replacing Villain’s program files leaves its saved-host vault and logs in the separate per-user application-data folder. Follow the <a href="https://github.com/blobbyofficial/fartclock/blob/development/docs/VILLAIN-PORTABLE-README.txt" target="_blank" rel="noopener noreferrer">portable Villain guide</a> for the exact steps.</p>
+      </details>
+
+      <details>
+        <summary>What happens to my settings and sounds when I uninstall?</summary>
+        <p>Victim’s normal uninstall preserves the user’s settings and uploaded sounds. Removing Villain’s portable program folder also leaves its saved-host credentials and local logs in the separate user-data folder. The portable guide explains how to remove that data deliberately.</p>
+        <p>Deleting Villain’s local vault does not revoke a controller on a Victim computer. Revoke approval from Victim’s Devices page, or use Log out while connected.</p>
+      </details>
+
+      <details>
+        <summary>Where can I report a problem?</summary>
+        <p>Check the <a href="https://github.com/blobbyofficial/fartclock/releases" target="_blank" rel="noopener noreferrer">release notes</a> first, then use the <a href="https://github.com/blobbyofficial/fartclock/issues" target="_blank" rel="noopener noreferrer">FartClock GitHub issue tracker</a>. Include the app version, Windows version and what you were doing. Do not post passwords, pairing codes, controller tokens, private keys or personal sound files.</p>
+      </details>
+    </section>
+
+    <p class="help-disclaimer">This guide describes the currently published release and the documented development design. Features remain unavailable until they are included in an official release. Hosted tests do not replace physical Windows and two-computer validation.</p>
+  </main>
+
+  <footer class="help-footer">
+    <span>© FartClock</span>
+    <a href="index.html">Back to downloads</a>
+  </footer>
+</body>
+</html>
