@@ -709,6 +709,18 @@ async function testHelpAndFAQ(browser, baseUrl) {
     assert.match(await windowsDetails.innerText(), /ARM64/);
     assert.match(await windowsDetails.innerText(), /Android, iPhone, iPad and browser-only phone control are not currently supported/i);
 
+    const offlineQuestion = page.getByText('What if a saved host is offline?', {exact:true});
+    const offlineDetails = offlineQuestion.locator('xpath=..');
+    await offlineQuestion.click();
+    assert.match(await offlineDetails.innerText(), /Villain keeps a saved pairing/i);
+    assert.match(await offlineDetails.innerText(), /disabled remote control/i);
+
+    const localActionsQuestion = page.getByText('Which actions stay on the Victim computer?', {exact:true});
+    const localActionsDetails = localActionsQuestion.locator('xpath=..');
+    await localActionsQuestion.click();
+    assert.match(await localActionsDetails.innerText(), /Audio playback, sound-device access, scheduled playback/i);
+    assert.match(await localActionsDetails.innerText(), /host-owner trust actions remain on Victim/i);
+
     const networkQuestion = page.getByText('What network should the two computers use?', {exact:true});
     const networkDetails = networkQuestion.locator('xpath=..');
     await networkQuestion.click();
