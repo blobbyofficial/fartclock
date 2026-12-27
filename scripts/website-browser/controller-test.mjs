@@ -695,6 +695,18 @@ try {
     document.querySelector('#controllerHostList')?.textContent.includes('Case mismatch host')
   );
   const hostText = await hostStatesPage.locator('#controllerHostList').innerText();
+  const networkHelp = hostStatesPage.locator('#controllerNetworkHelp');
+  assert.equal(await networkHelp.locator('summary').textContent(), "Can't find your host? Check the local network");
+  await networkHelp.locator('summary').click();
+  const networkHelpText = await networkHelp.innerText();
+  assert.match(networkHelpText, /same trusted home or private network/i);
+  assert.match(networkHelpText, /Guest Wi-Fi, client isolation, some VPNs/i);
+  assert.match(networkHelpText, /allow FartClock through Windows Firewall on private networks/i);
+  assert.match(networkHelpText, /Do not turn the firewall off/i);
+  assert.match(networkHelpText, /does not need public internet access or router port forwarding/i);
+  assert.match(networkHelpText, /does not prove which of these conditions is responsible/i);
+  assert.equal(await networkHelp.locator('ul li').count(), 4,
+    'network troubleshooting should show four short, actionable checks');
   assert.match(hostText, /Saved, paired host · rediscovered; certificate pin checked on connect/i);
   assert.equal(await hostStatesPage.locator('.controller-host[data-host-state="saved-paired"]').count(), 2,
     'both saved paired hosts must be listed as distinct rediscovered devices');
