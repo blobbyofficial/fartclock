@@ -26,6 +26,8 @@ See [`docs/MASTER-DEVELOPMENT-STATUS.md`](docs/MASTER-DEVELOPMENT-STATUS.md) for
 
 The end-to-end public-alpha checklist is maintained in [docs/PROJECT-READINESS-CHECKLIST.md](docs/PROJECT-READINESS-CHECKLIST.md). It separates implemented source features from Windows hardware/network verification and release blockers.
 
+For visitors and testers, see the [FartClock Help & FAQ](https://blobbyofficial.github.io/fartclock/help.html) for the published alpha scope, Windows support, local-network troubleshooting, secure pairing, privacy, sounds, updates and uninstall guidance.
+
 ## Project layout
 
 - `cmd/fartclock` — Windows tray application entry point.
