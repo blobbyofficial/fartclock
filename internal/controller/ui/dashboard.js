@@ -621,11 +621,16 @@
         const id = typeof item.id === 'string' ? item.id : '';
         const hostnameLabel = id.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) || 'default';
         const expectedTLSName = 'fartclock-' + hostnameLabel + '.local';
-        const port = Number(item.httpsPort);
-        const tlsName = typeof item.tlsName === 'string' ? item.tlsName.trim().toLowerCase() : '';
-        const fingerprint = typeof item.tlsFingerprint === 'string' ? item.tlsFingerprint.trim() : '';
-        const secure = id.length > 0 && Number.isInteger(port) && port >= 1024 && port <= 65535 &&
-          tlsName === expectedTLSName && /^[0-9a-f]{64}$/i.test(fingerprint);
+        const port = item.httpsPort;
+        const tlsName = typeof item.tlsName === 'string' ? item.tlsName : '';
+        const fingerprint = typeof item.tlsFingerprint === 'string' ? item.tlsFingerprint : '';
+        const hasHTTPPort = Object.prototype.hasOwnProperty.call(item, 'httpPort');
+        const httpPort = item.httpPort;
+        const httpPortValid = !hasHTTPPort || (typeof httpPort === 'number' &&
+          Number.isInteger(httpPort) && httpPort >= 1024 && httpPort <= 65535 && httpPort !== port);
+        const secure = id.length > 0 && typeof port === 'number' && Number.isInteger(port) &&
+          port >= 1024 && port <= 65535 && httpPortValid && tlsName === expectedTLSName &&
+          /^[0-9a-f]{64}$/i.test(fingerprint);
         const saved = item.saved === true;
         let hostState = 'discovered';
         let status = 'Discovered host · not yet paired; TLS identity and certificate pin checked on connect';
