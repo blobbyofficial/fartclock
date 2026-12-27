@@ -101,8 +101,10 @@ code {
   background: #f2f2f2;
   font-size: .92em;
 }
-ul { margin: 10px 0 14px; padding-left: 22px; }
+ul, .how-it-works-list { margin: 10px 0 14px; padding-left: 22px; }
 li + li { margin-top: 7px; }
+.how-it-works-list li { color: var(--muted); font-size: 14px; line-height: 1.65; }
+.how-it-works-note { margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.55; }
 
 .app-explanation {
   display: grid;
