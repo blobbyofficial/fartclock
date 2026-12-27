@@ -731,6 +731,10 @@ try {
     'switching between saved hosts and a new host must preserve each selected identity');
   await hostStatesPage.close();
   mockSecondSavedHostPresent = false;
+  // Restore the original page's paired-host fixture; it remains open and
+  // continues exercising controller settings below.
+  mockPaired = true;
+  mockSelectedHost = {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823};
 
   // Remote settings save failure must preserve the editable draft and
   // make retry possible without changing the host's saved settings.
