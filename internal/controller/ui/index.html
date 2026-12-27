@@ -18,6 +18,18 @@
     <h1 id="controllerTitle">Connect to a FartClock host</h1>
     <p>This application runs on this computer. It discovers hosts, connects over verified HTTPS and uses its own bundled control interface.</p>
     <button id="controllerScan" class="button button-primary">Scan local network</button>
+    <details id="controllerNetworkHelp" class="controller-network-help">
+      <summary>Can't find your host? Check the local network</summary>
+      <div class="controller-network-help-content">
+        <p>Victim and Villain communicate directly over your trusted local network. FartClock does not use a cloud relay, and it does not need public internet access or router port forwarding.</p>
+        <ul>
+          <li>Make sure FartClock Victim is running on the computer you want to control, and that its owner has enabled remote control.</li>
+          <li>Connect both computers to the same trusted home or private network. Guest Wi-Fi, client isolation, some VPNs and separate isolated networks can block local discovery even when internet access works.</li>
+          <li>On Windows, check that the network is set to Private where appropriate and allow FartClock through Windows Firewall on private networks. Do not turn the firewall off.</li>
+          <li>After changing networks or firewall settings, scan again. A missing host does not prove which of these conditions is responsible; a saved host that is absent from a scan may simply be offline or undiscoverable from this network.</li>
+        </ul>
+      </div>
+    </details>
     <div id="controllerHostList" class="controller-host-list" aria-live="polite">
       <div class="empty-state">Scan to find FartClock hosts on your local network.</div>
     </div>
