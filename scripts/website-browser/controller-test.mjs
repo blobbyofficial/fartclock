@@ -624,6 +624,8 @@ try {
   );
   assert.equal(await discoveryPage.locator('#controllerGate').isHidden(), false,
     'an unpaired controller should remain on its host-selection gate when discovery fails');
+  assert.equal(await discoveryPage.locator('#controllerNetworkHelp').getAttribute('open'), '',
+    'local-network troubleshooting should expand automatically when discovery reports an error');
   assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
     /Saved, paired host · not discovered in this scan/i);
   assert.equal(await discoveryPage.locator('[data-controller-select="test-host"]').isDisabled(), false,
@@ -697,6 +699,8 @@ try {
   const hostText = await hostStatesPage.locator('#controllerHostList').innerText();
   const networkHelp = hostStatesPage.locator('#controllerNetworkHelp');
   assert.equal(await networkHelp.locator('summary').textContent(), "Can't find your host? Check the local network");
+  assert.equal(await networkHelp.getAttribute('open'), null,
+    'network help should remain collapsed while valid live hosts are available');
   await networkHelp.locator('summary').click();
   const networkHelpText = await networkHelp.innerText();
   assert.match(networkHelpText, /same trusted home or private network/i);
