@@ -803,6 +803,67 @@ try {
   assert.equal(await tintEnabled.isChecked(), false,
     'confirmed discard must restore the last host-saved effect setting');
 
+  // Logout and disconnect must not bypass the unsaved-draft confirmation.
+  await tintEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  const logoutCountBeforeDraftGuard = mockLogoutRequests;
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.dismiss();
+  });
+  await page.locator('#logoutButton').click();
+  assert.equal(mockLogoutRequests, logoutCountBeforeDraftGuard,
+    'cancelling an unsaved-draft logout must not send the logout request');
+  assert.equal(await page.locator('#appShell').isHidden(), false,
+    'cancelling logout must keep the controller connected');
+  assert.equal(await tintEnabled.isChecked(), true,
+    'cancelling logout must preserve the unsaved effect draft');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('#logoutButton').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#toast')?.textContent.includes('Victim did not confirm logout')
+  );
+  assert.equal(mockLogoutRequests, logoutCountBeforeDraftGuard + 1,
+    'confirmed logout should make exactly one host revocation request');
+  assert.equal(await tintEnabled.isChecked(), false,
+    'confirming logout should discard the local unsaved draft even if the host is offline');
+
+  await tintEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.dismiss();
+  });
+  await page.locator('#disconnectButton').click();
+  assert.equal(await page.locator('#appShell').isHidden(), false,
+    'cancelling disconnect must keep the selected Victim host open');
+  assert.equal(await tintEnabled.isChecked(), true,
+    'cancelling disconnect must preserve the unsaved form draft');
+
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('#disconnectButton').click();
+  await page.waitForFunction(() => !document.querySelector('#controllerGate').hidden);
+  assert.equal(settings.tintEnabled, false,
+    'discarding a draft before disconnect must not save it to the Victim host');
+  await page.locator('[data-controller-select="test-host"]').click();
+  await page.waitForFunction(() => !document.querySelector('#appShell').hidden);
+  await page.locator('.nav-item[data-view="effects"]').click();
+  assert.equal(await tintEnabled.isChecked(), false,
+    'reconnecting must reload the last saved host setting after confirmed discard');
+
   // Remote schedule validation must reject invalid timer durations before
   // sending them to the Victim host and keep the editable value visible.
   await page.locator('.nav-item[data-view="schedule"]').click();
