@@ -181,6 +181,11 @@ assert.equal(new Set(helpIDs).size, helpIDs.length, 'Help page element IDs must 
 assert.match(helpHTML, /<meta name="viewport"/i, 'Help page requires a responsive viewport declaration.');
 assert.match(helpHTML, /v0\.1\.0-alpha\.1[\s\S]*?host-only[\s\S]*?cannot pair or control/i,
   'The FAQ must accurately disclose the currently published host-only alpha scope.');
+assert.match(helpHTML, /id="how-it-works"/i, 'The FAQ must include a concise How it works section.');
+assert.equal((helpHTML.match(/class="how-it-works-list"/g) || []).length, 1,
+  'The How it works section should have one explicit ordered sequence.');
+assert.match(helpHTML, /Pairing binds one controller installation to the host/i,
+  'The FAQ must explain why discovery alone cannot authorise control.');
 assert.match(helpHTML, /Windows 11 x64/i, 'The FAQ must state the supported Windows target.');
 assert.match(helpHTML, /Android, iPhone, iPad[\s\S]*?not currently supported/i,
   'The FAQ must not imply phone support.');
