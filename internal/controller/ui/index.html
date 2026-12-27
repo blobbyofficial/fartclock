@@ -39,7 +39,7 @@
       <button id="controllerPairCancel" class="button button-outline">Cancel pairing</button>
     </section>
     <p id="controllerStatus" role="status" aria-live="polite">Remote access is off until the host owner enables it and approves this controller.</p>
-    <p class="security-note">Finding a host does not grant control. Pairing requires a matching TLS verification code and explicit approval on the host. HTTP fallback is not supported.</p>
+    <p class="security-note">Discovery is not proof of identity. Villain validates the host's expected identity and certificate pin over HTTPS before sending controller credentials or commands. First-time pairing still requires a matching verification code and explicit approval on the host; HTTP fallback is never used.</p>
     <p class="security-note">Forget removes the saved credential from this Villain installation only. It does not revoke host-side approval; use Log out while connected or revoke this controller from the Victim's Devices page.</p>
   </main>
 </div>
