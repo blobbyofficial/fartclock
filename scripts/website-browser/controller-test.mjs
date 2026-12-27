@@ -652,13 +652,18 @@ try {
       id: 'wrong-identity', name: 'Wrong identity host', address: '192.168.1.98',
       version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
       tlsName: 'attacker.invalid', tlsFingerprint: 'c'.repeat(64)
+    },
+    {
+      id: 'case-mismatch', name: 'Case mismatch host', address: '192.168.1.97',
+      version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
+      tlsName: 'FARTCLOCK-CASEMISMATCH.local', tlsFingerprint: 'd'.repeat(64)
     }
   ];
   const hostStatesPage = await context.newPage();
   hostStatesPage.on('pageerror', error => staticFailures.push('host-state pageerror: ' + error.message));
   await hostStatesPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
   await hostStatesPage.waitForFunction(() =>
-    document.querySelector('#controllerHostList')?.textContent.includes('Wrong identity host')
+    document.querySelector('#controllerHostList')?.textContent.includes('Case mismatch host')
   );
   const hostText = await hostStatesPage.locator('#controllerHostList').innerText();
   assert.match(hostText, /Saved, paired host · rediscovered; certificate pin checked on connect/i);
@@ -670,6 +675,8 @@ try {
     'a malformed certificate fingerprint must disable host selection');
   assert.equal(await hostStatesPage.locator('[data-controller-select="wrong-identity"]').isDisabled(), true,
     'a TLS name that does not match the stable host identity must disable host selection');
+  assert.equal(await hostStatesPage.locator('[data-controller-select="case-mismatch"]').isDisabled(), true,
+    'a case-mismatched TLS hostname must not be normalised into a trusted identity');
   assert.match(await hostStatesPage.locator('.controller-card').innerText(), /Discovery is not proof of identity/i);
   await hostStatesPage.locator('[data-controller-select="new-host"]').click();
   await hostStatesPage.waitForFunction(() => {
