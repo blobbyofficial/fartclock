@@ -9,7 +9,7 @@
 **Separate main integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`.  
 **Current feature-branch CI:** PR #36 application-code head `77a50f208e0b4551ee4b0bff039ad1676d152493`; [Linux CI 52160895995](https://github.com/blobbyofficial/fartclock/actions/runs/52160895995) and [Windows package CI 52160895974](https://github.com/blobbyofficial/fartclock/actions/runs/52160895974) both passed. Linux includes the expanded Victim/Villain unsaved-draft tests, multiple-saved-host coverage, Go unit tests, static analysis, race detector and Windows x64/target checks. Windows includes native builds, installer lifecycle, upgrade from alpha.1 and package checksums.
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 227 completed, 223 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 239 completed, 211 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -681,23 +681,34 @@ The multi-host acceptance item above remains open: these tests prove separate sa
 - [ ] Verify failed downloads and failed updates leave the relevant app recoverable.
 - [ ] Assess legitimate Authenticode signing; if unsigned, disclose publisher/signature status accurately and never instruct users to disable security tools.
 
+## Implementation batch — 27 December 2026 (public Help and FAQ)
+
+- [x] Add the separate public Help and FAQ page without expanding the approved one-line download landing page. The home page adds a small Help link; the FAQ covers release scope, Victim/Villain responsibilities, supported Windows, networking, pairing, offline recovery, privacy, WAV/Preview behaviour, updates, data preservation and support.
+- [x] Add a four-step How it works explanation. It distinguishes the future Villain flow from the currently published host-only alpha.1.
+- [x] Add responsive/keyboard-accessible FAQ disclosures, canonical and social-preview metadata, safe external links, and the README link to Help.
+- [x] Add static website validation and Chromium coverage for Help/FAQ copy, disclosure behaviour, release-scope accuracy, keyboard order, external-link safety, social metadata, four responsive viewport widths and no horizontal overflow.
+
+CI evidence on PR #36 application/code head `866ce9d2351c87440e0ad3c4508261878fe9c691`: [Linux CI 52167903955](https://github.com/blobbyofficial/fartclock/actions/runs/52167903955) and [Windows package CI 52167903924](https://github.com/blobbyofficial/fartclock/actions/runs/52167903924) both passed. These are hosted checks; they do not close the physical two-PC, Windows hardware, audio or accessibility QA items.
+
+---
+
 ## 8. Website, onboarding, help and support
 
 - [x] Provide the minimal Victim/Villain role-selection homepage.
 - [x] Keep the initial published alpha.1 download accurate and labelled as host-only.
 - [x] Prevent the website from treating development artifacts as public downloads.
-- [ ] Give Victim and Villain concise, distinct explanations that make their roles understandable.
-- [ ] Explain that Victim is installed on the computer that plays the sound and Villain is installed on the controller computer.
-- [ ] Explain the local-network requirement, discovery, verification-code comparison and host approval.
-- [ ] Add a short visual/text “How it works” sequence from Victim install to Villain pairing and remote control.
-- [ ] Add a FAQ for installation, supported Windows versions, network discovery, pairing, offline hosts, privacy, custom sounds, updates and uninstall.
-- [ ] Explain that no cloud account or public remote-control server is required.
-- [ ] Explain which operations remain host-local and why.
-- [ ] Add privacy/security and support/contact information.
-- [ ] Add accurate release notes and version history.
-- [ ] Verify responsive layout, keyboard accessibility, favicon, social metadata and every download state.
-- [ ] Keep all release copy consistent with the actual app packages and remote-control state.
-- [ ] Never advertise remote control as available in alpha.1 or any release that does not include and validate Villain.
+- [x] Give Victim and Villain concise, distinct explanations that make their roles understandable. The public Help page distinguishes Victim as the playback host and Villain as the separate controller, while accurately noting that Villain is not in alpha.1.
+- [x] Explain that Victim is installed on the computer that plays the sound and Villain is installed on the controller computer. The Help page states both responsibilities and explains that a release with Villain is required before the controller steps can be used.
+- [x] Explain the local-network requirement, discovery, verification-code comparison and host approval. The Help page explains same trusted local network, guest/client-isolated Wi-Fi/VPN/firewall causes, HTTPS identity/pin checks, matching code comparison and explicit approval.
+- [x] Add a short visual/text “How it works” sequence from Victim install to Villain pairing and remote control. Four ordered steps cover Victim install, separate Villain controller, trusted LAN discovery and secure code/host approval; the page flags this as unavailable in alpha.1.
+- [x] Add a FAQ for installation, supported Windows versions, network discovery, pairing, offline hosts, privacy, custom sounds, updates and uninstall. The separate Help page has expandable answers for the published alpha scope, Windows 11 x64, mobile non-support, local networking, offline recovery, pairing, privacy, WAV limits, Preview, update ownership and data retention.
+- [x] Explain that no cloud account or public remote-control server is required. The Help page describes direct trusted-LAN communication and clarifies that Internet is still needed for downloads and online release checks.
+- [x] Explain which operations remain host-local and why. The FAQ states that playback, sound-device access, scheduling and Windows/application event monitoring stay on Victim, as do host-owner pairing approval and trust/revocation actions.
+- [x] Add privacy/security and support/contact information. The FAQ describes monitoring/privacy boundaries, distinguishes local Forget from host-side revocation, warns users not to post secrets and links to the official GitHub issue tracker.
+- [x] Add accurate release notes and version history links through the official GitHub Releases page; the Help page clearly separates the published host-only alpha.1 from development-only controller functionality.
+- [x] Verify responsive layout, keyboard accessibility, favicon, social/canonical metadata and download links/states. `scripts/check-website.mjs` checks both site pages, local assets, CSP, metadata and release assets; Playwright Chromium covers 320/390/768/1280-pixel FAQ layouts, no horizontal overflow, keyboard order, disclosure behaviour and external-link safety. Responsive viewport tests do not claim Android/iOS browser support.
+- [x] Keep release copy consistent with the actual app packages and remote-control state. The Help page states that alpha.1 is host-only, Finder is discovery-only, and Villain pairing is available only in a future official release containing Villain; static/browser assertions protect this boundary.
+- [x] Never advertise remote control as available in alpha.1 or any release that does not include and validate Villain. The landing page keeps the alpha.1 Villain download disabled, and the Help page repeatedly distinguishes development design from shipped availability.
 
 ## 9. Documentation and repository hygiene
 
