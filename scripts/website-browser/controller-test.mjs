@@ -710,10 +710,7 @@ try {
     'a case-mismatched TLS hostname must not be normalised into a trusted identity');
   assert.match(await hostStatesPage.locator('.controller-card').innerText(), /Discovery is not proof of identity/i);
   await hostStatesPage.locator('[data-controller-select="test-host"]').click();
-  await hostStatesPage.waitForFunction(() =>
-    !document.querySelector('#controllerGate').hidden && false ||
-    !document.querySelector('#appShell').hidden
-  );
+  await hostStatesPage.waitForFunction(() => !document.querySelector('#appShell').hidden);
   assert.equal(await hostStatesPage.locator('#appShell').isHidden(), false,
     'a saved paired host should connect directly rather than show the pairing step');
   await hostStatesPage.locator('#disconnectButton').click();
