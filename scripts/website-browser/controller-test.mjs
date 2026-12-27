@@ -652,6 +652,23 @@ try {
   assert.equal(await discoveryPage.locator('#controllerScan').isDisabled(), false);
   await discoveryPage.close();
 
+  // An empty but successful scan should also reveal the network guidance.
+  mockSavedHostPresent = false;
+  mockDiscoveryFailure = false;
+  mockDiscoveredHosts = [];
+  const emptyDiscoveryPage = await context.newPage();
+  emptyDiscoveryPage.on('pageerror', error => staticFailures.push('empty-discovery pageerror: ' + error.message));
+  await emptyDiscoveryPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  await emptyDiscoveryPage.waitForFunction(() =>
+    document.querySelector('#controllerStatus')?.textContent.includes('No hosts found.')
+  );
+  assert.equal(await emptyDiscoveryPage.locator('#controllerNetworkHelp').getAttribute('open'), '',
+    'an empty successful scan should reveal local-network troubleshooting automatically');
+  assert.match(await emptyDiscoveryPage.locator('#controllerNetworkHelp').innerText(), /same trusted home or private network/i);
+  assert.match(await emptyDiscoveryPage.locator('#controllerHostList').innerText(), /No FartClock hosts were found/i);
+  await emptyDiscoveryPage.close();
+  mockSavedHostPresent = true;
+
   // Discovery records are labels, not trusted identities. The picker must
   // distinguish a saved paired host, a first-time host and malformed identity
   // data, and must not enable selection for an invalid HTTPS identity.
