@@ -15,7 +15,8 @@ const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
-  '.svg': 'image/svg+xml'
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
 };
 
 const server = createServer(async (request, response) => {
@@ -624,8 +625,11 @@ async function testRepositoryNavigation(browser, baseUrl) {
       'The repo text must use the same character hover interaction as the rest of the page.');
 
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'helpLink',
+      'The help link must be the first keyboard navigation item.');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'repoLink',
-      'The repository link must be the first keyboard navigation item.');
+      'The repository link must follow the help link in keyboard order.');
     const keyboardWeight = await page.locator('#repoLink .character').first().evaluate((element) =>
       getComputedStyle(element, '::after').fontWeight);
     assert.equal(keyboardWeight, '700',
@@ -652,13 +656,85 @@ async function testKeyboardAndAccessibility(browser, baseUrl) {
 
     await page.keyboard.press('Tab');
     const focusedId = await page.evaluate(() => document.activeElement.id);
-    assert.equal(focusedId, 'repoLink', 'The repo link must be the first keyboard navigation item.');
+    assert.equal(focusedId, 'helpLink', 'The help link must be the first keyboard navigation item.');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'repoLink',
+      'The repo link must follow Help in the keyboard order.');
     assert.notEqual(focusedId, 'installerDownload');
     assert.notEqual(focusedId, 'finderDownload');
   } finally {
     await closeSite(site);
   }
   console.log('PASS: unavailable download labels remain visible, inert and out of the keyboard tab order.');
+}
+
+async function testHelpAndFAQ(browser, baseUrl) {
+  const site = await openSite(browser, baseUrl, [], {viewport:{width:1280,height:900}});
+  try {
+    const page = site.page;
+    await page.goto(new URL('help.html', baseUrl).toString(), {waitUntil:'load'});
+    assert.equal(await page.title(), 'FartClock Help & FAQ');
+    assert.equal(await page.locator('h1').textContent(), 'FartClock help & FAQ');
+    assert.equal(await page.locator('details').count() >= 10, true,
+      'the help page should expose a useful FAQ rather than a token placeholder');
+    assert.match(await page.locator('#release-scope').locator('..').innerText(), /v0\.1\.0-alpha\.1 release is host-only/i);
+    assert.match(await page.locator('body').innerText(), /Android, iPhone, iPad and browser-only phone control are not currently supported/i);
+    assert.match(await page.locator('body').innerText(), /Do not turn the firewall off/i);
+    assert.match(await page.locator('body').innerText(), /FartClock GitHub issue tracker/i);
+
+    const windowsQuestion = page.getByText('Which versions of Windows and devices are supported?', {exact:true});
+    const windowsDetails = windowsQuestion.locator('xpath=..');
+    assert.equal(await windowsDetails.evaluate(el => el.open), false,
+      'FAQ answers should start collapsed to keep the page scannable');
+    await windowsQuestion.click();
+    assert.equal(await windowsDetails.evaluate(el => el.open), true,
+      'FAQ answers should open from their summary');
+    assert.match(await windowsDetails.innerText(), /Windows 11 x64/);
+    assert.match(await windowsDetails.innerText(), /ARM64/);
+
+    const externalLinks = await page.locator('a[href^="https://"]').evaluateAll(links => links.map(link => ({
+      href: link.href,
+      target: link.target,
+      rel: link.rel
+    })));
+    assert.ok(externalLinks.length >= 3, 'FAQ should link to official support and reference pages');
+    for (const link of externalLinks) {
+      assert.equal(link.target, '_blank', 'external help links should open in a new tab');
+      assert.match(link.rel, /noopener/);
+      assert.match(link.rel, /noreferrer/);
+    }
+
+    for (const viewport of [
+      {width:320,height:740},
+      {width:390,height:844},
+      {width:768,height:1024},
+      {width:1280,height:900}
+    ]) {
+      await page.setViewportSize(viewport);
+      const layout = await page.evaluate(() => ({
+        viewport: innerWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        main: document.querySelector('.help-main')?.getBoundingClientRect().toJSON(),
+        heading: document.querySelector('h1')?.getBoundingClientRect().toJSON()
+      }));
+      assert.ok(layout.document <= layout.viewport,
+        'FAQ must not have horizontal document overflow at ' + viewport.width + 'px: ' + JSON.stringify(layout));
+      assert.ok(layout.body <= layout.viewport,
+        'FAQ must not have horizontal body overflow at ' + viewport.width + 'px: ' + JSON.stringify(layout));
+      assert.ok(layout.main.left >= 0 && layout.main.right <= layout.viewport,
+        'FAQ content must stay inside the viewport at ' + viewport.width + 'px.');
+      assert.ok(layout.heading.right <= layout.viewport,
+        'FAQ title must stay inside the viewport at ' + viewport.width + 'px.');
+    }
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'help-home',
+      'FAQ keyboard navigation should begin at the download/home link');
+    checkDiagnostics(site.diagnostics, 'Help and FAQ');
+  } finally {
+    await closeSite(site);
+  }
+  console.log('PASS: Help/FAQ release scope, network/security guidance, privacy, keyboard access and mobile layouts.');
 }
 
 async function testReducedMotion(browser, baseUrl) {
@@ -689,6 +765,7 @@ try {
   await testCharacterHover(browser, baseUrl);
   await testRepositoryNavigation(browser, baseUrl);
   await testKeyboardAndAccessibility(browser, baseUrl);
+  await testHelpAndFAQ(browser, baseUrl);
   await testReducedMotion(browser, baseUrl);
   console.log('All real-browser website regression checks passed.');
 } finally {
