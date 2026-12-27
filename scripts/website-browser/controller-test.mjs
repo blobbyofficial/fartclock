@@ -99,6 +99,8 @@ const state = {
   events: []
 };
 
+const mockSettingsByHost = new Map([['test-host', settings]]);
+
 const server = createServer(async (request, response) => {
   if (request.method !== 'GET' && request.method !== 'HEAD') {
     response.writeHead(405, {Allow: 'GET, HEAD'}).end();
@@ -265,7 +267,8 @@ try {
       return;
     }
     if (url.pathname === '/api/state' && method === 'GET') {
-      await json(state);
+      const hostSettings = mockSettingsByHost.get(mockSelectedHost.id) || settings;
+      await json({...state, currentSound: hostSettings.currentSound, settings: hostSettings});
       return;
     }
     if (url.pathname === '/api/connect' && method === 'GET') {
@@ -296,9 +299,11 @@ try {
         });
         return;
       }
-      Object.assign(settings, requestBody.settings);
-      state.settings = settings;
-      await json({settings});
+      const hostSettings = mockSettingsByHost.get(mockSelectedHost.id) || settings;
+      Object.assign(hostSettings, requestBody.settings);
+      state.settings = hostSettings;
+      state.currentSound = hostSettings.currentSound;
+      await json({settings: hostSettings});
       return;
     }
     if (url.pathname === '/api/local/heartbeat' && method === 'POST') {
@@ -707,6 +712,10 @@ try {
       tlsName: 'FARTCLOCK-CASEMISMATCH.local', tlsFingerprint: 'd'.repeat(64)
     }
   ];
+  const secondHostSettings = JSON.parse(JSON.stringify(settings));
+  secondHostSettings.tintEnabled = true;
+  secondHostSettings.currentSound = 'remote.wav';
+  mockSettingsByHost.set('second-host', secondHostSettings);
   const hostStatesPage = await context.newPage();
   hostStatesPage.on('pageerror', error => staticFailures.push('host-state pageerror: ' + error.message));
   await hostStatesPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
@@ -746,12 +755,47 @@ try {
   await hostStatesPage.waitForFunction(() => !document.querySelector('#appShell').hidden);
   assert.equal(await hostStatesPage.locator('#appShell').isHidden(), false,
     'a saved paired host should connect directly rather than show the pairing step');
+  await hostStatesPage.locator('.nav-item[data-view="effects"]').click();
+  const firstHostTint = hostStatesPage.locator('#tintEnabled');
+  assert.equal(await firstHostTint.isChecked(), false,
+    'the first saved host should load its own initial Effects setting');
+  await firstHostTint.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await hostStatesPage.locator('#saveEffects').click();
+  await hostStatesPage.getByText('Settings saved on this computer.').waitFor({state: 'visible'});
+  assert.equal(mockSettingsByHost.get('test-host').tintEnabled, true,
+    'saving on the first host should update only that host setting object');
+  assert.equal(mockSettingsByHost.get('second-host').tintEnabled, true,
+    'saving on the first host must not mutate the second host settings');
+
   await hostStatesPage.locator('#disconnectButton').click();
   await hostStatesPage.waitForFunction(() => !document.querySelector('#controllerGate').hidden);
   await hostStatesPage.locator('[data-controller-select="second-host"]').click();
   await hostStatesPage.waitForFunction(() => !document.querySelector('#appShell').hidden);
-  assert.equal(await hostStatesPage.locator('#appShell').isHidden(), false,
-    'the second saved paired host should open its own connected view');
+  await hostStatesPage.locator('.nav-item[data-view="effects"]').click();
+  const secondHostTint = hostStatesPage.locator('#tintEnabled');
+  assert.equal(await secondHostTint.isChecked(), true,
+    'the second saved host should load its distinct Effects setting, not the first host value');
+  await secondHostTint.evaluate(input => {
+    input.checked = false;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  await hostStatesPage.locator('#saveEffects').click();
+  await hostStatesPage.getByText('Settings saved on this computer.').waitFor({state: 'visible'});
+  assert.equal(mockSettingsByHost.get('second-host').tintEnabled, false,
+    'saving on the second host should update that host setting');
+  assert.equal(mockSettingsByHost.get('test-host').tintEnabled, true,
+    'saving on the second host must not overwrite the first host setting');
+
+  await hostStatesPage.locator('#disconnectButton').click();
+  await hostStatesPage.waitForFunction(() => !document.querySelector('#controllerGate').hidden);
+  await hostStatesPage.locator('[data-controller-select="test-host"]').click();
+  await hostStatesPage.waitForFunction(() => !document.querySelector('#appShell').hidden);
+  await hostStatesPage.locator('.nav-item[data-view="effects"]').click();
+  assert.equal(await hostStatesPage.locator('#tintEnabled').isChecked(), true,
+    'reconnecting to the first host should restore its own saved Effects setting');
   await hostStatesPage.locator('#disconnectButton').click();
   await hostStatesPage.waitForFunction(() => !document.querySelector('#controllerGate').hidden);
   await hostStatesPage.locator('[data-controller-select="new-host"]').click();
@@ -760,7 +804,7 @@ try {
   );
   assert.match(await hostStatesPage.locator('#controllerStatus').textContent(), /host is selected/i);
   const selectionIDs = apiRequests.filter(request => request.path === '/api/local/select').map(request => request.hostID);
-  assert.deepEqual(selectionIDs.slice(-3), ['test-host', 'second-host', 'new-host'],
+  assert.deepEqual(selectionIDs.slice(-4), ['test-host', 'second-host', 'test-host', 'new-host'],
     'switching between saved hosts and a new host must preserve each selected identity');
   await hostStatesPage.close();
   mockSecondSavedHostPresent = false;
