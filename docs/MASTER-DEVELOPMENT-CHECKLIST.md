@@ -2,12 +2,13 @@
 
 **Status:** Active implementation backlog  
 **Active branch:** `development`  
-**Integration PR:** [#16](https://github.com/blobbyofficial/fartclock/pull/16) → `main`  
-**Last consolidated:** 22 December 2026
+**Development PR:** [#36](https://github.com/blobbyofficial/fartclock/pull/36) → `development` (open; not yet integrated).  
+**Separate main integration PR:** [#16](https://github.com/blobbyofficial/fartclock/pull/16) → `main` (open).  
+**Last consolidated:** 27 December 2026
 
 This is the single consolidated feature-development queue for FartClock. It combines the unfinished product work and proposed features recorded in `MASTER-DEVELOPER-ASSIGNMENT.md`, `MASTER-DEVELOPMENT-STATUS.md`, `PROJECT-READINESS-CHECKLIST.md`, `VILLAIN-APP-ARCHITECTURE.md`, `UI-UX-DESIGN-SYSTEM.md`, and the release documentation. It also makes a small number of directly useful improvements explicit where the existing documents only described them generally.
 
-For the product-level acceptance map split by **Victim**, **Villain** and their shared connection, use the companion [Two-Application Product Completion Checklist](TWO-APP-COMPLETION-CHECKLIST.md). It distinguishes implemented source from outstanding physical QA and release gates. The 20 December implementation batch also completed the protected Villain vault recovery path, saved-host refresh/forget flow, bounded proxied responses and heartbeat freshness UI; see the two-app checklist for the exact scope.
+For the product-level acceptance map split by **Victim**, **Villain** and their shared connection, use the companion [Two-Application Product Completion Checklist](TWO-APP-COMPLETION-CHECKLIST.md). It distinguishes implementation present on the development base or an open development-targeted PR from outstanding physical QA and release gates. The 20 December implementation batch completed the protected Villain vault recovery path, saved-host refresh/forget flow, bounded proxied responses and heartbeat freshness UI. PR #36 adds explicit saved, discovered, offline and untrusted host-picker states, strict HTTPS identity gating and focused Chromium tests; see the two-app checklist for the exact scope and branch distinction.
 
 ## How to use this checklist
 
@@ -291,4 +292,4 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 
 ## Current execution pointer
 
-The authenticated Villain heartbeat, first-run welcome panel, typed Windows/application event triggers, per-trigger sound/cooldown controls and grouped trigger settings are implemented on `development`. On 17 December, the settings migration parse failure was corrected and covered by a focused regression test; the Triggers page card nesting and heading semantics were repaired and covered by Chromium checks. Global rate-limit copy now distinguishes manual/event-triggered playback from the independent timed scheduler. Check the latest GitHub Actions runs for the current branch head before treating this batch as verified. Continue with the Victim/Villain website presentation, installer experience, troubleshooting and documentation backlog. Physical Windows/audio/two-PC QA remains separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
+The authenticated Villain heartbeat, first-run welcome panel, typed Windows/application event triggers, per-trigger sound/cooldown controls and grouped trigger settings are implemented on `development`. The open PR #36 branch adds explicit Villain host-picker states and a strict UI gate matching the backend's stable TLS hostname and certificate-fingerprint requirements. Its code head `b21588b68cada285c3c93f9036a66bfaa81fe619` passed Linux CI [52159379252](https://github.com/blobbyofficial/fartclock/actions/runs/52159379252) and Windows package CI [52159379241](https://github.com/blobbyofficial/fartclock/actions/runs/52159379241); the changes remain PR-only and are not yet integrated. Continue with the remaining product gaps, real Windows/network validation, accessibility, troubleshooting and documentation backlog. Physical Windows/audio/two-PC QA remains separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
