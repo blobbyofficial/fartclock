@@ -419,12 +419,15 @@ async function testResponsiveLayouts(browser, baseUrl) {
       const measurements = await site.page.evaluate(() => {
         const heading = document.querySelector('#heroText').getBoundingClientRect();
         const repo = document.querySelector('#repoLink').getBoundingClientRect();
+        const help = document.querySelector('#helpLink').getBoundingClientRect();
         const noticeElement = document.querySelector('#previewNotice');
         const notice = noticeElement.getBoundingClientRect();
         const footer = document.querySelector('.site-footer').getBoundingClientRect();
         return {
           repoLeft: repo.left,
           repoRight: repo.right,
+          helpLeft: help.left,
+          helpRight: help.right,
           viewportWidth: innerWidth,
           documentWidth: document.documentElement.scrollWidth,
           bodyWidth: document.body.scrollWidth,
@@ -440,6 +443,10 @@ async function testResponsiveLayouts(browser, baseUrl) {
       });
       assert.ok(measurements.repoLeft >= 0 && measurements.repoRight <= viewport.width,
         viewport.width + 'px repository link must remain fully visible.');
+      assert.ok(measurements.helpLeft >= 0 && measurements.helpRight <= viewport.width,
+        viewport.width + 'px help link must remain fully visible.');
+      assert.ok(measurements.helpRight + 12 < measurements.repoLeft,
+        viewport.width + 'px help and repository links must not overlap.');
       assert.ok(measurements.documentWidth <= viewport.width,
         viewport.width + 'px page has horizontal document overflow: ' + JSON.stringify(measurements));
       assert.ok(measurements.bodyWidth <= viewport.width,
@@ -605,8 +612,10 @@ async function testRepositoryNavigation(browser, baseUrl) {
     assert.equal(await link.getAttribute('href'), 'https://github.com/blobbyofficial/fartclock');
     assert.equal(await link.getAttribute('target'), '_blank');
     assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
-    assert.equal(await page.locator('#siteNav .character:not(.character-space)').count(), 4,
+    assert.equal(await page.locator('#repoLink .character:not(.character-space)').count(), 4,
       'The repo label must receive the shared per-character wrapping.');
+    assert.equal(await page.locator('#helpLink .character:not(.character-space)').count(), 4,
+      'The help label must receive the shared per-character wrapping.');
 
     const linkBox = await link.boundingBox();
     assert.ok(linkBox);
