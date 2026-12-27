@@ -845,9 +845,30 @@
     if(section==='updates') { s.updateMode=$('updateMode').value; s.updateChannel=$('updateChannel').value; s.updateChannelExplicit=true; }
     return s;
   }
+  function resetUpdateOfferAfterSettingsSave() {
+    // Every successful settings write invalidates the server's pending
+    // manifest/check status. Do not leave an Install button for that stale offer.
+    pendingUpdate = false;
+    $('checkUpdates').disabled = false;
+    $('installUpdate').disabled = true;
+    $('updateStatus').textContent = 'Settings saved. Check for updates again before installing.';
+  }
   async function saveSettings(section) {
-    try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; unsavedSettingsSections.delete(section); pendingUpdate=false; $('checkUpdates').disabled=false; $('installUpdate').disabled=true; $('updateStatus').textContent='Settings saved. Check for updates again before installing.'; render(); toast('Settings saved on this computer.'); }
-    catch(error){toast('Settings were not saved. Your edits remain in the form so you can retry, or refresh to discard them. '+error.message,true);}
+    try {
+      const s = collectSettings(section);
+      const result = await api('/api/settings', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({settings:s})
+      });
+      state.settings = result.settings;
+      unsavedSettingsSections.delete(section);
+      resetUpdateOfferAfterSettingsSave();
+      render();
+      toast('Settings saved on this computer.');
+    } catch(error) {
+      toast('Settings were not saved. Your edits remain in the form so you can retry, or refresh to discard them. ' + error.message, true);
+    }
   }
   window.addEventListener('beforeunload', event => {
     const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
