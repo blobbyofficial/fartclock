@@ -104,14 +104,19 @@
     return unsavedSettingsSections.has(section);
   }
 
+  function confirmDiscardCurrentSettings() {
+    const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
+    if (!currentView || !hasUnsavedSettings(currentView)) return true;
+    if (!window.confirm('You have unsaved changes in this section. Continue and discard them?')) return false;
+    unsavedSettingsSections.delete(currentView);
+    render();
+    return true;
+  }
+
   function switchView(name) {
     if (!views.includes(name)) return;
     const currentView = document.querySelector('.view.active')?.id.replace(/^view-/, '');
-    if (currentView && currentView !== name && hasUnsavedSettings(currentView)) {
-      if (!window.confirm('You have unsaved changes in this section. Leave and discard them?')) return false;
-      unsavedSettingsSections.delete(currentView);
-      render();
-    }
+    if (currentView && currentView !== name && !confirmDiscardCurrentSettings()) return false;
     document.querySelectorAll('.view').forEach(el => el.classList.toggle('active', el.id === `view-${name}`));
     document.querySelectorAll('.nav-item').forEach(el => {
       const active = el.dataset.view === name;
@@ -860,7 +865,7 @@
   });
   document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.view)));
   document.querySelectorAll('[data-view-link]').forEach(el=>el.addEventListener('click',()=>switchView(el.dataset.viewLink)));
-  $('refreshBtn').addEventListener('click',refresh);
+  $('refreshBtn').addEventListener('click',()=>{if(confirmDiscardCurrentSettings())refresh();});
   document.querySelectorAll('[data-onboarding-review]').forEach(button => {
     button.addEventListener('click', () => switchView(button.dataset.onboardingReview));
   });
@@ -869,7 +874,7 @@
   $('startupEnabled').addEventListener('change',changeStartup);
   window.addEventListener('focus', () => { if (isHostBrowser) refreshStartup(); });
   $('pairButton').addEventListener('click',requestPairing);
-  $('logoutButton').addEventListener('click',async()=>{try{await api('/api/logout',{method:'POST'});$('logoutButton').hidden=true;showPairingGate('This browser has been signed out. Pair it again to regain access.');}catch(error){toast(error.message,true);}});
+  $('logoutButton').addEventListener('click',async()=>{if(!confirmDiscardCurrentSettings())return;try{await api('/api/logout',{method:'POST'});$('logoutButton').hidden=true;showPairingGate('This browser has been signed out. Pair it again to regain access.');}catch(error){toast(error.message,true);}});
   $('saveRemoteControl').addEventListener('click',async()=>{
     const requested = $('remoteControlEnabled').checked;
     try {
