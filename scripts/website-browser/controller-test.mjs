@@ -171,7 +171,9 @@ try {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
-    const hostStatesFixture = new URL(request.frame().url()).searchParams.get('fixture') === 'host-states';
+    const pageFixture = new URL(request.frame().url()).searchParams.get('fixture') || '';
+    const hostStatesFixture = pageFixture === 'host-states';
+    const gateFixture = pageFixture === 'gate';
     apiRequests.push({path: url.pathname, method});
     const json = body => route.fulfill({
       status: 200,
@@ -192,8 +194,8 @@ try {
       return;
     }
     if (url.pathname === '/api/local/status') {
-      const paired = hostStatesFixture ? mockPaired : true;
-      const selectedHost = hostStatesFixture
+      const paired = hostStatesFixture || gateFixture ? mockPaired : true;
+      const selectedHost = hostStatesFixture || gateFixture
         ? {...mockSelectedHost}
         : {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823};
       await json({
@@ -630,7 +632,7 @@ try {
   mockDiscoveryFailure = true;
   const discoveryPage = await context.newPage();
   discoveryPage.on('pageerror', error => staticFailures.push('discovery pageerror: ' + error.message));
-  await discoveryPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  await discoveryPage.goto(baseURL + '?fixture=gate', {waitUntil: 'domcontentloaded'});
   await discoveryPage.waitForFunction(() =>
     document.querySelector('#controllerStatus')?.textContent.includes('Simulated discovery service unavailable.')
   );
@@ -670,7 +672,7 @@ try {
   mockDiscoveredHosts = [];
   const emptyDiscoveryPage = await context.newPage();
   emptyDiscoveryPage.on('pageerror', error => staticFailures.push('empty-discovery pageerror: ' + error.message));
-  await emptyDiscoveryPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  await emptyDiscoveryPage.goto(baseURL + '?fixture=gate', {waitUntil: 'domcontentloaded'});
   await emptyDiscoveryPage.waitForFunction(() =>
     document.querySelector('#controllerStatus')?.textContent.includes('No hosts found.')
   );
