@@ -151,15 +151,21 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [ ] Preserve no-port-forwarding/no-public-internet guidance.
 - [ ] Keep Android/iOS browser use a separately tracked compatibility objective; do not claim it is supported until tested.
 
+## Implementation audit — 27 December 2026 (sound library and playback acceptance)
+
+The existing sound/playback implementation was checked against source and focused regressions rather than replaced unnecessarily. The five Section 6 items above are now marked complete because the built-in fallback, six Activity outcomes, one-off preview semantics, optional-effect failure isolation, file-count/storage quotas and atomic upload path are present and tested. This is source/CI evidence; physical audio output, device switching and real volume/mute restoration remain separate QA.
+
+---
+
 ## 6. Sound, playback and system-effect improvements
 
 - [x] Finish per-trigger sound inheritance and per-trigger sound choice through the shared trigger engine; core validation blocks unsafe names, and a missing stored sound remains visible until changed.
-- [ ] Keep default-sound restoration obvious and prevent deleting built-in/currently playing sounds.
-- [ ] Make playback state distinguish accepted, started, completed, skipped, blocked and failed.
-- [ ] Keep preview separate from real playback totals and scheduling.
-- [ ] Keep optional visual tint failures isolated from audio playback.
+- [x] Keep default-sound restoration obvious and prevent deleting built-in/currently playing sounds. The built-in row shows `Restore default` when another sound is selected and never offers Delete; `SetCurrentSound` validates that the fallback exists, while `DeleteSound` rejects `default.wav`, the selected sound and a sound reserved by the active player. Core tests cover built-in, selected and in-progress preview protection; Chromium covers the Restore default label and absence of a default Delete control.
+- [x] Make playback state distinguish accepted, started, completed, skipped, blocked and failed. The core records the six explicit result values and both dashboards render separate badges; core Activity tests verify accepted precedes started and completed/blocked attribution, while Chromium verifies all six visible result badges.
+- [x] Keep preview separate from real playback totals and scheduling. `TestPreviewDoesNotConsumeScheduleQuota` and `TestVisualEffectPanicDoesNotPreventPlaybackOrPreview` verify preview is a one-off operation, does not increment completed-playback totals or consume scheduler quota, and remains separate from normal playback; the Sound Library explains this in the UI and Chromium checks the copy.
+- [x] Keep optional visual tint failures isolated from audio playback. `runVisualEffect` catches an optional effect panic and records a warning without stopping the audio worker; `TestVisualEffectPanicDoesNotPreventPlaybackOrPreview` covers both normal playback and preview.
 - [ ] Keep volume/mute restoration safe when devices change or playback fails.
-- [ ] Preserve sound library quotas and atomic upload/delete behaviour.
+- [x] Preserve sound library quotas and atomic upload/delete behaviour. Uploads enforce 10 MB per file, 64 files and 100 MB total, serialize concurrent uploads, validate PCM WAV before writing, use a same-directory temporary file with sync/close/rename, and clean failed temporary files. Go tests cover invalid/oversized/duplicate/concurrent/count/total-limit uploads and temp-file symlink protection; the UI explains limits and covers failed/cancelled/successful delete responses. Deletion is a guarded single-file remove, and the core prevents deleting the built-in, selected or currently playing sound.
 - [ ] Verify all user-supplied audio is owned/licensed and suitable for distribution before a release.
 
 ## 7. Website and public information
