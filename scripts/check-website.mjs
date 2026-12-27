@@ -197,6 +197,10 @@ assert.match(helpHTML, /same trusted home or private network/i, 'The FAQ must ex
 assert.match(helpHTML, /Do not turn the firewall off/i, 'The FAQ must not recommend disabling Windows Firewall.');
 assert.match(helpHTML, /router port forwarding/i, 'The FAQ must preserve the no-port-forwarding boundary.');
 assert.match(helpHTML, /Discovery does not grant access/i, 'The FAQ must distinguish discovery from authorisation.');
+assert.match(helpHTML, /Villain keeps a saved pairing when a host cannot be reached/i,
+  'The FAQ must explain offline saved-host recovery without suggesting silent re-pairing.');
+assert.match(helpHTML, /Audio playback, sound-device access, scheduled playback and Windows\/application event monitoring always happen on Victim/i,
+  'The FAQ must state which operations remain host-local.');
 assert.match(helpHTML, /verification code[\s\S]*?approve the request on the Victim computer/i,
   'The FAQ must explain verification-code comparison and explicit host approval.');
 assert.match(helpHTML, /10 MB per file[\s\S]*?64 sound files[\s\S]*?100 MB/i,
