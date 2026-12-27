@@ -24,6 +24,7 @@ let mockDiscoveryFailure = false;
 let mockSavedHostPresent = true;
 let mockSecondSavedHostPresent = false;
 let mockDiscoveredHosts = [];
+let mockSelectedHost = {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823};
 let mockLogoutRequests = 0;
 let rejectNextSettingsSave = false;
 const mimeTypes = {
@@ -189,9 +190,7 @@ try {
     }
     if (url.pathname === '/api/local/status') {
       await json({
-        selectedHost: mockPaired
-          ? {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823}
-          : null,
+        selectedHost: mockPaired ? {...mockSelectedHost} : null,
         villainVersion: '0.4.2-test',
         paired: mockPaired,
         connection: {...mockConnection}
@@ -241,14 +240,28 @@ try {
       apiRequests[apiRequests.length - 1].hostID = requestBody.id;
       const selectedHost = mockDiscoveredHosts.find(host => host.id === requestBody.id);
       assert.ok(selectedHost, 'Villain may only select a host from the current discovery list');
+      const paired = (requestBody.id === 'test-host' && mockSavedHostPresent) ||
+        (requestBody.id === 'second-host' && mockSecondSavedHostPresent);
+      mockPaired = paired;
+      mockSelectedHost = {
+        id: selectedHost.id,
+        name: selectedHost.name,
+        address: selectedHost.address || selectedHost.host,
+        httpsPort: selectedHost.httpsPort
+      };
       await json({
-        paired: false,
+        paired,
         host: {
           name: selectedHost.name,
           address: selectedHost.address || selectedHost.host,
           httpsPort: selectedHost.httpsPort
         }
       });
+      return;
+    }
+    if (url.pathname === '/api/local/disconnect' && method === 'POST') {
+      mockPaired = false;
+      await json({ok: true});
       return;
     }
     if (url.pathname === '/api/state' && method === 'GET') {
@@ -696,20 +709,29 @@ try {
   assert.equal(await hostStatesPage.locator('[data-controller-select="case-mismatch"]').isDisabled(), true,
     'a case-mismatched TLS hostname must not be normalised into a trusted identity');
   assert.match(await hostStatesPage.locator('.controller-card').innerText(), /Discovery is not proof of identity/i);
+  await hostStatesPage.locator('[data-controller-select="test-host"]').click();
+  await hostStatesPage.waitForFunction(() =>
+    !document.querySelector('#controllerGate').hidden && false ||
+    !document.querySelector('#appShell').hidden
+  );
+  assert.equal(await hostStatesPage.locator('#appShell').isHidden(), false,
+    'a saved paired host should connect directly rather than show the pairing step');
+  await hostStatesPage.locator('#disconnectButton').click();
+  await hostStatesPage.waitForFunction(() => !document.querySelector('#controllerGate').hidden);
   await hostStatesPage.locator('[data-controller-select="second-host"]').click();
-  await hostStatesPage.waitForFunction(() => {
-    const selected = document.querySelector('#controllerSelected');
-    return selected && !selected.hidden &&
-      document.querySelector('#controllerSelectedName')?.textContent === 'Kitchen PC';
-  });
+  await hostStatesPage.waitForFunction(() => !document.querySelector('#appShell').hidden);
+  assert.equal(await hostStatesPage.locator('#appShell').isHidden(), false,
+    'the second saved paired host should open its own connected view');
+  await hostStatesPage.locator('#disconnectButton').click();
+  await hostStatesPage.waitForFunction(() => !document.querySelector('#controllerGate').hidden);
   await hostStatesPage.locator('[data-controller-select="new-host"]').click();
   await hostStatesPage.waitForFunction(() =>
     document.querySelector('#controllerSelectedName')?.textContent === 'New host'
   );
   assert.match(await hostStatesPage.locator('#controllerStatus').textContent(), /host is selected/i);
   const selectionIDs = apiRequests.filter(request => request.path === '/api/local/select').map(request => request.hostID);
-  assert.deepEqual(selectionIDs.slice(-2), ['second-host', 'new-host'],
-    'switching from a saved host to a new host must preserve each selected identity');
+  assert.deepEqual(selectionIDs.slice(-3), ['test-host', 'second-host', 'new-host'],
+    'switching between saved hosts and a new host must preserve each selected identity');
   await hostStatesPage.close();
   mockSecondSavedHostPresent = false;
 
