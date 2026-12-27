@@ -22,6 +22,7 @@ let mockConnection = {
 };
 let mockDiscoveryFailure = false;
 let mockSavedHostPresent = true;
+let mockSecondSavedHostPresent = false;
 let mockDiscoveredHosts = [];
 let mockLogoutRequests = 0;
 let rejectNextSettingsSave = false;
@@ -217,18 +218,27 @@ try {
     if (url.pathname === '/api/local/scan' && method === 'POST') {
       await json({
         hosts: mockDiscoveredHosts,
-        savedHosts: mockSavedHostPresent ? [{
-          id: 'test-host', name: 'Test host', address: '127.0.0.1',
-          version: '0.2.0-dev', httpsPort: 47823,
-          tlsName: 'fartclock-testhost.local', tlsFingerprint: 'a'.repeat(64),
-          paired: true
-        }] : [],
+        savedHosts: [
+          ...(mockSavedHostPresent ? [{
+            id: 'test-host', name: 'Test host', address: '127.0.0.1',
+            version: '0.2.0-dev', httpsPort: 47823,
+            tlsName: 'fartclock-testhost.local', tlsFingerprint: 'a'.repeat(64),
+            paired: true
+          }] : []),
+          ...(mockSecondSavedHostPresent ? [{
+            id: 'second-host', name: 'Kitchen PC', address: '192.168.1.21',
+            version: '0.2.0-dev', httpsPort: 47823,
+            tlsName: 'fartclock-secondhost.local', tlsFingerprint: 'e'.repeat(64),
+            paired: true
+          }] : [])
+        ],
         error: mockDiscoveryFailure ? 'Simulated discovery service unavailable.' : ''
       });
       return;
     }
     if (url.pathname === '/api/local/select' && method === 'POST') {
       const requestBody = request.postDataJSON();
+      apiRequests[apiRequests.length - 1].hostID = requestBody.id;
       const selectedHost = mockDiscoveredHosts.find(host => host.id === requestBody.id);
       assert.ok(selectedHost, 'Villain may only select a host from the current discovery list');
       await json({
@@ -631,12 +641,18 @@ try {
   // distinguish a saved paired host, a first-time host and malformed identity
   // data, and must not enable selection for an invalid HTTPS identity.
   mockSavedHostPresent = true;
+  mockSecondSavedHostPresent = true;
   mockDiscoveryFailure = false;
   mockDiscoveredHosts = [
     {
       id: 'test-host', name: 'Test host', address: '127.0.0.1',
       version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
       tlsName: 'fartclock-testhost.local', tlsFingerprint: 'a'.repeat(64)
+    },
+    {
+      id: 'second-host', name: 'Kitchen PC', address: '192.168.1.21',
+      version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
+      tlsName: 'fartclock-secondhost.local', tlsFingerprint: 'e'.repeat(64)
     },
     {
       id: 'new-host', name: 'New host', address: '192.168.1.20',
@@ -667,6 +683,8 @@ try {
   );
   const hostText = await hostStatesPage.locator('#controllerHostList').innerText();
   assert.match(hostText, /Saved, paired host · rediscovered; certificate pin checked on connect/i);
+  assert.equal(await hostStatesPage.locator('.controller-host[data-host-state="saved-paired"]').count(), 2,
+    'both saved paired hosts must be listed as distinct rediscovered devices');
   assert.match(hostText, /Discovered host · not yet paired; TLS identity and certificate pin checked on connect/i);
   assert.match(hostText, /Untrusted discovery record · invalid or incomplete HTTPS identity; cannot connect/i);
   assert.equal(await hostStatesPage.locator('[data-controller-select="new-host"]').isDisabled(), false,
@@ -678,14 +696,22 @@ try {
   assert.equal(await hostStatesPage.locator('[data-controller-select="case-mismatch"]').isDisabled(), true,
     'a case-mismatched TLS hostname must not be normalised into a trusted identity');
   assert.match(await hostStatesPage.locator('.controller-card').innerText(), /Discovery is not proof of identity/i);
-  await hostStatesPage.locator('[data-controller-select="new-host"]').click();
+  await hostStatesPage.locator('[data-controller-select="second-host"]').click();
   await hostStatesPage.waitForFunction(() => {
     const selected = document.querySelector('#controllerSelected');
-    return selected && !selected.hidden;
+    return selected && !selected.hidden &&
+      document.querySelector('#controllerSelectedName')?.textContent === 'Kitchen PC';
   });
-  assert.equal(await hostStatesPage.locator('#controllerSelectedName').textContent(), 'New host');
+  await hostStatesPage.locator('[data-controller-select="new-host"]').click();
+  await hostStatesPage.waitForFunction(() =>
+    document.querySelector('#controllerSelectedName')?.textContent === 'New host'
+  );
   assert.match(await hostStatesPage.locator('#controllerStatus').textContent(), /host is selected/i);
+  const selectionIDs = apiRequests.filter(request => request.path === '/api/local/select').map(request => request.hostID);
+  assert.deepEqual(selectionIDs.slice(-2), ['second-host', 'new-host'],
+    'switching from a saved host to a new host must preserve each selected identity');
   await hostStatesPage.close();
+  mockSecondSavedHostPresent = false;
 
   // Remote settings save failure must preserve the editable draft and
   // make retry possible without changing the host's saved settings.
