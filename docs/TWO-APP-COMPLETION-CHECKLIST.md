@@ -2,12 +2,12 @@
 
 > **Goal:** deliver two complete, independently runnable Windows applications: **FartClock Victim** (the host) and **FartClock Villain** (the controller). Both must be understandable, dependable products with separate lifecycles and packages. A second executable or a matching dashboard is not, by itself, proof that the second app is finished.
 
-**Audit date:** 22 December 2026  
+**Audit date:** 27 December 2026  
 **Active development branch:** `development`  
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 225 completed, 225 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 226 completed, 224 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -216,6 +216,17 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Linux CI [51305837667](https://github.com/blobbyofficial/fartclock/actions/runs/51305837667) and Windows package CI [51305837795](https://github.com/blobbyofficial/fartclock/actions/runs/51305837795) passed on source head `d8250e782a69e6a4dc808a338dfafbe08d5a6968`. Linux includes all browser suites, Go tests, static analysis, race detector and Windows cross-build checks; Windows includes native builds, installer lifecycle, upgrade/uninstall, data preservation and package/checksum validation.
 
 > The broader requirement to test every control, validation message and all page states remains open. This batch specifically covers settings draft loss and save recovery; it is not a claim that every field's validation behaviour has been exhausted.
+
+---
+
+## Implementation batch — 27 December 2026 (explicit Villain host identity labels)
+
+- [x] Distinguish a saved, paired host from a newly discovered host and a saved host that is not present in the current scan. Keep the selected-host pairing step separately labelled.
+- [x] Validate the discovery record's HTTPS port range, stable per-installation TLS hostname and 64-character hexadecimal certificate fingerprint before enabling the Select/Connect control. A malformed or mismatched identity is labelled as untrusted and cannot be selected from the picker.
+- [x] Explain that discovery is not proof of identity and that the TLS identity and certificate pin are checked during the secure connection. First-time pairing still requires a matching verification code and explicit host approval.
+- [x] Add Chromium regression coverage for a rediscovered saved host, a new host, a malformed fingerprint, a mismatched TLS hostname and the selected-host transition.
+
+This is a user-interface gate and an explanation of existing backend checks, not a replacement for them. The backend remains authoritative: it validates the discovery advertisement, certificate hostname and fingerprint on the HTTPS connection. Physical network and two-computer QA remain open.
 
 ---
 
