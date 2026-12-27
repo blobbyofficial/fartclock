@@ -736,6 +736,7 @@ async function testHelpAndFAQ(browser, baseUrl) {
       assert.ok(layout.heading.right <= layout.viewport,
         'FAQ title must stay inside the viewport at ' + viewport.width + 'px.');
     }
+    await page.reload({waitUntil:'load'});
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.className), 'help-home',
       'FAQ keyboard navigation should begin at the download/home link');
