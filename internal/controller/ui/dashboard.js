@@ -616,6 +616,7 @@
       const result = await api('/api/local/scan', {method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
       const hosts = result.hosts || [];
       const saved = result.savedHosts || [];
+      $('controllerNetworkHelp').open = hosts.length === 0 || Boolean(result.error);
       const byID = new Map(hosts.map(item => [item.id, item]));
       for (const item of saved) {
         if (!byID.has(item.id)) byID.set(item.id, {...item, saved:true, online:false});
@@ -665,6 +666,7 @@
         ? 'Found ' + hosts.length + ' host(s). Select a secure host to continue.'
         : (saved.length ? 'Saved hosts are shown above. They may be offline or outside this network.' : 'No hosts found. Start FartClock on the host computer, then scan again.'));
     } catch (error) {
+      $('controllerNetworkHelp').open = true;
       $('controllerHostList').innerHTML = '<div class="empty-state">Discovery could not complete. Check the local network and try again.</div>';
       $('controllerStatus').textContent = error.message;
     } finally {
