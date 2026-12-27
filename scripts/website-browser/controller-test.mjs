@@ -22,6 +22,7 @@ let mockConnection = {
 };
 let mockDiscoveryFailure = false;
 let mockSavedHostPresent = true;
+let mockDiscoveredHosts = [];
 let mockLogoutRequests = 0;
 let rejectNextSettingsSave = false;
 const mimeTypes = {
@@ -215,14 +216,28 @@ try {
     }
     if (url.pathname === '/api/local/scan' && method === 'POST') {
       await json({
-        hosts: [],
+        hosts: mockDiscoveredHosts,
         savedHosts: mockSavedHostPresent ? [{
           id: 'test-host', name: 'Test host', address: '127.0.0.1',
           version: '0.2.0-dev', httpsPort: 47823,
-          tlsName: 'test-host.local', tlsFingerprint: 'test-fingerprint',
+          tlsName: 'fartclock-testhost.local', tlsFingerprint: 'a'.repeat(64),
           paired: true
         }] : [],
         error: mockDiscoveryFailure ? 'Simulated discovery service unavailable.' : ''
+      });
+      return;
+    }
+    if (url.pathname === '/api/local/select' && method === 'POST') {
+      const requestBody = request.postDataJSON();
+      const selectedHost = mockDiscoveredHosts.find(host => host.id === requestBody.id);
+      assert.ok(selectedHost, 'Villain may only select a host from the current discovery list');
+      await json({
+        paired: false,
+        host: {
+          name: selectedHost.name,
+          address: selectedHost.address || selectedHost.host,
+          httpsPort: selectedHost.httpsPort
+        }
       });
       return;
     }
@@ -587,7 +602,7 @@ try {
   assert.equal(await discoveryPage.locator('#controllerGate').isHidden(), false,
     'an unpaired controller should remain on its host-selection gate when discovery fails');
   assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
-    /Saved device · not discovered/i);
+    /Saved, paired host · not discovered in this scan/i);
   assert.equal(await discoveryPage.locator('[data-controller-select="test-host"]').isDisabled(), false,
     'saved secure host must remain selectable after a failed discovery scan');
   assert.equal(await discoveryPage.locator('#controllerScan').isDisabled(), false,
@@ -597,7 +612,7 @@ try {
     document.querySelector('#controllerStatus')?.textContent.includes('Simulated discovery service unavailable.')
   );
   assert.match(await discoveryPage.locator('#controllerHostList').innerText(),
-    /Saved device · not discovered/i);
+    /Saved, paired host · not discovered in this scan/i);
   discoveryPage.once('dialog', dialog => {
     assert.equal(dialog.type(), 'confirm');
     assert.match(dialog.message(), /does not revoke this controller on the Victim host/i);
@@ -611,6 +626,59 @@ try {
     'Forgetting an offline saved host must not be reported as a remote logout or revocation');
   assert.equal(await discoveryPage.locator('#controllerScan').isDisabled(), false);
   await discoveryPage.close();
+
+  // Discovery records are labels, not trusted identities. The picker must
+  // distinguish a saved paired host, a first-time host and malformed identity
+  // data, and must not enable selection for an invalid HTTPS identity.
+  mockSavedHostPresent = true;
+  mockDiscoveryFailure = false;
+  mockDiscoveredHosts = [
+    {
+      id: 'test-host', name: 'Test host', address: '127.0.0.1',
+      version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
+      tlsName: 'fartclock-testhost.local', tlsFingerprint: 'a'.repeat(64)
+    },
+    {
+      id: 'new-host', name: 'New host', address: '192.168.1.20',
+      version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
+      tlsName: 'fartclock-newhost.local', tlsFingerprint: 'b'.repeat(64)
+    },
+    {
+      id: 'untrusted-host', name: 'Untrusted host', address: '192.168.1.99',
+      version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
+      tlsName: 'fartclock-untrustedhost.local', tlsFingerprint: 'not-a-certificate-fingerprint'
+    },
+    {
+      id: 'wrong-identity', name: 'Wrong identity host', address: '192.168.1.98',
+      version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
+      tlsName: 'attacker.invalid', tlsFingerprint: 'c'.repeat(64)
+    }
+  ];
+  const hostStatesPage = await context.newPage();
+  hostStatesPage.on('pageerror', error => staticFailures.push('host-state pageerror: ' + error.message));
+  await hostStatesPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  await hostStatesPage.waitForFunction(() =>
+    document.querySelector('#controllerHostList')?.textContent.includes('Wrong identity host')
+  );
+  const hostText = await hostStatesPage.locator('#controllerHostList').innerText();
+  assert.match(hostText, /Saved, paired host · rediscovered; certificate pin checked on connect/i);
+  assert.match(hostText, /Discovered host · not yet paired; TLS identity and certificate pin checked on connect/i);
+  assert.match(hostText, /Untrusted discovery record · invalid or incomplete HTTPS identity; cannot connect/i);
+  assert.equal(await hostStatesPage.locator('[data-controller-select="new-host"]').isDisabled(), false,
+    'a new host with a complete expected HTTPS identity should be selectable for a pinned TLS handshake');
+  assert.equal(await hostStatesPage.locator('[data-controller-select="untrusted-host"]').isDisabled(), true,
+    'a malformed certificate fingerprint must disable host selection');
+  assert.equal(await hostStatesPage.locator('[data-controller-select="wrong-identity"]').isDisabled(), true,
+    'a TLS name that does not match the stable host identity must disable host selection');
+  assert.match(await hostStatesPage.locator('.controller-card').innerText(), /Discovery is not proof of identity/i);
+  await hostStatesPage.locator('[data-controller-select="new-host"]').click();
+  await hostStatesPage.waitForFunction(() => {
+    const selected = document.querySelector('#controllerSelected');
+    return selected && !selected.hidden;
+  });
+  assert.equal(await hostStatesPage.locator('#controllerSelectedName').textContent(), 'New host');
+  assert.match(await hostStatesPage.locator('#controllerStatus').textContent(), /host is selected/i);
+  await hostStatesPage.close();
 
   // Remote settings save failure must preserve the editable draft and
   // make retry possible without changing the host's saved settings.
