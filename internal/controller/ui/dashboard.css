@@ -60,6 +60,13 @@ button:disabled{cursor:not-allowed;opacity:.58;transform:none}
 #tlsIdentityFingerprint{overflow-wrap:anywhere}
 
 .controller-card{width:min(100%,620px);max-height:min(92vh,900px);overflow:auto}
+.controller-network-help{margin:14px 0 4px;border:1px solid var(--line);border-radius:11px;background:var(--surface)}
+.controller-network-help summary{padding:11px 13px;color:var(--text);font-size:11px;font-weight:750;cursor:pointer}
+.controller-network-help summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+.controller-network-help-content{padding:0 13px 12px;color:var(--muted);font-size:11px;line-height:1.55}
+.controller-network-help-content p{margin:2px 0 8px}
+.controller-network-help-content ul{margin:0;padding-left:18px}
+.controller-network-help-content li+li{margin-top:6px}
 .controller-host-list{display:grid;gap:9px;margin:18px 0;max-height:240px;overflow:auto}
 .controller-host{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .controller-host>div{display:grid;gap:4px;min-width:0}
