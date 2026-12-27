@@ -174,6 +174,14 @@ The existing sound/playback implementation was checked against source and focuse
 - [x] Preserve sound library quotas and atomic upload/delete behaviour. Uploads enforce 10 MB per file, 64 files and 100 MB total, serialize concurrent uploads, validate PCM WAV before writing, use a same-directory temporary file with sync/close/rename, and clean failed temporary files. Go tests cover invalid/oversized/duplicate/concurrent/count/total-limit uploads and temp-file symlink protection; the UI explains limits and covers failed/cancelled/successful delete responses. Deletion is a guarded single-file remove, and the core prevents deleting the built-in, selected or currently playing sound.
 - [ ] Verify all user-supplied audio is owned/licensed and suitable for distribution before a release.
 
+## Implementation audit — 27 December 2026 (public Help and FAQ)
+
+The public download page keeps its approved single-line Victim/Villain headline and adds only a small Help link. A separate `docs/help.html` page provides the two-app explanation, a four-step secure pairing overview, and FAQs for the published alpha.1 scope, Windows/platform support, local networking, pairing/approval, offline hosts, host-local operations, privacy, sound limits, Preview, app updates, data preservation and support. The help page has responsive, keyboard-accessible disclosures, a canonical URL and social metadata. Static website validation and a Chromium suite cover content, link safety, keyboard order, responsive widths and no-overflow behaviour. It explicitly states that Villain/pairing are unavailable in the published host-only alpha.1.
+
+The extra “short, funny explanation” on each download word remains open deliberately: adding copy to the approved one-line landing page would undo its minimal layout. The separate Help page supplies the product explanation without cluttering the download choice.
+
+---
+
 ## 7. Website and public information
 
 ### Victim/Villain landing page
@@ -181,7 +189,7 @@ The existing sound/playback implementation was checked against source and focuse
 - [x] Use the minimalist Victim/Villain role-selection headline (“Are you the victim or the villain?”) as the download introduction; preserve the approved one-line design.
 - [x] Provide distinct Victim and Villain download choices as separate links on the role names. The alpha.1 Villain link remains disabled because the standalone controller is not in that release.
 - [ ] Give each choice one short, funny explanation.
-- [ ] Explain that the Victim installs the host and Villain is a separate app that connects only after secure pairing and host approval.
+- [x] Explain that the Victim installs the host and Villain is a separate app that connects only after secure pairing and host approval. The public Help page explains the two roles and labels the secure controller workflow as development-only until an official release includes Villain.
 - [x] Keep the page simple and fast; the current one-line design avoids clutter, unnecessary animation and fake download buttons.
 - [x] Show the actual version/channel in the preview notice, and expose the real Windows compatibility and package size in the Victim link's accessible label and tooltip.
 - [x] Keep alpha.1 accurately labelled as an experimental, host-only preview. Its real Victim installer is available; the legacy Finder is discovery-only and the Villain link stays disabled.
@@ -189,13 +197,13 @@ The existing sound/playback implementation was checked against source and focuse
 
 ### Supporting site content
 
-- [ ] Add a short “How it works” explanation.
-- [ ] Add a FAQ covering phone support, local network requirements, custom sounds, pairing, privacy, troubleshooting and uninstall.
-- [ ] Explain that local control requires no cloud account and no public internet connection.
-- [ ] Explain why a controller must be paired and approved.
-- [ ] Add privacy/security and support/contact routes.
-- [ ] Add release notes and version history.
-- [ ] Verify mobile layout, keyboard accessibility, favicon, social preview, metadata and every link/download state.
+- [x] Add a short “How it works” explanation. The four-step Help page covers Victim installation, Villain as a separate app, trusted local-network discovery, verification-code comparison and explicit host approval. It states that the steps do not apply to the published host-only alpha.1.
+- [x] Add a FAQ covering phone support, local network requirements, custom sounds, pairing, privacy, troubleshooting, offline hosts, updates and uninstall. `docs/help.html` has expandable answers; static website checks and a real Chromium suite verify the content, disclosures and responsive layouts.
+- [x] Explain that local control needs no cloud account or public remote-control relay. The Help page says the apps communicate directly over the trusted local network while distinguishing that downloads and online release checks still need Internet access.
+- [x] Explain why a controller must be paired and approved. The Help page explains that discovery alone grants no access, pairing binds one controller installation to a host, the HTTPS identity/pin and matching verification code are checked, and the host owner explicitly approves the request.
+- [x] Add privacy/security and support/contact routes. The Help page documents the event-monitoring privacy boundary, local Forget versus host-side revocation and links to the official GitHub issue tracker without asking users to publish secrets or pairing codes.
+- [x] Link to official release notes and version history through the Help page's official Releases link; do not imply that development PR contents are available in the published release.
+- [x] Verify responsive layout, keyboard access, favicon, social-preview/canonical metadata and link states through `scripts/check-website.mjs` and the Playwright Chromium website suite. The FAQ is tested at 320, 390, 768 and 1280 CSS-pixel widths with no horizontal overflow; responsive viewport checks are not a claim of native Android/iOS browser support.
 
 ## 8. Installer, packaging and upgrade experience
 
