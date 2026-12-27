@@ -684,6 +684,10 @@ async function testHelpAndFAQ(browser, baseUrl) {
     await page.goto(new URL('help.html', baseUrl).toString(), {waitUntil:'load'});
     assert.equal(await page.title(), 'FartClock Help & FAQ');
     assert.equal(await page.locator('h1').textContent(), 'FartClock help & FAQ');
+    assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), 'FartClock Help & FAQ');
+    assert.ok((await page.locator('meta[property="og:description"]').getAttribute('content')).includes('local-network troubleshooting'));
+    assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'),
+      'https://blobbyofficial.github.io/fartclock/help.html');
     assert.equal(await page.locator('details').count() >= 10, true,
       'the help page should expose a useful FAQ rather than a token placeholder');
     assert.equal(await page.locator('#how-it-works').textContent(), 'How it works');
