@@ -5,13 +5,15 @@
 **Audit date:** 27 December 2026  
 **Active development branch:** `development`  
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
-**Integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`  
+**Current development PR:** [#36 — Windows support and Villain usability foundations](https://github.com/blobbyofficial/fartclock/pull/36) — open, targeting `development`; its feature-branch changes are not yet integrated.  
+**Separate main integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`.  
+**Current feature-branch CI:** PR #36 head `b21588b68cada285c3c93f9036a66bfaa81fe619`; [Linux CI 52159379252](https://github.com/blobbyofficial/fartclock/actions/runs/52159379252) and [Windows package CI 52159379241](https://github.com/blobbyofficial/fartclock/actions/runs/52159379241) both passed.
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
 **Checklist count at this audit:** 226 completed, 224 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
-- `[x]` means the implementation is present in the audited development source. It does **not** mean it has passed real-machine, network, accessibility or release testing.
+- `[x]` means the implementation is present in the audited development source or the current open development PR branch identified above. A PR-only change is **not yet integrated into `development`**. It does **not** mean it has passed real-machine, network, accessibility or release testing.
 - `[ ]` means work, evidence or verification is still required. A placeholder, hidden control or passing compile does not count as completion.
 - Keep implementation checks, automated CI, and physical/manual QA separate.
 - Test Victim and Villain together as a system, but also test each application when the other is not installed or running.
@@ -806,4 +808,4 @@ This is a user-interface gate and an explanation of existing backend checks, not
 
 ---
 
-**Important current distinction:** this checklist describes what must be true before FartClock can honestly be presented as two complete applications. It does not authorise merging PR #16, publishing a new release or deploying the website. The published `0.1.0-alpha.1` remains host-only until a separately approved later release includes Villain.
+**Important current distinction:** this checklist describes what must be true before FartClock can honestly be presented as two complete applications. It does not authorise merging PR #36 into `development`, merging PR #16 into `main`, publishing a new release or deploying the website. The published `0.1.0-alpha.1` remains host-only until a separately approved later release includes Villain.
