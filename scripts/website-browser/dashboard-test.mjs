@@ -1682,6 +1682,31 @@ async function main() {
   assert.equal(await keyboardEnabled.isChecked(), false,
     'confirmed discard must restore the last saved trigger setting');
 
+  // Manual refresh must ask before discarding an edited settings form.
+  await keyboardEnabled.evaluate(input => {
+    input.checked = true;
+    input.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    assert.match(dialog.message(), /unsaved changes.*discard them/i);
+    dialog.dismiss();
+  });
+  await page.locator('#refreshBtn').click();
+  assert.equal(await keyboardEnabled.isChecked(), true,
+    'cancelling refresh must preserve the unsaved trigger draft');
+  const manualRefreshResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/state' && response.status() === 200
+  );
+  page.once('dialog', dialog => {
+    assert.equal(dialog.type(), 'confirm');
+    dialog.accept();
+  });
+  await page.locator('#refreshBtn').click();
+  await manualRefreshResponse;
+  assert.equal(await keyboardEnabled.isChecked(), false,
+    'confirming refresh should discard the unsaved draft and restore saved host settings');
+
   // Invalid duration input must be rejected locally before any settings
   // request is sent, while preserving the user's value for correction.
   await page.locator('.nav-item[data-view="schedule"]').click();
