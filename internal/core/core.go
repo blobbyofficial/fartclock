@@ -437,12 +437,16 @@ func (m *Manager) runVisualEffect(settings config.Settings) {
 
 func (m *Manager) playWithPolicy(attribution PlaybackAttribution, bypassMaster, bypassRateLimits, scheduled bool, trigger *inputTrigger) error {
 	attribution = normalizePlaybackAttribution(attribution)
-	now := time.Now()
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		return errors.New("FartClock is shutting down")
 	}
+	// Capture time after taking the policy lock. Concurrent notifications can
+	// acquire this lock in a different order from their call timestamps; taking
+	// time before locking can make a duplicate event look older and let it
+	// bypass the debounce window.
+	now := time.Now()
 
 	// Input eligibility and the playback reservation share this lock. Checking
 	// settings in HandleInput and then calling Play separately allowed an input
