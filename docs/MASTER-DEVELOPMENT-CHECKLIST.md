@@ -138,17 +138,23 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [ ] Test long device names, sound names, addresses and errors.
 - [ ] Keep focus visible, keyboard order logical, controls labelled and reduced-motion preferences respected.
 
+## Implementation audit — 27 December 2026 (networking and reconnect acceptance)
+
+The source-level heartbeat, offline recovery, bounded retry and manual retry/rescan items were cross-checked against the controller/host Go tests and Chromium coverage. Villain now also provides contextual local-network troubleshooting when a scan is empty or fails. These checks do not claim real Wi-Fi/Ethernet, firewall-profile, host-exit or two-computer QA; those remain in the physical verification checklist below.
+
+---
+
 ## 5. Networking and controller experience
 
 - [x] Host-local dashboard boundary, dedicated HTTPS controller API and TLS-pinned pairing are implemented in source.
 - [x] Discovery is not authorisation; access requires matching verification codes and explicit host approval.
 - [x] Heartbeat state is authenticated, process-owned and independent of the browser tab.
-- [ ] Review heartbeat CI results and add any missing regression coverage before calling the heartbeat task verified.
-- [ ] Verify immediate offline reporting after remote access is disabled, a device is revoked, or the host exits; ensure stale live state expires cleanly.
-- [ ] Ensure automatic reconnection is bounded and understandable, with no credential loops or noisy rapid retries.
-- [ ] Add a clear manual retry/re-scan path when a saved host is offline.
-- [ ] Provide useful, privacy-safe explanations when the devices are on different networks.
-- [ ] Preserve no-port-forwarding/no-public-internet guidance.
+- [x] Review heartbeat CI results and add any missing regression coverage before calling the heartbeat task verified. Go regressions cover unauthorised/no-selection failure, host-owner remote-control disable/re-enable, transport outage with pairing retention and recovery, bounded retry timing, and immediate heartbeat after selecting a saved host. Linux CI and Windows package CI pass on the tested PR source.
+- [x] Verify source-level offline reporting and live-state cleanup. Villain distinguishes host-owner-disabled access from transport failure and recovers only after an authenticated heartbeat; Victim clears live-heartbeat state on remote-control disable, one/all-device revocation, logout, trust reset, expiry pruning and TLS identity teardown. Go tests cover each host-side transition and a transport outage/recovery. A real host process exit/restart and network-loss timing remain physical two-PC QA.
+- [x] Ensure automatic reconnection is bounded and understandable, with no credential loops or noisy rapid retries. The process-owned heartbeat uses a bounded retry schedule (10/15/20/25 seconds); `TestControllerHeartbeatRetryDelayIsBounded` checks the limits, and browser status polling backs off separately during outages.
+- [x] Add a clear manual retry/re-scan path when a saved host is offline. The connected Villain notice exposes `Retry now` for an authenticated heartbeat; the host-selection gate retains offline saved hosts and exposes `Scan local network`. Chromium tests cover manual retry, host-disabled recovery, saved-host retention after a failed scan and scan-button recovery.
+- [x] Provide useful, privacy-safe explanations when discovery does not find the host. Villain's expandable connection help explains the same trusted local-network requirement, guest Wi-Fi/client isolation/VPN causes and private-network firewall checks; it explicitly says a failed scan cannot identify the cause. Browser tests cover empty scans, scan errors and collapsed help when live hosts are available.
+- [x] Preserve no-port-forwarding/no-public-internet guidance. Villain explains that the apps communicate directly on the trusted local network and need neither a cloud relay nor public internet access or router port forwarding; it tells users not to disable Windows Firewall.
 - [ ] Keep Android/iOS browser use a separately tracked compatibility objective; do not claim it is supported until tested.
 
 ## Implementation audit — 27 December 2026 (sound library and playback acceptance)
