@@ -287,6 +287,93 @@ func TestReplaceVaultFileRestoresOldFileWhenReplacementFails(t *testing.T) {
 	if _,err:=os.Stat(target+".bak");!os.IsNotExist(err){t.Fatalf("rollback left a recovery backup behind: %v",err)}
 }
 
+func TestSelectHostSwitchesSavedHostsWithoutCrossingCredentialsOrHeartbeatState(t *testing.T) {
+	const officeID = "0123456789abcdef01234567"
+	const kitchenID = "1123456789abcdef01234567"
+	makeHost := func(id, name, address, fingerprint, token string) SavedHost {
+		return SavedHost{
+			ID: id, Name: name, Address: address,
+			HTTPSPort: config.DefaultHTTPSPort,
+			TLSName: discovery.HostnameForID(id),
+			Fingerprint: fingerprint, Token: token,
+		}
+	}
+	office := makeHost(officeID, "Office PC", "192.168.1.20",
+		strings.Repeat("a", 64), strings.Repeat("b", 64))
+	kitchen := makeHost(kitchenID, "Kitchen PC", "192.168.1.21",
+		strings.Repeat("c", 64), strings.Repeat("d", 64))
+	vault := NewVault()
+	for _, host := range []SavedHost{office, kitchen} {
+		if err := vault.Upsert(host); err != nil {
+			t.Fatal(err)
+		}
+	}
+	app := &Application{
+		vaultPath: "unused",
+		vault: vault,
+		discovered: map[string]discovery.Advertisement{},
+	}
+	t.Cleanup(app.Disconnect)
+
+	if saved := app.SavedHosts(); len(saved) != 2 || saved[0].ID == saved[1].ID {
+		t.Fatalf("saved host list did not preserve both devices: %#v", saved)
+	}
+	if err := app.SelectHost(officeID); err != nil {
+		t.Fatalf("select Office PC: %v", err)
+	}
+	officeClient := app.selected
+	if officeClient == nil || officeClient.token != office.Token ||
+		officeClient.fingerprint != strings.ToUpper(office.Fingerprint) ||
+		app.selectedAd.ID != officeID || !app.selectedPaired {
+		t.Fatalf("Office PC selection used the wrong identity or credential: client=%#v advertisement=%#v paired=%t",
+			officeClient, app.selectedAd, app.selectedPaired)
+	}
+
+	// Simulate live state from the first host. Selecting another saved host
+	// must clear it before the new host's own heartbeat is checked.
+	app.mu.Lock()
+	app.connected = true
+	app.remoteControlDisabled = true
+	app.heartbeatFailures = 4
+	app.lastHeartbeatAttemptAt = time.Now().UTC()
+	app.lastHeartbeatAt = app.lastHeartbeatAttemptAt.Add(-2 * time.Second)
+	app.mu.Unlock()
+
+	if err := app.SelectHost(kitchenID); err != nil {
+		t.Fatalf("switch to Kitchen PC: %v", err)
+	}
+	kitchenClient := app.selected
+	if kitchenClient == nil || kitchenClient == officeClient ||
+		kitchenClient.token != kitchen.Token ||
+		kitchenClient.fingerprint != strings.ToUpper(kitchen.Fingerprint) ||
+		app.selectedAd.ID != kitchenID || app.selectedAd.Host != kitchen.Address || !app.selectedPaired {
+		t.Fatalf("Kitchen PC selection crossed host identity or credentials: client=%#v advertisement=%#v paired=%t",
+			kitchenClient, app.selectedAd, app.selectedPaired)
+	}
+	if app.connected || app.remoteControlDisabled || app.heartbeatFailures != 0 ||
+		!app.lastHeartbeatAttemptAt.IsZero() || !app.lastHeartbeatAt.IsZero() {
+		t.Fatalf("switching hosts leaked previous heartbeat state: connected=%t disabled=%t failures=%d attempt=%v success=%v",
+			app.connected, app.remoteControlDisabled, app.heartbeatFailures,
+			app.lastHeartbeatAttemptAt, app.lastHeartbeatAt)
+	}
+
+	if err := app.SelectHost(officeID); err != nil {
+		t.Fatalf("switch back to Office PC: %v", err)
+	}
+	if app.selected == nil || app.selected.token != office.Token ||
+		app.selected.fingerprint != strings.ToUpper(office.Fingerprint) ||
+		app.selectedAd.ID != officeID {
+		t.Fatalf("switching back did not restore Office PC's own credentials: client=%#v advertisement=%#v",
+			app.selected, app.selectedAd)
+	}
+	for _, want := range []SavedHost{office, kitchen} {
+		got, ok := app.vault.Find(want.ID)
+		if !ok || got != want {
+			t.Fatalf("host %q was changed while switching: got=%#v exists=%t want=%#v", want.ID, got, ok, want)
+		}
+	}
+}
+
 func TestSelectHostRefreshesSavedEndpointAfterPinnedRediscovery(t *testing.T) {
 	const id="0123456789abcdef01234567"
 	host:=SavedHost{ID:id,Name:"Office PC",Address:"192.168.1.20",HTTPSPort:config.DefaultHTTPSPort,TLSName:discovery.HostnameForID(id),Fingerprint:strings.Repeat("a",64),Token:strings.Repeat("b",64)}
