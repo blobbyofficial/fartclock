@@ -7,9 +7,9 @@
 **Audited application-code HEAD:** `922311d3eb94260c03b2851a000655badabd5103` (PRs #19, #20, #22, #24, #26, #28, #30, #31 and #34 merged into `development`; API capabilities, trigger parity, onboarding, shutdown safety, first-run defaults, explicit trusted-device controls and responsive Victim/Villain dashboard coverage with the 844×390 Schedule overflow fixed are implemented)  
 **Current development PR:** [#36 — Windows support and Villain usability foundations](https://github.com/blobbyofficial/fartclock/pull/36) — open, targeting `development`; its feature-branch changes are not yet integrated.  
 **Separate main integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`.  
-**Current feature-branch CI:** PR #36 head `b21588b68cada285c3c93f9036a66bfaa81fe619`; [Linux CI 52159379252](https://github.com/blobbyofficial/fartclock/actions/runs/52159379252) and [Windows package CI 52159379241](https://github.com/blobbyofficial/fartclock/actions/runs/52159379241) both passed.
+**Current feature-branch CI:** PR #36 application-code head `77a50f208e0b4551ee4b0bff039ad1676d152493`; [Linux CI 52160895995](https://github.com/blobbyofficial/fartclock/actions/runs/52160895995) and [Windows package CI 52160895974](https://github.com/blobbyofficial/fartclock/actions/runs/52160895974) both passed. Linux includes the expanded Victim/Villain unsaved-draft tests, multiple-saved-host coverage, Go unit tests, static analysis, race detector and Windows x64/target checks. Windows includes native builds, installer lifecycle, upgrade from alpha.1 and package checksums.
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 226 completed, 224 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 227 completed, 223 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -229,6 +229,18 @@ Automated browser coverage does not replace real Windows hardware testing of tou
 - [x] Add Chromium regression coverage for a rediscovered saved host, a new host, a malformed fingerprint, a mismatched TLS hostname and the selected-host transition.
 
 This is a user-interface gate and an explanation of existing backend checks, not a replacement for them. The backend remains authoritative: it validates the discovery advertisement, certificate hostname and fingerprint on the HTTPS connection. Physical network and two-computer QA remain open.
+
+---
+
+## Implementation batch — 27 December 2026 (host switching, draft protection and event concurrency)
+
+- [x] Add a Go regression proving that two saved hosts retain their own controller tokens and certificate fingerprints when selected in sequence and when switching back. The test also verifies the old host's heartbeat/connection state is reset and neither vault record is mutated.
+- [x] Add Chromium coverage showing two paired saved hosts as separate entries, connecting to each after an explicit disconnect, then selecting a new unpaired host. The test checks the selected host IDs in order; it does not claim physical network isolation.
+- [x] Apply one unsaved-settings confirmation path to manual Refresh, Villain Disconnect and Logout in both Victim and Villain dashboards. Cancelling keeps the app open and preserves the draft; confirming discards the draft before the action proceeds.
+- [x] Add browser regression coverage for cancelling and confirming manual Refresh, Villain Disconnect and Logout while a settings draft is dirty.
+- [x] Capture the playback-policy timestamp only after acquiring the core policy mutex. This prevents concurrent event calls whose timestamps were taken before locking from appearing to arrive out of order and bypassing per-trigger debounce. The existing concurrent-event regression now passes under the race detector.
+
+The multi-host acceptance item above remains open: these tests prove separate saved credentials/fingerprints and reset of local heartbeat state, but do not yet prove per-host settings isolation on two physical computers or full discovery/pairing behaviour across a real network. Physical Windows, audio, sleep/resume and Defender/SmartScreen validation also remain open.
 
 ---
 
@@ -471,7 +483,7 @@ This is a user-interface gate and an explanation of existing backend checks, not
 - [ ] Verify clear behaviour when discovery is blocked, slow, empty, interrupted or returns malformed advertisements.
 - [ ] Verify Villain never trusts a hostname, address or certificate fingerprint supplied solely by an untrusted discovery packet.
 - [ ] Verify multiple saved hosts can be listed, selected and switched between without crossing credentials or settings.
-- [ ] Provide clear labels for discovered, saved, selected, paired, unavailable and untrusted hosts.
+- [x] Provide clear labels for discovered, saved, selected, paired, unavailable and untrusted hosts. Villain distinguishes newly discovered/unpaired, saved/paired, saved but not rediscovered and untrusted records, with selection/pairing status explained separately.
 - [x] Provide a safe forget-host action that removes only the selected host's saved local identity/credential and explains whether the host-side credential is also revoked. Villain's host picker calls a session-protected local endpoint; it clearly warns that local forgetting does not revoke host-side trust.
 - [x] Refresh a saved host's display name, address and HTTPS port after the discovered host passes the existing saved certificate-pin validation; retain the saved token and fingerprint, and roll back the in-memory update if persistence fails.
 - [ ] Verify stale, renamed, reinstalled or network-address-changed hosts recover predictably.
