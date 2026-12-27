@@ -846,7 +846,7 @@
     return s;
   }
   async function saveSettings(section) {
-    try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; unsavedSettingsSections.delete(section); render(); toast('Settings saved on this computer.'); }
+    try { const s=collectSettings(section); const result=await api('/api/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({settings:s})}); state.settings=result.settings; unsavedSettingsSections.delete(section); pendingUpdate=false; $('checkUpdates').disabled=false; $('installUpdate').disabled=true; $('updateStatus').textContent='Settings saved. Check for updates again before installing.'; render(); toast('Settings saved on this computer.'); }
     catch(error){toast('Settings were not saved. Your edits remain in the form so you can retry, or refresh to discard them. '+error.message,true);}
   }
   window.addEventListener('beforeunload', event => {
