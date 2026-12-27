@@ -297,6 +297,10 @@ async function main() {
       } else {
         Object.assign(settings, body.settings || {});
         state.settings = settings;
+        // The real host settings handler invalidates any pending update
+        // manifest whenever settings change, even when the channel itself
+        // remains the same.
+        mockUpdateStatus = {checked: false, checking: false, installing: false, launched: false, error: ''};
         payload = {settings};
       }
     } else if (method === 'GET' && pathname === '/api/state') {
@@ -689,6 +693,28 @@ async function main() {
   await page.locator('.nav-item[data-view="updates"]').click();
   await page.locator('#checkUpdates').click();
   await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
+
+  // Any successful settings write invalidates the server's pending manifest.
+  // The dashboard must not leave a stale Install button enabled.
+  await page.locator('.nav-item[data-view="triggers"]').click();
+  const saveTriggersAfterUpdateCheck = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/settings' && response.request().method() === 'POST' && response.status() === 200
+  );
+  await page.locator('#saveTriggers').click();
+  await saveTriggersAfterUpdateCheck;
+  await page.waitForFunction(() =>
+    document.querySelector('#updateStatus')?.textContent.includes('Check for updates again before installing')
+  );
+  assert.equal(await page.locator('#checkUpdates').isDisabled(), false,
+    'saving settings should leave manual update checks available');
+  assert.equal(await page.locator('#installUpdate').isDisabled(), true,
+    'saving any settings must disable a stale pending update offer');
+  await page.locator('.nav-item[data-view="updates"]').click();
+  assert.equal(await page.locator('#installUpdate').isDisabled(), true,
+    'returning to Updates must not resurrect an invalidated install offer');
+  await page.locator('#checkUpdates').click();
+  await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false,
+    null, {timeout:5000});
   page.once('dialog', dialog => dialog.accept());
   await page.locator('#installUpdate').click();
   await page.waitForFunction(() => document.querySelector('#cancelUpdateInstall')?.hidden === false);
