@@ -171,6 +171,7 @@ try {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
+    const hostStatesFixture = new URL(request.frame().url()).searchParams.get('fixture') === 'host-states';
     apiRequests.push({path: url.pathname, method});
     const json = body => route.fulfill({
       status: 200,
@@ -191,10 +192,14 @@ try {
       return;
     }
     if (url.pathname === '/api/local/status') {
+      const paired = hostStatesFixture ? mockPaired : true;
+      const selectedHost = hostStatesFixture
+        ? {...mockSelectedHost}
+        : {id: 'test-host', name: 'Test host', address: '127.0.0.1', httpsPort: 47823};
       await json({
-        selectedHost: mockPaired ? {...mockSelectedHost} : null,
+        selectedHost: paired ? selectedHost : null,
         villainVersion: '0.4.2-test',
-        paired: mockPaired,
+        paired,
         connection: {...mockConnection}
       });
       return;
@@ -267,7 +272,8 @@ try {
       return;
     }
     if (url.pathname === '/api/state' && method === 'GET') {
-      const hostSettings = mockSettingsByHost.get(mockSelectedHost.id) || settings;
+      const selectedHostID = hostStatesFixture ? mockSelectedHost.id : 'test-host';
+      const hostSettings = mockSettingsByHost.get(selectedHostID) || settings;
       await json({...state, currentSound: hostSettings.currentSound, settings: hostSettings});
       return;
     }
@@ -299,7 +305,8 @@ try {
         });
         return;
       }
-      const hostSettings = mockSettingsByHost.get(mockSelectedHost.id) || settings;
+      const selectedHostID = hostStatesFixture ? mockSelectedHost.id : 'test-host';
+      const hostSettings = mockSettingsByHost.get(selectedHostID) || settings;
       Object.assign(hostSettings, requestBody.settings);
       state.settings = hostSettings;
       state.currentSound = hostSettings.currentSound;
@@ -718,7 +725,7 @@ try {
   mockSettingsByHost.set('second-host', secondHostSettings);
   const hostStatesPage = await context.newPage();
   hostStatesPage.on('pageerror', error => staticFailures.push('host-state pageerror: ' + error.message));
-  await hostStatesPage.goto(baseURL, {waitUntil: 'domcontentloaded'});
+  await hostStatesPage.goto(baseURL + '?fixture=host-states', {waitUntil: 'domcontentloaded'});
   await hostStatesPage.waitForFunction(() =>
     document.querySelector('#controllerHostList')?.textContent.includes('Case mismatch host')
   );
