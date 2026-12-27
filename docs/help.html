@@ -41,6 +41,17 @@
       </div>
     </section>
 
+    <section aria-labelledby="how-it-works">
+      <h2 id="how-it-works">How it works</h2>
+      <ol class="how-it-works-list">
+        <li><strong>Install Victim</strong> on the Windows computer that should play the sound. Keep playback, schedules and sound files on that host.</li>
+        <li><strong>Install Villain</strong> on a separate Windows computer, but only from an official release that includes the standalone controller.</li>
+        <li><strong>Connect both computers</strong> to the same trusted local network. Villain discovers the host directly; no cloud account or public relay is used.</li>
+        <li><strong>Verify and approve</strong> the secure pairing code on both computers. The host owner must explicitly approve the controller before remote commands are authorised.</li>
+      </ol>
+      <p class="how-it-works-note">These controller steps describe the secure development design. They are not available in the published <code>v0.1.0-alpha.1</code> host-only release.</p>
+    </section>
+
     <section aria-labelledby="faq">
       <h2 id="faq">Frequently asked questions</h2>
 
@@ -74,7 +85,7 @@
 
       <details>
         <summary>How does secure pairing work?</summary>
-        <p>Only a release that includes Villain supports this workflow. Discovery does not grant access. Villain checks the host’s HTTPS identity and certificate pin, then both applications display a verification code derived from that secure connection. Compare every character and approve the request on the Victim computer. If the codes do not match, cancel the request.</p>
+        <p>Only a release that includes Villain supports this workflow. Discovery does not grant access. Pairing binds one controller installation to the host so that nearby devices cannot issue commands merely because they can see the host. Villain checks the host’s HTTPS identity and certificate pin, then both applications display a verification code derived from that secure connection. Compare every character and approve the request on the Victim computer. If the codes do not match, cancel the request.</p>
         <p>The host owner can disable remote control or revoke an approved controller from Victim’s Devices page. A local Forget action in Villain removes the saved credential from that computer; it does not by itself revoke host-side approval.</p>
       </details>
 
