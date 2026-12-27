@@ -687,9 +687,6 @@ async function testHelpAndFAQ(browser, baseUrl) {
     assert.equal(await page.locator('details').count() >= 10, true,
       'the help page should expose a useful FAQ rather than a token placeholder');
     assert.match(await page.locator('#release-scope').locator('..').innerText(), /v0\.1\.0-alpha\.1 release is host-only/i);
-    assert.match(await page.locator('body').innerText(), /Android, iPhone, iPad and browser-only phone control are not currently supported/i);
-    assert.match(await page.locator('body').innerText(), /Do not turn the firewall off/i);
-    assert.match(await page.locator('body').innerText(), /FartClock GitHub issue tracker/i);
 
     const windowsQuestion = page.getByText('Which versions of Windows and devices are supported?', {exact:true});
     const windowsDetails = windowsQuestion.locator('xpath=..');
@@ -700,6 +697,19 @@ async function testHelpAndFAQ(browser, baseUrl) {
       'FAQ answers should open from their summary');
     assert.match(await windowsDetails.innerText(), /Windows 11 x64/);
     assert.match(await windowsDetails.innerText(), /ARM64/);
+    assert.match(await windowsDetails.innerText(), /Android, iPhone, iPad and browser-only phone control are not currently supported/i);
+
+    const networkQuestion = page.getByText('What network should the two computers use?', {exact:true});
+    const networkDetails = networkQuestion.locator('xpath=..');
+    await networkQuestion.click();
+    assert.match(await networkDetails.innerText(), /Do not turn the firewall off/i);
+    assert.match(await networkDetails.innerText(), /router port forwarding/i);
+
+    const supportQuestion = page.getByText('Where can I report a problem?', {exact:true});
+    const supportDetails = supportQuestion.locator('xpath=..');
+    await supportQuestion.click();
+    assert.equal(await supportDetails.locator('a[href="https://github.com/blobbyofficial/fartclock/issues"]').isVisible(), true,
+      'the expanded support answer should expose the official issue tracker');
 
     const externalLinks = await page.locator('a[href^="https://"]').evaluateAll(links => links.map(link => ({
       href: link.href,
