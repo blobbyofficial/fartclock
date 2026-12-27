@@ -95,6 +95,16 @@
       </details>
 
       <details>
+        <summary>What if a saved host is offline?</summary>
+        <p>Villain keeps a saved pairing when a host cannot be reached. It can show Offline or Reconnecting and offer a manual retry; restore the host and local-network connection, then retry. A network outage does not silently create a new pairing. If the Victim owner has disabled remote control, Villain reports that separately from an ordinary network outage.</p>
+      </details>
+
+      <details>
+        <summary>Which actions stay on the Victim computer?</summary>
+        <p>Audio playback, sound-device access, scheduled playback and Windows/application event monitoring always happen on Victim. Villain sends only the supported, authenticated remote requests for the selected host; it does not play the host’s sounds on the controller computer. Pairing approval, host-side device revocation and other host-owner trust actions remain on Victim.</p>
+      </details>
+
+      <details>
         <summary>What sound files can I use?</summary>
         <p>The sound library accepts uncompressed PCM WAV files. The current limits are 10 MB per file, 64 sound files and 100 MB total library storage. Invalid or unsupported WAV files are rejected before being added.</p>
       </details>
