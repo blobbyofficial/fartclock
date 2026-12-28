@@ -890,12 +890,15 @@ async function main() {
   );
   assert.equal(await startupToggle.isDisabled(), true,
     'the startup control must be disabled when Windows does not provide a trustworthy current value');
+  const retryStartupRead = page.locator('#retryStartupRead');
+  assert.equal(await retryStartupRead.isVisible(), true,
+    'an unreadable Windows startup preference should expose a direct Retry check action');
   assert.equal(expectedStartupFailureResponses, 1,
     'the startup read failure should be the only expected failed startup request');
-  await page.locator('.nav-item[data-view="overview"]').click();
-  await page.locator('.nav-item[data-view="startup"]').click();
+  await retryStartupRead.click();
   await page.waitForFunction(() => !document.querySelector('#startupEnabled')?.disabled &&
-    document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
+    document.querySelector('#startupStatus')?.textContent.includes('Disabled') &&
+    document.querySelector('#retryStartupRead')?.hidden === true);
   await startupSwitch.waitFor({ state: 'visible' });
   assert.equal(await startupToggle.isChecked(), false, 'fresh-install fixture must default to no automatic Windows launch');
   failNextStartupWrite = true;
