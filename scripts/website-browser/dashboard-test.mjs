@@ -127,6 +127,11 @@ let expectingSettingsValidationFailure = false;
 let expectedSettingsValidationResponses = 0;
 let expectedSettingsValidationConsoleErrors = 0;
 let startupEnabled = false;
+let failNextStartupRead = false;
+let failNextStartupWrite = false;
+let expectingStartupFailure = false;
+let expectedStartupFailureResponses = 0;
+let expectedStartupFailureConsoleErrors = 0;
 let diagnosticsExportRequests = 0;
 let holdInitialConnect = true;
 let releaseInitialConnect = null;
@@ -226,6 +231,10 @@ async function main() {
       expectedUpdateFailureConsoleErrors += 1;
       return;
     }
+    if (expectingStartupFailure && text.includes('status of 500 (Internal Server Error)')) {
+      expectedStartupFailureConsoleErrors += 1;
+      return;
+    }
     diagnostics.push('console.error: ' + text);
   });
   page.on('requestfailed', request => {
@@ -263,6 +272,12 @@ async function main() {
     if (expectingSoundDeleteFailure && response.status() === 500 &&
         url.pathname.startsWith('/api/sounds/') && response.request().method() === 'DELETE') {
       expectedSoundDeleteResponses += 1;
+      return;
+    }
+    if (expectingStartupFailure && response.status() === 500 &&
+        url.pathname === '/api/host/startup' &&
+        (response.request().method() === 'GET' || response.request().method() === 'POST')) {
+      expectedStartupFailureResponses += 1;
       return;
     }
     if (response.status() >= 500) {
@@ -318,10 +333,20 @@ async function main() {
         payload = { hostname: 'fartclock-test.local', deviceName: 'Office desktop', hostSession: !new URL(request.url()).hostname.includes('fartclock-remote.test'), url: baseUrl };
       }
     } else if (method === 'GET' && pathname === '/api/host/startup') {
-      payload = { enabled: startupEnabled };
+      if (failNextStartupRead) {
+        failNextStartupRead = false;
+        status = 500;
+        payload = {error: 'Simulated Windows startup preference read failure.'};
+      } else {
+        payload = { enabled: startupEnabled };
+      }
     } else if (method === 'POST' && pathname === '/api/host/startup') {
       const body = request.postDataJSON();
-      if (typeof body.enabled !== 'boolean') {
+      if (failNextStartupWrite) {
+        failNextStartupWrite = false;
+        status = 500;
+        payload = {error: 'Simulated Windows startup preference write failure.'};
+      } else if (typeof body.enabled !== 'boolean') {
         status = 400;
         payload = { error: 'enabled must be true or false' };
       } else {
@@ -855,12 +880,39 @@ async function main() {
   assert.match(timingDisclosure, /1 ms.*requested timer cadence/i,
     'the Schedule page must explain that 1 ms is a requested cadence, not an audible guarantee');
 
+  failNextStartupRead = true;
+  expectingStartupFailure = true;
   await page.locator('.nav-item[data-view="startup"]').click();
   const startupToggle = page.locator('#startupEnabled');
   const startupSwitch = page.locator('label.switch:has(#startupEnabled)');
-  await page.waitForFunction(() => document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
+  await page.waitForFunction(() =>
+    document.querySelector('#startupStatus')?.textContent.includes('Startup preference could not be read: Simulated Windows startup preference read failure.')
+  );
+  assert.equal(await startupToggle.isDisabled(), true,
+    'the startup control must be disabled when Windows does not provide a trustworthy current value');
+  assert.equal(expectedStartupFailureResponses, 1,
+    'the startup read failure should be the only expected failed startup request');
+  expectingStartupFailure = false;
+  await page.locator('.nav-item[data-view="overview"]').click();
+  await page.locator('.nav-item[data-view="startup"]').click();
+  await page.waitForFunction(() => !document.querySelector('#startupEnabled')?.disabled &&
+    document.querySelector('#startupStatus')?.textContent.includes('Disabled'));
   await startupSwitch.waitFor({ state: 'visible' });
   assert.equal(await startupToggle.isChecked(), false, 'fresh-install fixture must default to no automatic Windows launch');
+  failNextStartupWrite = true;
+  expectingStartupFailure = true;
+  await startupSwitch.click();
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
+    document.querySelector('#startupStatus')?.textContent.includes('Could not change startup preference: Simulated Windows startup preference write failure.'));
+  assert.equal(startupEnabled, false,
+    'a failed Windows startup write must leave the stored preference unchanged');
+  assert.equal(await startupToggle.isDisabled(), false,
+    'a failed startup write must leave the control available for an explicit retry');
+  assert.equal(expectedStartupFailureResponses, 2,
+    'startup read and write failures should be the only expected failed startup requests');
+  assert.ok(expectedStartupFailureConsoleErrors <= 2,
+    'startup failures may produce only the two expected handled Chromium console messages');
+  expectingStartupFailure = false;
   await startupSwitch.click();
   await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
     document.querySelector('#startupStatus')?.textContent.includes('Enabled'));
