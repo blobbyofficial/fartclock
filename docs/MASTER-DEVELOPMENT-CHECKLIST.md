@@ -208,12 +208,12 @@ The extra “short, funny explanation” on each download word remains open deli
 ## 8. Installer, packaging and upgrade experience
 
 - [x] Separate Victim Windows installer and standalone Villain package are built by CI.
-- [ ] Make startup behaviour clear during install/first run.
-- [ ] Keep installation per-user and avoid unnecessary administrator elevation.
-- [ ] Verify shortcuts, icons, filenames, version metadata and package contents.
+- [x] Make startup behaviour clear during install/first run. Inno Setup provides an explicit startup options page: new installs default to off and upgrades mirror the existing per-user Run preference. Victim and Villain Startup pages show the actual setting, explain the effect and provide an in-place Retry check when Windows cannot read the value. Chromium tests cover read failure, retry, failed write rollback and successful retry in both apps.
+- [x] Keep installation per-user and avoid unnecessary administrator elevation. Inno Setup installs under `{localappdata}\\Programs\\FartClock` with `PrivilegesRequired=lowest`; `scripts/check-installer.ps1` statically guards both settings and the Windows package workflow compiles the installer.
+- [x] Verify shortcuts, icons, filenames, version metadata and package contents in hosted Windows CI. The installer smoke test checks the exact Start Menu shortcut, the package checker validates separate Victim/Villain contents, and icon-parity checks extract and verify both embedded PE icons.
 - [x] Verify normal uninstall preserves user settings and uploaded sounds. The hosted Windows installer smoke test checks settings, uploaded files and creator WAVs after silent uninstall; no broad application-data deletion is allowed.
 - [x] Document an explicit user-facing cleanup option for users who also want to remove preserved settings and sounds. The interactive Inno uninstaller asks whether to permanently remove only `%APPDATA%\FartClock`, with **No** as the default; silent uninstall preserves data unless `/PURGEUSERDATA` is explicitly supplied. The Help page and README explain the choice. Windows installer smoke CI [52309788795](https://github.com/blobbyofficial/fartclock/actions/runs/52309788795) passed the explicit purge path and verified that a neighbouring application-data sentinel survived. The destructive test skips if `%APPDATA%\FartClock` existed before the test.
-- [ ] Avoid duplicate startup entries or shortcuts after upgrade.
+- [x] Avoid duplicate startup entries or shortcuts after upgrade. The app uses one named per-user Run value per product identity; the Windows installer smoke test verifies exactly one FartClock Start Menu shortcut after fresh install and after upgrade, and verifies that the existing startup preference is preserved or disabled according to the user's current choice.
 - [ ] Make development packages unmistakably separate from public preview/stable packages.
 - [ ] Keep package checksums and exact release asset links consistent.
 - [ ] Keep the legacy alpha.1 Finder download unchanged until a future release is explicitly approved.
