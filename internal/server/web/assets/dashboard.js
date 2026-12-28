@@ -18,6 +18,7 @@
   let hostDeviceRefreshSequence = 0;
   let startupEnabled = null;
   let startupRequestPending = false;
+  let startupReadPending = false;
   // Session role and host-only controls stay untrusted until the server
   // classifies this request using the accepted socket's peer/local addresses.
   let isHostBrowser = false;
@@ -691,9 +692,13 @@
     }
   }
   async function refreshStartup() {
-    if (!isHostBrowser || startupRequestPending) return;
+    if (!isHostBrowser || startupRequestPending || startupReadPending) return;
     const control = $('startupEnabled');
     const status = $('startupStatus');
+    const retry = $('retryStartupRead');
+    startupReadPending = true;
+    control.disabled = true;
+    if (retry) retry.disabled = true;
     try {
       const result = await api('/api/host/startup');
       startupEnabled = result.enabled === true;
@@ -703,16 +708,21 @@
         ? 'Enabled — FartClock will launch in the system tray when you sign in.'
         : 'Disabled — FartClock will only start when you launch it yourself.';
       renderOnboardingDefaults();
+      control.disabled = false;
+      if (retry) { retry.hidden = true; retry.disabled = false; }
     } catch (error) {
       startupEnabled = null;
       control.disabled = true;
       status.textContent = `Startup preference could not be read: ${error.message}`;
       renderOnboardingDefaults();
+      if (retry) { retry.hidden = false; retry.disabled = false; }
+    } finally {
+      startupReadPending = false;
     }
   }
 
   async function changeStartup() {
-    if (!isHostBrowser || startupRequestPending || startupEnabled === null) return;
+    if (!isHostBrowser || startupRequestPending || startupReadPending || startupEnabled === null) return;
     const control = $('startupEnabled');
     const requested = control.checked;
     startupRequestPending = true;
@@ -896,6 +906,7 @@
   $('skipOnboarding').addEventListener('click',completeOnboarding);
   $('finishOnboarding').addEventListener('click',completeOnboarding);
   $('startupEnabled').addEventListener('change',changeStartup);
+  $('retryStartupRead').addEventListener('click',refreshStartup);
   window.addEventListener('focus', () => { if (isHostBrowser) refreshStartup(); });
   $('pairButton').addEventListener('click',requestPairing);
   $('logoutButton').addEventListener('click',async()=>{if(!confirmDiscardCurrentSettings())return;try{await api('/api/logout',{method:'POST'});$('logoutButton').hidden=true;showPairingGate('This browser has been signed out. Pair it again to regain access.');}catch(error){toast(error.message,true);}});
