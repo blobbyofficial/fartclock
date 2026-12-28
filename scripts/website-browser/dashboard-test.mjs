@@ -892,7 +892,6 @@ async function main() {
     'the startup control must be disabled when Windows does not provide a trustworthy current value');
   assert.equal(expectedStartupFailureResponses, 1,
     'the startup read failure should be the only expected failed startup request');
-  expectingStartupFailure = false;
   await page.locator('.nav-item[data-view="overview"]').click();
   await page.locator('.nav-item[data-view="startup"]').click();
   await page.waitForFunction(() => !document.querySelector('#startupEnabled')?.disabled &&
@@ -900,7 +899,6 @@ async function main() {
   await startupSwitch.waitFor({ state: 'visible' });
   assert.equal(await startupToggle.isChecked(), false, 'fresh-install fixture must default to no automatic Windows launch');
   failNextStartupWrite = true;
-  expectingStartupFailure = true;
   await startupSwitch.click();
   await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
     document.querySelector('#startupStatus')?.textContent.includes('Could not change startup preference: Simulated Windows startup preference write failure.'));
