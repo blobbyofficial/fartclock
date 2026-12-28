@@ -459,6 +459,12 @@
         : status === 'offline'
           ? 'Check that the host is running and both devices can reach each other on the same trusted network.'
           : 'The secure connection is temporarily unavailable. Villain will keep retrying automatically.';
+      const reconnectHelp = $('controllerReconnectHelp');
+      if (reconnectHelp) {
+        reconnectHelp.hidden = !isControllerApp || status !== 'offline';
+        if (status === 'offline' && previous !== 'offline') reconnectHelp.open = true;
+        else if (status !== 'offline') reconnectHelp.open = false;
+      }
       const retry = $('retryControllerConnection');
       if (retry) {
         retry.disabled = controllerRetryPending;
