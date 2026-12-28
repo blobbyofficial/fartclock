@@ -1205,6 +1205,45 @@ async function main() {
     'renaming a trusted device should send exactly one host-only request');
   assert.match(await page.locator('#controllerList').textContent(), /Seen \d+ seconds ago|Seen just now/,
     'device presence should be described as recent authenticated activity, not a guaranteed live connection');
+  // Extremely long controller labels must wrap inside the paired-device row
+  // instead of forcing the host dashboard wider than a phone viewport.
+  const originalDevicesViewport = page.viewportSize() || {width:1280,height:720};
+  const longDeviceName = 'FartClockController' + 'verylongdevicewithoutspaces'.repeat(8);
+  mockControllerName = longDeviceName;
+  await page.locator('#refreshDevices').click();
+  await page.waitForFunction(name =>
+    document.querySelector('#controllerList')?.textContent.includes(name),
+    longDeviceName
+  );
+  for (const viewport of [{width:320,height:740},{width:390,height:844}]) {
+    await page.setViewportSize(viewport);
+    const deviceLayout = await page.evaluate(id => {
+      const button = document.querySelector('[data-rename-controller="' + id + '"]');
+      const row = button?.closest('.device-row');
+      return {
+        viewport: innerWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        row: row?.getBoundingClientRect().toJSON(),
+        name: row?.querySelector('.device-copy b')?.getBoundingClientRect().toJSON()
+      };
+    }, mockControllerId);
+    assert.ok(deviceLayout.document <= deviceLayout.viewport,
+      'long trusted-device names must not overflow the document at ' + viewport.width + 'px: ' + JSON.stringify(deviceLayout));
+    assert.ok(deviceLayout.body <= deviceLayout.viewport,
+      'long trusted-device names must not overflow the body at ' + viewport.width + 'px: ' + JSON.stringify(deviceLayout));
+    assert.ok(deviceLayout.row && deviceLayout.row.right <= viewport.width,
+      'trusted-device row must stay within the viewport at ' + viewport.width + 'px');
+    assert.ok(deviceLayout.name && deviceLayout.name.right <= viewport.width,
+      'trusted-device name must wrap inside the row at ' + viewport.width + 'px');
+  }
+  mockControllerName = 'Kitchen tablet';
+  await page.setViewportSize(originalDevicesViewport);
+  await page.locator('#refreshDevices').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#controllerList')?.textContent.includes('Kitchen tablet')
+  );
+
   const revokeSingleButton = page.locator('[data-revoke-controller="' + secondMockControllerId + '"]');
   page.once('dialog', dialog => {
     assert.equal(dialog.type(), 'confirm');
