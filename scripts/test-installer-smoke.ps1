@@ -40,6 +40,12 @@ $soundSentinel = Join-Path $soundsDir $sentinelName
 $soundLibraryNames = @('Fart 1.wav', 'Fart 2.wav', 'Fart 3.wav', 'Fart 4.wav')
 $soundLibraryOwned = $false
 $customSoundSentinel = Join-Path $soundsDir ('FartClock-user-sound-' + $testId + '.wav')
+$purgeInstallDir = Join-Path $testRoot 'InstalledWithExplicitPurge'
+$purgeUninstaller = Join-Path $purgeInstallDir 'unins000.exe'
+$unrelatedUserDataDir = Join-Path ([Environment]::GetFolderPath([Environment+SpecialFolder]::ApplicationData)) ('FartClock-Installer-Smoke-Unrelated-' + $testId)
+$unrelatedUserDataSentinel = Join-Path $unrelatedUserDataDir 'keep.txt'
+$purgeUserSoundSentinel = Join-Path $soundsDir ('FartClock-purge-test-' + $testId + '.wav')
+$purgeTestEligible = -not $appDataDirectoryExisted
 $uninstallStarted = $false
 $mutexProcess = $null
 $groupDirectoryOwned = $false
@@ -420,6 +426,62 @@ finally {
         }
         Remove-Item -LiteralPath $customSoundSentinel -Force
         $soundLibraryOwned = $false
+    }
+
+    if ($purgeTestEligible) {
+        # Only exercise recursive data removal when this test began with no
+        # existing %APPDATA%\FartClock directory. Never use the purge switch
+        # against a developer's or runner's pre-existing user data.
+        New-Item -ItemType Directory -Path $unrelatedUserDataDir -Force | Out-Null
+        [IO.File]::WriteAllText($unrelatedUserDataSentinel, 'This sibling data must survive FartClock cleanup.')
+        [IO.File]::WriteAllBytes($purgeUserSoundSentinel, [byte[]]@(0x52,0x49,0x46,0x46,0x50,0x55,0x52,0x47))
+
+        try {
+            $purgeSetupArgs = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=$purgeInstallDir")
+            $purgeSetup = Start-Process -FilePath $resolvedSetup -ArgumentList ($purgeSetupArgs -join ' ') -Wait -PassThru -WindowStyle Hidden
+            if ($purgeSetup.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $purgeUninstaller -PathType Leaf)) {
+                throw "Explicit-cleanup test installation failed (exit code $($purgeSetup.ExitCode))."
+            }
+            if (-not (Test-Path -LiteralPath $settingsSentinel -PathType Leaf) -or
+                -not (Test-Path -LiteralPath $purgeUserSoundSentinel -PathType Leaf)) {
+                throw 'The explicit-cleanup test did not begin with its settings and uploaded-sound sentinels.'
+            }
+
+            $purgeRemoval = Start-Process -FilePath $purgeUninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PURGEUSERDATA' -Wait -PassThru -WindowStyle Hidden
+            if ($purgeRemoval.ExitCode -ne 0) {
+                throw "Explicit user-data cleanup returned exit code $($purgeRemoval.ExitCode)."
+            }
+            if (Test-Path -LiteralPath $appDataPath) {
+                throw 'The explicit /PURGEUSERDATA uninstall left the FartClock per-user data directory behind.'
+            }
+            if (-not (Test-Path -LiteralPath $unrelatedUserDataSentinel -PathType Leaf)) {
+                throw 'The explicit /PURGEUSERDATA uninstall removed a neighbouring application-data directory.'
+            }
+            Write-Host 'Explicit cleanup passed: /PURGEUSERDATA removed only the FartClock per-user data directory and preserved neighbouring data.' -ForegroundColor Green
+        }
+        finally {
+            # This directory did not exist before the smoke test, so any
+            # remaining contents are exclusively test-owned if a purge fails.
+            if (Test-Path -LiteralPath $purgeUninstaller -PathType Leaf) {
+                try {
+                    $cleanupPurge = Start-Process -FilePath $purgeUninstaller -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PURGEUSERDATA' -Wait -PassThru -WindowStyle Hidden
+                    if ($cleanupPurge.ExitCode -ne 0) {
+                        Write-Warning "Explicit-cleanup test uninstall retry returned $($cleanupPurge.ExitCode)."
+                    }
+                }
+                catch {
+                    Write-Warning ('Explicit-cleanup test uninstall retry failed: ' + $_.Exception.Message)
+                }
+            }
+            if (-not $appDataDirectoryExisted -and (Test-Path -LiteralPath $appDataPath)) {
+                Remove-Item -LiteralPath $appDataPath -Recurse -Force -ErrorAction SilentlyContinue
+            }
+            Remove-Item -LiteralPath $purgeInstallDir -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-Item -LiteralPath $unrelatedUserDataDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+    else {
+        Write-Host 'Explicit cleanup test skipped: pre-existing %APPDATA%\\FartClock data was detected and will be preserved.' -ForegroundColor Yellow
     }
 
     if ($soundSources.Count -eq 4) {
