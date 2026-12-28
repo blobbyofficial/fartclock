@@ -278,6 +278,7 @@ jobs:
           Copy-Item build/installer/FartClock-Setup.exe build/release/FartClock-Setup.exe
           Copy-Item build/FartClock-Villain.exe build/villain-package/FartClock-Villain.exe
           Copy-Item assets/icon.ico build/villain-package/assets/icon.ico
+          Copy-Item docs/VILLAIN-PORTABLE-README.txt build/villain-package/README.txt
           $env:RELEASE_VERSION | Set-Content build/villain-package/VERSION.txt -NoNewline -Encoding ascii
           Compress-Archive -Path build/villain-package/* -DestinationPath build/release/FartClock-Villain.zip -Force
           $files = @('build/release/FartClock-Setup.exe','build/release/FartClock-Villain.zip')

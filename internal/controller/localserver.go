@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/blobbyofficial/fartclock/internal/apicapability"
+	winplatform "github.com/blobbyofficial/fartclock/internal/platform/windows"
 )
 
 //go:embed ui/* ui/assets/*
@@ -42,10 +43,17 @@ type LocalServer struct {
 	sessionToken string
 	heartbeatCancel context.CancelFunc
 	heartbeatWake chan struct{}
+	villainStartupEnabled func() (bool, error)
+	setVillainStartupEnabled func(bool) error
+	villainVersion string
 }
 
-func StartLocalServer(app *Application) (*LocalServer,error) {
+func StartLocalServer(app *Application, versions ...string) (*LocalServer,error) {
 	if app==nil{return nil,errors.New("controller application is required")}
+	villainVersion := "0.0.0-dev"
+	if len(versions) > 0 && strings.TrimSpace(versions[0]) != "" {
+		villainVersion = strings.TrimSpace(versions[0])
+	}
 	listener,err:=net.Listen("tcp4","127.0.0.1:0")
 	if err!=nil{return nil,fmt.Errorf("start Villain local interface: %w",err)}
 	port:=listener.Addr().(*net.TCPAddr).Port
@@ -56,6 +64,9 @@ func StartLocalServer(app *Application) (*LocalServer,error) {
 	for i:=range tokenBytes{tokenBytes[i]=0}
 	local:=&LocalServer{
 		app:app,listener:listener,origin:origin,url:origin,sessionToken:token,
+		villainStartupEnabled: winplatform.VillainStartupEnabled,
+		setVillainStartupEnabled: winplatform.SetVillainStartupEnabled,
+		villainVersion: villainVersion,
 	}
 	heartbeatCtx, heartbeatCancel := context.WithCancel(context.Background())
 	local.heartbeatCancel = heartbeatCancel
@@ -270,8 +281,46 @@ func (s *LocalServer) routeAPI(w http.ResponseWriter,r *http.Request){
 	switch r.URL.Path{
 	case "/api/local/status":
 		if r.Method!=http.MethodGet{localMethodNotAllowed(w);return}
-		writeLocalJSON(w,http.StatusOK,s.app.Status())
+		status := s.app.Status()
+		status["villainVersion"] = s.villainVersion
+		writeLocalJSON(w,http.StatusOK,status)
 		return
+	case "/api/local/startup":
+		switch r.Method {
+		case http.MethodGet:
+			if s.villainStartupEnabled == nil {
+				writeLocalError(w, http.StatusInternalServerError, "Villain startup preference is unavailable")
+				return
+			}
+			enabled, err := s.villainStartupEnabled()
+			if err != nil {
+				writeLocalError(w, http.StatusInternalServerError, "could not read Villain startup preference")
+				return
+			}
+			writeLocalJSON(w, http.StatusOK, map[string]bool{"enabled": enabled})
+			return
+		case http.MethodPost:
+			var request struct {
+				Enabled *bool `json:"enabled"`
+			}
+			if err := decodeLocalJSON(w, r, &request, 4<<10); err != nil || request.Enabled == nil {
+				writeLocalError(w, http.StatusBadRequest, "startup preference requires an enabled boolean")
+				return
+			}
+			if s.setVillainStartupEnabled == nil {
+				writeLocalError(w, http.StatusInternalServerError, "Villain startup preference is unavailable")
+				return
+			}
+			if err := s.setVillainStartupEnabled(*request.Enabled); err != nil {
+				writeLocalError(w, http.StatusInternalServerError, "could not save Villain startup preference")
+				return
+			}
+			writeLocalJSON(w, http.StatusOK, map[string]bool{"enabled": *request.Enabled})
+			return
+		default:
+			localMethodNotAllowed(w)
+			return
+		}
 	case "/api/local/heartbeat":
 		if r.Method!=http.MethodPost{localMethodNotAllowed(w);return}
 		if err:=s.app.Heartbeat(r.Context());err!=nil {

@@ -2,12 +2,13 @@
 
 **Status:** Active implementation backlog  
 **Active branch:** `development`  
-**Integration PR:** [#16](https://github.com/blobbyofficial/fartclock/pull/16) → `main`  
-**Last consolidated:** 22 December 2026
+**Development PR:** [#36](https://github.com/blobbyofficial/fartclock/pull/36) → `development` (open; not yet integrated).  
+**Separate main integration PR:** [#16](https://github.com/blobbyofficial/fartclock/pull/16) → `main` (open).  
+**Last consolidated:** 27 December 2026
 
 This is the single consolidated feature-development queue for FartClock. It combines the unfinished product work and proposed features recorded in `MASTER-DEVELOPER-ASSIGNMENT.md`, `MASTER-DEVELOPMENT-STATUS.md`, `PROJECT-READINESS-CHECKLIST.md`, `VILLAIN-APP-ARCHITECTURE.md`, `UI-UX-DESIGN-SYSTEM.md`, and the release documentation. It also makes a small number of directly useful improvements explicit where the existing documents only described them generally.
 
-For the product-level acceptance map split by **Victim**, **Villain** and their shared connection, use the companion [Two-Application Product Completion Checklist](TWO-APP-COMPLETION-CHECKLIST.md). It distinguishes implemented source from outstanding physical QA and release gates. The 20 December implementation batch also completed the protected Villain vault recovery path, saved-host refresh/forget flow, bounded proxied responses and heartbeat freshness UI; see the two-app checklist for the exact scope.
+For the product-level acceptance map split by **Victim**, **Villain** and their shared connection, use the companion [Two-Application Product Completion Checklist](TWO-APP-COMPLETION-CHECKLIST.md). It distinguishes implementation present on the development base or an open development-targeted PR from outstanding physical QA and release gates. The 20 December implementation batch completed the protected Villain vault recovery path, saved-host refresh/forget flow, bounded proxied responses and heartbeat freshness UI. PR #36 adds explicit saved/discovered/offline/untrusted host-picker states with strict HTTPS identity gating; tests multiple saved-host credential and heartbeat isolation; protects unsaved settings on manual refresh, disconnect and logout; and fixes concurrent event-debounce timestamp ordering. Its latest application-code head `77a50f2` passed Linux CI and Windows package CI. The companion checklist keeps per-host settings and physical two-computer validation open.
 
 ## How to use this checklist
 
@@ -137,29 +138,49 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [ ] Test long device names, sound names, addresses and errors.
 - [ ] Keep focus visible, keyboard order logical, controls labelled and reduced-motion preferences respected.
 
+## Implementation audit — 27 December 2026 (networking and reconnect acceptance)
+
+The source-level heartbeat, offline recovery, bounded retry and manual retry/rescan items were cross-checked against the controller/host Go tests and Chromium coverage. Villain now also provides contextual local-network troubleshooting when a scan is empty or fails. These checks do not claim real Wi-Fi/Ethernet, firewall-profile, host-exit or two-computer QA; those remain in the physical verification checklist below.
+
+---
+
 ## 5. Networking and controller experience
 
 - [x] Host-local dashboard boundary, dedicated HTTPS controller API and TLS-pinned pairing are implemented in source.
 - [x] Discovery is not authorisation; access requires matching verification codes and explicit host approval.
 - [x] Heartbeat state is authenticated, process-owned and independent of the browser tab.
-- [ ] Review heartbeat CI results and add any missing regression coverage before calling the heartbeat task verified.
-- [ ] Verify immediate offline reporting after remote access is disabled, a device is revoked, or the host exits; ensure stale live state expires cleanly.
-- [ ] Ensure automatic reconnection is bounded and understandable, with no credential loops or noisy rapid retries.
-- [ ] Add a clear manual retry/re-scan path when a saved host is offline.
-- [ ] Provide useful, privacy-safe explanations when the devices are on different networks.
-- [ ] Preserve no-port-forwarding/no-public-internet guidance.
+- [x] Review heartbeat CI results and add any missing regression coverage before calling the heartbeat task verified. Go regressions cover unauthorised/no-selection failure, host-owner remote-control disable/re-enable, transport outage with pairing retention and recovery, bounded retry timing, and immediate heartbeat after selecting a saved host. Linux CI and Windows package CI pass on the tested PR source.
+- [x] Verify source-level offline reporting and live-state cleanup. Villain distinguishes host-owner-disabled access from transport failure and recovers only after an authenticated heartbeat; Victim clears live-heartbeat state on remote-control disable, one/all-device revocation, logout, trust reset, expiry pruning and TLS identity teardown. Go tests cover each host-side transition and a transport outage/recovery. A real host process exit/restart and network-loss timing remain physical two-PC QA.
+- [x] Ensure automatic reconnection is bounded and understandable, with no credential loops or noisy rapid retries. The process-owned heartbeat uses a bounded retry schedule (10/15/20/25 seconds); `TestControllerHeartbeatRetryDelayIsBounded` checks the limits, and browser status polling backs off separately during outages.
+- [x] Add a clear manual retry/re-scan path when a saved host is offline. The connected Villain notice exposes `Retry now` for an authenticated heartbeat; the host-selection gate retains offline saved hosts and exposes `Scan local network`. Chromium tests cover manual retry, host-disabled recovery, saved-host retention after a failed scan and scan-button recovery.
+- [x] Provide useful, privacy-safe explanations when discovery does not find the host. Villain's expandable connection help explains the same trusted local-network requirement, guest Wi-Fi/client isolation/VPN causes and private-network firewall checks; it explicitly says a failed scan cannot identify the cause. Browser tests cover empty scans, scan errors and collapsed help when live hosts are available.
+- [x] Preserve no-port-forwarding/no-public-internet guidance. Villain explains that the apps communicate directly on the trusted local network and need neither a cloud relay nor public internet access or router port forwarding; it tells users not to disable Windows Firewall.
 - [ ] Keep Android/iOS browser use a separately tracked compatibility objective; do not claim it is supported until tested.
+
+## Implementation audit — 27 December 2026 (sound library and playback acceptance)
+
+The existing sound/playback implementation was checked against source and focused regressions rather than replaced unnecessarily. The five Section 6 items above are now marked complete because the built-in fallback, six Activity outcomes, one-off preview semantics, optional-effect failure isolation, file-count/storage quotas and atomic upload path are present and tested. This is source/CI evidence; physical audio output, device switching and real volume/mute restoration remain separate QA.
+
+---
 
 ## 6. Sound, playback and system-effect improvements
 
 - [x] Finish per-trigger sound inheritance and per-trigger sound choice through the shared trigger engine; core validation blocks unsafe names, and a missing stored sound remains visible until changed.
-- [ ] Keep default-sound restoration obvious and prevent deleting built-in/currently playing sounds.
-- [ ] Make playback state distinguish accepted, started, completed, skipped, blocked and failed.
-- [ ] Keep preview separate from real playback totals and scheduling.
-- [ ] Keep optional visual tint failures isolated from audio playback.
+- [x] Keep default-sound restoration obvious and prevent deleting built-in/currently playing sounds. The built-in row shows `Restore default` when another sound is selected and never offers Delete; `SetCurrentSound` validates that the fallback exists, while `DeleteSound` rejects `default.wav`, the selected sound and a sound reserved by the active player. Core tests cover built-in, selected and in-progress preview protection; Chromium covers the Restore default label and absence of a default Delete control.
+- [x] Make playback state distinguish accepted, started, completed, skipped, blocked and failed. The core records the six explicit result values and both dashboards render separate badges; core Activity tests verify accepted precedes started and completed/blocked attribution, while Chromium verifies all six visible result badges.
+- [x] Keep preview separate from real playback totals and scheduling. `TestPreviewDoesNotConsumeScheduleQuota` and `TestVisualEffectPanicDoesNotPreventPlaybackOrPreview` verify preview is a one-off operation, does not increment completed-playback totals or consume scheduler quota, and remains separate from normal playback; the Sound Library explains this in the UI and Chromium checks the copy.
+- [x] Keep optional visual tint failures isolated from audio playback. `runVisualEffect` catches an optional effect panic and records a warning without stopping the audio worker; `TestVisualEffectPanicDoesNotPreventPlaybackOrPreview` covers both normal playback and preview.
 - [ ] Keep volume/mute restoration safe when devices change or playback fails.
-- [ ] Preserve sound library quotas and atomic upload/delete behaviour.
+- [x] Preserve sound library quotas and atomic upload/delete behaviour. Uploads enforce 10 MB per file, 64 files and 100 MB total, serialize concurrent uploads, validate PCM WAV before writing, use a same-directory temporary file with sync/close/rename, and clean failed temporary files. Go tests cover invalid/oversized/duplicate/concurrent/count/total-limit uploads and temp-file symlink protection; the UI explains limits and covers failed/cancelled/successful delete responses. Deletion is a guarded single-file remove, and the core prevents deleting the built-in, selected or currently playing sound.
 - [ ] Verify all user-supplied audio is owned/licensed and suitable for distribution before a release.
+
+## Implementation audit — 27 December 2026 (public Help and FAQ)
+
+The public download page keeps its approved single-line Victim/Villain headline and adds only a small Help link. A separate `docs/help.html` page provides the two-app explanation, a four-step secure pairing overview, and FAQs for the published alpha.1 scope, Windows/platform support, local networking, pairing/approval, offline hosts, host-local operations, privacy, sound limits, Preview, app updates, data preservation and support. The help page has responsive, keyboard-accessible disclosures, a canonical URL and social metadata. Static website validation and a Chromium suite cover content, link safety, keyboard order, responsive widths and no-overflow behaviour. It explicitly states that Villain/pairing are unavailable in the published host-only alpha.1.
+
+The extra “short, funny explanation” on each download word remains open deliberately: adding copy to the approved one-line landing page would undo its minimal layout. The separate Help page supplies the product explanation without cluttering the download choice.
+
+---
 
 ## 7. Website and public information
 
@@ -168,7 +189,7 @@ All of these are proposals already recorded in the project readiness checklist. 
 - [x] Use the minimalist Victim/Villain role-selection headline (“Are you the victim or the villain?”) as the download introduction; preserve the approved one-line design.
 - [x] Provide distinct Victim and Villain download choices as separate links on the role names. The alpha.1 Villain link remains disabled because the standalone controller is not in that release.
 - [ ] Give each choice one short, funny explanation.
-- [ ] Explain that the Victim installs the host and Villain is a separate app that connects only after secure pairing and host approval.
+- [x] Explain that the Victim installs the host and Villain is a separate app that connects only after secure pairing and host approval. The public Help page explains the two roles and labels the secure controller workflow as development-only until an official release includes Villain.
 - [x] Keep the page simple and fast; the current one-line design avoids clutter, unnecessary animation and fake download buttons.
 - [x] Show the actual version/channel in the preview notice, and expose the real Windows compatibility and package size in the Victim link's accessible label and tooltip.
 - [x] Keep alpha.1 accurately labelled as an experimental, host-only preview. Its real Victim installer is available; the legacy Finder is discovery-only and the Villain link stays disabled.
@@ -176,23 +197,23 @@ All of these are proposals already recorded in the project readiness checklist. 
 
 ### Supporting site content
 
-- [ ] Add a short “How it works” explanation.
-- [ ] Add a FAQ covering phone support, local network requirements, custom sounds, pairing, privacy, troubleshooting and uninstall.
-- [ ] Explain that local control requires no cloud account and no public internet connection.
-- [ ] Explain why a controller must be paired and approved.
-- [ ] Add privacy/security and support/contact routes.
-- [ ] Add release notes and version history.
-- [ ] Verify mobile layout, keyboard accessibility, favicon, social preview, metadata and every link/download state.
+- [x] Add a short “How it works” explanation. The four-step Help page covers Victim installation, Villain as a separate app, trusted local-network discovery, verification-code comparison and explicit host approval. It states that the steps do not apply to the published host-only alpha.1.
+- [x] Add a FAQ covering phone support, local network requirements, custom sounds, pairing, privacy, troubleshooting, offline hosts, updates and uninstall. `docs/help.html` has expandable answers; static website checks and a real Chromium suite verify the content, disclosures and responsive layouts.
+- [x] Explain that local control needs no cloud account or public remote-control relay. The Help page says the apps communicate directly over the trusted local network while distinguishing that downloads and online release checks still need Internet access.
+- [x] Explain why a controller must be paired and approved. The Help page explains that discovery alone grants no access, pairing binds one controller installation to a host, the HTTPS identity/pin and matching verification code are checked, and the host owner explicitly approves the request.
+- [x] Add privacy/security and support/contact routes. The Help page documents the event-monitoring privacy boundary, local Forget versus host-side revocation and links to the official GitHub issue tracker without asking users to publish secrets or pairing codes.
+- [x] Link to official release notes and version history through the Help page's official Releases link; do not imply that development PR contents are available in the published release.
+- [x] Verify responsive layout, keyboard access, favicon, social-preview/canonical metadata and link states through `scripts/check-website.mjs` and the Playwright Chromium website suite. The FAQ is tested at 320, 390, 768 and 1280 CSS-pixel widths with no horizontal overflow; responsive viewport checks are not a claim of native Android/iOS browser support.
 
 ## 8. Installer, packaging and upgrade experience
 
 - [x] Separate Victim Windows installer and standalone Villain package are built by CI.
-- [ ] Make startup behaviour clear during install/first run.
-- [ ] Keep installation per-user and avoid unnecessary administrator elevation.
-- [ ] Verify shortcuts, icons, filenames, version metadata and package contents.
+- [x] Make startup behaviour clear during install/first run. Inno Setup provides an explicit startup options page: new installs default to off and upgrades mirror the existing per-user Run preference. Victim and Villain Startup pages show the actual setting, explain the effect and provide an in-place Retry check when Windows cannot read the value. Chromium tests cover read failure, retry, failed write rollback and successful retry in both apps.
+- [x] Keep installation per-user and avoid unnecessary administrator elevation. Inno Setup installs under `{localappdata}\\Programs\\FartClock` with `PrivilegesRequired=lowest`; `scripts/check-installer.ps1` statically guards both settings and the Windows package workflow compiles the installer.
+- [x] Verify shortcuts, icons, filenames, version metadata and package contents in hosted Windows CI. The installer smoke test checks the exact Start Menu shortcut, the package checker validates separate Victim/Villain contents, and icon-parity checks extract and verify both embedded PE icons.
 - [x] Verify normal uninstall preserves user settings and uploaded sounds. The hosted Windows installer smoke test checks settings, uploaded files and creator WAVs after silent uninstall; no broad application-data deletion is allowed.
-- [ ] Document an explicit user-facing cleanup option for users who also want to remove preserved settings and sounds.
-- [ ] Avoid duplicate startup entries or shortcuts after upgrade.
+- [x] Document an explicit user-facing cleanup option for users who also want to remove preserved settings and sounds. The interactive Inno uninstaller asks whether to permanently remove only `%APPDATA%\FartClock`, with **No** as the default; silent uninstall preserves data unless `/PURGEUSERDATA` is explicitly supplied. The Help page and README explain the choice. Windows installer smoke CI [52309788795](https://github.com/blobbyofficial/fartclock/actions/runs/52309788795) passed the explicit purge path and verified that a neighbouring application-data sentinel survived. The destructive test skips if `%APPDATA%\FartClock` existed before the test.
+- [x] Avoid duplicate startup entries or shortcuts after upgrade. The app uses one named per-user Run value per product identity; the Windows installer smoke test verifies exactly one FartClock Start Menu shortcut after fresh install and after upgrade, and verifies that the existing startup preference is preserved or disabled according to the user's current choice.
 - [ ] Make development packages unmistakably separate from public preview/stable packages.
 - [ ] Keep package checksums and exact release asset links consistent.
 - [ ] Keep the legacy alpha.1 Finder download unchanged until a future release is explicitly approved.
@@ -291,4 +312,4 @@ These are reasonable extensions from the existing improvement backlog. Add them 
 
 ## Current execution pointer
 
-The authenticated Villain heartbeat, first-run welcome panel, typed Windows/application event triggers, per-trigger sound/cooldown controls and grouped trigger settings are implemented on `development`. On 17 December, the settings migration parse failure was corrected and covered by a focused regression test; the Triggers page card nesting and heading semantics were repaired and covered by Chromium checks. Global rate-limit copy now distinguishes manual/event-triggered playback from the independent timed scheduler. Check the latest GitHub Actions runs for the current branch head before treating this batch as verified. Continue with the Victim/Villain website presentation, installer experience, troubleshooting and documentation backlog. Physical Windows/audio/two-PC QA remains separate. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.
+The authenticated Villain heartbeat, first-run welcome panel, typed Windows/application event triggers, per-trigger sound/cooldown controls and grouped trigger settings are implemented on `development`. PR #36 remains open against `development` and contains additional proposed host-picker states with strict HTTPS identity gating, multi-host credential/heartbeat isolation coverage, unsaved-settings guards for refresh/disconnect/logout, and the core event-debounce mutex-ordering fix. Its latest fully verified application/site source head `866ce9d2351c87440e0ad3c4508261878fe9c691` passed Linux CI [52167903955](https://github.com/blobbyofficial/fartclock/actions/runs/52167903955) and Windows package CI [52167903924](https://github.com/blobbyofficial/fartclock/actions/runs/52167903924). The Help/FAQ page, linked from the minimal download homepage and README, has passed static and Chromium checks on that head. Later documentation/checklist-only commits are on PR #36 and fresh CI is running for the newest PR head. Continue with the remaining product gaps, physical Windows/network/audio QA and accessibility checks. No merge to `main`, production deployment, release preparation or publication is authorised by this checklist.

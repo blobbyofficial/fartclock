@@ -4,6 +4,15 @@ import { readFile } from 'node:fs/promises';
 const html = await readFile('docs/index.html', 'utf8');
 const css = await readFile('docs/site.css', 'utf8');
 const js = await readFile('docs/site.js', 'utf8');
+const helpHTML = await readFile('docs/help.html', 'utf8');
+const helpCSS = await readFile('docs/help.css', 'utf8');
+
+assert.match(html, /id="installerMeta">Windows 11 x64 · Setup\.exe<\/p>/,
+  'Victim website metadata must match the Windows 11 x64 support policy.');
+assert.match(html, /id="finderMeta">Windows 11 x64 · ZIP package<\/p>/,
+  'Villain website metadata must match the Windows 11 x64 support policy.');
+assert.doesNotMatch(html, /Windows 10 or later/i,
+  'The website must not advertise Windows 10 as a supported target.');
 
 for (const text of [
   'Are you the ',
@@ -17,13 +26,14 @@ for (const text of [
   'favicon.ico?v=20261213-1',
   'font-size: 1.2em',
   'Villain is a standalone Windows controller',
+  'Download the standalone FartClock Villain controller.',
   'host owner must enable remote control'
 ]) {
   const source = [html, css, js].join('\n').toLowerCase();
   assert.ok(source.includes(text.toLowerCase()), 'Website is missing required content or styling: ' + text);
 }
 
-for (const id of ['siteNav', 'repoLink', 'previewNotice', 'main', 'heroText', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
+for (const id of ['siteNav', 'helpLink', 'repoLink', 'previewNotice', 'main', 'heroText', 'releaseDetails', 'installerDownload', 'finderDownload', 'footerText', 'releaseState', 'releaseVersion', 'pageDescription', 'socialDescription', 'releaseFaqAnswer', 'footerReleaseState', 'installerMeta', 'finderMeta', 'checksumsDownload']) {
   assert.match(html, new RegExp('id="' + id + '"'), 'Website is missing element id: ' + id);
 }
 
@@ -156,4 +166,88 @@ assert.ok(js.includes("word-hovered"), 'Red download labels must use whole-word 
 assert.ok(css.includes('.download-link.word-hovered .character'), 'Whole-word emphasis must be isolated to the hovered download label.');
 assert.ok(css.includes('height: 38px;') && css.includes('line-height: 36px;'), 'The copyright footer must have enough height for its text.');
 assert.doesNotMatch(css, /\.character\.weight-[123]\s*\{[^}]*font-weight/i, 'Hover emphasis must not change font metrics.');
-console.log('Website layout, stable hover, whole-word download hover and update manifests verified.');
+
+// The download landing page stays minimal, but its help link must lead to a
+// separate, accessible FAQ whose release scope matches the actually published alpha.
+assert.match(html, /id="helpLink"[^>]*href="help\.html"/i,
+  'The download landing page must link to the separate Help and FAQ page.');
+assert.match(css, /\.help-link\s*\{[\s\S]*?position:\s*fixed[\s\S]*?left:\s*18px/i,
+  'The help link must sit unobtrusively at the top-left without changing the centred headline.');
+assert.match(css, /\.help-link:focus-visible\s*\{/i,
+  'The help link must have a visible keyboard focus state.');
+
+const helpIDs = [...helpHTML.matchAll(/\bid="([^"]+)"/g)].map((match) => match[1]);
+assert.equal(new Set(helpIDs).size, helpIDs.length, 'Help page element IDs must be unique.');
+assert.match(helpHTML, /<meta name="viewport"/i, 'Help page requires a responsive viewport declaration.');
+assert.match(helpHTML, /<meta property="og:title" content="FartClock Help &amp; FAQ">/i, 'Help page requires a social preview title.');
+assert.match(helpHTML, /<meta property="og:description"/i, 'Help page requires a social preview description.');
+assert.match(helpHTML, /<link rel="canonical" href="https:\/\/blobbyofficial\.github\.io\/fartclock\/help\.html">/i,
+  'Help page requires its canonical public URL.');
+assert.match(helpHTML, /v0\.1\.0-alpha\.1[\s\S]*?host-only[\s\S]*?cannot pair or control/i,
+  'The FAQ must accurately disclose the currently published host-only alpha scope.');
+assert.match(helpHTML, /id="how-it-works"/i, 'The FAQ must include a concise How it works section.');
+assert.equal((helpHTML.match(/class="how-it-works-list"/g) || []).length, 1,
+  'The How it works section should have one explicit ordered sequence.');
+assert.match(helpHTML, /Pairing binds one controller installation to the host/i,
+  'The FAQ must explain why discovery alone cannot authorise control.');
+assert.match(helpHTML, /Windows 11 x64/i, 'The FAQ must state the supported Windows target.');
+assert.match(helpHTML, /Android, iPhone, iPad[\s\S]*?not currently supported/i,
+  'The FAQ must not imply phone support.');
+assert.match(helpHTML, /same trusted home or private network/i, 'The FAQ must explain the local-network requirement.');
+assert.match(helpHTML, /Do not turn the firewall off/i, 'The FAQ must not recommend disabling Windows Firewall.');
+assert.match(helpHTML, /router port forwarding/i, 'The FAQ must preserve the no-port-forwarding boundary.');
+assert.match(helpHTML, /Discovery does not grant access/i, 'The FAQ must distinguish discovery from authorisation.');
+assert.match(helpHTML, /Villain keeps a saved pairing when a host cannot be reached/i,
+  'The FAQ must explain offline saved-host recovery without suggesting silent re-pairing.');
+assert.match(helpHTML, /Audio playback, sound-device access, scheduled playback and Windows\/application event monitoring always happen on Victim/i,
+  'The FAQ must state which operations remain host-local.');
+assert.match(helpHTML, /verification code[\s\S]*?approve the request on the Victim computer/i,
+  'The FAQ must explain verification-code comparison and explicit host approval.');
+assert.match(helpHTML, /10 MB per file[\s\S]*?64 sound files[\s\S]*?100 MB/i,
+  'The FAQ must disclose the sound-library limits accurately.');
+assert.match(helpHTML, /does not select that sound, change the schedule or increment the completed-playback total/i,
+  'The FAQ must describe Preview as a one-off action without playback accounting side effects.');
+assert.match(helpHTML, /does not record typed text, mouse coordinates, window titles/i,
+  'The FAQ must state the documented input-monitoring privacy boundary.');
+assert.match(helpHTML, /does not by itself revoke host-side approval/i,
+  'The FAQ must distinguish local Forget from host-side revocation.');
+assert.match(helpHTML, /does not replace the Villain controller executable/i,
+  'The FAQ must distinguish Victim updates from Villain application updates.');
+assert.match(helpHTML, /normal uninstall preserves the user.s settings and uploaded sounds/i,
+  'The FAQ must accurately explain normal uninstall data preservation.');
+assert.match(helpHTML, /interactive uninstall[\s\S]*?<strong>No<\/strong> is the default/i,
+  'The FAQ must state that interactive user-data deletion is an explicit choice with No as the default.');
+assert.match(helpHTML, /Silent uninstall also preserves data unless the explicit <code>\/PURGEUSERDATA<\/code> switch is supplied/i,
+  'The FAQ must explain that silent uninstall preserves user data unless explicit purge is requested.');
+assert.match(helpHTML, /github\.com\/blobbyofficial\/fartclock\/issues/i,
+  'The FAQ must provide the official issue tracker as a support route.');
+assert.ok((helpHTML.match(/<details\b/g) || []).length >= 10,
+  'The FAQ must provide a useful set of expandable answers.');
+assert.match(helpCSS, /:focus-visible/, 'FAQ disclosures and links need visible keyboard focus.');
+assert.match(helpCSS, /@media\s*\(max-width:/, 'FAQ page needs responsive layout rules.');
+assert.match(helpCSS, /prefers-reduced-motion/, 'FAQ page must respect reduced-motion preferences.');
+const helpCSP = helpHTML.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/i)?.[1] || '';
+for (const directive of ["default-src 'self'", "script-src 'self'", "style-src 'self'", "connect-src 'none'", "base-uri 'none'", "object-src 'none'"]) {
+  assert.ok(helpCSP.includes(directive), 'Help page CSP is missing: ' + directive);
+}
+assert.doesNotMatch(helpHTML, /<script\b[^>]*>\s*(?!<\/script>)[\s\S]*?<\/script>/i,
+  'The static FAQ must not add inline scripts.');
+assert.doesNotMatch(helpHTML, /\bstyle=/i, 'The FAQ must not use inline style attributes.');
+for (const match of helpHTML.matchAll(/\b(?:href|src)="([^"]+)"/gi)) {
+  const reference = match[1];
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(reference)) continue;
+  const localPath = reference.split(/[?#]/, 1)[0];
+  assert.ok(localPath && !localPath.startsWith('/') && !localPath.split('/').includes('..'),
+    'FAQ asset path must remain inside docs/: ' + reference);
+  const asset = await readFile('docs/' + localPath);
+  assert.ok(asset.length > 0, 'FAQ local asset must not be empty: ' + reference);
+}
+for (const match of helpHTML.matchAll(/<a\b([^>]*)>/gi)) {
+  const attributes = match[1];
+  if (/\bhref="https?:/i.test(attributes)) {
+    assert.match(attributes, /\btarget="_blank"/i, 'External FAQ links must open in a new tab.');
+    assert.match(attributes, /\brel="noopener noreferrer"/i, 'External FAQ links must isolate the opener.');
+  }
+}
+
+console.log('Website layout, downloads, help/FAQ content, accessibility and update manifests verified.');

@@ -75,6 +75,7 @@ var policyTable = []Policy{
 
 	// Villain local API: these routes never leave the controller computer.
 	{Surface: SurfaceVillain, Pattern: "/api/local/status", Access: AccessControllerLocal, Methods: []string{"GET"}},
+	{Surface: SurfaceVillain, Pattern: "/api/local/startup", Access: AccessControllerLocal, Methods: []string{"GET", "POST"}},
 	{Surface: SurfaceVillain, Pattern: "/api/local/heartbeat", Access: AccessControllerLocal, Methods: []string{"POST"}},
 	{Surface: SurfaceVillain, Pattern: "/api/local/scan", Access: AccessControllerLocal, Methods: []string{"POST"}},
 	{Surface: SurfaceVillain, Pattern: "/api/local/select", Access: AccessControllerLocal, Methods: []string{"POST"}},

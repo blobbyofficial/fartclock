@@ -15,7 +15,8 @@ const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
-  '.svg': 'image/svg+xml'
+  '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon'
 };
 
 const server = createServer(async (request, response) => {
@@ -230,8 +231,8 @@ async function testReleaseStates(browser, baseUrl) {
       assert.equal(await victim.evaluate(element => element.tabIndex), 0);
       assert.ok((await victim.getAttribute('aria-label')).includes('7.6 MB'),
         'the accessible Victim label should include the real installer size');
-      assert.ok((await victim.getAttribute('title')).includes('Windows 10 or later'),
-        'the Victim download tooltip should include the supported Windows version');
+      assert.ok((await victim.getAttribute('title')).includes('Windows 11 x64'),
+        'the Victim download tooltip should match the supported Windows 11 x64 policy');
       assert.equal(await villain.getAttribute('aria-disabled'), 'true',
         'the legacy Finder must never be enabled as the Villain controller');
       assert.equal(await villain.getAttribute('href'), null);
@@ -418,12 +419,15 @@ async function testResponsiveLayouts(browser, baseUrl) {
       const measurements = await site.page.evaluate(() => {
         const heading = document.querySelector('#heroText').getBoundingClientRect();
         const repo = document.querySelector('#repoLink').getBoundingClientRect();
+        const help = document.querySelector('#helpLink').getBoundingClientRect();
         const noticeElement = document.querySelector('#previewNotice');
         const notice = noticeElement.getBoundingClientRect();
         const footer = document.querySelector('.site-footer').getBoundingClientRect();
         return {
           repoLeft: repo.left,
           repoRight: repo.right,
+          helpLeft: help.left,
+          helpRight: help.right,
           viewportWidth: innerWidth,
           documentWidth: document.documentElement.scrollWidth,
           bodyWidth: document.body.scrollWidth,
@@ -439,6 +443,10 @@ async function testResponsiveLayouts(browser, baseUrl) {
       });
       assert.ok(measurements.repoLeft >= 0 && measurements.repoRight <= viewport.width,
         viewport.width + 'px repository link must remain fully visible.');
+      assert.ok(measurements.helpLeft >= 0 && measurements.helpRight <= viewport.width,
+        viewport.width + 'px help link must remain fully visible.');
+      assert.ok(measurements.helpRight + 12 < measurements.repoLeft,
+        viewport.width + 'px help and repository links must not overlap.');
       assert.ok(measurements.documentWidth <= viewport.width,
         viewport.width + 'px page has horizontal document overflow: ' + JSON.stringify(measurements));
       assert.ok(measurements.bodyWidth <= viewport.width,
@@ -604,8 +612,10 @@ async function testRepositoryNavigation(browser, baseUrl) {
     assert.equal(await link.getAttribute('href'), 'https://github.com/blobbyofficial/fartclock');
     assert.equal(await link.getAttribute('target'), '_blank');
     assert.equal(await link.getAttribute('rel'), 'noopener noreferrer');
-    assert.equal(await page.locator('#siteNav .character:not(.character-space)').count(), 4,
+    assert.equal(await page.locator('#repoLink .character:not(.character-space)').count(), 4,
       'The repo label must receive the shared per-character wrapping.');
+    assert.equal(await page.locator('#helpLink .character:not(.character-space)').count(), 4,
+      'The help label must receive the shared per-character wrapping.');
 
     const linkBox = await link.boundingBox();
     assert.ok(linkBox);
@@ -624,8 +634,11 @@ async function testRepositoryNavigation(browser, baseUrl) {
       'The repo text must use the same character hover interaction as the rest of the page.');
 
     await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'helpLink',
+      'The help link must be the first keyboard navigation item.');
+    await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'repoLink',
-      'The repository link must be the first keyboard navigation item.');
+      'The repository link must follow the help link in keyboard order.');
     const keyboardWeight = await page.locator('#repoLink .character').first().evaluate((element) =>
       getComputedStyle(element, '::after').fontWeight);
     assert.equal(keyboardWeight, '700',
@@ -652,13 +665,127 @@ async function testKeyboardAndAccessibility(browser, baseUrl) {
 
     await page.keyboard.press('Tab');
     const focusedId = await page.evaluate(() => document.activeElement.id);
-    assert.equal(focusedId, 'repoLink', 'The repo link must be the first keyboard navigation item.');
+    assert.equal(focusedId, 'helpLink', 'The help link must be the first keyboard navigation item.');
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'repoLink',
+      'The repo link must follow Help in the keyboard order.');
     assert.notEqual(focusedId, 'installerDownload');
     assert.notEqual(focusedId, 'finderDownload');
   } finally {
     await closeSite(site);
   }
   console.log('PASS: unavailable download labels remain visible, inert and out of the keyboard tab order.');
+}
+
+async function testHelpAndFAQ(browser, baseUrl) {
+  const site = await openSite(browser, baseUrl, [], {viewport:{width:1280,height:900}});
+  try {
+    const page = site.page;
+    await page.goto(new URL('help.html', baseUrl).toString(), {waitUntil:'load'});
+    assert.equal(await page.title(), 'FartClock Help & FAQ');
+    assert.equal(await page.locator('h1').textContent(), 'FartClock help & FAQ');
+    assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'), 'FartClock Help & FAQ');
+    assert.ok((await page.locator('meta[property="og:description"]').getAttribute('content')).includes('local-network troubleshooting'));
+    assert.equal(await page.locator('link[rel="canonical"]').getAttribute('href'),
+      'https://blobbyofficial.github.io/fartclock/help.html');
+    assert.equal(await page.locator('details').count() >= 10, true,
+      'the help page should expose a useful FAQ rather than a token placeholder');
+    assert.equal(await page.locator('#how-it-works').textContent(), 'How it works');
+    assert.equal(await page.locator('.how-it-works-list li').count(), 4,
+      'the help page should explain the host-to-controller flow in four steps');
+    assert.match(await page.locator('.how-it-works-list').innerText(), /same trusted local network/i);
+    assert.match(await page.locator('.how-it-works-list').innerText(), /secure pairing code/i);
+    assert.match(await page.locator('.how-it-works-note').textContent(), /not available in the published/i);
+    assert.match(await page.locator('#release-scope').locator('..').innerText(), /v0\.1\.0-alpha\.1 release is host-only/i);
+
+    const windowsQuestion = page.getByText('Which versions of Windows and devices are supported?', {exact:true});
+    const windowsDetails = windowsQuestion.locator('xpath=..');
+    assert.equal(await windowsDetails.evaluate(el => el.open), false,
+      'FAQ answers should start collapsed to keep the page scannable');
+    await windowsQuestion.click();
+    assert.equal(await windowsDetails.evaluate(el => el.open), true,
+      'FAQ answers should open from their summary');
+    assert.match(await windowsDetails.innerText(), /Windows 11 x64/);
+    assert.match(await windowsDetails.innerText(), /ARM64/);
+    assert.match(await windowsDetails.innerText(), /Android, iPhone, iPad and browser-only phone control are not currently supported/i);
+
+    const offlineQuestion = page.getByText('What if a saved host is offline?', {exact:true});
+    const offlineDetails = offlineQuestion.locator('xpath=..');
+    await offlineQuestion.click();
+    assert.match(await offlineDetails.innerText(), /Villain keeps a saved pairing/i);
+    assert.match(await offlineDetails.innerText(), /disabled remote control/i);
+
+    const localActionsQuestion = page.getByText('Which actions stay on the Victim computer?', {exact:true});
+    const localActionsDetails = localActionsQuestion.locator('xpath=..');
+    await localActionsQuestion.click();
+    assert.match(await localActionsDetails.innerText(), /Audio playback, sound-device access, scheduled playback/i);
+    assert.match(await localActionsDetails.innerText(), /host-owner trust actions remain on Victim/i);
+
+    const networkQuestion = page.getByText('What network should the two computers use?', {exact:true});
+    const networkDetails = networkQuestion.locator('xpath=..');
+    await networkQuestion.click();
+    assert.match(await networkDetails.innerText(), /Do not turn the firewall off/i);
+    assert.match(await networkDetails.innerText(), /router port forwarding/i);
+
+    const uninstallQuestion = page.getByText('What happens to my settings and sounds when I uninstall?', {exact:true});
+    const uninstallDetails = uninstallQuestion.locator('xpath=..');
+    await uninstallQuestion.click();
+    assert.match(await uninstallDetails.innerText(), /normal uninstall preserves the user.s settings and uploaded sounds/i);
+    assert.match(await uninstallDetails.innerText(), /No is the default/i);
+    assert.match(await uninstallDetails.innerText(), /silent uninstall also preserves data/i);
+    assert.match(await uninstallDetails.innerText(), /PURGEUSERDATA/);
+    assert.match(await uninstallDetails.innerText(), /%APPDATA%\\FartClock/);
+
+    const supportQuestion = page.getByText('Where can I report a problem?', {exact:true});
+    const supportDetails = supportQuestion.locator('xpath=..');
+    await supportQuestion.click();
+    assert.equal(await supportDetails.locator('a[href="https://github.com/blobbyofficial/fartclock/issues"]').isVisible(), true,
+      'the expanded support answer should expose the official issue tracker');
+
+    const externalLinks = await page.locator('a[href^="https://"]').evaluateAll(links => links.map(link => ({
+      href: link.href,
+      target: link.target,
+      rel: link.rel
+    })));
+    assert.ok(externalLinks.length >= 3, 'FAQ should link to official support and reference pages');
+    for (const link of externalLinks) {
+      assert.equal(link.target, '_blank', 'external help links should open in a new tab');
+      assert.match(link.rel, /noopener/);
+      assert.match(link.rel, /noreferrer/);
+    }
+
+    for (const viewport of [
+      {width:320,height:740},
+      {width:390,height:844},
+      {width:768,height:1024},
+      {width:1280,height:900}
+    ]) {
+      await page.setViewportSize(viewport);
+      const layout = await page.evaluate(() => ({
+        viewport: innerWidth,
+        document: document.documentElement.scrollWidth,
+        body: document.body.scrollWidth,
+        main: document.querySelector('.help-main')?.getBoundingClientRect().toJSON(),
+        heading: document.querySelector('h1')?.getBoundingClientRect().toJSON()
+      }));
+      assert.ok(layout.document <= layout.viewport,
+        'FAQ must not have horizontal document overflow at ' + viewport.width + 'px: ' + JSON.stringify(layout));
+      assert.ok(layout.body <= layout.viewport,
+        'FAQ must not have horizontal body overflow at ' + viewport.width + 'px: ' + JSON.stringify(layout));
+      assert.ok(layout.main.left >= 0 && layout.main.right <= layout.viewport,
+        'FAQ content must stay inside the viewport at ' + viewport.width + 'px.');
+      assert.ok(layout.heading.right <= layout.viewport,
+        'FAQ title must stay inside the viewport at ' + viewport.width + 'px.');
+    }
+    await page.reload({waitUntil:'load'});
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.className), 'help-home',
+      'FAQ keyboard navigation should begin at the download/home link');
+    checkDiagnostics(site.diagnostics, 'Help and FAQ');
+  } finally {
+    await closeSite(site);
+  }
+  console.log('PASS: Help/FAQ release scope, network/security guidance, privacy, keyboard access and mobile layouts.');
 }
 
 async function testReducedMotion(browser, baseUrl) {
@@ -689,6 +816,7 @@ try {
   await testCharacterHover(browser, baseUrl);
   await testRepositoryNavigation(browser, baseUrl);
   await testKeyboardAndAccessibility(browser, baseUrl);
+  await testHelpAndFAQ(browser, baseUrl);
   await testReducedMotion(browser, baseUrl);
   console.log('All real-browser website regression checks passed.');
 } finally {

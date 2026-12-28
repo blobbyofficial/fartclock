@@ -34,6 +34,7 @@ const (
 const (
 	startupRunSubkey = `Software\Microsoft\Windows\CurrentVersion\Run`
 	startupValueName = "FartClock"
+	villainStartupValueName = "FartClock Villain"
 )
 
 // StartupEnabled reports whether this Windows user has FartClock registered
@@ -52,6 +53,21 @@ func SetStartupEnabled(enabled bool) error {
 	return setStartupEnabledLocked(enabled)
 }
 
+// VillainStartupEnabled reports Villain's independent per-user startup entry.
+// It deliberately does not read the Victim application's Run value.
+func VillainStartupEnabled() (bool, error) {
+	startupMu.Lock()
+	defer startupMu.Unlock()
+	return startupEntryExists(villainStartupValueName)
+}
+
+// SetVillainStartupEnabled changes only Villain's per-user Run value.
+func SetVillainStartupEnabled(enabled bool) error {
+	startupMu.Lock()
+	defer startupMu.Unlock()
+	return setStartupEnabledForLocked(villainStartupValueName, enabled)
+}
+
 // ToggleStartupEnabled atomically flips the saved per-user startup preference.
 func ToggleStartupEnabled() (bool, error) {
 	startupMu.Lock()
@@ -68,14 +84,18 @@ func ToggleStartupEnabled() (bool, error) {
 }
 
 func setStartupEnabledLocked(enabled bool) error {
+	return setStartupEnabledForLocked(startupValueName, enabled)
+}
+
+func setStartupEnabledForLocked(valueName string, enabled bool) error {
 	if !enabled {
-		return deleteStartupEntry(startupValueName)
+		return deleteStartupEntry(valueName)
 	}
 	executable, err := os.Executable()
 	if err != nil {
 		return errors.New("could not locate the FartClock executable: " + err.Error())
 	}
-	return setStartupEntry(startupValueName, startupCommand(executable))
+	return setStartupEntry(valueName, startupCommand(executable))
 }
 
 func startupCommand(executable string) string {

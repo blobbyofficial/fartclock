@@ -1,0 +1,189 @@
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #111111;
+  --muted: #555555;
+  --line: #dddddd;
+  --accent: #ff0000;
+}
+
+* { box-sizing: border-box; }
+
+html {
+  min-height: 100%;
+  background: var(--background);
+  scroll-behavior: smooth;
+}
+
+body {
+  min-width: 280px;
+  min-height: 100vh;
+  margin: 0;
+  color: var(--foreground);
+  background: var(--background);
+  font: 16px/1.6 Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--accent); }
+a:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+.help-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px clamp(18px, 4vw, 48px);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.help-header a { text-decoration: none; }
+.help-header a:hover { text-decoration: underline; }
+
+.help-home { font-weight: 700; }
+.help-repo { color: var(--muted); }
+
+.help-main {
+  width: min(100% - 36px, 800px);
+  margin: 0 auto;
+  padding: 52px 0 64px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(34px, 6vw, 54px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -.035em;
+}
+
+.intro {
+  max-width: 680px;
+  margin: 18px 0 40px;
+  color: var(--muted);
+  font-size: clamp(17px, 2.4vw, 20px);
+  line-height: 1.55;
+}
+
+section { margin-top: 42px; }
+h2 {
+  margin: 0 0 16px;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -.02em;
+}
+h3 {
+  margin: 0 0 7px;
+  font-size: 15px;
+  font-weight: 700;
+}
+p { margin: 0 0 14px; }
+strong { font-weight: 700; }
+code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #f2f2f2;
+  font-size: .92em;
+}
+ul, .how-it-works-list { margin: 10px 0 14px; padding-left: 22px; }
+li + li { margin-top: 7px; }
+.how-it-works-list li { color: var(--muted); font-size: 14px; line-height: 1.65; }
+.how-it-works-note { margin-top: 12px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+.app-explanation {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+}
+.app-explanation > div {
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.app-explanation p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+details {
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+details:last-child { border-bottom: 1px solid var(--line); }
+summary {
+  position: relative;
+  padding-right: 28px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.45;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary::after {
+  content: "+";
+  position: absolute;
+  right: 3px;
+  top: -2px;
+  color: var(--accent);
+  font-size: 21px;
+  font-weight: 400;
+}
+details[open] summary::after { content: "−"; }
+details > p:first-of-type { margin-top: 14px; }
+details p, details li {
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.65;
+}
+details p:last-child { margin-bottom: 0; }
+
+.help-disclaimer {
+  margin: 40px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.help-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 14px clamp(18px, 4vw, 48px);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.help-footer a { color: var(--foreground); }
+
+@media (max-width: 560px) {
+  .help-header { padding: 14px 16px; }
+  .help-main { width: min(100% - 32px, 800px); padding: 38px 0 48px; }
+  section { margin-top: 34px; }
+  h2 { font-size: 21px; }
+  .app-explanation { grid-template-columns: 1fr; gap: 18px; }
+  .help-footer { padding: 14px 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

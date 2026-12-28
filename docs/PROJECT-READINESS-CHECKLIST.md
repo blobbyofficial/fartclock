@@ -62,10 +62,10 @@ The published `v0.1.0-alpha.1` does not expose remote controller access. The dev
 - [ ] Never hide the application, its tray presence, its startup entry or its network listener.
 - [ ] Do not add keylogging, typed-text capture, microphone access, webcam access or screen recording.
 - [ ] Do not collect more device information than required for current local functionality.
-- [ ] Explain that shutdown/logoff playback is best-effort and may be cut short by Windows.
-- [ ] Add plain-language privacy and security explanations to the website and README.
-- [ ] Document the host-only control boundary and how to uninstall the application.
-- [ ] Test that uninstalling removes the startup entry and program files without deleting the user's sounds/settings unless they explicitly choose to remove them.
+- [x] Explain that shutdown/logoff playback is best-effort and may be cut short by Windows. The first-run guide and `docs/WINDOWS-EVENT-TRIGGER-GUIDE.md` explain that Windows can stop playback and FartClock never delays shutdown.
+- [x] Add plain-language privacy and security explanations to the website and README. The public Help page describes local event monitoring, LAN-only control, pinned identity, pairing/revocation and the information users should not share; README links directly to it.
+- [x] Document the host-only control boundary and how to uninstall the application. README and the public Help page distinguish the published host-only alpha.1, explain separate Victim/Villain roles and document ordinary uninstall, the optional explicit user-data purge and its safe default.
+- [x] Test that uninstalling removes the startup entry and program files without deleting the user's sounds/settings unless they explicitly choose to remove them. Hosted Windows installer smoke CI verifies ordinary uninstall preserves settings, uploaded sounds and creator WAVs, then exercises `/PURGEUSERDATA` and checks that only the exact FartClock data directory is removed; adjacent data is preserved.
 
 ---
 
@@ -303,18 +303,18 @@ The current dashboard already has Overview, Triggers, Schedule, Sound Library, S
 The website should offer two genuinely distinct downloads, not two labels for the same package.
 
 ### Victim — FartClock Setup
-- [ ] Package the main Windows tray application and the embedded local dashboard.
-- [ ] Keep the installer per-user and avoid unnecessary administrator elevation.
-- [ ] Make startup behaviour explicit during installation/first launch.
-- [ ] Verify shortcuts and icons.
+- [x] Package the main Windows tray application and the embedded local dashboard. Hosted Windows package CI builds Victim/Villain and checks the bundled dashboard/static assets before creating the separate release packages.
+- [x] Keep the installer per-user and avoid unnecessary administrator elevation. Inno Setup installs under `{localappdata}\\Programs\\FartClock` with `PrivilegesRequired=lowest`; `scripts/check-installer.ps1` enforces both.
+- [x] Make startup behaviour explicit during installation/first launch. New installs default to startup off; the setup options page mirrors the prior Run value on upgrades. Victim/Villain Startup pages expose the current preference, a Retry check on read failure and clear on/off descriptions.
+- [x] Verify shortcuts and icons in hosted Windows package CI. The installer lifecycle smoke test verifies exactly one FartClock Start Menu shortcut, and the package workflow extracts and validates the embedded native icon resources against the canonical icon.
 - [ ] Verify fresh installation.
 - [ ] Verify upgrade over an existing version.
 - [ ] Verify silent update installation.
 - [x] Verify interrupted-upgrade recovery in hosted Windows installer smoke tests. The test simulates a leftover host backup with a replaced executable and confirms the next Setup restores the backup before installing the current host; actual power-loss/restart testing on Windows remains open.
-- [ ] Verify uninstallation while the application is stopped.
+- [x] Verify uninstallation while the application is stopped in the hosted Windows installer smoke test. The test also separately proves that uninstall is refused while the FartClock single-instance mutex is held; a physical Windows uninstall check remains outstanding.
 - [x] Verify normal uninstall preserves settings and uploaded sounds in the Windows package smoke test, including all four creator WAVs and a user-added sound.
-- [ ] Document a separate, explicit cleanup option for users who want to remove preserved settings and sounds.
-- [ ] Verify no duplicate startup entries or shortcuts are created.
+- [x] Document a separate, explicit cleanup option for users who want to remove preserved settings and sounds. Interactive uninstall presents a confirmation with No as the default; silent uninstall preserves data unless `/PURGEUSERDATA` is explicitly supplied. The Help page and README explain this, and Windows CI [52309788795](https://github.com/blobbyofficial/fartclock/actions/runs/52309788795) passed the exact data-purge/sibling-preservation test.
+- [x] Verify no duplicate startup entries or shortcuts are created in hosted Windows CI. The app uses one named per-user Run value per identity; the installer smoke test checks the existing startup preference across upgrades and confirms exactly one Start Menu shortcut after fresh install and upgrade.
 
 ### Villain — standalone FartClock controller
 - [x] Build and package a separate `FartClock-Villain.exe` and `FartClock-Villain.zip`, with its own icon and version file; hosted Windows CI verifies package contents and hashes.
@@ -332,31 +332,39 @@ The website should offer two genuinely distinct downloads, not two labels for th
 
 ---
 
+## Implementation audit — 27 December 2026 (public website and Help)
+
+The download landing page retains its approved one-line role choice and now links to a separate Help/FAQ page. That page covers shipped alpha.1 scope, Victim/Villain roles, the future secure pairing flow, local-network troubleshooting, offline hosts, host-local operations, privacy, sound-library limits, updates, retained data and support. The static site checker validates local assets, CSP, canonical/social metadata, copy and links; the Playwright Chromium suite covers FAQ disclosures, keyboard order, external-link safety and responsive viewport widths. These checks do not constitute a live Pages deployment or release sign-off.
+
+The extra one-line humorous explanation beside each role remains deliberately open to avoid cluttering the approved minimal landing page. The role explanations now live on the separate Help page.
+
+---
+
 ## 9. Website and public presentation
 
 **Priority: High**
 
 ### Victim/Villain landing page concept
-- [ ] Replace the current generic download introduction with a clear role-selection headline, such as **“Are you the victim or the villain?”**
-- [ ] Provide two equally clear choices: **Victim — Download FartClock Setup** and **Villain — Download FartClock Villain**.
+- [x] Replace the current generic download introduction with the approved role-selection headline, **“Are you the victim or the villain?”**. The original minimal one-line landing page has been retained.
+- [x] Provide two equally clear role choices on the landing page. Victim links to the published host installer; Villain is shown as unavailable/disabled in alpha.1 because that release does not contain the standalone controller.
 - [ ] Give each choice one short, funny explanation.
-- [ ] Make clear that the victim installs the host application and the Villain app runs independently and connects to a host only after secure pairing and approval.
-- [ ] Explain that the victim must approve pairing before the villain can control anything.
-- [ ] Keep the page simple and fast; avoid unnecessary animation, clutter and fake download buttons.
-- [ ] Show current version, release channel, Windows compatibility and file size.
-- [ ] Show the actual published `0.1.0-alpha.1` as an experimental, host-only preview; do not display a generic “no public release” state. For any future release, show its real version/channel and never expose CI artifacts as public downloads.
-- [ ] Do not expose development artifacts as public stable downloads.
+- [x] Explain that Victim is the host application and Villain is a separate controller that connects only after secure pairing and explicit host approval. The public Help page provides this distinction and warns that Villain is not part of alpha.1.
+- [x] Explain that the Victim owner must approve pairing before remote control is authorised. The Help page explains discovery is not authorisation, pinned HTTPS identity, matching verification codes and explicit host approval.
+- [x] Keep the page simple and fast; the approved single-line headline remains uncluttered. The only addition is a small top-left Help link; the FAQ is a separate page.
+- [x] Show the actual release version/channel and Windows compatibility; the Victim download link's accessible label/tooltip includes package size. Static and browser website checks protect the download metadata and loading states.
+- [x] Show the published `0.1.0-alpha.1` as an experimental, host-only preview. The page identifies Finder as discovery-only and keeps Villain disabled; release loading uses exact canonical GitHub release assets, never CI artifacts.
+- [x] Do not expose development artifacts as public stable downloads. The website's release loader accepts only the expected canonical assets from a public GitHub release and fails closed on malformed, incomplete or untrusted assets.
 
 ### Supporting site content
-- [ ] Add a short “How it works” explanation.
-- [ ] Add a FAQ covering phone support, local-network requirements, custom sounds, pairing and uninstall.
-- [ ] Explain that it does not require a cloud account or public internet connection for local control.
-- [ ] Explain why a controller must be paired.
-- [ ] Add privacy and security links.
-- [ ] Add a support/contact route.
-- [ ] Add release notes and version history.
-- [ ] Verify mobile layout and keyboard accessibility.
-- [ ] Verify favicon, social preview and page metadata.
+- [x] Add a four-step “How it works” explanation on the separate Help page. It describes Victim, Villain, trusted local discovery and secure code/host approval, and explicitly identifies the steps as unavailable in the published alpha.1.
+- [x] Add a FAQ covering phone support, Windows support, local networks, discovery, pairing, offline hosts, privacy, sounds, Preview, updates, data preservation and uninstall. The page does not imply phone support.
+- [x] Explain that no cloud account or public remote-control relay is required for direct local-network control, while Internet access is still needed for downloads and online release checks.
+- [x] Explain why a controller must be paired: discovery alone does not authorise commands; the controller checks HTTPS identity/pin and verification code, and the host owner approves the request.
+- [x] Add public privacy/security guidance within the Help page. It explains event-monitoring boundaries, trusted LAN, pinned HTTPS, local Forget versus host-side revocation and warns users not to publish secrets or pairing codes.
+- [x] Add the official GitHub issue tracker as the public support/contact route, with guidance not to include passwords, pairing codes, tokens, private keys or private sound files.
+- [x] Link to the official GitHub Releases page for release notes and version history. The FAQ distinguishes the published alpha.1 from development-only functionality.
+- [x] Verify responsive layouts and keyboard navigation in real Chromium at desktop, tablet and narrow-phone viewport sizes. The tests check no horizontal overflow and logical Help/repository/download focus order; this does not claim native mobile-browser support.
+- [x] Verify the favicon, page metadata, canonical URL and social-preview metadata for the landing and Help pages using the static website checker and browser suite.
 - [ ] Check all links and download states before every release.
 
 ---

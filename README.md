@@ -4,6 +4,14 @@ FartClock consists of two separate Windows applications: the Victim host, which 
 
 > **Development status:** preview `0.1.0-alpha.1` has been published and is explicitly unvalidated. Do not mistake current development builds or CI artifacts for validated public downloads. The standalone Villain controller and secure host transport are being developed on `development`; physical two-computer, Windows and network QA remain outstanding and must pass before a stable release.
 
+## Supported platforms
+
+Victim and Villain target currently serviced Windows 11 x64 releases. See [System requirements](docs/SYSTEM-REQUIREMENTS.md) for supported editions, hardware requirements, per-app needs and network boundaries.
+
+## FartClock Villain distribution
+
+Villain will remain a **portable ZIP** for its initial standalone release; it does not have a separate installer or automatic updater. The package includes its own `README.txt` with installation, shortcut, manual update and removal instructions. See [the portable package guide](docs/VILLAIN-PORTABLE-README.txt). Optional Villain start-at-sign-in is off by default and can be enabled separately from the Victim setting; disable it before removing or moving the portable folder. The controller's saved hosts and protected vault remain in the current user's application-data folder when the program ZIP is replaced or removed. The Updates page inside Villain manages the connected Victim host, not Villain itself.
+
 ## First alpha scope
 
 The published `0.1.0-alpha.1` preview is **host-only**: the Victim dashboard runs on the host computer, and its legacy Finder companion only discovers hosts. Finding a host does not grant access or control. The new Villain controller is a separate Windows application with its own tray, local interface server and bundled UI. It is not served by the Victim.
@@ -17,6 +25,8 @@ See [`docs/MASTER-DEVELOPMENT-STATUS.md`](docs/MASTER-DEVELOPMENT-STATUS.md) for
 ## Release readiness
 
 The end-to-end public-alpha checklist is maintained in [docs/PROJECT-READINESS-CHECKLIST.md](docs/PROJECT-READINESS-CHECKLIST.md). It separates implemented source features from Windows hardware/network verification and release blockers.
+
+For visitors and testers, see the [FartClock Help & FAQ](https://blobbyofficial.github.io/fartclock/help.html) for the published alpha scope, Windows support, local-network troubleshooting, secure pairing, privacy, sounds, updates and uninstall guidance.
 
 ## Project layout
 
@@ -133,7 +143,7 @@ Manifest locations:
 - `https://blobbyofficial.github.io/fartclock/updates/stable.json`
 - `https://blobbyofficial.github.io/fartclock/updates/preview.json`
 
-The updater accepts only the canonical HTTPS stable/preview feeds, rejects untrusted manifest redirects and verifies that the manifest version matches its selected channel (stable versions in the stable feed; prereleases in the preview feed). Installer URLs and redirects are restricted to this project's GitHub release infrastructure; downloads are capped at 120 MB and the SHA-256 digest is checked before launch. The installer is the only update payload. It uses Windows Restart Manager to close the running app during an upgrade and launches the updated app after installation. Uninstall is refused while the tray app is running. It preserves per-user settings and uploaded sounds. No release is created by normal pushes or by the website-only workflow.
+The updater accepts only the canonical HTTPS stable/preview feeds, rejects untrusted manifest redirects and verifies that the manifest version matches its selected channel (stable versions in the stable feed; prereleases in the preview feed). Installer URLs and redirects are restricted to this project's GitHub release infrastructure; downloads are capped at 120 MB and the SHA-256 digest is checked before launch. The installer is the only update payload. It uses Windows Restart Manager to close the running app during an upgrade and launches the updated app after installation. Uninstall is refused while the tray app is running. Ordinary uninstall preserves per-user settings and uploaded sounds; an interactive uninstall offers an additional cleanup choice with **No** selected by default. Choosing Yes removes only %APPDATA%\FartClock; silent uninstall keeps user data unless the explicit /PURGEUSERDATA switch is supplied. No release is created by normal pushes or by the website-only workflow.
 
 The release process is deliberately split into two owner-only runs. **Prepare** builds the versioned Windows installer, separate Villain ZIP, checksums, release notes and unpublished updater-manifest candidate, then uploads those files as a versioned CI artifact attached to that run; it does not create a tag/release, change the update feed or deploy the website. The owner inspects the exact candidate. **Publish** then requires the owner to enter that preparation run ID and the exact `PUBLISH` confirmation. It rejects candidates from stale source commits and rechecks candidate files, hashes, version, notes and provenance before publishing. The GitHub release tag is pointed at and checked against the candidate's exact source commit. Only a successful publish run can update the feed and deploy Pages. The release-workflow implementation at `09b23d60e3ff50abbd463ecfe8c4e7084008ff53` passed Linux push [49126760622](https://github.com/blobbyofficial/fartclock/actions/runs/49126760622), Windows package push [49126760616](https://github.com/blobbyofficial/fartclock/actions/runs/49126760616), Linux PR [49126767336](https://github.com/blobbyofficial/fartclock/actions/runs/49126767336), and Windows package PR [49126767343](https://github.com/blobbyofficial/fartclock/actions/runs/49126767343). Subsequent documentation refreshes on the same PR also passed Linux and Windows CI. Candidate preparation reruns the creator sound importer and installer-component checks; publication uses pinned `actions/download-artifact` v8.0.2 with digest mismatch set to `error`, then verifies every candidate file. The release workflow and publication safeguards were merged through PR #15. The standalone Villain implementation and its package are in [PR #16](https://github.com/blobbyofficial/fartclock/pull/16) on `development`; no `0.1.0-alpha.2` candidate has been prepared. The repository has no branch rulesets. The `github-pages` environment's required-reviewer protection is still an owner settings check. No candidate, release or Pages deployment has been created.
 

@@ -124,6 +124,7 @@ func TestVillainTrayActionForCommandMapsControllerActionsOnly(t *testing.T) {
 		{name: "open Villain", command: cmdVillainOpen, want: "open"},
 		{name: "scan for hosts", command: cmdVillainScan, want: "scan"},
 		{name: "exit Villain", command: cmdVillainExit, want: "exit"},
+		{name: "toggle Villain startup", command: cmdVillainStartup, want: "toggle_startup"},
 		{name: "host playback action is not in the Villain menu", command: cmdPlay, want: ""},
 		{name: "host startup action is not in the Villain menu", command: cmdStartup, want: ""},
 		{name: "unknown controller action", command: 0xffff, want: ""},

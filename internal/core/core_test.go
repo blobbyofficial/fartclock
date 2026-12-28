@@ -314,6 +314,13 @@ func TestSoundCannotBeDeletedWhileSelectedOrPreviewing(t *testing.T) {
 	}
 	defer m.Close()
 
+	if err := m.DeleteSound("default.wav"); err == nil {
+		t.Fatal("built-in default sound should not be deletable")
+	}
+	if _, err := os.Stat(filepath.Join(sounds, "default.wav")); err != nil {
+		t.Fatalf("built-in default sound should remain on disk: %v", err)
+	}
+
 	if err := m.SetCurrentSound("custom.wav"); err != nil {
 		t.Fatal(err)
 	}

@@ -174,7 +174,7 @@
       ? ' Experimental preview ' + tag + '; physical QA outstanding. This is not a validated release.'
       : '';
     installerLink.setAttribute('aria-label', 'Download the FartClock host application, victim.' + suffix);
-    finderLink.setAttribute('aria-label', 'Download the FartClock control panel, villain.' + suffix);
+    finderLink.setAttribute('aria-label', 'Download the standalone FartClock Villain controller.' + suffix);
   }
 
   function formatBytes(bytes) {

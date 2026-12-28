@@ -44,7 +44,7 @@ func run()error{
 
 	app,err:=controller.NewApplication(vaultPath)
 	if err!=nil{return fmt.Errorf("load protected controller vault: %w",err)}
-	local,err:=controller.StartLocalServer(app)
+	local,err:=controller.StartLocalServer(app, version)
 	if err!=nil{return err}
 	defer func(){
 		ctx,cancel:=context.WithTimeout(context.Background(),3*time.Second)
@@ -85,6 +85,21 @@ func run()error{
 			if err := windows.OpenURL(local.URL()); err != nil {
 				log.Printf("open Villain interface after scan: %v", err)
 				windows.ShowMessage("The host scan finished, but Windows could not open the Villain interface. Choose Open from the tray menu to retry.", "FartClock Villain")
+			}
+		case "toggle_startup":
+			enabled, startupErr := windows.VillainStartupEnabled()
+			if startupErr == nil {
+				startupErr = windows.SetVillainStartupEnabled(!enabled)
+			}
+			if startupErr != nil {
+				log.Printf("change Villain startup preference: %v", startupErr)
+				windows.ShowMessage("FartClock Villain could not change its Windows startup preference. Check that this Windows account can update its own startup settings.", "FartClock Villain")
+			} else if enabled {
+				log.Print("Villain automatic startup disabled")
+				windows.ShowMessage("FartClock Villain will no longer start automatically when you sign in.", "FartClock Villain")
+			} else {
+				log.Print("Villain automatic startup enabled")
+				windows.ShowMessage("FartClock Villain will start quietly in the notification area when you sign in. It will not open a browser automatically.", "FartClock Villain")
 			}
 		case "exit":
 			log.Print("Villain exiting")
