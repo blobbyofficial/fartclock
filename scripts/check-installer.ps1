@@ -136,6 +136,17 @@ if ([regex]::Matches($code, 'DelTree\(').Count -ne 1) {
 
 $hostInstance = Get-Content 'internal/platform/windows/instance_windows.go' -Raw
 $smokeTest = Get-Content 'scripts/test-installer-smoke.ps1' -Raw
+$requiredPurgeSmokeAssertions = @(
+    '$purgeTestEligible = -not $appDataDirectoryExisted',
+    "ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /PURGEUSERDATA'",
+    'if (Test-Path -LiteralPath $appDataPath)',
+    'if (-not (Test-Path -LiteralPath $unrelatedUserDataSentinel -PathType Leaf))'
+)
+foreach ($assertion in $requiredPurgeSmokeAssertions) {
+    if (-not $smokeTest.Contains($assertion)) {
+        throw "Installer smoke test is missing safe explicit-data-cleanup coverage: $assertion"
+    }
+}
 $installerMutex = [regex]::Match($code, "CheckForMutexes\('([^']+)'\)")
 $hostMutex = [regex]::Match($hostInstance, 'UTF16PtrFromString\("([^"]+)"\)')
 $smokeMutex = [regex]::Match($smokeTest, 'Mutex\]::new\(\$false,\s*''([^'']+)''\)')
