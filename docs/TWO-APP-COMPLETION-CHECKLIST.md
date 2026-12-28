@@ -9,7 +9,7 @@
 **Separate main integration PR:** [#16 — standalone Villain controller and Windows startup settings](https://github.com/blobbyofficial/fartclock/pull/16) — open, targeting `main`.  
 **Latest fully verified feature-branch CI:** PR #36 application/site head `866ce9d2351c87440e0ad3c4508261878fe9c691`; [Linux CI 52167903955](https://github.com/blobbyofficial/fartclock/actions/runs/52167903955) and [Windows package CI 52167903924](https://github.com/blobbyofficial/fartclock/actions/runs/52167903924) both passed. Linux includes the new public Help/FAQ static and Chromium checks, Victim/Villain browser suites, Go tests, static analysis, race detector and Windows x64/target checks. Windows includes native builds, installer lifecycle, upgrade from alpha.1, data preservation and package checksums. PR head `b6305b2` adds documentation/checklist updates after that verified application/site head and has fresh CI runs in progress.
 **Latest audited CI:** PR #34 Linux CI [51050478110](https://github.com/blobbyofficial/fartclock/actions/runs/51050478110) and Windows package CI [51050478125](https://github.com/blobbyofficial/fartclock/actions/runs/51050478125) — both passed on PR head `5735d100f1629c13172af97fb7bfb118f64a8e50`, subsequently squash-merged as `922311d`. PR #31 Linux CI [51044701930](https://github.com/blobbyofficial/fartclock/actions/runs/51044701930) and Windows package CI [51044702106](https://github.com/blobbyofficial/fartclock/actions/runs/51044702106) also passed; earlier responsive workflows are recorded in the implementation batch.  
-**Checklist count at this audit:** 239 completed, 211 open, 450 total (excluding the two checkbox examples in this legend).
+**Checklist count at this audit:** 240 completed, 210 open, 450 total (excluding the two checkbox examples in this legend).
 
 ## How to use this checklist
 
@@ -655,7 +655,7 @@ The multi-host acceptance item above remains open: these tests prove separate sa
 - [ ] Verify a clean standard-user installation on a physical Windows 11 PC without unnecessary elevation.
 - [ ] Verify install location, Start Menu shortcut, tray launch, startup preference and first-run behaviour.
 - [ ] Verify upgrade from the published alpha.1 installer, settings/sound preservation and rollback on a real PC.
-- [ ] Verify ordinary uninstall preserves user settings/sounds and the optional explicit cleanup choice removes only the exact FartClock-owned data directory.
+- [x] Verify ordinary uninstall preserves user settings/sounds and the optional explicit cleanup choice removes only the exact FartClock-owned data directory. Windows installer smoke CI checks settings, uploaded sounds and creator WAVs after normal uninstall, then runs `/PURGEUSERDATA` and verifies the exact `%APPDATA%\FartClock` directory is removed while a neighbouring application-data sentinel remains. The destructive test is skipped when pre-existing FartClock data is detected; physical clean-PC testing remains separate.
 - [ ] Verify no duplicate shortcuts, startup entries, files or processes after repeated installs/upgrades.
 
 ### Villain package
