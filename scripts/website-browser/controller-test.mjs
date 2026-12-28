@@ -240,7 +240,7 @@ try {
             paired: true
           }] : [])
         ],
-        error: mockDiscoveryFailure ? 'Simulated discovery service unavailable.' : ''
+        error: mockDiscoveryFailure ? (typeof mockDiscoveryFailure === 'string' ? mockDiscoveryFailure : 'Simulated discovery service unavailable.') : ''
       });
       return;
     }
@@ -720,6 +720,16 @@ try {
       version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
       tlsName: 'FARTCLOCK-CASEMISMATCH.local', tlsFingerprint: 'd'.repeat(64)
     }
+    ,{
+      id: 'long-host-123',
+      name: 'FartClockLongHost' + 'namewithoutspaces'.repeat(8),
+      address: '192.168.' + '1234567890'.repeat(12),
+      version: '0.2.0-' + 'developmentbuild'.repeat(5),
+      httpPort: 47821,
+      httpsPort: 47823,
+      tlsName: 'fartclock-longhost123.local',
+      tlsFingerprint: 'f'.repeat(64)
+    }
   ];
   const secondHostSettings = JSON.parse(JSON.stringify(settings));
   secondHostSettings.tintEnabled = true;
@@ -751,6 +761,54 @@ try {
     'both saved paired hosts must be listed as distinct rediscovered devices');
   assert.match(hostText, /Discovered host · not yet paired; TLS identity and certificate pin checked on connect/i);
   assert.match(hostText, /Untrusted discovery record · invalid or incomplete HTTPS identity; cannot connect/i);
+  const longHostRow = hostStatesPage.locator('.controller-host').filter({
+    has: hostStatesPage.locator('[data-controller-select="long-host-123"]')
+  });
+  assert.equal(await longHostRow.count(), 1,
+    'the host picker should retain a host with unusually long name/address/version fields');
+  assert.match(await longHostRow.innerText(), /FartClockLongHost/);
+  for (const viewport of [{width:320,height:740},{width:390,height:844}]) {
+    await hostStatesPage.setViewportSize(viewport);
+    const layout = await hostStatesPage.evaluate(() => ({
+      viewport: innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+      row: document.querySelector('[data-controller-select="long-host-123"]')?.closest('.controller-host')?.getBoundingClientRect().toJSON()
+    }));
+    assert.ok(layout.document <= layout.viewport,
+      'long host data must not overflow the document at ' + viewport.width + 'px: ' + JSON.stringify(layout));
+    assert.ok(layout.body <= layout.viewport,
+      'long host data must not overflow the body at ' + viewport.width + 'px: ' + JSON.stringify(layout));
+    assert.ok(layout.row && layout.row.left >= 0 && layout.row.right <= layout.viewport,
+      'long host card must stay inside the viewport at ' + viewport.width + 'px: ' + JSON.stringify(layout));
+  }
+  const longDiscoveryError = 'Discovery failed: ' + 'network-diagnostic-without-spaces-'.repeat(12);
+  mockDiscoveryFailure = longDiscoveryError;
+  await hostStatesPage.locator('#controllerScan').click();
+  await hostStatesPage.waitForFunction(expected =>
+    document.querySelector('#controllerStatus')?.textContent === expected,
+    longDiscoveryError
+  );
+  for (const viewport of [{width:320,height:740},{width:390,height:844}]) {
+    await hostStatesPage.setViewportSize(viewport);
+    const statusLayout = await hostStatesPage.evaluate(() => ({
+      viewport: innerWidth,
+      document: document.documentElement.scrollWidth,
+      body: document.body.scrollWidth,
+      status: document.querySelector('#controllerStatus')?.getBoundingClientRect().toJSON()
+    }));
+    assert.ok(statusLayout.document <= statusLayout.viewport,
+      'long discovery errors must not overflow the document at ' + viewport.width + 'px');
+    assert.ok(statusLayout.body <= statusLayout.viewport,
+      'long discovery errors must not overflow the body at ' + viewport.width + 'px');
+    assert.ok(statusLayout.status && statusLayout.status.right <= statusLayout.viewport,
+      'long discovery errors must stay within the viewport at ' + viewport.width + 'px');
+  }
+  mockDiscoveryFailure = false;
+  await hostStatesPage.locator('#controllerScan').click();
+  await hostStatesPage.waitForFunction(() =>
+    document.querySelector('#controllerStatus')?.textContent.includes('Found 7 host(s).')
+  );
   assert.equal(await hostStatesPage.locator('[data-controller-select="new-host"]').isDisabled(), false,
     'a new host with a complete expected HTTPS identity should be selectable for a pinned TLS handshake');
   assert.equal(await hostStatesPage.locator('[data-controller-select="untrusted-host"]').isDisabled(), true,
