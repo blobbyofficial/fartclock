@@ -199,6 +199,7 @@ try {
     if (url.pathname === '/api/local/startup' && method === 'POST') {
       const requestBody = request.postDataJSON();
       assert.equal(typeof requestBody.enabled, 'boolean', 'Villain startup API must receive an explicit boolean');
+      apiRequests[apiRequests.length - 1].enabled = requestBody.enabled;
       if (failNextVillainStartupWrite) {
         failNextVillainStartupWrite = false;
         await route.fulfill({
@@ -209,7 +210,6 @@ try {
         return;
       }
       villainStartupEnabled = requestBody.enabled;
-      apiRequests[apiRequests.length - 1].enabled = villainStartupEnabled;
       await json({enabled: villainStartupEnabled});
       return;
     }
@@ -421,8 +421,8 @@ try {
     document.querySelector('#startupStatus')?.textContent.includes('will only start when you launch it yourself'));
   assert.equal(villainStartupEnabled, false, 'Villain startup setting should be disabled again');
   const startupWrites = apiRequests.filter(item => item.path === '/api/local/startup' && item.method === 'POST');
-  assert.deepEqual(startupWrites.map(item => item.enabled), [true, false],
-    'Villain startup page must persist explicit on/off choices through its local API');
+  assert.deepEqual(startupWrites.map(item => item.enabled), [true, true, false],
+    'Villain startup page must send the failed enable attempt, successful retry and explicit disable in order');
   assert.equal(apiRequests.some(item => item.path === '/api/host/startup'), false,
     'Villain must never change the Victim startup preference');
 
