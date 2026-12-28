@@ -567,6 +567,20 @@ try {
   }, null, {timeout: 20000});
   assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
     /host is running and both devices can reach each other/i);
+  const reconnectHelp = page.locator('#controllerReconnectHelp');
+  assert.equal(await reconnectHelp.isVisible(), true,
+    'the connected controller should expose extra troubleshooting after a sustained outage');
+  assert.equal(await reconnectHelp.getAttribute('open'), '',
+    'the detailed network help should expand automatically on the transition to offline');
+  const reconnectHelpText = await reconnectHelp.innerText();
+  assert.match(reconnectHelpText, /same trusted home or private network/i);
+  assert.match(reconnectHelpText, /Guest Wi-Fi, client isolation and some VPNs/i);
+  assert.match(reconnectHelpText, /allow FartClock through Windows Firewall on private networks/i);
+  assert.match(reconnectHelpText, /Do not turn the firewall off/i);
+  assert.match(reconnectHelpText, /Do not expose FartClock through router port forwarding/i);
+  await reconnectHelp.locator('summary').click();
+  assert.equal(await reconnectHelp.getAttribute('open'), null,
+    'users must be able to collapse the troubleshooting guidance while offline');
   assert.equal(await page.locator('#logoutButton').isHidden(), false,
     'an offline host must not silently erase the controller session or hide its logout action');
   await page.locator('#logoutButton').click();
@@ -595,6 +609,8 @@ try {
     /host owner has turned remote control off/i);
   assert.match(await page.locator('#controllerConnectionNoticeText').innerText(),
     /saved pairing remains on this computer/i);
+  assert.equal(await reconnectHelp.isHidden(), true,
+    'network troubleshooting should not be presented as the fix when remote control is deliberately disabled');
 
   // Re-enabling remote access restores the existing pairing without requiring
   // another pairing flow or discarding saved-host data.
@@ -607,7 +623,8 @@ try {
   try {
     await page.waitForFunction(() =>
       document.querySelector('#statusPill')?.textContent.includes('Host connected') &&
-      document.querySelector('#controllerConnectionNotice')?.hidden === true,
+      document.querySelector('#controllerConnectionNotice')?.hidden === true &&
+      document.querySelector('#controllerReconnectHelp')?.hidden === true,
       null, {timeout: 10000}
     );
   } catch (error) {
