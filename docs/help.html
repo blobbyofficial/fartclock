@@ -128,7 +128,8 @@
 
       <details>
         <summary>What happens to my settings and sounds when I uninstall?</summary>
-        <p>Victim’s normal uninstall preserves the user’s settings and uploaded sounds. Removing Villain’s portable program folder also leaves its saved-host credentials and local logs in the separate user-data folder. The portable guide explains how to remove that data deliberately.</p>
+        <p>Victim’s normal uninstall preserves the user’s settings and uploaded sounds. During an interactive uninstall, a separate question offers to permanently remove the exact per-user <code>%APPDATA%\FartClock</code> data directory; <strong>No</strong> is the default, so settings and sounds are kept unless you explicitly choose Yes. Silent uninstall also preserves data unless the explicit <code>/PURGEUSERDATA</code> switch is supplied.</p>
+        <p>Removing Villain’s portable program folder leaves its saved-host credentials and local logs in the separate user-data folder. The portable guide explains how to remove that data deliberately. Deleting local Villain data does not revoke the controller on a Victim host; revoke approval from Victim’s Devices page or use Log out while connected.</p>
         <p>Deleting Villain’s local vault does not revoke a controller on a Victim computer. Revoke approval from Victim’s Devices page, or use Log out while connected.</p>
       </details>
 
