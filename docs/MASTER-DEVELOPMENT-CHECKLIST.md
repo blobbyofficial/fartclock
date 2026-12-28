@@ -212,7 +212,7 @@ The extra “short, funny explanation” on each download word remains open deli
 - [ ] Keep installation per-user and avoid unnecessary administrator elevation.
 - [ ] Verify shortcuts, icons, filenames, version metadata and package contents.
 - [x] Verify normal uninstall preserves user settings and uploaded sounds. The hosted Windows installer smoke test checks settings, uploaded files and creator WAVs after silent uninstall; no broad application-data deletion is allowed.
-- [ ] Document an explicit user-facing cleanup option for users who also want to remove preserved settings and sounds.
+- [x] Document an explicit user-facing cleanup option for users who also want to remove preserved settings and sounds. The interactive Inno uninstaller asks whether to permanently remove only `%APPDATA%\FartClock`, with **No** as the default; silent uninstall preserves data unless `/PURGEUSERDATA` is explicitly supplied. The Help page and README explain the choice. Windows installer smoke CI [52309788795](https://github.com/blobbyofficial/fartclock/actions/runs/52309788795) passed the explicit purge path and verified that a neighbouring application-data sentinel survived. The destructive test skips if `%APPDATA%\FartClock` existed before the test.
 - [ ] Avoid duplicate startup entries or shortcuts after upgrade.
 - [ ] Make development packages unmistakably separate from public preview/stable packages.
 - [ ] Keep package checksums and exact release asset links consistent.
