@@ -215,6 +215,10 @@ assert.match(helpHTML, /does not replace the Villain controller executable/i,
   'The FAQ must distinguish Victim updates from Villain application updates.');
 assert.match(helpHTML, /normal uninstall preserves the user.s settings and uploaded sounds/i,
   'The FAQ must accurately explain normal uninstall data preservation.');
+assert.match(helpHTML, /interactive uninstall[\s\S]*?<strong>No<\/strong> is the default/i,
+  'The FAQ must state that interactive user-data deletion is an explicit choice with No as the default.');
+assert.match(helpHTML, /Silent uninstall also preserves data unless the explicit <code>\/PURGEUSERDATA<\/code> switch is supplied/i,
+  'The FAQ must explain that silent uninstall preserves user data unless explicit purge is requested.');
 assert.match(helpHTML, /github\.com\/blobbyofficial\/fartclock\/issues/i,
   'The FAQ must provide the official issue tracker as a support route.');
 assert.ok((helpHTML.match(/<details\b/g) || []).length >= 10,
