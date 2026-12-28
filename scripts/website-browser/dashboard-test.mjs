@@ -426,7 +426,7 @@ async function main() {
     } else if (method === 'POST' && pathname === '/api/update/check') {
       mockUpdateStatus = {
         checked: true, checking: false, installing: false, launched: false,
-        result: { available: true, current: '0.1.0', latest: '0.1.1', notes: 'Updater cancellation test' },
+        result: { available: true, feedPublished: true, channel: 'stable', current: '0.1.0', latest: '0.1.1', notes: 'Updater cancellation test' },
         error: ''
       };
       payload = mockUpdateStatus.result;
@@ -693,6 +693,19 @@ async function main() {
   await page.locator('.nav-item[data-view="updates"]').click();
   await page.locator('#checkUpdates').click();
   await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false);
+
+  // A pending offer can also be invalidated by another session. A fresh
+  // unchecked status must clear the old Install action on the next refresh.
+  mockUpdateStatus = {checked:false, checking:false, installing:false, launched:false, error:''};
+  await page.locator('#refreshBtn').click();
+  await page.waitForFunction(() =>
+    document.querySelector('#updateStatus')?.textContent.includes('Check for updates to see whether a newer version is available')
+  );
+  assert.equal(await page.locator('#installUpdate').isDisabled(), true,
+    'an unchecked server status must invalidate an old pending install offer');
+  await page.locator('#checkUpdates').click();
+  await page.waitForFunction(() => document.querySelector('#installUpdate')?.disabled === false,
+    null, {timeout:5000});
 
   // Any successful settings write invalidates the server's pending manifest.
   // The dashboard must not leave a stale Install button enabled.
