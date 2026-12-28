@@ -20,6 +20,7 @@
   let hostDeviceRefreshSequence = 0;
   let startupEnabled = null;
   let startupRequestPending = false;
+  let startupReadPending = false;
   let controllerVersion = '';
   function isLoopbackHostname(hostname) {
     const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
@@ -921,9 +922,13 @@
     } catch (error) { if (!silent) toast(error.message, true); }
   }
   async function refreshStartup() {
-    if ((!isHostBrowser && !isControllerApp) || startupRequestPending) return;
+    if ((!isHostBrowser && !isControllerApp) || startupRequestPending || startupReadPending) return;
     const control = $('startupEnabled');
     const status = $('startupStatus');
+    const retry = $('retryStartupRead');
+    startupReadPending = true;
+    control.disabled = true;
+    if (retry) retry.disabled = true;
     try {
       const result = await api(startupApiPath);
       startupEnabled = result.enabled === true;
@@ -934,15 +939,20 @@
           ? 'Enabled — FartClock Villain will launch in the notification area without opening a browser when you sign in.'
           : 'Enabled — FartClock will launch in the system tray when you sign in.')
         : `Disabled — ${startupAppName} will only start when you launch it yourself.`;
+      control.disabled = false;
+      if (retry) { retry.hidden = true; retry.disabled = false; }
     } catch (error) {
       startupEnabled = null;
       control.disabled = true;
       status.textContent = `Startup preference could not be read: ${error.message}`;
+      if (retry) { retry.hidden = false; retry.disabled = false; }
+    } finally {
+      startupReadPending = false;
     }
   }
 
   async function changeStartup() {
-    if ((!isHostBrowser && !isControllerApp) || startupRequestPending || startupEnabled === null) return;
+    if ((!isHostBrowser && !isControllerApp) || startupRequestPending || startupReadPending || startupEnabled === null) return;
     const control = $('startupEnabled');
     const requested = control.checked;
     startupRequestPending = true;
@@ -1127,6 +1137,7 @@
   $('refreshBtn').addEventListener('click',()=>{if(confirmDiscardCurrentSettings())refresh();});
   if ($('retryControllerConnection')) $('retryControllerConnection').addEventListener('click',retryControllerConnection);
   $('startupEnabled').addEventListener('change',changeStartup);
+  $('retryStartupRead').addEventListener('click',refreshStartup);
   window.addEventListener('focus', () => { if (isHostBrowser || isControllerApp) refreshStartup(); });
   $('pairButton').addEventListener('click',requestPairing);
   if (isControllerApp) {
