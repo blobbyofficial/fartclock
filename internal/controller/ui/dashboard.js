@@ -586,7 +586,13 @@
     if (status.checking) { $('updateStatus').textContent='Checking the release feed…'; $('checkUpdates').disabled=true; $('installUpdate').disabled=true; return; }
     if (status.installing) { $('updateStatus').textContent='Installing the verified update…'; $('checkUpdates').disabled=true; $('installUpdate').disabled=true; return; }
     if (status.error) { pendingUpdate=false; $('checkUpdates').disabled=false; $('installUpdate').disabled=true; $('updateStatus').textContent=status.error; return; }
-    if (!status.checked) { $('checkUpdates').disabled=false; return; }
+    if (!status.checked) {
+      pendingUpdate = false;
+      $('checkUpdates').disabled = false;
+      $('installUpdate').disabled = true;
+      $('updateStatus').textContent = 'Check for updates to see whether a newer version is available.';
+      return;
+    }
     $('checkUpdates').disabled=false;
     const result=status.result || {};
     pendingUpdate=!!result.available;
