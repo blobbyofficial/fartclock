@@ -166,3 +166,5 @@ input:disabled,select:disabled,textarea:disabled{cursor:not-allowed;opacity:.48}
   .sound-row{grid-template-columns:38px minmax(0,1fr);gap:10px}
   .sound-actions{grid-column:2;justify-content:flex-start;flex-wrap:wrap}
 }
+
+.startup-retry{margin-top:12px;min-width:118px}
