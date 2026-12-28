@@ -719,8 +719,8 @@ try {
       id: 'case-mismatch', name: 'Case mismatch host', address: '192.168.1.97',
       version: '0.2.0-dev', httpPort: 47821, httpsPort: 47823,
       tlsName: 'FARTCLOCK-CASEMISMATCH.local', tlsFingerprint: 'd'.repeat(64)
-    }
-    ,{
+    },
+    {
       id: 'long-host-123',
       name: 'FartClockLongHost' + 'namewithoutspaces'.repeat(8),
       address: '192.168.' + '1234567890'.repeat(12),
@@ -761,6 +761,7 @@ try {
     'both saved paired hosts must be listed as distinct rediscovered devices');
   assert.match(hostText, /Discovered host · not yet paired; TLS identity and certificate pin checked on connect/i);
   assert.match(hostText, /Untrusted discovery record · invalid or incomplete HTTPS identity; cannot connect/i);
+  const originalHostStatesViewport = hostStatesPage.viewportSize();
   const longHostRow = hostStatesPage.locator('.controller-host').filter({
     has: hostStatesPage.locator('[data-controller-select="long-host-123"]')
   });
@@ -809,6 +810,7 @@ try {
   await hostStatesPage.waitForFunction(() =>
     document.querySelector('#controllerStatus')?.textContent.includes('Found 7 host(s).')
   );
+  if (originalHostStatesViewport) await hostStatesPage.setViewportSize(originalHostStatesViewport);
   assert.equal(await hostStatesPage.locator('[data-controller-select="new-host"]').isDisabled(), false,
     'a new host with a complete expected HTTPS identity should be selectable for a pinned TLS handshake');
   assert.equal(await hostStatesPage.locator('[data-controller-select="untrusted-host"]').isDisabled(), true,
