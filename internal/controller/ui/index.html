@@ -103,7 +103,21 @@
 
       <section class="view active" id="view-overview">
         <div class="controller-connection-notice" id="controllerConnectionNotice" role="status" aria-live="polite" hidden>
-          <div><b id="controllerConnectionNoticeTitle">Reconnecting to host</b><p id="controllerConnectionNoticeText">FartClock is retrying the secure connection automatically.</p></div>
+          <div>
+            <b id="controllerConnectionNoticeTitle">Reconnecting to host</b>
+            <p id="controllerConnectionNoticeText">FartClock is retrying the secure connection automatically.</p>
+            <details id="controllerReconnectHelp" class="controller-reconnect-help" hidden>
+              <summary>Still offline? Check the local network</summary>
+              <div class="controller-reconnect-help-content">
+                <ul>
+                  <li>Make sure Victim is running on the host computer and that its owner has left remote control enabled.</li>
+                  <li>Connect both computers to the same trusted home or private network. Guest Wi-Fi, client isolation and some VPNs can block direct connections.</li>
+                  <li>On Windows, allow FartClock through Windows Firewall on private networks where appropriate. Do not turn the firewall off.</li>
+                  <li>After changing networks, VPN or firewall settings, select Retry now. Do not expose FartClock through router port forwarding.</li>
+                </ul>
+              </div>
+            </details>
+          </div>
           <button class="button button-outline" id="retryControllerConnection" type="button">Retry now</button>
         </div>
 <div class="info-note settings-scope-notice" id="controllerSettingsScopeNotice" role="note"><b>Controlling the selected Victim host:</b> Schedule, Triggers, Sound Library and Screen &amp; audio changes are applied there. This Startup setting and your saved-host list belong to Villain on this computer. Pairing approval and trusted-device management stay on Victim.</div>
