@@ -547,7 +547,10 @@
       return;
     }
     if (!status.checked) {
-      $('checkUpdates').disabled=false;
+      pendingUpdate = false;
+      $('checkUpdates').disabled = false;
+      $('installUpdate').disabled = true;
+      $('updateStatus').textContent = 'Check for updates to see whether a newer version is available.';
       return;
     }
     $('checkUpdates').disabled=false;
