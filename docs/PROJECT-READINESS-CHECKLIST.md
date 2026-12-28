@@ -64,8 +64,8 @@ The published `v0.1.0-alpha.1` does not expose remote controller access. The dev
 - [ ] Do not collect more device information than required for current local functionality.
 - [ ] Explain that shutdown/logoff playback is best-effort and may be cut short by Windows.
 - [ ] Add plain-language privacy and security explanations to the website and README.
-- [ ] Document the host-only control boundary and how to uninstall the application.
-- [ ] Test that uninstalling removes the startup entry and program files without deleting the user's sounds/settings unless they explicitly choose to remove them.
+- [x] Document the host-only control boundary and how to uninstall the application. README and the public Help page distinguish the published host-only alpha.1, explain separate Victim/Villain roles and document ordinary uninstall, the optional explicit user-data purge and its safe default.
+- [x] Test that uninstalling removes the startup entry and program files without deleting the user's sounds/settings unless they explicitly choose to remove them. Hosted Windows installer smoke CI verifies ordinary uninstall preserves settings, uploaded sounds and creator WAVs, then exercises `/PURGEUSERDATA` and checks that only the exact FartClock data directory is removed; adjacent data is preserved.
 
 ---
 
@@ -311,9 +311,9 @@ The website should offer two genuinely distinct downloads, not two labels for th
 - [ ] Verify upgrade over an existing version.
 - [ ] Verify silent update installation.
 - [x] Verify interrupted-upgrade recovery in hosted Windows installer smoke tests. The test simulates a leftover host backup with a replaced executable and confirms the next Setup restores the backup before installing the current host; actual power-loss/restart testing on Windows remains open.
-- [ ] Verify uninstallation while the application is stopped.
+- [x] Verify uninstallation while the application is stopped in the hosted Windows installer smoke test. The test also separately proves that uninstall is refused while the FartClock single-instance mutex is held; a physical Windows uninstall check remains outstanding.
 - [x] Verify normal uninstall preserves settings and uploaded sounds in the Windows package smoke test, including all four creator WAVs and a user-added sound.
-- [ ] Document a separate, explicit cleanup option for users who want to remove preserved settings and sounds.
+- [x] Document a separate, explicit cleanup option for users who want to remove preserved settings and sounds. Interactive uninstall presents a confirmation with No as the default; silent uninstall preserves data unless `/PURGEUSERDATA` is explicitly supplied. The Help page and README explain this, and Windows CI [52309788795](https://github.com/blobbyofficial/fartclock/actions/runs/52309788795) passed the exact data-purge/sibling-preservation test.
 - [ ] Verify no duplicate startup entries or shortcuts are created.
 
 ### Villain — standalone FartClock controller
