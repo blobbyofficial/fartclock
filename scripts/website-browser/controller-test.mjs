@@ -395,9 +395,14 @@ try {
   );
   assert.equal(await startupSwitch.isDisabled(), true,
     'Villain startup control must be disabled while its actual Windows state is unknown');
-  await page.locator('.nav-item[data-view="overview"]').click();
-  await startupNavigation.click();
-  await page.waitForFunction(() => !document.querySelector('#startupEnabled')?.disabled);
+  const retryStartupRead = page.locator('#retryStartupRead');
+  assert.equal(await retryStartupRead.isVisible(), true,
+    'an unreadable Villain startup preference should expose a direct Retry check action');
+  await retryStartupRead.click();
+  await page.waitForFunction(() =>
+    !document.querySelector('#startupEnabled')?.disabled &&
+    document.querySelector('#retryStartupRead')?.hidden === true
+  );
   assert.equal(await startupSwitch.isChecked(), false, 'Villain automatic startup must default off');
   assert.equal(await page.locator('#startupAppTitle').innerText(), 'Start Villain with Windows');
   const setStartup = async checked => startupSwitch.evaluate((input, value) => {
