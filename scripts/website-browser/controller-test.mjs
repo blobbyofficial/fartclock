@@ -12,6 +12,8 @@ const uiDirectory = path.join(repositoryDirectory, 'internal', 'controller', 'ui
 const staticFailures = [];
 const apiRequests = [];
 let villainStartupEnabled = false;
+let failNextVillainStartupRead = false;
+let failNextVillainStartupWrite = false;
 let mockPaired = true;
 let mockConnection = {
   connected: true,
@@ -182,12 +184,30 @@ try {
     });
 
     if (url.pathname === '/api/local/startup' && method === 'GET') {
+      if (failNextVillainStartupRead) {
+        failNextVillainStartupRead = false;
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({error: 'Simulated Villain startup preference read failure.'})
+        });
+        return;
+      }
       await json({enabled: villainStartupEnabled});
       return;
     }
     if (url.pathname === '/api/local/startup' && method === 'POST') {
       const requestBody = request.postDataJSON();
       assert.equal(typeof requestBody.enabled, 'boolean', 'Villain startup API must receive an explicit boolean');
+      if (failNextVillainStartupWrite) {
+        failNextVillainStartupWrite = false;
+        await route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({error: 'Simulated Villain startup preference write failure.'})
+        });
+        return;
+      }
       villainStartupEnabled = requestBody.enabled;
       apiRequests[apiRequests.length - 1].enabled = villainStartupEnabled;
       await json({enabled: villainStartupEnabled});
@@ -364,11 +384,19 @@ try {
   assert.equal(await page.locator('#installedVersion').innerText(), 'Host v0.2.0-dev');
   const startupNavigation = page.locator('#startupNav');
   await startupNavigation.waitFor({state: 'visible'});
+  failNextVillainStartupRead = true;
   await startupNavigation.click();
   const startupPanel = page.locator('#view-startup');
   await startupPanel.waitFor({state: 'visible'});
   const startupSwitch = page.locator('#startupEnabled');
   await startupSwitch.waitFor({state: 'attached'});
+  await page.waitForFunction(() =>
+    document.querySelector('#startupStatus')?.textContent.includes('Startup preference could not be read: Simulated Villain startup preference read failure.')
+  );
+  assert.equal(await startupSwitch.isDisabled(), true,
+    'Villain startup control must be disabled while its actual Windows state is unknown');
+  await page.locator('.nav-item[data-view="overview"]').click();
+  await startupNavigation.click();
   await page.waitForFunction(() => !document.querySelector('#startupEnabled')?.disabled);
   assert.equal(await startupSwitch.isChecked(), false, 'Villain automatic startup must default off');
   assert.equal(await page.locator('#startupAppTitle').innerText(), 'Start Villain with Windows');
@@ -376,6 +404,14 @@ try {
     input.checked = value;
     input.dispatchEvent(new Event('change', {bubbles: true}));
   }, checked);
+  failNextVillainStartupWrite = true;
+  await setStartup(true);
+  await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === false &&
+    document.querySelector('#startupStatus')?.textContent.includes('Could not change startup preference: Simulated Villain startup preference write failure.'));
+  assert.equal(villainStartupEnabled, false,
+    'a failed Villain startup write must leave the stored preference unchanged');
+  assert.equal(await startupSwitch.isDisabled(), false,
+    'a failed Villain startup write must leave the setting available for retry');
   await setStartup(true);
   await page.waitForFunction(() => document.querySelector('#startupEnabled')?.checked === true &&
     document.querySelector('#startupStatus')?.textContent.includes('without opening a browser'));
