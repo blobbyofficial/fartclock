@@ -727,6 +727,15 @@ async function testHelpAndFAQ(browser, baseUrl) {
     assert.match(await networkDetails.innerText(), /Do not turn the firewall off/i);
     assert.match(await networkDetails.innerText(), /router port forwarding/i);
 
+    const uninstallQuestion = page.getByText('What happens to my settings and sounds when I uninstall?', {exact:true});
+    const uninstallDetails = uninstallQuestion.locator('xpath=..');
+    await uninstallQuestion.click();
+    assert.match(await uninstallDetails.innerText(), /normal uninstall preserves the user.s settings and uploaded sounds/i);
+    assert.match(await uninstallDetails.innerText(), /No is the default/i);
+    assert.match(await uninstallDetails.innerText(), /silent uninstall also preserves data/i);
+    assert.match(await uninstallDetails.innerText(), /PURGEUSERDATA/);
+    assert.match(await uninstallDetails.innerText(), /%APPDATA%\\FartClock/);
+
     const supportQuestion = page.getByText('Where can I report a problem?', {exact:true});
     const supportDetails = supportQuestion.locator('xpath=..');
     await supportQuestion.click();
